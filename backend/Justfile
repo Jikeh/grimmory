@@ -38,6 +38,13 @@ test-class test_class:
 test-database-class test_class database='mariadb' version='':
     TEST_DATABASE={{ quote(database) }} TEST_DATABASE_VERSION={{ quote(version) }} {{ gradle }} databaseTest --tests "{{ test_class }}" --no-daemon --parallel --build-cache
 
+# Run backend tests in the JDK 25 Gradle image from dev.docker-compose.yml, optionally narrowed by a Gradle test filter, for example `just test-docker 'org.booklore.service.BookServiceTest'`.
+test-docker filter='':
+    docker compose -f ../dev.docker-compose.yml run --rm --no-deps -T backend sh -c 'cd /backend && ./gradlew test --no-daemon --build-cache {{ if filter == "" { "" } else { "--tests \"" + filter + "\"" } }}'
+
+# Run the Moon+ sync position conversion library tests (.po/.an formats and later position math) in Docker.
+test-moon-position: (test-docker 'org.booklore.service.moonsync.position.*')
+
 # Run tests and generate combined JaCoCo coverage output.
 coverage:
     {{ gradle }} jacocoFullReport --no-daemon --parallel --build-cache
