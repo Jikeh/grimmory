@@ -106,6 +106,15 @@ class MoonStylesheetTest {
         assertThat(display(sheet(".book p { display: block }"), "div p")).isNull();
     }
 
+    /** Which rule wins is an accident of Moon+'s {@code HashMap}: these selectors share a bucket. */
+    @Test
+    void rulesThatRankTheSameApplyInTheOrderOfMoonsMap() {
+        MoonStylesheet sheet = new MoonStylesheet("main");
+        sheet.add(".main p { display: none } body.main p { display: inline }");
+        assertThat(display(sheet, "blockquote p")).isEqualTo("inline");
+        assertThat(display(sheet("body span { display: none } html span { display: block }"), "blockquote span")).isEqualTo("block");
+    }
+
     @Test
     void aBrokenStylesheetKeepsTheRulesBeforeTheBreak() {
         MoonStylesheet sheet = sheet("p { display: block } div { display: none");

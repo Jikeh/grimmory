@@ -74,7 +74,9 @@ final class MoonStylesheet {
             if (!selectors.isEmpty()) {
                 MoonCssStyle style = MoonCssStyle.EMPTY.with(text.substring(open, close + 1)).named(selectors.toString());
                 for (String selector : selectors) {
-                    styles.merge(selector, style, MoonCssStyle::and);
+                    // Not merge(): it puts a new key first in its bucket, put() last, and ties go by that order.
+                    MoonCssStyle earlier = styles.get(selector);
+                    styles.put(selector, earlier == null ? style : earlier.and(style));
                 }
             }
             from = close;

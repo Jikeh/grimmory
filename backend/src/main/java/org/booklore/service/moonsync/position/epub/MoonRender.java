@@ -170,7 +170,6 @@ public final class MoonRender {
     // HtmlToSpannedConverter's state.
     private boolean ignoreStart;
     private @Nullable String displayNoneTag;
-    private @Nullable String mediaTag;
     /** 0 outside an audio or video, 1 in one with a {@code src}, -1 in one without: each {@code <source>} in it is drawn. */
     private int mediaTagStart;
     private boolean preTagStart;
@@ -435,7 +434,7 @@ public final class MoonRender {
             return;
         }
         MoonCssStyle style = CSS_TAGS.contains(tag) ? startCss(tag, element) : null;
-        if (mediaTagStart == -1 && tag.equals("source") && !element.attr("src").isEmpty() && mediaTag != null) {
+        if (mediaTagStart == -1 && tag.equals("source") && !element.attr("src").isEmpty()) {
             appendMedia(element);
         }
         switch (tag) {
@@ -443,6 +442,10 @@ public final class MoonRender {
             case "p" -> {
                 if (liStatement && !mode.trimBlankSpace()) {
                     checkUnknownImage(); // in a list, a paragraph right after the image's own line adds no break
+                }
+                if (!mode.trimBlankSpace() && startsAfterUnknownImage(tdStart)) {
+                    // When the breaks since the cell's start are the image's own, this is the cell's first paragraph.
+                    markInexact(out.length(), UNKNOWN_IMAGE);
                 }
                 if (!(liStatement && !out.isEmpty() && lastChar() == '\n') && out.length() > tdStart) {
                     handleP(style, false);
@@ -508,7 +511,6 @@ public final class MoonRender {
             case "blockquote" -> handleBrSingle();
             case "img", "image" -> startImg(tag, element);
             case "audio", "video" -> {
-                mediaTag = tag;
                 if (!element.attr("src").isEmpty()) {
                     mediaTagStart = 1;
                     appendMedia(element);
@@ -1039,11 +1041,17 @@ public final class MoonRender {
         if (link == null || link.element == null || link.element.hasAttr("href") || !link.element.id().startsWith("page")) {
             return;
         }
-        // Line breaks right after an image that may have its own line may be that line's, and the link empty.
-        boolean mayBeEmpty = unknownImages.contains(link.start - 1) && afterBreaks(link.start) == out.length();
-        if (link.start == out.length() || mayBeEmpty) {
+        if (link.start == out.length() || startsAfterUnknownImage(link.start)) {
             markInexact(out.length(), PAGE_BREAK);
         }
+    }
+
+    /**
+     * Whether only line breaks follow {@code start}, which is right after an image that may have its own line: they may be
+     * that line's, and come before what starts there.
+     */
+    private boolean startsAfterUnknownImage(int start) {
+        return unknownImages.contains(start - 1) && afterBreaks(start) == out.length();
     }
 
     private void appendHr() {
@@ -1308,11 +1316,25 @@ public final class MoonRender {
         marks.forEach(m -> m.start = m.start > at ? m.start + count : m.start);
         characters.marks().forEach((mark, offset) -> {
             if (!marks.contains(mark)) {
+                if (inexactAt <= out.length()) {
+                    markUncertainReturn(mark.kind);
+                }
                 mark.start = at + offset;
                 marks.add(mark);
             }
         });
         characters.dropCaps().forEach(d -> dropCaps.add(new DropCap(at + d.start(), at + d.end())));
+    }
+
+    /**
+     * After something uncertain, a mark may not be back in Moon+'s text. An element that ends a float or hidden text
+     * then ends an earlier one, which changes the text from there.
+     */
+    private void markUncertainReturn(MarkKind kind) {
+        if (kind == MarkKind.FLOAT || kind == MarkKind.HIDDEN) {
+            marks.stream().filter(m -> m.kind == kind).mapToInt(m -> m.start).min()
+                    .ifPresent(start -> markInexact(start, "a drop cap undone after something uncertain"));
+        }
     }
 
     /** @param moved an image's new position, negative when it is gone */

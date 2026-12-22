@@ -63,7 +63,8 @@ public final class MoonChapterAssembly {
      *
      * @param usedFiles the spine files Moon+ counts as the chapter's ({@code Chapter.usedFiles}), whose stylesheets it
      *                  gets: its own first, but not one that another chapter counts as its own and that is only appended
-     *                  when this one is read ({@link Chapter#lazy}); none when the chapter's title replaces its text
+     *                  when this one is read ({@link Chapter#lazy}); none when the chapter's title replaces a text that is
+     *                  empty ({@code ifContentEmpty})
      */
     public record ChapterHtml(int chapter, MappedHtml content, List<Integer> usedFiles) {
 
@@ -135,7 +136,7 @@ public final class MoonChapterAssembly {
                     return Optional.empty(); // Moon+ would call it chapter i, or its text isn't in the spine
                 }
                 try {
-                    MappedHtml text = text(i);
+                    MappedHtml text = text(i); // may still add to usedFiles, or clear it
                     List<Integer> used = chapter.usedFiles.stream().filter(this::isReadable).toList();
                     return Optional.of(new ChapterHtml(number, text, used));
                 } catch (MissingFileException e) {

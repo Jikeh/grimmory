@@ -795,6 +795,24 @@ class MoonRenderTest {
         }
 
         @Test
+        void aCellAfterAnImageOfUnknownWidthMayStartAfterTheImagesBreak() {
+            // Moon+ with the image in its own line: "\n\uFFFC\nB", the paragraph being the cell's first. In a <nav>, unlike
+            // elsewhere, TagSoup puts no table around the cell.
+            MoonRendered rendered = moon("<nav></nav><img src=\"i.png\"/><td><div><p>B</p></div></td>", NO_TRIM);
+            assertThat(rendered.text()).isEqualTo("\n\uFFFC\n\nB");
+            assertThat(rendered.exactLength()).isEqualTo("\n\uFFFC\n".length());
+        }
+
+        @Test
+        void aDropCapUndoneAfterSomethingUncertainLeavesTheFloatAroundItInDoubt() {
+            // Moon+ puts a page number after the "B", so that no drop cap brings the figure's float back, and the div's
+            // float ends as its own.
+            String floated = " style=\"float:left\"";
+            assertThat(moonWithSmallImages("<div" + floated + "><li><img src=\"i.png\"/></li><figure" + floated + "><h2" + floated
+                    + ">B<a id=\"page7\"></a></h2></figure></div>").exactLength()).isZero();
+        }
+
+        @Test
         void anImageOfUnknownWidthStaysInDoubtWhereItsOwnBreakWouldNotBeAbsorbed() {
             String hiddenBreak = "<p>x</p><div style=\"white-space:pre-wrap\"><img src=\"i.png\"/>"
                     + "<aside><div style=\"display:none\"></div>\n</aside></div>B";
