@@ -76,9 +76,14 @@ changed; the `.po` only when the position changed, except on a forced "Sync to c
     every file to the spine end.
   - Unclaimed files before the first chapter's file are chapter 0; so is the body before the first chapter's
     anchor when longer than 100 characters (P&P: title page, `<hr2>`, the table of contents). The head of a file
-    before a later chapter's anchor goes to the chapter before it when long enough.
+    before a later chapter's anchor goes to the chapter before it. Either needs 80 characters of HTML, or 40 (chapter 0)
+    or 20 characters of text as Android's own `Html.fromHtml` renders it, with two line breaks around each block
+    (`getTextBeforeTag`).
   - Every chapter but the front matter has its HTML comments removed (`ifContentEmpty`), and becomes
-    `<center><h2>title</h2></center>` when fewer than 200 characters, no text and no image are left.
+    `<center><h2>title</h2></center>` when fewer than 200 characters, no text, no image and no copy of the title (in an
+    attribute) are left. Without a usable NCX the title comes
+    from elsewhere (a contents page, the file's `<title>`, the book's name), which isn't ported: such a chapter, in no
+    library book, stays without text here.
   - `<hr2>` adds no character itself: it is a paragraph break plus a zero-width page-break span
     (`HtmlToSpannedConverter`).
   - Pinocchio's chapter 40, chunk 2: the device's end-of-book offset (65,889, at the last page's start) is ~1,300
@@ -271,7 +276,7 @@ bytes. [decompiled `MRTextView`; readsync; device]
       its line. It is taken to have its own, as it does upright (pride's cover, 501 pixels). [decompiled; device: `P0a`]
   - Text that Moon+ and an HTML5 parser read differently, since the plain offsets come from the latter: named
     references only one of them knows, a `<` that is text to one and a tag to the other, a `<script>` or `<style>` that
-    ends elsewhere, text after `</body>`, and text in a table outside its cells.
+    ends elsewhere, text after `</body>`, and text in a table outside its cells. [decompiled]
 - **Offsets ↔ plain text** (`MoonRendered`): a plain offset maps to the rendered position of that character, past
   the line breaks Moon+ inserted before it; a rendered offset on an inserted character maps to the next plain
   character. readsync's table maps a paragraph's first character to the break before it, one short.

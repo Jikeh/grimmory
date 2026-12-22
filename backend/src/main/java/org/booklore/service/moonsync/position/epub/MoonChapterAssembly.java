@@ -1,6 +1,5 @@
 package org.booklore.service.moonsync.position.epub;
 
-import org.jsoup.Jsoup;
 import org.jspecify.annotations.Nullable;
 
 import java.util.ArrayList;
@@ -37,8 +36,10 @@ import java.util.stream.IntStream;
  *       chapter's anchor is appended to the chapter before it ({@code getMoreContentFromNextID_Tag}).</li>
  *   <li>A chapter with a sub-chapter starting in the same file has no text of its own; one whose id isn't found, after
  *       a chapter in the same file, is just its title. Every chapter but the front matter has its HTML comments removed
- *       and, when that leaves fewer than 200 characters without text or an image, becomes its title
- *       ({@code ifContentEmpty}).</li>
+ *       and, when that leaves fewer than 200 characters without text, an image or the title itself (in an attribute),
+ *       becomes its title ({@code ifContentEmpty}). With an untrusted NCX Moon+ takes the
+ *       titles from elsewhere (a contents page, the file's {@code <title>}, the book's name); they aren't known here, so
+ *       such a chapter keeps its HTML. It has no text, so no position depends on it.</li>
  *   <li>Untrusted NCX ({@link EpubPackage#ncxTrusted()} false): chapter <i>n</i> is spine file <i>n</i>.</li>
  * </ul>
  * Each spine file contributes its {@code <body>} content ({@code T.getHtmlBody}).
@@ -630,7 +631,7 @@ public final class MoonChapterAssembly {
         return text.indexOf("'" + id + "'", from);
     }
 
-    /** {@code getTextBeforeTag}: the body up to the tag before {@code pos}, if at least 80 characters or enough text. */
+    /** {@code getTextBeforeTag}: the body up to the tag before {@code pos}, if at least 80 characters or enough text ({@link AndroidHtml}). */
     private @Nullable MappedHtml textBeforeTag(FileText file, int pos, int minText) {
         String text = file.bodyText();
         int start = text.indexOf("<body");
@@ -640,7 +641,7 @@ public final class MoonChapterAssembly {
             return null;
         }
         String head = text.substring(start, end);
-        if (head.length() >= TEXT_BEFORE_TAG_RAW || plainText(head).length() >= minText) {
+        if (head.length() >= TEXT_BEFORE_TAG_RAW || AndroidHtml.text(head).length() >= minText) {
             return slice(file.spineIndex, file, start, end);
         }
         return null;
@@ -719,11 +720,6 @@ public final class MoonChapterAssembly {
 
     private static boolean farIntoBody(int idPos, int bodyLength) {
         return idPos > FAR_INTO_BODY || (idPos > FAR_INTO_SHORT_BODY && idPos > bodyLength / 4);
-    }
-
-    /** Approximates Moon+'s rendered text ({@code A.myFromHtml}), used only for its length. */
-    private static String plainText(String html) {
-        return Jsoup.parseBodyFragment(html).text();
     }
 
     // ---- Files ----

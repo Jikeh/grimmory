@@ -129,6 +129,22 @@ class MoonChapterAssemblyTest {
         assertThat(html(assembly, 1)).isEqualTo("<h2 id=\"x\">X</h2>");
     }
 
+    /** Android's rendering of a short head counts, whose blocks have two line breaks each: 9 + 2 + 7 + 2 characters. */
+    @Test
+    void aShortHeadNeedsTwentyCharactersOfRenderedTextToGoToThePreviousChapter() {
+        String anchor = "<p class=\"" + "c".repeat(100) + "\" id=\"x\">X</p>";
+        String enough = "<p>nine char</p><h1>one two</h1>";
+        MoonChapterAssembly moved = book(np("1", "a.xhtml") + np("2", "b.xhtml#x"),
+                files("a.xhtml", body("<p>a</p>"), "b.xhtml", body(enough + anchor)));
+        assertThat(html(moved, 0)).isEqualTo("<p>a</p><hr2>" + enough);
+
+        String tooShort = "<p>nine char</p><h1>one tw</h1>";
+        MoonChapterAssembly kept = book(np("1", "a.xhtml") + np("2", "b.xhtml#x"),
+                files("a.xhtml", body("<p>a</p>"), "b.xhtml", body(tooShort + anchor)));
+        assertThat(html(kept, 0)).isEqualTo("<p>a</p>");
+        assertThat(html(kept, 1)).isEqualTo(tooShort + anchor);
+    }
+
     @Test
     void anAnchorNearTheTopOfANewFileStartsTheChapterAtTheFileStart() {
         Map<String, String> files = new LinkedHashMap<>();
