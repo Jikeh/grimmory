@@ -154,10 +154,11 @@ class MoonChapterTextDeviceTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"pride-and-prejudice", "ulysses", "pinocchio"})
+    @ValueSource(strings = {"pride-and-prejudice", "ulysses"}) // none was noted for pinocchio
     void everyPageStartIsWhereThePageBegan(String fixtureName) {
         Device device = Device.open(fixtureName);
         List<String> failures = new ArrayList<>();
+        int checked = 0;
         for (JsonNode capture : device.fixture.get("captures")) {
             JsonNode starts = capture.at("/context/pageStartsWith");
             if (!capture.get("kind").asString().equals("po") || starts.isMissingNode()) {
@@ -170,6 +171,7 @@ class MoonChapterTextDeviceTest {
             if (offset > text.exactLength()) {
                 continue; // past a padded table: onlyCapturesPastAPaddedTableAreInexact
             }
+            checked++;
             String page = screenText(starts.asString());
             boolean lineLate = id.equals("po-inv1-ch2-p2");
             int found = -1;
@@ -183,6 +185,7 @@ class MoonChapterTextDeviceTest {
                         + slice(text.text(), offset, offset + page.length()) + "')");
             }
         }
+        assertThat(checked).isPositive();
         assertThat(failures).isEmpty();
     }
 

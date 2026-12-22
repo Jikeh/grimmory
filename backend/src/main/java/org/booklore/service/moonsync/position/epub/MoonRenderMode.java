@@ -3,8 +3,8 @@ package org.booklore.service.moonsync.position.epub;
 import java.util.List;
 
 /**
- * Moon+'s two text settings that change what its rendered text contains: "trim blank space" ({@code A.trimBlankSpace})
- * and "indent paragraph" ({@code A.indentParagraph}). Positions count characters of that text, so both sides of a
+ * The two of Moon+'s settings that change what its rendered text contains and that positions are converted with: "trim
+ * blank space" ({@code A.trimBlankSpace}) and "indent paragraph" ({@code A.indentParagraph}). Positions count characters of that text, so both sides of a
  * conversion must use the mode Moon+ used.
  *
  * <p>The {@code .an} header's {@code trim:}/{@code indent:} flags can't be trusted for this, and the effective mode

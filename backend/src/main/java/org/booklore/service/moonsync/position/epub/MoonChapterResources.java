@@ -15,7 +15,7 @@ import java.util.HashMap;
 import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
-import java.util.OptionalInt;
+import java.util.Optional;
 import java.util.function.Supplier;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -29,11 +29,20 @@ import java.util.regex.Pattern;
 final class MoonChapterResources implements MoonRender.Resources {
 
     /**
-     * An image wider than a third of the page gets its own line. Pages are a phone's or a tablet's and images are
-     * scaled by the screen's density, so only widths (in the file's pixels) clear of every device are certain.
+     * An image wider than a third of the page gets its own line. Pages are a phone's or a tablet's, upright or on their
+     * side, with one page or two, and images are scaled by the screen's density, so only widths (in the file's pixels)
+     * clear of them are certain. The one exception: on some phones held sideways an image of 500 to 540 pixels stays in
+     * its line. It counts as wide all the same, as it is upright (the device fixtures have one).
      */
-    private static final int WIDE_IMAGE = 480;
-    private static final int NARROW_IMAGE = 100;
+    private static final int WIDE_IMAGE = 500;
+    private static final int NARROW_IMAGE = 85;
+    /**
+     * {@code A.zoomImageRate}: an image this many times as tall as wide may be shrunk to the page's height (with two
+     * pages side by side) or, when it is taller than the page, enlarged to its width.
+     */
+    private static final int TALL_IMAGE = 2;
+    /** Lower than any page. */
+    private static final int LOW_IMAGE = 500;
     private static final int WIDE_PERCENT = 40;
     private static final int NARROW_PERCENT = 25;
     /** A {@code height} of so many percent of the page's width may be at most one line's, which scales the image to it. */
@@ -48,7 +57,11 @@ final class MoonChapterResources implements MoonRender.Resources {
     private final EpubPackage epub;
     private final MoonStylesheet stylesheet;
     private final boolean imageOnlyChapter;
-    private final Map<String, OptionalInt> imageWidths = new HashMap<>();
+    private final Map<String, Optional<ImageSize>> imageSizes = new HashMap<>();
+
+    /** An image's size in its file's pixels. */
+    record ImageSize(int width, int height) {
+    }
 
     private MoonChapterResources(EpubPackage epub, MoonStylesheet stylesheet, boolean imageOnlyChapter) {
         this.epub = epub;
@@ -106,7 +119,7 @@ final class MoonChapterResources implements MoonRender.Resources {
         if (imageOnlyChapter) {
             return MoonRender.ImageLine.SHARED;
         }
-        return imageLine(image, () -> imageWidths.computeIfAbsent(EpubPackage.baseName(image.source()), this::imageWidth));
+        return imageLine(image, () -> imageSizes.computeIfAbsent(EpubPackage.baseName(image.source()), this::imageSize));
     }
 
     @Override
@@ -114,8 +127,8 @@ final class MoonChapterResources implements MoonRender.Resources {
         return imageOnlyChapter;
     }
 
-    /** {@code startImg}, outside a chapter that is an image only; {@code imageWidth} is in the file's pixels. */
-    static MoonRender.ImageLine imageLine(MoonRender.Image image, Supplier<OptionalInt> imageWidth) {
+    /** {@code startImg}, outside a chapter that is an image only. */
+    static MoonRender.ImageLine imageLine(MoonRender.Image image, Supplier<Optional<ImageSize>> imageSize) {
         MoonCssStyle style = image.style();
         if (style.displays("block")) {
             return MoonRender.ImageLine.OWN;
@@ -130,8 +143,8 @@ final class MoonChapterResources implements MoonRender.Resources {
         if (style.width() != null && !style.width().equals("auto") && !style.width().endsWith("%")) {
             return MoonRender.ImageLine.UNKNOWN;
         }
-        OptionalInt pixels = imageWidth.get();
-        if (pixels.isEmpty()) {
+        ImageSize pixels = imageSize.get().orElse(null);
+        if (pixels == null) {
             return image.unbroken() ? MoonRender.ImageLine.SHARED : MoonRender.ImageLine.UNKNOWN;
         }
         String parentWidth = image.parentWidth();
@@ -143,22 +156,26 @@ final class MoonChapterResources implements MoonRender.Resources {
         }
         String width = parentWidth != null ? parentWidth : style.width();
         if (width == null || width.equals("auto")) {
-            return byWidth(pixels.getAsInt());
+            return bySize(pixels);
         }
         if (width.equals("100%")) {
             return MoonRender.ImageLine.OWN;
         }
         int percent = wholeNumber(width);
         if (percent <= 0 || percent >= 100) {
-            return byWidth(pixels.getAsInt()); // Moon+ leaves the image as it is
+            return bySize(pixels); // Moon+ leaves the image as it is
         }
         return percent >= WIDE_PERCENT ? MoonRender.ImageLine.OWN
                 : percent <= NARROW_PERCENT ? MoonRender.ImageLine.SHARED : MoonRender.ImageLine.UNKNOWN;
     }
 
-    private static MoonRender.ImageLine byWidth(int pixels) {
-        return pixels >= WIDE_IMAGE ? MoonRender.ImageLine.OWN
-                : pixels < NARROW_IMAGE ? MoonRender.ImageLine.SHARED : MoonRender.ImageLine.UNKNOWN;
+    private static MoonRender.ImageLine bySize(ImageSize pixels) {
+        boolean tall = pixels.height() >= (long) TALL_IMAGE * pixels.width();
+        if (pixels.width() >= WIDE_IMAGE && !tall) {
+            return MoonRender.ImageLine.OWN;
+        }
+        return pixels.width() < NARROW_IMAGE && !(tall && pixels.height() >= LOW_IMAGE)
+                ? MoonRender.ImageLine.SHARED : MoonRender.ImageLine.UNKNOWN;
     }
 
     private static int wholeNumber(String size) {
@@ -170,29 +187,29 @@ final class MoonChapterResources implements MoonRender.Resources {
         }
     }
 
-    /** The width of the image with this file name; unknown when several have it and their widths don't lead to the same. */
-    private OptionalInt imageWidth(String fileName) {
-        List<OptionalInt> widths = epub.filesNamed(fileName).stream().map(MoonChapterResources::imageWidth).toList();
-        boolean alike = widths.stream().allMatch(OptionalInt::isPresent)
-                && widths.stream().map(w -> byWidth(w.getAsInt())).distinct().count() == 1;
-        return alike ? widths.getFirst() : OptionalInt.empty();
+    /** The size of the image with this file name; unknown when several have it and their sizes don't lead to the same. */
+    private Optional<ImageSize> imageSize(String fileName) {
+        List<Optional<ImageSize>> sizes = epub.filesNamed(fileName).stream().map(MoonChapterResources::imageSize).toList();
+        boolean alike = sizes.stream().allMatch(Optional::isPresent)
+                && sizes.stream().map(size -> bySize(size.orElseThrow())).distinct().count() == 1;
+        return alike ? sizes.getFirst() : Optional.empty();
     }
 
-    private static OptionalInt imageWidth(byte[] bytes) {
+    private static Optional<ImageSize> imageSize(byte[] bytes) {
         try (ImageInputStream in = ImageIO.createImageInputStream(new ByteArrayInputStream(bytes))) {
             Iterator<ImageReader> readers = ImageIO.getImageReaders(in);
             if (!readers.hasNext()) {
-                return OptionalInt.empty();
+                return Optional.empty();
             }
             ImageReader reader = readers.next();
             try {
                 reader.setInput(in);
-                return OptionalInt.of(reader.getWidth(0));
+                return Optional.of(new ImageSize(reader.getWidth(0), reader.getHeight(0)));
             } finally {
                 reader.dispose();
             }
         } catch (IOException | RuntimeException e) { // a broken image: its size is unknown, nothing else depends on it
-            return OptionalInt.empty();
+            return Optional.empty();
         }
     }
 

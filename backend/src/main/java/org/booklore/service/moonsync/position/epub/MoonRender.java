@@ -43,7 +43,8 @@ import java.util.stream.Stream;
  * <p>Not reproduced, so the text is reported exact only up to where they start ({@link MoonRendered#exactLength()}):
  * a table whose first-column cells Moon+ pads with no-break spaces to the widest one's measured width
  * ({@code dealTableContent}: depends on the screen's font metrics), print page numbers inserted for EPUB 3 page
- * breaks ({@code addEpub3PrintEditionNumbers}, a setting that is on by default), ruby annotations, an image that may
+ * breaks ({@code addEpub3PrintEditionNumbers}, a setting that is on by default), ruby annotations (these make the
+ * whole chunk uncertain), an image that may
  * or may not get its own line (wider than a third of the page or not) where that changes the text, floated images,
  * the label Moon+ puts after an image on the web, and, without trimming, paragraphs and empty elements with a margin,
  * padding, border, background or (with "indent paragraph" off) an indent.
@@ -201,8 +202,8 @@ public final class MoonRender {
     private final Set<Integer> unknownImages = new HashSet<>();
     /**
      * {@code savedImgStartPos}: where such an image is (or the one of an image-only chapter), as long as no line break
-     * followed. Moon+ may delete everything
-     * from there and draw the image again when text comes, even when the image was in a hidden element. -1 for none.
+     * followed. Moon+ may delete everything from there and draw the image again when text comes, even when the image was
+     * in a hidden element. -1 for none.
      */
     private int redrawnFrom = -1;
     /** {@code Header}: headings still open; Moon+ ends only those it has started. */

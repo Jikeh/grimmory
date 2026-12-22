@@ -1,5 +1,6 @@
 package org.booklore.service.moonsync.position.epub;
 
+import org.booklore.service.moonsync.position.epub.MoonChapterResources.ImageSize;
 import org.booklore.service.moonsync.position.epub.MoonRender.Image;
 import org.booklore.service.moonsync.position.epub.MoonRender.ImageLine;
 import org.junit.jupiter.api.Test;
@@ -16,7 +17,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.util.LinkedHashMap;
 import java.util.Map;
-import java.util.OptionalInt;
+import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -30,8 +31,8 @@ class MoonChapterResourcesTest {
     private static final String LINK = "<link rel=\"stylesheet\" href=\"%s\"/>";
     private static final String LINES = "<p>a<span>b</span>c</p>";
 
-    private static final OptionalInt SMALL = OptionalInt.of(20);
-    private static final OptionalInt WIDE = OptionalInt.of(1200);
+    private static final Optional<ImageSize> SMALL = square(20);
+    private static final Optional<ImageSize> WIDE = square(1200);
 
     @TempDir
     Path dir;
@@ -56,10 +57,18 @@ class MoonChapterResourcesTest {
         return text.getBytes(StandardCharsets.UTF_8);
     }
 
+    private static Optional<ImageSize> square(int pixels) {
+        return Optional.of(new ImageSize(pixels, pixels));
+    }
+
     private static byte[] png(int width) {
+        return png(width, 10);
+    }
+
+    private static byte[] png(int width, int height) {
         try {
             ByteArrayOutputStream out = new ByteArrayOutputStream();
-            ImageIO.write(new BufferedImage(width, 10, BufferedImage.TYPE_INT_RGB), "png", out);
+            ImageIO.write(new BufferedImage(width, height, BufferedImage.TYPE_INT_RGB), "png", out);
             return out.toByteArray();
         } catch (IOException e) {
             throw new UncheckedIOException(e);
@@ -190,9 +199,9 @@ class MoonChapterResourcesTest {
 
     // --- imageLine by itself ---
 
-    private static ImageLine line(String style, String parent, OptionalInt width) {
+    private static ImageLine line(String style, String parent, Optional<ImageSize> size) {
         return MoonChapterResources.imageLine(new Image("i.png", MoonCssStyle.EMPTY.with(style),
-                MoonCssStyle.EMPTY.with(parent), false, false), () -> width);
+                MoonCssStyle.EMPTY.with(parent), false, false), () -> size);
     }
 
     @ParameterizedTest
@@ -202,7 +211,32 @@ class MoonChapterResourcesTest {
             "1200, OWN",
     })
     void anUnstyledImageGoesByItsWidth(int width, ImageLine expected) {
-        assertThat(line("", "", OptionalInt.of(width))).isEqualTo(expected);
+        assertThat(line("", "", square(width))).isEqualTo(expected);
+    }
+
+    /** Taken over many screens, upright and on their side, with one page and two: Moon+ fits tall images to the page. */
+    @ParameterizedTest
+    @CsvSource({
+            "84, 400, SHARED",
+            "85, 85, UNKNOWN",
+            "40, 499, SHARED",
+            "40, 500, UNKNOWN",
+            "40, 2300, UNKNOWN",
+            "480, 305, UNKNOWN",
+            "499, 300, UNKNOWN",
+            "500, 300, OWN",
+            "600, 1199, OWN",
+            "600, 1200, UNKNOWN",
+            "1200, 9000, UNKNOWN",
+    })
+    void aVeryTallImageIsUncertain(int width, int height, ImageLine expected) {
+        assertThat(line("", "", Optional.of(new ImageSize(width, height)))).isEqualTo(expected);
+    }
+
+    @Test
+    void anImagesHeightIsReadFromItsFile() {
+        files.put("OEBPS/text/x.png", png(40, 2300));
+        assertThat(render("", "<p>ab <img src=\"x.png\"/> cd</p>").inexactReason()).isPresent();
     }
 
     @ParameterizedTest
@@ -238,13 +272,13 @@ class MoonChapterResourcesTest {
             "1200, height: 80%, '', OWN",
     })
     void percentagesCountAsMoonReadsThem(int width, String style, String parent, ImageLine expected) {
-        assertThat(line(style, parent, OptionalInt.of(width))).isEqualTo(expected);
+        assertThat(line(style, parent, square(width))).isEqualTo(expected);
     }
 
     @Test
     void aBlockImageHasItsOwnLine() {
         assertThat(line("display: block", "", SMALL)).isEqualTo(ImageLine.OWN);
-        assertThat(line("display: block", "", OptionalInt.empty())).isEqualTo(ImageLine.OWN);
+        assertThat(line("display: block", "", Optional.empty())).isEqualTo(ImageLine.OWN);
     }
 
     @Test
@@ -256,7 +290,7 @@ class MoonChapterResourcesTest {
 
     @Test
     void anImageWithoutAKnownSizeLeavesItOpen() {
-        assertThat(line("width: 100%", "", OptionalInt.empty())).isEqualTo(ImageLine.UNKNOWN);
+        assertThat(line("width: 100%", "", Optional.empty())).isEqualTo(ImageLine.UNKNOWN);
     }
 
     @Test

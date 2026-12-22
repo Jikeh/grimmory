@@ -124,10 +124,16 @@ class EpubComparisonsTest {
     void moonRenderCoversEveryChunkInEveryMode() {
         JsonNode out = new EpubMoonRenderComparison().run(edgeCases());
         assertThat(out.get("files")).hasSize(17);
-        JsonNode first = out.get("files").get(0);
-        assertThat(first.get("split").get("chunks")).hasSize(first.get("chunks").size());
-        assertThat(first.get("chunks").get(0).get("modes").propertyNames())
-                .containsExactlyElementsOf(EpubMoonRenderComparison.MODES.keySet());
+        int most = 0;
+        for (JsonNode file : out.get("files")) {
+            assertThat(file.get("split").get("chunks")).hasSize(file.get("chunks").size());
+            for (JsonNode chunk : file.get("chunks")) {
+                assertThat(chunk.get("modes").propertyNames())
+                        .containsExactlyElementsOf(EpubMoonRenderComparison.MODES.keySet());
+            }
+            most = Math.max(most, file.get("chunks").size());
+        }
+        assertThat(most).as("chunks of the book's one long file").isGreaterThan(1);
         assertThat(new EpubMoonRenderComparison().run(notABook()).has(JsonDiff.ERROR)).isTrue();
     }
 }

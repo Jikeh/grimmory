@@ -252,11 +252,15 @@ bytes. [decompiled `MRTextView`; readsync; device]
   - EPUB 3 page breaks (`<span>`/`<div>` with an id starting "page" and `epub:type` "pagebreak", an empty `<a>`
     without `href` and such an id): Moon+ inserts the print page number when its "EPUB page numbers" setting is on
     (the default). Ruby annotations. [decompiled]
-  - An image in a line of text whose width doesn't settle whether it gets its own line on every screen (100 to
-    479 pixels, a size in other units, a `width` near a third of the page, a `height` of at most 20%, or
-    `display: inline|inline-block`; one whose file name several images of different width have; inside a link, when its
-    class or the image's names a footnote, Moon+ may shrink any image to the line's height), a floated image, and an
-    image on the web, which is followed by a "download" label in the phone's language. [decompiled]
+  - An image in a line of text whose width doesn't settle whether it gets its own line on every screen (85 to
+    499 pixels; at least twice as tall as wide and either that wide or 500 pixels tall, because Moon+ fits tall images to
+    the page; a size in other units, a `width` near a third of the page, a `height` of at most 20%, or
+    `display: inline|inline-block`; one whose file name several images of different size have; one that is missing or unreadable;
+    one with a `duokan` class and an `alt`; inside a link, when its class or the image's names a footnote, Moon+ may
+    shrink any image to the line's height), a floated image, and an image on the web, which is followed by a "download"
+    label in the phone's language. [decompiled]
+    - Not reported: on some phones held sideways (a page over 1,500 pixels wide), an image of 500 to 540 pixels stays in
+      its line. It is taken to have its own, as it does upright (pride's cover, 501 pixels). [decompiled; device: `P0a`]
   - Text that Moon+ and an HTML5 parser read differently, since the plain offsets come from the latter: named
     references only one of them knows, a `<` that is text to one and a tag to the other, a `<script>` or `<style>` that
     ends elsewhere, text after `</body>`, and text in a table outside its cells.

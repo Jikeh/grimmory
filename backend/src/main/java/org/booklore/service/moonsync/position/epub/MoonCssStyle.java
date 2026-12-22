@@ -122,30 +122,35 @@ record MoonCssStyle(@Nullable String cssText, @Nullable String display, boolean 
 
     /** {@code propertyTagIndex} + {@code propertyTagValue}: the first word after the property's first mention. */
     static @Nullable String value(String css, String property) {
-        for (int at = css.indexOf(property); at != -1; at = css.indexOf(property, at + property.length())) {
-            if (isWhole(css, at, property)) {
-                return firstWord(css, at + property.length() + 1);
-            }
-        }
-        return null;
+        int after = afterFirst(css, property);
+        return after == -1 ? null : firstWord(css, after);
     }
 
     /** All words of the value {@link #value} starts with; none without the property. */
     private static List<String> words(String css, String property) {
-        for (int at = css.indexOf(property); at != -1; at = css.indexOf(property, at + property.length())) {
-            if (isWhole(css, at, property)) {
-                int start = nextNotSplit(css, at + property.length() + 1);
-                int end = start;
-                while (end < css.length() && (css.charAt(end) == ' ' || !isSplit(css.charAt(end)))) {
-                    end = nextSplit(css, end);
-                }
-                return List.of(css.substring(Math.min(start, css.length()), Math.min(end, css.length())).strip().split(" +"));
-            }
+        int after = afterFirst(css, property);
+        if (after == -1) {
+            return List.of();
         }
-        return List.of();
+        int start = nextNotSplit(css, after);
+        int end = start;
+        while (end < css.length() && (css.charAt(end) == ' ' || !isSplit(css.charAt(end)))) {
+            end = nextSplit(css, end);
+        }
+        return List.of(css.substring(Math.min(start, css.length()), Math.min(end, css.length())).strip().split(" +"));
     }
 
-    /** The same after its last mention, which is what Moon+ takes for an image's size. */
+    /** One past the property's first mention and the character after it; -1 without one. */
+    private static int afterFirst(String css, String property) {
+        for (int at = css.indexOf(property); at != -1; at = css.indexOf(property, at + property.length())) {
+            if (isWhole(css, at, property)) {
+                return at + property.length() + 1;
+            }
+        }
+        return -1;
+    }
+
+    /** The first word after the property's last mention, which is what Moon+ takes for an image's size. */
     private static @Nullable String lastValue(String css, String property) {
         for (int at = css.lastIndexOf(property); at != -1; at = css.lastIndexOf(property, at - property.length())) {
             if (isWhole(css, at, property)) {

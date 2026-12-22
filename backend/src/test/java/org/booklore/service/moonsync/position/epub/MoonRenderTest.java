@@ -6,7 +6,7 @@ import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 
 import java.util.List;
-import java.util.OptionalInt;
+import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -43,7 +43,7 @@ class MoonRenderTest {
 
             @Override
             public MoonRender.ImageLine imageLine(MoonRender.Image image) {
-                return MoonChapterResources.imageLine(image, () -> OptionalInt.of(20));
+                return MoonChapterResources.imageLine(image, () -> Optional.of(new MoonChapterResources.ImageSize(20, 20)));
             }
         });
     }
@@ -530,7 +530,14 @@ class MoonRenderTest {
         @Test
         void aStyleOpenAtTheEndTakesTheLabelInAsMoonDoes() {
             MoonRendered rendered = MoonRender.render("<p>a</p><style/>", "[1/2]", TRIM, Rules.MOON, MoonRender.Resources.NONE);
-            assertThat(rendered.text()).doesNotContain("moon-piece");
+            // Its markup is the style's text by then, up to the label's own end tags.
+            assertThat(rendered.text()).isEqualTo("a\n<br/><span align=\"right\"><font color=#6060EE>[1/2]");
+        }
+
+        @Test
+        void anImageWithADuokanClassAndAnAltMayTakeTheLinesHeight() {
+            assertThat(moonWithSmallImages("<p>a<img class=\"duokan-image\" alt=\"\" src=\"i.png\"/>b</p>").inexactReason()).isPresent();
+            assertThat(moonWithSmallImages("<p>a<img class=\"duokan-image\" src=\"i.png\"/>b</p>").inexactReason()).isEmpty();
         }
 
         @Test
