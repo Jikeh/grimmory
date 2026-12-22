@@ -218,8 +218,7 @@ class MoonChapterTextDeviceTest {
             MoonRendered text = chapter.rendered(split);
             if (offset >= text.text().length() && text.inexactReason().isEmpty()) {
                 failures.add(capture.get("id").asString() + ": offset " + offset + " past the chunk's "
-                        + text.text().length() + " characters (exact up to " + text.exactLength() + ": "
-                        + text.inexactReason().orElse("exact") + ")");
+                        + text.text().length() + " characters, all of them exact");
             }
         }
         assertThat(failures).isEmpty();

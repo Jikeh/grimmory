@@ -743,6 +743,55 @@ class MoonRenderTest {
         }
 
         @Test
+        void whatIsStillOpenMovesWhenTheTextBeforeItIsHidden() {
+            // A hidden element that holds one of its own kind ends early, so its outer element ends while others are open.
+            String hidden = "<div style=\"display:none\">";
+            assertThat(moon(hidden + "aaaaaaaa<li style=\"text-align:center\"><div>k<nav hidden=\"hidden\"><nav></nav></nav></div>c"
+                    + "</li></div>dd").text()).isEqualTo("c\ndd");
+            MoonRendered rendered = moon("<p>before</p>" + hidden + "hidden text long enough<center><div>one"
+                    + "<ul style=\"display:none\"><li>two<ul><li>three</li></ul></li></ul></div>c</center>x</div>dd");
+            assertThat(rendered.text()).isEqualTo("before\nc\nx\ndd");
+            assertThat(rendered.inexactReason()).isEmpty();
+        }
+
+        @Test
+        void theLastOpenLinkDecidesAboutAPageNumberWhicheverEnds() {
+            assertThat(moon("<p>x</p><a id=\"page3\"><nav hidden=\"hidden\"><a><nav></nav></a></nav></a>").exactLength())
+                    .isEqualTo(moon("<p>x</p>").text().length());
+            assertThat(moon("<p>x</p><a id=\"page3\"><nav hidden=\"hidden\"><a><nav></nav></a></nav></a>").inexactReason())
+                    .isPresent();
+            assertThat(moon("<p>x</p><a><nav hidden=\"hidden\"><a id=\"page3\"><nav></nav></a></nav></a>").inexactReason())
+                    .isEmpty();
+        }
+
+        @Test
+        void aBreakAfterAnImageOfUnknownWidthMayStandBeforeWhatStartsThere() {
+            // Moon+ with the first image in its own line: "\n\uFFFC\n\uFFFCe".
+            MoonRendered aligned = moonWithSmallImages("<figure><img src=\"i.png\" style=\"width:3em\"/><center><br/>"
+                    + "<img src=\"i.png\"/></center>e</figure>");
+            assertThat(aligned.text()).isEqualTo("\n\uFFFC\n\uFFFC\ne");
+            assertThat(aligned.exactLength()).isEqualTo("\n\uFFFC\n\uFFFC".length());
+
+            String image = "<p>x</p><p><img src=\"i.png\"/>";
+            MoonRendered link = moon(image + "<a id=\"page3\"><br/></a>y</p>");
+            assertThat(link.exactLength()).isEqualTo("x\n\uFFFC\n".length());
+            assertThat(moon(image + "<a id=\"note\"><br/></a>y</p>").inexactReason()).isEmpty();
+            assertThat(moon(image + "<a id=\"page3\"><br/>z</a>y</p>").inexactReason()).isEmpty();
+        }
+
+        @Test
+        void anImageOfUnknownWidthStaysInDoubtWhereItsOwnBreakWouldNotBeAbsorbed() {
+            String hiddenBreak = "<p>x</p><div style=\"white-space:pre-wrap\"><img src=\"i.png\"/>"
+                    + "<aside><div style=\"display:none\"></div>\n</aside></div>B";
+            assertThat(moon(hiddenBreak, NO_TRIM).exactLength()).isLessThanOrEqualTo("x\n\n\uFFFC".length());
+            // A drop cap that is hidden again still keeps breaks away.
+            String dropCap = "<div><img src=\"i.png\"/><div style=\"display:none\"><blockquote style=\"float:left\">B"
+                    + "</blockquote></div></div><img src=\"j.png\" style=\"display:block\"/>";
+            assertThat(moon(dropCap).text()).isEqualTo("\uFFFC\uFFFC");
+            assertThat(moon(dropCap).exactLength()).isZero();
+        }
+
+        @Test
         void aSecondFloatAfterSomethingUncertainMakesTheDropCapUncertain() {
             MoonRendered rendered = moon("<p>x</p><p><span style=\"float:left\">T</span>here<img src=\"i.png\"/>y"
                     + "<span style=\"float:left\">z</span></p>");

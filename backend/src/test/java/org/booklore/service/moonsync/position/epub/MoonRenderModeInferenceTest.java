@@ -3,11 +3,15 @@ package org.booklore.service.moonsync.position.epub;
 import org.booklore.service.moonsync.position.epub.MoonRenderModeInference.Result;
 import org.booklore.service.moonsync.position.format.MoonAnnotationRecord;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
+import java.nio.file.Path;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -87,11 +91,12 @@ class MoonRenderModeInferenceTest {
 
     @Test
     void bookmarksAndDeletedRecordsAreNoEvidence() {
-        MoonAnnotationRecord bookmark = new MoonAnnotationRecord("1", "b.epub", "/b.epub", "/b.epub", 1, 0, 0, 0, 0,
+        MoonAnnotationRecord bookmark = new MoonAnnotationRecord("1", "b.epub", "/b.epub", "/b.epub", 1, 0, 0, 1, 0,
                 RECENT.toEpochMilli(), "Bookmark", "", "A", "0", "0", "0");
         MoonAnnotationRecord deleted = new MoonAnnotationRecord("0", "0", "0", "0", 1, 0, 0, 1, 0,
                 RECENT.toEpochMilli(), "", "", "A", "0", "0", MoonAnnotationRecord.DELETED_MARKER);
-        assertThat(infer(List.of(bookmark, deleted))).isEqualTo(new Result(MoonRenderMode.DEFAULT, false));
+        assertThat(infer(List.of(bookmark))).isEqualTo(new Result(MoonRenderMode.DEFAULT, false));
+        assertThat(infer(List.of(deleted))).isEqualTo(new Result(MoonRenderMode.DEFAULT, false));
     }
 
     @Test
@@ -138,8 +143,33 @@ class MoonRenderModeInferenceTest {
         }
     }
 
+    /** The text of a real chapter: Moon+'s first one here holds two spine files, and the highlight is in the second. */
+    @Test
+    void aHighlightIsComparedWithTheAssembledChapter(@TempDir Path dir) {
+        Map<String, String> files = new LinkedHashMap<>();
+        files.put("a.xhtml", "<html><body><p>A text</p></body></html>");
+        files.put("b.xhtml", "<html><body><p>B text</p><p>more</p></body></html>");
+        files.put("c.xhtml", "<html><body><p>C text</p></body></html>");
+        EpubPackage epub = EpubPackage.read(TestEpubs.epub(dir, TestEpubs.opf(true, files.keySet().toArray(String[]::new)),
+                TestEpubs.ncx(TestEpubs.navPoint("1", "A", "a.xhtml") + TestEpubs.navPoint("2", "C", "c.xhtml")), files));
+        MoonChapterAssembly assembly = MoonChapterAssembly.of(epub);
+        MoonRenderModeInference.ChunkText book = (chapter, split, mode) -> assembly.chapter(chapter)
+                .map(html -> MoonChapterText.of(html, epub, mode))
+                .filter(text -> split < text.chunkCount())
+                .map(text -> text.rendered(split).text());
+
+        MoonAnnotationRecord trimmed = at(0, "A text\n".length(), "B text\nmore".length(), "B text<BR>more");
+        assertThat(MoonRenderModeInference.infer(List.of(trimmed), book, NOW)).isEqualTo(new Result(TRIM, true));
+        MoonAnnotationRecord untrimmed = at(0, "A text\n\n".length(), "B text\n\nmore".length(), "B text<BR><BR>more");
+        assertThat(MoonRenderModeInference.infer(List.of(untrimmed), book, NOW)).isEqualTo(new Result(NO_TRIM, true));
+    }
+
     private static MoonAnnotationRecord at(long offset, int length, String text) {
-        return new MoonAnnotationRecord("1", "b.epub", "/b.epub", "/b.epub", 1, 0, offset, length, 0,
+        return at(1, offset, length, text);
+    }
+
+    private static MoonAnnotationRecord at(int chapter, long offset, int length, String text) {
+        return new MoonAnnotationRecord("1", "b.epub", "/b.epub", "/b.epub", chapter, 0, offset, length, 0,
                 RECENT.toEpochMilli(), "", "", text, "0", "0", "0");
     }
 

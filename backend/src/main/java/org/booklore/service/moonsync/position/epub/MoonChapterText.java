@@ -84,7 +84,10 @@ public final class MoonChapterText {
         });
     }
 
-    /** The spine file position of a Moon+ position, or empty for no such chunk or text Moon+ added itself. */
+    /**
+     * The spine file position of a Moon+ position, or empty for no such chunk or text Moon+ added itself. As in
+     * {@link #toMoon}, the offset is that of a character: for the end of a range, convert its last character and add one.
+     */
     public Optional<SpinePosition> toSpine(int split, int offset) {
         if (split < 0 || split >= chunks.size() || offset < 0) {
             return Optional.empty();
@@ -112,6 +115,10 @@ public final class MoonChapterText {
      * The Moon+ position of a spine file's plain offset, or empty when this chapter doesn't hold it. The end of the
      * chapter's text counts as held, so where one chapter ends and the next one starts in the same file, both answer:
      * a position that starts there is the next chapter's.
+     *
+     * <p>The offset is that of a character, the one a position starts at. For the end of a range (the offset after its
+     * last character) convert the last character and add one: between two paragraphs, the character after the end
+     * is past Moon+'s line break, or in another chunk or chapter.
      */
     public Optional<ChunkPosition> toMoon(int spineIndex, int offset) {
         for (int split = 0; split < chunks.size(); split++) {

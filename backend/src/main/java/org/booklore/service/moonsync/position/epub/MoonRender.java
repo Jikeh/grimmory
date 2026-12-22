@@ -21,7 +21,7 @@ import java.util.stream.Stream;
  * {@code .po}/{@code .an} offsets, mapped to the chunk's plain-text offsets ({@link MoonRendered}).
  *
  * <p>Moon+ cleans the chunk ({@code A.cleanHtml}: soft hyphens removed; with "trim blank space", newline runs after a
- * {@code >} and before a {@code <} removed; {@code A.deleteEndBreak}: line breaks and blanks at its end removed),
+ * {@code >} and before a {@code <} removed; {@code A.deleteEndBreak}: line breaks and blanks at its start and end removed),
  * parses it with TagSoup and builds its text in {@code HtmlToSpannedConverter}. This receives the same
  * events from the same parser ({@link MoonChunkParser}), with the plain offset of every character.
  *
@@ -356,6 +356,7 @@ public final class MoonRender {
             }
             redrawnFrom = -1;
         }
+        checkUnknownImage(); // a line break that is text comes on top of the image's own
         for (int i = 0; i < sb.length(); i++) {
             int stamp = sbStamps.get(i);
             if (stamp == MoonChunkParser.NO_PLAIN_TEXT) {
@@ -581,7 +582,7 @@ public final class MoonRender {
                 liStatement = false;
                 endBullet();
             }
-            case "a" -> endA(element);
+            case "a" -> endA();
             case "blockquote" -> handleBrSingle();
             default -> {
                 if (isHeader(tag)) {
@@ -712,6 +713,10 @@ public final class MoonRender {
         int from = afterBreaks(start);
         boolean afterImage = from > 1 && out.charAt(from - 1) == OBJECT_REPLACEMENT && out.charAt(from - 2) == '\n';
         if ((afterImage || !isEmptyText(out.substring(from))) && lastChar() != '\n') {
+            if (unknownImages.contains(start - 1) && from == out.length() - 1 && out.charAt(from) == OBJECT_REPLACEMENT) {
+                // When the image before has its own line, the breaks here are that line's: only an image is aligned.
+                markInexact(out.length(), UNKNOWN_IMAGE);
+            }
             handleBr2();
         }
     }
@@ -974,10 +979,21 @@ public final class MoonRender {
         }
     }
 
-    /** {@code endA}: an empty link without {@code href} whose id starts with "page" gets a print page number. */
-    private void endA(Element element) {
-        if (!links.isEmpty() && links.removeLast().start() == out.length() && !element.hasAttr("href")
-                && element.id().startsWith("page")) {
+    /**
+     * {@code endA}: an empty link without {@code href} whose id starts with "page" gets a print page number. The link is
+     * the last one Moon+ opened, whichever ends.
+     */
+    private void endA() {
+        if (links.isEmpty()) {
+            return;
+        }
+        OpenLink link = links.removeLast();
+        if (link.element().hasAttr("href") || !link.element().id().startsWith("page")) {
+            return;
+        }
+        // Line breaks right after an image that may have its own line may be that line's, and the link empty.
+        boolean mayBeEmpty = unknownImages.contains(link.start() - 1) && afterBreaks(link.start()) == out.length();
+        if (link.start() == out.length() || mayBeEmpty) {
             markInexact(out.length(), PAGE_BREAK);
         }
     }
@@ -1093,6 +1109,9 @@ public final class MoonRender {
     // --- shared: HtmlToSpannedConverter's line breaks ---
 
     private void handleP(@Nullable MoonCssStyle style, boolean block) {
+        if (afterDropCap) {
+            checkUnknownImage(); // no break is added here, but the image may have its own
+        }
         // An image with its own line has broken it already: outside a list, a paragraph's breaks end up the same.
         afterUnknownImage = false;
         int length = out.length();
@@ -1137,6 +1156,8 @@ public final class MoonRender {
         if (!afterDropCap) {
             redrawnFrom = -1;
             appendMoon('\n', cursor);
+        } else {
+            checkUnknownImage();
         }
     }
 
@@ -1194,6 +1215,9 @@ public final class MoonRender {
         // An image that may have a line of its own ends the text again when what came after it goes.
         afterUnknownImage = unknownImages.contains(out.length() - 1);
         dropCaps.removeIf(d -> d.start() >= from && d.end() <= to);
+        IntUnaryOperator moved = at -> at <= from ? at : Math.max(from, at - (to - from));
+        dropCaps.replaceAll(d -> new DropCap(moved.applyAsInt(d.start()), moved.applyAsInt(d.end())));
+        moveOpenSpans(moved);
         if (inexactAt > from && inexactAt != Integer.MAX_VALUE) {
             inexactAt = Math.max(from, inexactAt - (to - from));
         }
@@ -1218,11 +1242,16 @@ public final class MoonRender {
         System.arraycopy(characters.fromSource(), 0, fromSource, at, count);
         out.insert(at, characters.text());
         moveUnknownImages(image -> image < at ? image : image + count);
+        moveOpenSpans(start -> start > at ? start + count : start);
+    }
+
+    /** @param moved a start's new position */
+    private void moveOpenSpans(IntUnaryOperator moved) {
         for (List<OpenSpan> spans : List.of(hides, boxes, alignments, floats)) {
-            spans.replaceAll(s -> s.start() > at ? new OpenSpan(s.owner(), s.start() + count) : s);
+            spans.replaceAll(s -> new OpenSpan(s.owner(), moved.applyAsInt(s.start())));
         }
-        bullets.replaceAll(b -> b.start() > at ? new Bullet(b.aligned(), b.start() + count) : b);
-        links.replaceAll(l -> l.start() > at ? new OpenLink(l.element(), l.start() + count) : l);
+        bullets.replaceAll(b -> new Bullet(b.aligned(), moved.applyAsInt(b.start())));
+        links.replaceAll(l -> new OpenLink(l.element(), moved.applyAsInt(l.start())));
     }
 
     /** @param moved an image's new position, negative when it is gone */

@@ -140,7 +140,7 @@ readsync]
 `offset` counts characters in the text Moon+ renders for the chunk (its `Spanned` buffer), not raw HTML and not
 bytes. [decompiled `MRTextView`; readsync; device]
 
-- **Positions don't depend on display settings** (except after a padded table, below). The same text got the same
+- **Positions don't depend on display settings** (except after a padded table or an image of in-between width, below). The same text got the same
   position at the user's settings, at font 24 / line spacing 12 / margins 60, and in landscape, and highlights
   made at one setting land on the same words at the others. [device: pride `P1`/`I1` 396, `P2`/`I2` 0, `P3`/`I4` 934, `P5`/`L3` 2508,
   `L1` 1349 = "To-morrow" 1346 + 3] These settings do change the text [decompiled `A.java`]:
@@ -172,7 +172,7 @@ bytes. [decompiled `MRTextView`; readsync; device]
   `Rules.MOON` and checked against every probe of the three EPUB fixtures and every page start whose first words were noted
   (`MoonChapterTextDeviceTest`). [decompiled; device]
   - Cleaning: soft hyphens removed (a `&shy;` stays); with "trim blank space", newline runs right after a `>` and
-    right before a `<` removed; trailing `<br>`s and blanks, no-break and ideographic spaces included, removed
+    right before a `<` removed; blanks at the start, and trailing `<br>`s and blanks, no-break and ideographic spaces included, removed
     (`A.deleteEndBreak`; not from a text over 100,000 characters). A chunk is cleaned before the carried `<div>` is put
     in front of it, and again after. Then TagSoup parses the chunk. [decompiled]
   - TagSoup's reading of the markup moves offsets, so `MoonChunkParser` uses the same parser: the public TagSoup
@@ -200,8 +200,9 @@ bytes. [decompiled `MRTextView`; readsync; device]
     one U+FFFC for each `<img>` (with a `src`), SVG `<image>`, `<audio>`/`<video>` with a source; the `[n/N]`
     marker after a line break. Trailing blanks at the end of a chunk are trimmed; Moon+ then adds one line break if
     the chunk ends in the lines of a drop cap or in a border or background, which `MoonRender` leaves out.
-  - Without trimming (2016-era Moon+, readsync's nine 1984 highlights): the breaks of `<p>`, `<br>`, headings, tables,
-    `<nav>` and `<pre>` are unconditional and paragraphs are a blank line apart; those of lists, `<dt>`, `<blockquote>`,
+  - Without trimming (2016-era Moon+, readsync's nine 1984 highlights): the breaks of `<br>`,
+    `<nav>`, `</table>`, `</tr>`, `</dd>` and `</fieldset>` are unconditional; `<p>`, headings, `<table>`, `<pre>`, `<dl>`,
+    `</figure>` and `</figcaption>` bring the text to a blank line (nothing is added at its start or after two breaks); those of `<div>`, lists, `<dt>`, `<blockquote>`,
     block `<span>`s and media, and the one before a `<dd>`, `<figure>` or `<figcaption>`, are still added only where
     the text doesn't end in one. All nine land exactly under these rules too (`MoonRenderRealFixtureTest`). In 10.8 a
     paragraph with margins, padding, a border, a background or (with "indent paragraph" off) a `text-indent` would get
@@ -245,7 +246,7 @@ bytes. [decompiled `MRTextView`; readsync; device]
   whole chunk inexact):
   - A table of at least two rows with text in the first cell and at least two cells in its last row: Moon+ pads
     each first cell with no-break spaces up to the widest one's width, **measured with the screen's font**
-    (`dealTableContent`). Positions after such a table depend on the display settings, unlike everywhere else.
+    (`dealTableContent`). Positions after such a table depend on the display settings.
     Ulysses XV (a play set as one two-column table, 645,565 characters) and Pinocchio's glossary are such tables:
     the device's offsets after them are hundreds to thousands of characters past an unpadded count.
     [decompiled; device: ulysses `U6`, `U7`, `po-xv-chunk2-last-page`, pinocchio `po-end-of-book`]

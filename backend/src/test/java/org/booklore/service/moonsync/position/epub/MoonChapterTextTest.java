@@ -97,6 +97,14 @@ class MoonChapterTextTest {
     }
 
     @Test
+    void aRangesEndIsConvertedByItsLastCharacter() {
+        MoonChapterText text = chapter(0, Map.of("a.xhtml", "<html><body><p>First</p><p>Second</p></body></html>"), "");
+        assertThat(text.rendered(0).text()).isEqualTo("First\nSecond");
+        assertThat(text.toMoon(0, 4)).contains(new ChunkPosition(0, 4, true)); // so "First" ends at 5
+        assertThat(text.toMoon(0, 5)).contains(new ChunkPosition(0, 6, true)); // the character after it
+    }
+
+    @Test
     void aSplitChapterRestartsItsOffsetsInEachChunk() {
         String body = "<html><body><p>" + "x".repeat(MoonSplit.SPLIT_TRIGGER) + "</p><p>second</p></body></html>";
         MoonChapterText text = chapter(0, Map.of("big.xhtml", body), TestEpubs.navPoint("1", "Big", "big.xhtml")
