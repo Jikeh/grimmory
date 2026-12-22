@@ -48,13 +48,23 @@ public final class MoonChapterText {
         }
     }
 
+    /**
+     * Where a chunk's plain text comes from.
+     *
+     * @param sharedUntil the plain offset from which on a file has text that isn't in the chunk's plain text, because its
+     *                    markup reads differently cut out of the file (as a script, which Moon+ shows). Where that text
+     *                    is on either side is only known roughly, so nothing is exact from there on.
+     */
+    private record Origin(List<Span> spans, int sharedUntil) {
+    }
+
     private final ChapterHtml chapter;
     private final MoonRenderMode mode;
     private final MoonRender.Resources resources;
     private final IntFunction<String> spineContent;
     private final List<MoonSplit.Chunk> chunks;
     private final Map<Integer, MoonRendered> rendered = new HashMap<>();
-    private final Map<Integer, List<Span>> spans = new HashMap<>();
+    private final Map<Integer, Origin> origins = new HashMap<>();
     private final Map<Integer, WrittenText> files = new HashMap<>();
 
     private MoonChapterText(ChapterHtml chapter, MoonRenderMode mode, MoonRender.Resources resources,
@@ -96,23 +106,22 @@ public final class MoonChapterText {
         }
         MoonRendered text = rendered(split);
         int plain = text.toSource(offset);
-        boolean exact = text.isExactPlainOffset(offset);
+        boolean exact = text.isExactPlainOffset(offset) && plain < origin(split).sharedUntil();
         return spanAt(split, plain).filter(Span::mapped)
                 .map(span -> new SpinePosition(span.spineIndex(), span.spineStart() + plain - span.chunkStart(), exact));
     }
 
     /** The span of the chunk that holds the character at a plain offset; at the text's end, the last file's there. */
     private Optional<Span> spanAt(int split, int plain) {
-        List<Span> chunkSpans = spans(split);
+        List<Span> chunkSpans = origin(split).spans();
         return chunkSpans.stream().filter(span -> plain >= span.chunkStart() && plain < span.chunkEnd()).findFirst()
                 .or(() -> chunkSpans.reversed().stream().filter(span -> span.mapped() && plain == span.chunkEnd()).findFirst());
     }
 
     /**
      * The Moon+ position of a spine file's plain offset, or empty when this chapter doesn't hold it, or not as the same
-     * text. The end of the
-     * chapter's text counts as held, so where one chapter ends and the next one starts in the same file, both answer:
-     * a position that starts there is the next chapter's.
+     * text. The end of the chapter's text counts as held, so where one chapter ends and the next one starts in the same
+     * file, both answer: a position that starts there is the next chapter's.
      *
      * <p>The offset is that of a character, the one a position starts at. For the end of a range (the offset after its
      * last character) convert the last character and add one: between two paragraphs, the character after the end
@@ -127,11 +136,14 @@ public final class MoonChapterText {
 
     private Optional<ChunkPosition> find(int spineIndex, int offset, Predicate<Span> reaches) {
         for (int split = 0; split < chunks.size(); split++) {
-            for (Span span : spans(split)) {
+            Origin origin = origin(split);
+            for (Span span : origin.spans()) {
                 if (span.mapped() && span.spineIndex() == spineIndex && offset >= span.spineStart() && reaches.test(span)) {
                     MoonRendered text = rendered(split);
-                    int moon = text.toMoon(span.chunkStart() + offset - span.spineStart());
-                    return Optional.of(new ChunkPosition(split, moon, text.isExactCharacter(moon)));
+                    int plain = span.chunkStart() + offset - span.spineStart();
+                    int moon = text.toMoon(plain);
+                    boolean exact = text.isExactCharacter(moon) && plain < origin.sharedUntil();
+                    return Optional.of(new ChunkPosition(split, moon, exact));
                 }
             }
         }
@@ -140,12 +152,12 @@ public final class MoonChapterText {
 
     /** Where the chapter's text of a spine file ends, {@code -1} without any of that file. */
     private int end(int spineIndex) {
-        return IntStream.range(0, chunks.size()).boxed().flatMap(split -> spans(split).stream())
+        return IntStream.range(0, chunks.size()).boxed().flatMap(split -> origin(split).spans().stream())
                 .filter(span -> span.spineIndex() == spineIndex).mapToInt(Span::spineEnd).max().orElse(-1);
     }
 
-    private List<Span> spans(int split) {
-        return spans.computeIfAbsent(split, this::buildSpans);
+    private Origin origin(int split) {
+        return origins.computeIfAbsent(split, this::findOrigin);
     }
 
     /**
@@ -154,29 +166,35 @@ public final class MoonChapterText {
      * out of its file) maps to no file rather than to a guess. A piece without text is a place in its file all the
      * same.
      */
-    private List<Span> buildSpans(int split) {
+    private Origin findOrigin(int split) {
         MoonSplit.Chunk chunk = chunks.get(split);
         WrittenText chunkText = new WrittenText(MoonChunkParser.BODY + chunk.html());
         int sliceStart = MoonChunkParser.BODY.length() + chunk.carried().length();
         int sliceEnd = MoonChunkParser.BODY.length() + chunk.html().length();
         List<Span> found = new ArrayList<>();
+        int sharedUntil = Integer.MAX_VALUE;
         for (MappedHtml.Piece piece : chapter.pieces()) {
             int from = Math.max(piece.at(), chunk.rawStart());
             int to = Math.min(Math.min(piece.end(), chunk.rawEnd()), chunk.rawStart() + sliceEnd - sliceStart);
             if (from < to && !piece.synthetic()) {
                 WrittenText file = files.computeIfAbsent(piece.spineIndex(), i -> new WrittenText(spineContent.apply(i)));
                 int fileFrom = piece.sourceStart() + from - piece.at();
-                addSpans(found, piece.spineIndex(), chunkText, chunkText.position(sliceStart + from - chunk.rawStart()),
-                        chunkText.position(sliceStart + to - chunk.rawStart()), file, file.position(fileFrom));
+                int chunkFrom = chunkText.position(sliceStart + from - chunk.rawStart());
+                int chunkTo = chunkText.position(sliceStart + to - chunk.rawStart());
+                List<Span> shared = sharedText(piece.spineIndex(), chunkText, chunkFrom, chunkTo, file, file.position(fileFrom));
+                sharedUntil = Math.min(sharedUntil, sharedUntil(shared, chunkText.plainOffsetFrom(chunkFrom), file,
+                        file.position(fileFrom), file.position(fileFrom) + chunkTo - chunkFrom));
+                found.addAll(shared);
             }
         }
         found.sort(Comparator.comparingInt(Span::chunkStart));
-        return withoutGaps(found, chunkText.text().length());
+        return new Origin(withoutGaps(found, chunkText.text().length()), sharedUntil);
     }
 
     /** The text written in {@code [from, to)} of the chunk, which is a copy of the file's HTML from {@code fileFrom} on. */
-    private static void addSpans(List<Span> spans, int spineIndex, WrittenText chunk, int from, int to,
-                                 WrittenText file, int fileFrom) {
+    private static List<Span> sharedText(int spineIndex, WrittenText chunk, int from, int to,
+                                         WrittenText file, int fileFrom) {
+        List<Span> spans = new ArrayList<>();
         int shift = fileFrom - from;
         List<WrittenText.Stretch> written = chunk.writtenIn(from, to);
         if (written.isEmpty()) {
@@ -198,6 +216,33 @@ public final class MoonChapterText {
                 }
             }
         }
+        return spans;
+    }
+
+    /**
+     * @param shared   the text of the file's {@code [fileFrom, fileTo)} that the chunk has too, as it is written
+     * @param chunkEnd where the chunk's text before it ends
+     * @return where the chunk's text ends before the first text that only the file has
+     */
+    private static int sharedUntil(List<Span> shared, int chunkEnd, WrittenText file, int fileFrom, int fileTo) {
+        int next = 0;
+        int before = chunkEnd;
+        for (WrittenText.Stretch stretch : file.writtenIn(fileFrom, fileTo)) {
+            int at = file.plainOffset(stretch, Math.max(stretch.start(), fileFrom));
+            int end = file.plainOffset(stretch, Math.min(stretch.end(), fileTo));
+            for (; next < shared.size() && shared.get(next).spineStart() >= at && shared.get(next).spineEnd() <= end; next++) {
+                Span span = shared.get(next);
+                if (!file.text().substring(at, span.spineStart()).isBlank()) {
+                    return before;
+                }
+                at = span.spineEnd();
+                before = span.chunkEnd();
+            }
+            if (!file.text().substring(at, end).isBlank()) {
+                return before;
+            }
+        }
+        return Integer.MAX_VALUE;
     }
 
     /** Spans in order, joined where one goes on where the last one ended, with the text in none as {@code NO_FILE}. */

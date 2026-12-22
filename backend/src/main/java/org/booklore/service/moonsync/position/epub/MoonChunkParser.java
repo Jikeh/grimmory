@@ -33,8 +33,10 @@ import static org.jsoup.parser.Parser.unescapeEntities;
  * <p>The two are tied together by source position. Before each piece of plain text, a processing instruction holding
  * the piece's number goes into TagSoup's input: it is reported in its place and changes nothing else, because TagSoup
  * ends its current text at every tag and every {@code &}, which is where pieces start. The characters that follow it
- * are then checked one by one against the piece. Where the parsers read different characters, the handler is told that
- * the text is no longer certain.
+ * are then checked one by one against the piece. The handler is told where the text is no longer certain:
+ * where the parsers read different characters, where TagSoup reads text that is in no piece, and where it reads a number
+ * as part of something else, which it may have ended early. It is also told where in the plain text a piece belongs that
+ * didn't come as expected.
  */
 final class MoonChunkParser {
 
@@ -54,8 +56,14 @@ final class MoonChunkParser {
         /** How many plain characters precede whatever comes next. */
         void plainOffset(int offset);
 
-        /** What comes next may not be Moon+'s text. */
+        /** What comes next may not be the plain text. */
         void uncertain(String reason);
+
+        /** What comes next may not be Moon+'s text either, which may have ended already. */
+        void unknown(String reason);
+
+        /** The plain text at this offset came as something else, or didn't come. */
+        void misplaced(int offset);
     }
 
     static final int NO_PLAIN_TEXT = 0;
@@ -84,6 +92,58 @@ final class MoonChunkParser {
                 return RACE;
             }
             return UNKNOWN_ENTITIES.contains(name) ? 0 : super.getEntity(name);
+        }
+    }
+
+    /** Reports a piece's number that is read as part of something else. */
+    private static final class MarkedParser extends Parser {
+
+        private final Runnable misread;
+
+        MarkedParser(Runnable misread) {
+            this.misread = misread;
+        }
+
+        private void check(char[] buffer, int offset, int length) {
+            if (new String(buffer, offset, length).contains(PIECE)) {
+                misread.run();
+            }
+        }
+
+        @Override
+        public void gi(char[] buffer, int offset, int length) throws SAXException {
+            check(buffer, offset, length);
+            super.gi(buffer, offset, length);
+        }
+
+        @Override
+        public void aname(char[] buffer, int offset, int length) throws SAXException {
+            check(buffer, offset, length);
+            super.aname(buffer, offset, length);
+        }
+
+        @Override
+        public void aval(char[] buffer, int offset, int length) throws SAXException {
+            check(buffer, offset, length);
+            super.aval(buffer, offset, length);
+        }
+
+        @Override
+        public void etag(char[] buffer, int offset, int length) throws SAXException {
+            check(buffer, offset, length);
+            super.etag(buffer, offset, length);
+        }
+
+        @Override
+        public void decl(char[] buffer, int offset, int length) throws SAXException {
+            check(buffer, offset, length);
+            super.decl(buffer, offset, length);
+        }
+
+        @Override
+        public void cmnt(char[] buffer, int offset, int length) throws SAXException {
+            check(buffer, offset, length);
+            super.cmnt(buffer, offset, length);
         }
     }
 
@@ -119,8 +179,8 @@ final class MoonChunkParser {
         if (parsed.untracked) {
             handler.uncertain("text the HTML parser moved");
         }
-        Parser parser = new Parser();
-        parser.setContentHandler(parsed.new Events(handler));
+        Parser parser = new MarkedParser(() -> handler.unknown("markup that ends elsewhere for Moon+"));
+        parser.setContentHandler(parsed.new Events(handler, chunk.partLabel()));
         try {
             parser.setProperty(Parser.schemaProperty, new MoonSchema());
             parser.parse(new InputSource(new StringReader(parsed.withPieceMarkers(kept, chunk.partLabel()))));
@@ -314,46 +374,78 @@ final class MoonChunkParser {
     private final class Events extends DefaultHandler {
 
         private final Handler handler;
+        private final @Nullable String partLabel;
         private final Deque<Element> open = new ArrayDeque<>();
         private @Nullable Piece piece;
         /** How many of the piece's characters have come. */
         private int read;
-        /** Text in no piece, held back until all of it is there: TagSoup may cut it anywhere. */
-        private final List<String> unknownText = new ArrayList<>();
+        /** The piece to come next. */
+        private int next;
+        /** Whether text that is in no piece would be unexpected: not after an uncertain start. */
+        private boolean tracked = true;
+        private boolean insideScript;
+        /** A script's text, held back until all of it is there: TagSoup may cut it anywhere. */
+        private final List<String> scriptText = new ArrayList<>();
 
-        Events(Handler handler) {
+        Events(Handler handler, @Nullable String partLabel) {
             this.handler = handler;
+            this.partLabel = partLabel;
         }
 
         @Override
         public void processingInstruction(String target, String data) {
-            passUnknownText();
+            passScript();
             if (!target.equals(PIECE)) {
                 return;
             }
-            if (piece != null && !piece.text().substring(read).isBlank()) {
-                handler.uncertain("text that is markup to Moon+");
-            }
-            piece = pieces.get(Integer.parseInt(data.strip()));
-            read = 0;
+            leavePiece();
+            int number = Integer.parseInt(data.strip());
+            skipTo(number);
+            next = number + 1;
+            piece = pieces.get(number);
+            tracked = !piece.uncertain();
             handler.plainOffset(piece.text().isEmpty() ? piece.plainEnd() : piece.plainStart());
             if (piece.uncertain()) {
                 handler.uncertain("text the HTML parser reads differently");
+                handler.misplaced(piece.plainStart());
+            }
+        }
+
+        @Override
+        public void endDocument() {
+            passScript();
+            leavePiece();
+            skipTo(pieces.size());
+        }
+
+        private void leavePiece() {
+            if (piece != null && !piece.text().substring(read).isBlank()) {
+                handler.uncertain("text that is markup to Moon+");
+                handler.misplaced(reached());
+            }
+            piece = null;
+            read = 0;
+        }
+
+        /** The numbers before this one were read as part of something else. */
+        private void skipTo(int number) {
+            for (Piece skipped : pieces.subList(next, number)) {
+                if (skipped.uncertain() || !skipped.text().isBlank()) {
+                    handler.misplaced(skipped.plainStart());
+                }
             }
         }
 
         @Override
         public void startElement(String uri, String localName, String qName, Attributes attributes) {
-            passUnknownText();
+            passScript();
             String tag = localName.toLowerCase(Locale.ROOT);
-            if (tag.equals("script") || tag.equals("style")) {
-                piece = null; // its text is in no piece
+            if (isScript(tag)) {
+                leavePiece();
+                insideScript = true;
             }
             Element element = new Element(tag);
             for (int i = 0; i < attributes.getLength(); i++) {
-                if (attributes.getQName(i).contains(PIECE) || attributes.getValue(i).contains(PIECE)) {
-                    handler.uncertain("a tag that ends elsewhere for Moon+");
-                }
                 element.attr(attributes.getQName(i), attributes.getValue(i));
             }
             open.push(element);
@@ -362,15 +454,23 @@ final class MoonChunkParser {
 
         @Override
         public void endElement(String uri, String localName, String qName) {
-            passUnknownText();
-            handler.endElement(localName.toLowerCase(Locale.ROOT), open.pop());
+            passScript();
+            String tag = localName.toLowerCase(Locale.ROOT);
+            if (isScript(tag)) {
+                insideScript = false;
+            }
+            handler.endElement(tag, open.pop());
+        }
+
+        private static boolean isScript(String tag) {
+            return tag.equals("script") || tag.equals("style");
         }
 
         @Override
         public void characters(char[] ch, int start, int length) {
             String text = new String(ch, start, length);
-            if (piece == null) {
-                unknownText.add(text);
+            if (insideScript) {
+                scriptText.add(text);
                 return;
             }
             handler.characters(text, stamps(text));
@@ -381,40 +481,50 @@ final class MoonChunkParser {
          * TagSoup misses the end of a script after a {@code <} or an unfinished end tag, and then reads everything
          * that follows as its text, the numbers of the pieces included.
          */
-        private void passUnknownText() {
-            if (String.join("", unknownText).contains(PIECE)) {
-                handler.uncertain("a script that doesn't end for Moon+");
+        private void passScript() {
+            if (String.join("", scriptText).contains(PIECE)) {
+                handler.unknown("a script that doesn't end for Moon+");
             }
-            unknownText.forEach(text -> handler.characters(text, stamps(text)));
-            unknownText.clear();
+            scriptText.forEach(text -> handler.characters(text, new int[text.length()]));
+            scriptText.clear();
         }
 
         /** TagSoup's name for whitespace where the open element can't hold text: Moon+ ignores it. */
         @Override
         public void ignorableWhitespace(char[] ch, int start, int length) {
-            passUnknownText();
+            passScript();
             stamps(new String(ch, start, length));
             passRead();
         }
 
         private int[] stamps(String text) {
             int[] stamps = new int[text.length()];
-            for (int i = 0; piece != null && i < stamps.length && read < piece.text().length(); i++) {
+            int i = 0;
+            for (; piece != null && i < stamps.length && read < piece.text().length(); i++) {
                 if (piece.text().charAt(read) != text.charAt(i)) {
                     handler.uncertain("a character reference Moon+ reads differently");
+                    handler.misplaced(reached());
                     read = piece.text().length();
+                    tracked = false;
                     break;
                 }
                 stamps[i] = piece.stamps()[read++];
+            }
+            if (tracked && !text.substring(i).isBlank() && !text.equals(partLabel)) {
+                handler.unknown("text only Moon+'s parser reads");
             }
             return stamps;
         }
 
         private void passRead() {
             if (piece != null) {
-                handler.plainOffset(read == piece.text().length() ? piece.plainEnd()
-                        : Math.max(piece.plainStart(), read == 0 ? 0 : piece.stamps()[read - 1]));
+                handler.plainOffset(reached());
             }
+        }
+
+        private int reached() {
+            return read == piece.text().length() ? piece.plainEnd()
+                    : Math.max(piece.plainStart(), read == 0 ? 0 : piece.stamps()[read - 1]);
         }
     }
 }

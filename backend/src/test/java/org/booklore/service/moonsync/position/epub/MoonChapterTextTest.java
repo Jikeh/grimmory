@@ -3,6 +3,8 @@ package org.booklore.service.moonsync.position.epub;
 import org.booklore.service.moonsync.position.epub.MoonChapterText.ChunkPosition;
 import org.booklore.service.moonsync.position.epub.MoonChapterText.SpinePosition;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.junit.jupiter.api.io.TempDir;
 
 import java.nio.file.Path;
@@ -188,6 +190,49 @@ class MoonChapterTextTest {
             assertThat(text.toMoon(0, loose)).map(ChunkPosition::exact).contains(false);
         }
         assertThat(text.toSpine(0, text.rendered(0).text().indexOf("Loose"))).map(SpinePosition::exact).contains(false);
+    }
+
+    /** The parsers read the loose text differently too, so the move can't be seen from its characters. */
+    @ParameterizedTest
+    @ValueSource(strings = {
+            "<table><tr><td>Cell</td></tr>I <3 you</table>",
+            "<table><tr><td>Cell</td></tr><p>I <3 you</p></table>",
+            "<table><tr><td>Cell</td></tr>&COPY; 2010</table>",
+            "<table><tr><td>Cell</td></tr><xmp>a &amp; b</xmp></table>",
+            "<table><tr>&COPY; 2010<td>Cell</td></tr></table>"})
+    void looseTextTheParsersReadDifferentlyIsNotExact(String table) {
+        MoonChapterText text = chapter(0, Map.of("a.xhtml",
+                "<html><body><p>Before</p>" + table + "<p>Next.</p></body></html>"), "");
+        assertThat(text.toMoon(0, 5)).contains(new ChunkPosition(0, 5, true));
+        assertThat(text.toMoon(0, 6)).map(ChunkPosition::exact).contains(false);
+    }
+
+    /** Only TagSoup knows CDATA sections in HTML, and only Moon+'s reads on after {@code ]]]>}. */
+    @ParameterizedTest
+    @ValueSource(strings = {"<![CDATA[x>y]]>", "<![CDATA[b]]]>", "<![CDATA[b]]>", "<![>l", "<![> <img src=\"x.png\"/>"})
+    void nothingAfterTextOnlyMoonsParserReadsIsExact(String markup) {
+        MoonChapterText text = chapter(0, Map.of("a.xhtml", "<html><body><p>a</p>" + markup + "<p>bcd</p></body></html>"), "");
+        assertThat(text.toMoon(0, 0)).contains(new ChunkPosition(0, 0, true));
+        for (int moon = 1; moon < text.rendered(0).text().length(); moon++) {
+            assertThat(text.toSpine(0, moon).filter(SpinePosition::exact)).isEmpty();
+        }
+        assertThat(text.toMoon(0, 1)).map(ChunkPosition::exact).contains(false);
+    }
+
+    /** In the whole file all of it is the text area's text; the second chapter alone has a script, which Moon+ shows. */
+    @Test
+    void aScriptThatIsTextInItsFileIsNotExact() {
+        Map<String, String> files = Map.of("a.xhtml",
+                "<html><body><p>one</p><textarea>two<p id=\"x\">three</p><script>four</script></body></html>");
+        MoonChapterText text = chapter(1, files,
+                TestEpubs.navPoint("1", "A", "a.xhtml") + TestEpubs.navPoint("2", "B", "a.xhtml#x"));
+        int four = text.rendered(0).text().indexOf("four");
+        assertThat(four).isPositive();
+        String plain = TestEpubs.plainText(files.get("a.xhtml"));
+        assertThat(text.toSpine(0, text.rendered(0).text().indexOf("three"))).map(SpinePosition::offset).contains(plain.indexOf("three"));
+        for (int moon = four; moon < four + 4; moon++) {
+            assertThat(text.toSpine(0, moon).filter(SpinePosition::exact)).isEmpty();
+        }
     }
 
     /** Where Moon+ only inserts something, the uncertain text's first character still is the plain text's next one. */

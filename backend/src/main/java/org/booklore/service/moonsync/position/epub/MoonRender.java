@@ -50,9 +50,9 @@ import java.util.function.IntUnaryOperator;
  * or may not get its own line (wider than a third of the page or not) where that changes the text, floated images,
  * the label Moon+ puts after an image on the web, and, without trimming, paragraphs and empty elements with a margin,
  * padding, border, background or (with "indent paragraph" off) an indent.
- * The same goes for markup that TagSoup and the HTML parser behind the plain offsets read differently, and for text in
- * a table outside its cells: an HTML parser puts it in front of the table, so nothing is certain from the table's first
- * text on.
+ * The same goes for markup that TagSoup and the HTML parser behind the plain offsets read differently, for text only
+ * TagSoup reads (a CDATA section's), and for text in a table outside its cells: an HTML parser puts it in front of the
+ * table, so nothing is certain from the table's first text on.
  * The one line break Moon+ may leave at the very end of a chunk (after a drop cap, a border or a background) is not
  * in the text either; nothing comes after it.
  * Stylesheets and images are the book's, looked up through {@link Resources}.
@@ -167,6 +167,8 @@ public final class MoonRender {
     private @Nullable String inexactReason;
     /** From where on the plain offsets aren't certain either: the two parsers read different text. */
     private int misreadAt = Integer.MAX_VALUE;
+    /** The first plain offset whose character isn't where the plain text has it. */
+    private int misplacedFrom = Integer.MAX_VALUE;
 
     // HtmlToSpannedConverter's state.
     private boolean ignoreStart;
@@ -326,18 +328,31 @@ public final class MoonRender {
 
                     @Override
                     public void uncertain(String reason) {
-                        markInexact(out.length(), reason);
-                        misreadAt = Math.min(misreadAt, out.length());
+                        markMisread(out.length(), reason);
+                    }
+
+                    @Override
+                    public void unknown(String reason) {
+                        markMisread(endWithoutBlanks(), reason);
+                    }
+
+                    @Override
+                    public void misplaced(int offset) {
+                        misplacedFrom = Math.min(misplacedFrom, offset);
                     }
                 });
-        // convert(): trailing blanks are deleted.
+        delete(endWithoutBlanks(), out.length()); // convert()
+        cursor = plainLength;
+        return result();
+    }
+
+    /** Where the text ends when Moon+ has deleted its trailing blanks. */
+    private int endWithoutBlanks() {
         int end = out.length();
         while (end > 0 && isEmptyChar(out.charAt(end - 1))) {
             end--;
         }
-        delete(end, out.length());
-        cursor = plainLength;
-        return result();
+        return end;
     }
 
     /** {@code HtmlToSpannedConverter.characters}; {@code stamps} as {@link MoonChunkParser.Handler#characters}. */
@@ -1352,10 +1367,16 @@ public final class MoonRender {
         }
     }
 
+    private void markMisread(int at, String reason) {
+        markInexact(at, reason);
+        misreadAt = Math.min(misreadAt, at);
+    }
+
     private MoonRendered result() {
         String text = out.toString();
         if (rules == Rules.MOON) {
             int[] keys = ascendingKeys();
+            markMisplacedText(keys);
             int exact = Math.min(inexactAt, text.length());
             return MoonRendered.withKeys(text, cursor, keys, exact, misreadAt > exact, Optional.ofNullable(inexactReason));
         }
@@ -1371,31 +1392,40 @@ public final class MoonRender {
                 Optional.ofNullable(inexactReason));
     }
 
-    /**
-     * {@link MoonRendered}'s key of each character. They go back where Moon+ shows text that an HTML parser moved in front
-     * of its table: nothing is certain then from the first character that comes after that text for the parser.
-     */
+    /** {@link MoonRendered}'s key of each character. Where they would go back, the furthest one so far stands. */
     private int[] ascendingKeys() {
-        // A plain character read as the s-th has stamp s; one Moon+ inserted after c plain characters, stamp c.
         int[] keys = new int[out.length()];
         int furthest = -1;
-        int movedKey = Integer.MAX_VALUE;
         for (int i = 0; i < keys.length; i++) {
-            int key = fromSource[i] ? 2 * (stamps[i] - 1) : 2 * stamps[i] - 1;
-            if (fromSource[i] && key < furthest) {
-                movedKey = Math.min(movedKey, key);
-            }
-            furthest = Math.max(furthest, key);
+            furthest = Math.max(furthest, key(i));
             keys[i] = furthest;
         }
-        for (int i = 0; i < keys.length && movedKey != Integer.MAX_VALUE; i++) {
-            if (keys[i] > movedKey) {
-                markInexact(i, "text in a table outside its cells");
-                misreadAt = Math.min(misreadAt, i);
-                break;
+        return keys;
+    }
+
+    /** A plain character read as the s-th has stamp s; one Moon+ inserted after c plain characters, stamp c. */
+    private int key(int index) {
+        return fromSource[index] ? 2 * (stamps[index] - 1) : 2 * stamps[index] - 1;
+    }
+
+    /**
+     * An HTML parser moves the text in a table outside its cells in front of the table; Moon+ shows it where it is
+     * written. Nothing is certain then from the first character that comes after that text for the parser. The same goes
+     * for text that Moon+ reads differently, wherever it shows it.
+     */
+    private void markMisplacedText(int[] keys) {
+        long misplaced = 2L * misplacedFrom;
+        for (int i = 0; i < keys.length; i++) {
+            if (fromSource[i] && key(i) < keys[i]) {
+                misplaced = Math.min(misplaced, key(i));
             }
         }
-        return keys;
+        for (int i = 0; i < keys.length; i++) {
+            if (keys[i] > misplaced) {
+                markMisread(i, "text Moon+ has in another place");
+                return;
+            }
+        }
     }
 
     // --- helpers ---

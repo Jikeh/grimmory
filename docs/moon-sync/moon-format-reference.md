@@ -184,7 +184,8 @@ bytes. [decompiled `MRTextView`; readsync; device]
     in front of it, and again after. Then TagSoup parses the chunk. [decompiled]
   - TagSoup's reading of the markup moves offsets, so `MoonChunkParser` uses the same parser: the public TagSoup
     1.2.1, corrected where Moon+'s copy differs (30 entities it doesn't know, such as `&COPY;` and `&LT;`, stay as
-    written; it knows `&race;`; `<noscript>` is a plain block). Its events are the same as those of Moon+'s copy on all 7,923 chunks of a
+    written; it knows `&race;`; `<noscript>` is a plain block; for Moon+ `]]]>` doesn't end a CDATA section, which is
+    the only difference between the two scanners' state tables). Its events are the same as those of Moon+'s copy on all 7,923 chunks of a
     160-book library. What differs from an HTML5 parser, and so from the browser's text:
     - Text arrives in pieces: one ends at every tag and every `&`, and after some 180 characters.
     - A reference to a control character (`&#13;`, `&#10;`, `&#9;`) gives nothing.
@@ -276,8 +277,11 @@ bytes. [decompiled `MRTextView`; readsync; device]
       its line. It is taken to have its own, as it does upright (pride's cover, 501 pixels). [decompiled; device: `P0a`]
   - Text that Moon+ and an HTML5 parser read differently, since the plain offsets come from the latter: named
     references only one of them knows, a `<` that is text to one and a tag to the other, a `<script>` or `<style>` that
-    ends elsewhere, text after `</body>`, and text in a table outside its cells (an HTML parser puts it in
+    ends elsewhere, text after `</body>`, text only Moon+'s parser reads (a CDATA section's: a comment to an HTML
+    parser), and text in a table outside its cells (an HTML parser puts it in
     front of the table, so this starts at the table's first text). [decompiled]
+  - Text a file has at a place where its chapter, parsed alone as Moon+ does, has a script or nothing: a chapter that
+    starts inside an unclosed `<textarea>` or `<title>` (`MoonChapterText`).
 - **Offsets ↔ plain text** (`MoonRendered`): a plain offset maps to the rendered position of that character, past
   the line breaks Moon+ inserted before it; a rendered offset on an inserted character maps to the next plain
   character. readsync's table maps a paragraph's first character to the break before it, one short.
