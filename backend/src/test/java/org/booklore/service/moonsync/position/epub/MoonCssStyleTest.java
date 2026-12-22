@@ -20,7 +20,8 @@ class MoonCssStyleTest {
 
     @ParameterizedTest
     @ValueSource(strings = {"margin: 0", "margin-top: 1em", "padding-left: 5px", "border: 1px solid", "background: red",
-            "border-style: solid", "border-top-style:solid", "border-style: none solid", "border-style: 0", "border-top: 1px 0", "border-width: 0 1px", "border: inherit",
+            "border-style: solid", "border-top-style:solid", "border-style: none solid", "border-style: 0",
+            "border-top: 1px 0", "border-width: 0 1px", "border: inherit",
             "border-bottom-width:2px", "background-image: none", "background-image: url(a b.png)",
             "background: none repeat scroll 0 0 #fff", "background:url(a.png)"})
     void marginsPaddingBordersAndBackgroundsMakeABox(String css) {

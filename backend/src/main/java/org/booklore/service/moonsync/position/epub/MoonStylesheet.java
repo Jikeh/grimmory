@@ -282,7 +282,8 @@ final class MoonStylesheet {
                     }
                 }
                 for (String name : names) {
-                    if (!name.isEmpty() && (parentFits(text.indexOf(open + "." + name + " "), text, tag, className, i, last, openTags, openClasses)
+                    if (!name.isEmpty() && (parentFits(text.indexOf(open + "." + name + " "), text, tag, className, i, last,
+                            openTags, openClasses)
                             || parentFits(wordStart(text, "." + name + " "), text, tag, className, i, last, openTags, openClasses))) {
                         return true;
                     }

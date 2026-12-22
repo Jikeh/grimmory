@@ -19,8 +19,8 @@ import static org.assertj.core.api.Assumptions.assumeThat;
 /**
  * Moon+'s rendered text against the device fixtures (Moon+ 10.8 on a real phone, ticket 00b): every probe's
  * highlighted text sits at exactly its captured (chapter, split, position, length), and every {@code .po} page start
- * whose first words were noted is where the page began (the others only have to lie in their chunk). Books that aren't committed run when {@code MOON_LOCAL_BOOKS} holds them and are reported
- * as skipped otherwise.
+ * whose first words were noted is where the page began (the others only have to lie in their chunk). Books that aren't
+ * committed run when {@code MOON_LOCAL_BOOKS} holds them and are reported as skipped otherwise.
  */
 class MoonChapterTextDeviceTest {
 

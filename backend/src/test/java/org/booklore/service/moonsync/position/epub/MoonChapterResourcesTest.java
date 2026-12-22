@@ -167,6 +167,27 @@ class MoonChapterResourcesTest {
         assertThat(MoonChapterResources.isImageOnly("<p><img src=\"x.png\"/></p>" + " ".repeat(600))).isFalse();
     }
 
+    @Test
+    void anImageOnlyChapterIsCertainUnlessItsOneCharacterFollowsTheImage() {
+        assertThat(render("", "<p><img src=\"x.png\"/> </p>").inexactReason()).isEmpty();
+        assertThat(render("", "<p>a<img src=\"x.png\"/></p>").inexactReason()).isEmpty();
+        assertThat(render("", "<p><img src=\"x.png\"/>a</p>").exactLength()).isZero();
+        assertThat(render("", "<p><img src=\"x.png\"/><span style=\"display:none\"> </span></p>").exactLength()).isZero();
+        assertThat(render("", "<img src=\"x.png\"/><hr/>a").exactLength()).isZero();
+    }
+
+    @Test
+    void aPlayerGetsALineOfItsOwnUnlessTheChapterIsAnImageOnly() {
+        assertThat(render("", "<div><img src=\"x.png\" alt=\"\"/><audio src=\"a.mp3\"></audio></div>").text())
+                .isEqualTo("\uFFFC\uFFFC");
+        assertThat(render("", "<audio src=\"a.mp3\"></audio><p><img src=\"x.png\"/></p>").text()).isEqualTo("\uFFFC\n\uFFFC");
+        assertThat(render("", "<p>text</p><video><source src=\"a.mp4\"/></video><p>b</p>").text())
+                .isEqualTo("text\n\uFFFC\nb");
+        assertThat(render("", "<p>text<audio alt=\"nobreak\" src=\"a.mp3\"></audio>b</p>").text()).isEqualTo("text\uFFFCb");
+        assertThat(render("", "<p>text<audio alt=\"nobreak\" style=\"display:block\" src=\"a.mp3\"></audio>b</p>").text())
+                .isEqualTo("text\n\uFFFC\nb");
+    }
+
     // --- imageLine by itself ---
 
     private static ImageLine line(String style, String parent, OptionalInt width) {

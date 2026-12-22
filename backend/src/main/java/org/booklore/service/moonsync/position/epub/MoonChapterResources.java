@@ -58,7 +58,8 @@ final class MoonChapterResources implements MoonRender.Resources {
 
     /**
      * The stylesheets of the files the chapter's text comes from. Moon+ also reads those of the chapter's own file when
-     * its title stands in for its text ({@code getCSS}); only one that hides or floats a heading would matter there.
+     * its title stands in for text whose id isn't found ({@code getChapterTextWithIDTag}, {@code getCSS}); only one that
+     * hides or floats a heading would matter there.
      */
     static MoonChapterResources of(ChapterHtml chapter, EpubPackage epub) {
         List<String> links = new ArrayList<>();
@@ -106,6 +107,11 @@ final class MoonChapterResources implements MoonRender.Resources {
             return MoonRender.ImageLine.SHARED;
         }
         return imageLine(image, () -> imageWidths.computeIfAbsent(EpubPackage.baseName(image.source()), this::imageWidth));
+    }
+
+    @Override
+    public boolean imageOnlyChapter() {
+        return imageOnlyChapter;
     }
 
     /** {@code startImg}, outside a chapter that is an image only; {@code imageWidth} is in the file's pixels. */

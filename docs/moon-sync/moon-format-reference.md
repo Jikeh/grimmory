@@ -232,8 +232,10 @@ bytes. [decompiled `MRTextView`; readsync; device]
     the wrong style: `<div style="display:none"><div><ol>…</ol></div>…</div>` stays visible. [decompiled]
   - An image wider than a third of the page gets a line of its own (a break before and after); a narrower one
     stays in the text. `width: 100%` counts as the parent's width when that is a percentage; other percentages count
-    from 1 to 99 only, by their whole number. `<audio>`, `<video>` and images with `display: block` always get one. In
-    a chapter that is nothing but one image (under 600 characters of HTML, no text), the image gets no breaks. Pride and
+    from 1 to 99 only, by their whole number. Images with `display: block`
+    always get one, and so do `<audio>` and `<video>`, unless they have `alt="nobreak"` and no `display: block`. In a
+    chapter that is nothing but one image (under 600 characters of HTML, no text), neither the image nor a player beside
+    it gets breaks. Pride and
     Prejudice's cover reads "line break, U+FFFC, line break". [device: pride `P0a`; decompiled]
   - Drop caps: one or two characters with `float: left|right` at the start of a line lose the blanks inside the
     floated element, and the breaks and blank text after it. If another float ends in the same line, the drop cap is

@@ -14,6 +14,7 @@ import java.util.Locale;
 import java.util.Optional;
 import java.util.Set;
 import java.util.function.IntUnaryOperator;
+import java.util.stream.Stream;
 
 /**
  * The text Moon+ renders for one chunk of a chapter (its {@code Spanned} buffer), whose character positions are the
@@ -86,6 +87,11 @@ public final class MoonRender {
 
         /** Whether an image in the book stands on its own line. */
         ImageLine imageLine(Image image);
+
+        /** Whether the chapter is one image and no text: nothing in it, a player neither, gets a line of its own. */
+        default boolean imageOnlyChapter() {
+            return false;
+        }
 
         /** No stylesheets and no images: {@code style} attributes only. */
         Resources NONE = new Resources() {
@@ -194,7 +200,8 @@ public final class MoonRender {
     /** Where such images are in the text. */
     private final Set<Integer> unknownImages = new HashSet<>();
     /**
-     * {@code savedImgStartPos}: where such an image is, as long as no line break followed. Moon+ may delete everything
+     * {@code savedImgStartPos}: where such an image is (or the one of an image-only chapter), as long as no line break
+     * followed. Moon+ may delete everything
      * from there and draw the image again when text comes, even when the image was in a hidden element. -1 for none.
      */
     private int redrawnFrom = -1;
@@ -343,7 +350,9 @@ public final class MoonRender {
         }
         afterDropCap = false;
         if (redrawnFrom != -1) {
-            markInexact(Math.min(redrawnFrom, out.length()), UNKNOWN_IMAGE);
+            if (!isEmptyText(sb) || !redrawingChangesNothing()) {
+                markInexact(Math.min(redrawnFrom, out.length()), UNKNOWN_IMAGE);
+            }
             redrawnFrom = -1;
         }
         for (int i = 0; i < sb.length(); i++) {
@@ -407,9 +416,7 @@ public final class MoonRender {
             appendMedia(element);
         }
         switch (tag) {
-            case "a" -> {
-                links.add(new OpenLink(element, out.length()));
-            }
+            case "a" -> links.add(new OpenLink(element, out.length()));
             case "p" -> {
                 if (liStatement && !mode.trimBlankSpace()) {
                     checkUnknownImage(); // in a list, a paragraph right after the image's own line adds no break
@@ -894,11 +901,21 @@ public final class MoonRender {
             handleBr2();
         }
         afterUnknownImage = line == ImageLine.UNKNOWN;
-        redrawnFrom = -1; // Moon+ only remembers the last image, a hidden one too
         if (afterUnknownImage) {
-            redrawnFrom = out.length() - 1;
-            unknownImages.add(redrawnFrom);
+            unknownImages.add(out.length() - 1);
         }
+        // Moon+ only remembers the last image, a hidden one too.
+        redrawnFrom = afterUnknownImage || resources.imageOnlyChapter() ? out.length() - 1 : -1;
+    }
+
+    /**
+     * Whether an image drawn again ends up where it was: it never gets a line of its own, and nothing came after it, nor
+     * an element that would then start before it.
+     */
+    private boolean redrawingChangesNothing() {
+        int end = out.length();
+        return resources.imageOnlyChapter() && redrawnFrom == end - 1
+                && Stream.of(hides, floats, alignments).flatMap(List::stream).noneMatch(s -> s.start() == end);
     }
 
     private boolean mayTakeLineHeight(Element image) {
@@ -937,6 +954,7 @@ public final class MoonRender {
      * {@code style} attribute of the element with the {@code src} counts.
      */
     private void appendMedia(Element element) {
+        redrawnFrom = -1; // Moon+ forgets the image before it
         MoonCssStyle style = MoonCssStyle.EMPTY.with(element.attr("style"));
         if (style.displays("none")) {
             return;
@@ -944,9 +962,15 @@ public final class MoonRender {
         if (hasFloat(element, style) && !undoDropCapInSameLine()) {
             markInexact(out.length(), FLOATED_IMAGE);
         }
-        handleBrSingle();
+        boolean ownLine = !resources.imageOnlyChapter()
+                && (style.displays("block") || !element.attr("alt").equals("nobreak"));
+        if (ownLine) {
+            handleBrSingle();
+        }
         appendMoonText(String.valueOf(OBJECT_REPLACEMENT));
-        handleBr2();
+        if (ownLine) {
+            handleBr2();
+        }
     }
 
     /** {@code endA}: an empty link without {@code href} whose id starts with "page" gets a print page number. */
