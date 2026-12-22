@@ -71,6 +71,22 @@ class MoonHtmlTest {
     }
 
     @Test
+    void aCarriageReturnReferenceOpensTheBody() {
+        assertThat(texts(MoonHtml.parse("&#13;\n<li>x</li>").body())).containsExactly("\"\r\n\"", "<li>");
+        assertThat(texts(MoonHtml.parse("\n&#x0D;<p>x").body())).containsExactly("\"\r\"", "<p>");
+        assertThat(texts(MoonHtml.parse("<html><head>&#13;<title>t</title></head><body>x").body()))
+                .containsExactly("\"\r\"", "<title>", "\"x\"");
+        assertThat(texts(MoonHtml.parse("&#9;<p>x").body())).containsExactly("<p>"); // other references don't
+    }
+
+    @Test
+    void aCarriageReturnReferenceIsLeftAloneInAttributesAndRawText() {
+        Document document = MoonHtml.parse("<body><xmp>a&#13;b</xmp><p class=\"a&#13;b\">x</p></body>");
+        assertThat(document.selectFirst("xmp").wholeText()).isEqualTo("a&#13;b");
+        assertThat(document.selectFirst("p").attr("class")).isEqualTo("a\rb");
+    }
+
+    @Test
     void surrogateCharacterReferencesBecomeReplacementCharacters() {
         assertThat(MoonHtml.parse("<body><p>&#xD800;&#x1F600;</p></body>").selectFirst("p").wholeText())
                 .isEqualTo("�😀");

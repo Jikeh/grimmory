@@ -264,6 +264,17 @@ class EpubPackageTest {
     // --- Real fixtures (readsync's, not committed here) ---
 
     @Test
+    void aBooksFileIsFoundByItsNameFirst() {
+        Path book = TestEpubs.epub(dir, TestEpubs.opf(false, "a.xhtml"), null, Map.of("a.xhtml", "<html/>",
+                "css/only one.css", "only", "x/two.css", "x", "y/two.css", "y"));
+        EpubPackage epub = EpubPackage.read(book);
+        assertThat(epub.moonFile("anywhere/only%20one.css")).hasValue("only".getBytes(StandardCharsets.UTF_8));
+        assertThat(epub.moonFile("y/two.css")).hasValue("y".getBytes(StandardCharsets.UTF_8));
+        assertThat(epub.moonFile("../y/two.css")).hasValue("x".getBytes(StandardCharsets.UTF_8)); // by name: the first
+        assertThat(epub.moonFile("none.css")).isEmpty();
+    }
+
+    @Test
     void realDorianGrayHasATrustedNcxRicherThanItsSpine() {
         Path book = TestEpubs.readsyncFixture("dorian_gray.epub").orElse(null);
         assumeThat(book).as("readsync's dorian_gray.epub (set MOON_READSYNC_FIXTURES)").isNotNull();

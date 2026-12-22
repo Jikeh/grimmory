@@ -1,0 +1,51 @@
+package org.booklore.service.moonsync.position.epub;
+
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+/** {@link MoonCssStyle} against Moon+ 10.8's decompiled {@code CSS.scanPropertyForStyle} and {@code combineStyle}. */
+class MoonCssStyleTest {
+
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', value = {
+            "display: block|block", "color:red;display:none|none", "display:inline-block; x: y|inline-block",
+            "my-display: block|", "visibility: hidden|none", "color: red|"})
+    void theDisplayIsTheFirstWordAfterTheProperty(String css, String display) {
+        assertThat(MoonCssStyle.EMPTY.with(css).display()).isEqualTo(display);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"margin: 0", "margin-top: 1em", "padding-left: 5px", "border: 1px solid", "background: red"})
+    void marginsPaddingBordersAndBackgroundsMakeABox(String css) {
+        assertThat(MoonCssStyle.EMPTY.with(css).boxed()).isTrue();
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"border: none", "border: 0", "background: transparent", "text-indent: 1em", "color: red"})
+    void otherwiseThereIsNoBox(String css) {
+        assertThat(MoonCssStyle.EMPTY.with(css).boxed()).isFalse();
+    }
+
+    @Test
+    void combiningKeepsWhatOnlyOneHasAndPrefersTheSecond() {
+        MoonCssStyle first = MoonCssStyle.EMPTY.with("display: block; float: left; width: 10%");
+        MoonCssStyle both = first.and(MoonCssStyle.EMPTY.with("display: inline; text-align: center"));
+        assertThat(both.display()).isEqualTo("inline");
+        assertThat(both.floated()).isTrue();
+        assertThat(both.aligned()).isTrue();
+        assertThat(both.width()).isEqualTo("10%");
+        assertThat(first.and(null)).isEqualTo(first);
+    }
+
+    @Test
+    void whiteSpaceIsLostWhenALongStyleIsFollowedByOneThatIsLongToo() {
+        MoonCssStyle keeps = MoonCssStyle.EMPTY.with("color: red;".repeat(10) + "white-space: pre-wrap");
+        assertThat(keeps.keepsWhiteSpace()).isTrue();
+        assertThat(MoonCssStyle.EMPTY.with("color: red").and(keeps).keepsWhiteSpace()).isTrue();
+        assertThat(MoonCssStyle.EMPTY.with("color: red;".repeat(20)).and(keeps).keepsWhiteSpace()).isFalse();
+    }
+}

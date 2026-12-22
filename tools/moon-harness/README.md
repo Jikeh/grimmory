@@ -65,8 +65,13 @@ and so does a comparison with no cases (e.g. a samples override holding no match
 | `epub-structure` | `EpubContentCache` | `EpubPackage` | per corpus EPUB: spine hrefs and paths, which spine items are readable, NCX navPoints (`playOrder`, href, fragment), the trust gate, each navPoint's spine index |
 | `epub-parser-parity` | `new JSDOM(html)` (the bridge's parser) and `walk.js`, via `reference/harness/tree_signature.js` | `MoonHtml` (jsoup, normalized) and `ChapterText` | per spine file: a digest of the element and text-node sequence (`tree_signature.js` defines it), element and text-node counts, the walk's text length and digest |
 | `epub-chapter-map` | `EpubNcxCache` | `MoonChapterMap` | every chapter index, with and without the single-chunk guard; reverse lookups at 0 and around each anchor |
+| `epub-moon-render` | the bridge's `describeMoonSplitMap`, `renderMoonChunk`, `mapSourceOffsetToMoonOffset`, `mapMoonOffsetToSourceOffset` | `MoonSplit.readsyncSplitMap`, `MoonRender` with `Rules.READSYNC` | per spine file: the split map (raw and plain chunk bounds, part labels); per chunk, in four render modes (trimming on/off × indent on/off): the rendered text's length and digest, sampled plain → rendered and rendered → plain offsets |
 
-Tickets 05, 06, 07 (foliate output), 08 (MOBI6 forward only), 13, 16, 19 and 20 each add one.
+`epub-moon-render` checks the renderer's shared core against readsync. Production positions use Moon+'s own rules
+(`MoonRender.Rules.MOON`: block elements, tables, lists, images, Moon+'s chunking), where readsync is known to be
+off; those are proven against the device fixtures instead (`MoonChapterTextDeviceTest`), not against readsync.
+
+Tickets 06, 07 (foliate output), 08 (MOBI6 forward only), 13, 16, 19 and 20 each add one.
 
 **Diagnosing a parser-parity difference**: the digest only says *that* the trees differ. Print both event sequences for
 the spine file and diff them: on the Java side `EpubParserParityComparison.events(MoonHtml.parse(html))`, on the

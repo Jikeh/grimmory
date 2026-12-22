@@ -81,12 +81,12 @@ changed; the `.po` only when the position changed, except on a forced "Sync to c
     when nothing is left.
   - `<hr2>` adds no character itself: it is a paragraph break plus a zero-width page-break span
     (`HtmlToSpannedConverter`).
-  - [unknown] Pinocchio's chapter 40, chunk 2: the device's end-of-book offset (65,889, at the last page's start)
-    is ~1,300 characters past what readsync's renderer counts for that chunk of the assembled chapter (64,575; a
-    plain concatenation without Moon+'s markers gave 64,059). The markers shift the chunk cuts and explain ~500 of the
-    original ~1,900-character gap; the rest isn't in the assembly (the chunk boundaries and the file list match the
-    decompiled rules and the device's 3 chunks). Left for ticket 05's renderer (suspects: the glossary's table and the
-    many `&nbsp;` paragraphs).
+  - Pinocchio's chapter 40, chunk 2: the device's end-of-book offset (65,889, at the last page's start) is ~1,300
+    characters past a plain count of that chunk of the assembled chapter. The markers shift the chunk cuts and explain
+    ~500 of the original ~1,900-character gap; the rest is the glossary (`diz.xhtml`): a two-column table whose first
+    cells Moon+ pads with no-break spaces to its font's text widths (see `offset`), the only part of the chunk Moon+'s
+    renderer doesn't make reproducible. Up to the table, the chunk renders exactly (`MoonChapterTextDeviceTest`).
+    [decompiled `HtmlToSpannedConverter.dealTableContent`; device: pinocchio `po-end-of-book`]
   - Not ported (reported as unsupported, never guessed): books whose NCX Moon+ picks by file name differently from
     the OPF, or reads where readsync can't (not named in the OPF, no namespace), or reads differently (a navPoint
     outside `navMap`/`navPoint`, several `content`s, a `content` with other attributes but no `src`, a `%23` in a
@@ -111,11 +111,20 @@ readsync]
 - From position 100,000, the cut goes at the next `<p` (then `<P`, `<div`, `<DIV`, tried in that order). If the
   first one found is more than 20,000 characters further on, Moon+ cuts right after the next `>` instead. The
   next chunk's search starts 100,000 after the cut. [decompiled; device: ulysses XV chunk @3]
-  - Because the `<p` search comes first, a `<div` closer than a distant `<p` is not used. [decompiled]
+  - Because the `<p` search comes first, a `<div` closer than a distant `<p` is not used. [decompiled] readsync
+    takes whichever comes first.
   - The `>` fallback can cut **mid-paragraph, right after an opening tag**. Ulysses XV chunk @3 starts
     "He touches the keys again." after an opening `<i …>`; Moon+ draws it in roman, outside its table. Nothing
     re-opens the cut `<i>` or table. [device: ulysses `po-xv-chunk3-start`, `U5`]
-  - Only an unmatched opening `<div …>` tag is carried into the next chunk. [decompiled; readsync]
+  - Only an unmatched opening `<div …>` tag is carried into the next chunk: the last `<div` of the cleaned chunk
+    (searched up to the search start, not past it), when no `</div` follows it. A chunk with no `<div` at all
+    leaves the previously carried tag in place. The carried tag doesn't move the next cut. [decompiled] readsync
+    shifts its next search start by the carried tag's length.
+  - Each chunk is cleaned (`A.cleanHtml`, as below) before the carried tag is looked for. A chunk shorter than
+    200 characters with no visible text (`T.html2Text`: entities aren't decoded, so `&nbsp;` counts as text) is
+    dropped and not numbered; only the last chunk can be that short. [decompiled]
+  - A chunk longer than 500,000 characters (no tag anywhere after the search start) is cut to its first 200,000.
+    [decompiled]
 - 100,000 is the default of the preference `maxHtmlChapterSize5`. [decompiled `A.java`] Every chunk boundary
   seen on this phone matched 100,000. [device]
 - Chunks are numbered from 0. Offsets **restart at 0 in each chunk**: the `.po` at a chunk's first page is
@@ -131,9 +140,9 @@ readsync]
 `offset` counts characters in the text Moon+ renders for the chunk (its `Spanned` buffer), not raw HTML and not
 bytes. [decompiled `MRTextView`; readsync; device]
 
-- **Positions don't depend on display settings.** The same text got the same position at the user's settings,
-  at font 24 / line spacing 12 / margins 60, and in landscape, and highlights made at one setting land on
-  the same words at the others. [device: pride `P1`/`I1` 396, `P2`/`I2` 0, `P3`/`I4` 934, `P5`/`L3` 2508,
+- **Positions don't depend on display settings** (except after a padded table, below). The same text got the same
+  position at the user's settings, at font 24 / line spacing 12 / margins 60, and in landscape, and highlights
+  made at one setting land on the same words at the others. [device: pride `P1`/`I1` 396, `P2`/`I2` 0, `P3`/`I4` 934, `P5`/`L3` 2508,
   `L1` 1349 = "To-morrow" 1346 + 3]
 - In the `.po`, `offset` is where the page on screen starts:
   - At the user's settings and in landscape it is the page's first character [device: pride
@@ -150,9 +159,64 @@ bytes. [decompiled `MRTextView`; readsync; device]
   - a paragraph break is **one** character [ulysses `U4`, pride `P3`];
   - headings are part of the text: "Chapter 2" / "Capitolo uno" are at position 0 [pride `P2`, pinocchio `Pi1`];
   - a line holding only `&nbsp;` is not in the text (`.an` header `trim:true`) [pride `P0b`].
-- [unknown] The exact renderer. A naive tag-strip is off by 1–2 characters in places (pride chapter 1: 1919 vs
-  1921; pinocchio chapter 40: 5578 vs 5577). Ticket 05 ports readsync's Moon renderer, and these fixtures are
-  its test cases.
+- **The renderer** (Moon+ 10.8 `A.cleanHtml`, TagSoup, `HtmlToSpannedConverter`), ported in `MoonRender` with
+  `Rules.MOON` and checked against every probe and page start of the three EPUB fixtures
+  (`MoonChapterTextDeviceTest`). [decompiled; device]
+  - Cleaning: soft hyphens removed; with "trim blank space", newline runs right after a `>` and right before a `<`
+    removed. Then TagSoup parses the chunk; whitespace-only text where the open element can't hold text (`ul`,
+    `ol`, `dl`, `table`, `tr`, …) never reaches the renderer, and a chunk that starts inside a table, list or
+    definition list gets the container TagSoup implies for its first row, cell or item.
+  - Text: runs of space, tab and newline collapse to one space (none at the start of a line); other characters,
+    no-break spaces included, are kept. With trimming, blank text shorter than 5 characters right after a line
+    break is dropped (a `&nbsp;` paragraph, pride `P0b`). The text of a `<script>` is shown; `<style>`, `<rp>` and an
+    `epub:type="footnote"` `<aside>` are not.
+  - Line breaks (with trimming, a break is added only where the text doesn't already end in one):
+    `<p>` and `<div>` before and after (a `<p>` inside a table cell adds none); `<br>`; a heading before (an
+    unconditional one with trimming, unless the text is at most one character long) and a blank line after;
+    `<li>`, `<dt>`, `<dd>`, `<blockquote>`, `<figure>`, `<figcaption>`, `<ul>`/`<ol>` before and after — even at the
+    very start of the text; `<table>`, `<tr>`, `<dl>`, `<pre>`, `<nav>`, `<hr2>`.
+  - Characters Moon+ adds: `───` and a line break for `<hr>`; U+3000 and a space at the end of each table cell;
+    one U+FFFC for each `<img>` (with a `src`), SVG `<image>`, `<audio>`/`<video>` with a source; the `[n/N]`
+    marker after a line break. Trailing blanks at the end of a chunk are trimmed.
+  - Without trimming (2016-era Moon+, readsync's nine 1984 highlights): every break is unconditional, paragraphs
+    are a blank line apart. All nine land exactly under these rules too (`MoonRenderRealFixtureTest`). In 10.8
+    a paragraph with margins, padding, a border or a background would get one break instead of two
+    (`CSS.hasParagraphProperty`), which contradicts those highlights, whose paragraphs all have margins; the text
+    follows the highlights and is reported as inexact from the first such paragraph.
+  - CSS: an element's `display: none` (or `visibility: hidden`) drops its text, `display: block` on a `<span>` and
+    `display: inline` on a `<div>` change its breaks, `white-space: pre-wrap|pre-line` keeps spaces. Both the
+    `style` attribute and the book's stylesheets count, for `blockquote`, `p`, `div`, `fieldset`, `code`, `span`,
+    `section` and headings. (`MoonCssStyle`)
+  - Stylesheets are matched **loosely** (`MoonStylesheet`): of a selector with ancestors only the parts next to the
+    element are tested, so Ulysses' `section.copyright-page blockquote p span { display: block }` turns every
+    `blockquote p span` of the book into a line. In chapter XII that is +1 before page 13, +3 in the letters and
+    −8 in the poem. [device: ulysses `po-xii-p13` 24,956, `po-xii-p18` 35,533, `po-xii-p34` 68,204] Several
+    classes match one by one and all together in the attribute's order; `:` selectors are ignored; the conditions
+    of `@media`/`@supports` are ignored and the first rule inside such a block is lost. A chapter gets the
+    stylesheets its files link, the files they `@import`, and each file's first `<style>` block.
+    (`MoonChapterResources`) [decompiled]
+  - Alignment: `<center>`, and an element with `text-align` or `align` (not an inline `<span>`, not in a table),
+    ends its line. [decompiled]
+  - An image wider than a third of the page gets a line of its own (a break before and after); a narrower one
+    stays in the text. Pride and Prejudice's cover reads "line break, U+FFFC, line break".
+    [device: pride `P0a`; decompiled]
+  - Drop caps: one or two characters with `float: left|right` at the start of a line lose the blanks inside the
+    floated element, and the breaks and blank text after it. [decompiled]
+- **Not reproducible, so reported as inexact** from where they start (`MoonRendered.exactLength`):
+  - A table of at least two rows with text in the first cell and at least two cells in its last row: Moon+ pads
+    each first cell with no-break spaces up to the widest one's width, **measured with the screen's font**
+    (`dealTableContent`). Positions after such a table depend on the display settings, unlike everywhere else.
+    Ulysses XV (a play set as one two-column table, 645,565 characters) and Pinocchio's glossary are such tables:
+    the device's offsets after them are hundreds to thousands of characters past an unpadded count.
+    [decompiled; device: ulysses `U6`, `U7`, `po-xv-chunk2-last-page`, pinocchio `po-end-of-book`]
+  - EPUB 3 page breaks (`<span>`/`<div>` with an id starting "page" and `epub:type` "pagebreak", an empty `<a>`
+    without `href` and such an id): Moon+ inserts the print page number when its "EPUB page numbers" setting is on
+    (the default). Ruby annotations. [decompiled]
+  - An image in a line of text whose width doesn't settle whether it gets its own line on every screen (100 to
+    479 pixels, or a size in other units), and a floated image. [decompiled]
+- **Offsets ↔ plain text** (`MoonRendered`): a plain offset maps to the rendered position of that character, past
+  the line breaks Moon+ inserted before it; a rendered offset on an inserted character maps to the next plain
+  character. readsync's table maps a paragraph's first character to the break before it, one short.
 
 ### Status line vs `.po`
 

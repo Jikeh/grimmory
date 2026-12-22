@@ -148,6 +148,12 @@ listing too</listing>
 </tbody>
 </table>
 </figure>"""),
+    # The reference is no whitespace to an HTML parser: it opens the body before the body tag, whose attributes it keeps.
+    "Text/char-ref-before-body.xhtml": (
+        '<?xml version="1.0" encoding="UTF-8"?>' + chr(10)
+        + '<html xmlns="http://www.w3.org/1999/xhtml"><head><title>Reference before the body</title></head>&#13;' + chr(10)
+        + '<body class="chapter">&#13;' + chr(10) + '<p>First.</p>&#13;' + chr(10) + '<p>Second.</p></body></html>' + chr(10)
+    ),
     "Text/title-runs-on.xhtml": (
         '<?xml version="1.0" encoding="UTF-8"?>' + chr(10)
         + '<html xmlns="http://www.w3.org/1999/xhtml"><head><title/>'

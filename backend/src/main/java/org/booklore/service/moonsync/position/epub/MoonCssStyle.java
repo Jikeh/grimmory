@@ -1,0 +1,166 @@
+package org.booklore.service.moonsync.position.epub;
+
+import org.jspecify.annotations.Nullable;
+
+import java.util.List;
+import java.util.Set;
+
+/**
+ * The CSS properties that change Moon+'s text, read and merged as Moon+ does ({@code CSS.Style}: its
+ * {@code scanPropertyForStyle} and {@code combineStyle}).
+ *
+ * @param cssText    the declarations as Moon+ accumulates them, which it searches for {@code white-space}
+ * @param aligned    has a {@code text-align} (or {@code align}) Moon+ knows
+ * @param floated    {@code float: left|right}
+ * @param boxed      has a margin, padding, border or background ({@code CSS.hasParagraphProperty}, without the indent)
+ * @param indented   has a {@code text-indent}
+ */
+record MoonCssStyle(@Nullable String cssText, @Nullable String display, boolean aligned, boolean floated,
+                    boolean boxed, boolean indented, @Nullable String width, @Nullable String height,
+                    @Nullable String maxWidth) {
+
+    static final MoonCssStyle EMPTY = new MoonCssStyle(null, null, false, false, false, false, null, null, null);
+
+    /** {@code combineStyle}: a long {@code css_text} takes only this much of the next one. */
+    private static final int LONG_CSS_TEXT = 200;
+    private static final int SHORTENED_CSS_TEXT = 100;
+    private static final Set<String> ALIGNMENTS = Set.of("center", "right", "end", "left", "start", "justify");
+    private static final Set<String> NOTHING = Set.of("none", "0", "0px", "transparent", "inherit", "initial");
+    private static final List<String> BOX = List.of("margin", "margin-top", "margin-bottom", "margin-left",
+            "margin-right", "padding", "padding-top", "padding-bottom", "padding-left", "padding-right");
+    private static final List<String> BORDER_OR_BACKGROUND = List.of("border", "border-top", "border-bottom",
+            "border-left", "border-right", "background", "background-color", "background-image");
+
+    /** {@code scanPropertyForStyle} on top of this style. Case-sensitive, as Moon+ is with a {@code style} attribute. */
+    MoonCssStyle with(String declarations) {
+        String css = withoutLineComments(declarations);
+        String text = cssText == null ? css : cssText + "\n\n" + css;
+        String newDisplay = value(css, "display");
+        if ("hidden".equals(value(css, "visibility"))) {
+            newDisplay = "none";
+        }
+        String align = value(css, "text-align");
+        String floating = value(css, "float");
+        return new MoonCssStyle(text, or(newDisplay, display),
+                aligned || (align != null && ALIGNMENTS.contains(align)),
+                floated || "left".equals(floating) || "right".equals(floating),
+                boxed || hasBox(css), indented || value(css, "text-indent") != null,
+                or(value(css, "width"), width), or(value(css, "height"), height), or(value(css, "max-width"), maxWidth));
+    }
+
+    /** {@code combineStyle}: {@code other}'s properties win. */
+    MoonCssStyle and(@Nullable MoonCssStyle other) {
+        if (other == null) {
+            return this;
+        }
+        String text = cssText;
+        if (text == null) {
+            text = other.cssText;
+        } else if (other.cssText != null) {
+            boolean whole = text.length() < LONG_CSS_TEXT || other.cssText.length() < SHORTENED_CSS_TEXT;
+            text += "\n\n" + (whole ? other.cssText : other.cssText.substring(0, SHORTENED_CSS_TEXT));
+        }
+        return new MoonCssStyle(text, or(other.display, display), aligned || other.aligned, floated || other.floated,
+                boxed || other.boxed, indented || other.indented, or(other.width, width), or(other.height, height),
+                or(other.maxWidth, maxWidth));
+    }
+
+    MoonCssStyle withAlignment() {
+        return aligned ? this : new MoonCssStyle(cssText, display, true, floated, boxed, indented, width, height, maxWidth);
+    }
+
+    MoonCssStyle withBox() {
+        return boxed ? this : new MoonCssStyle(cssText, display, aligned, floated, true, indented, width, height, maxWidth);
+    }
+
+    MoonCssStyle named(String selectors) {
+        return new MoonCssStyle(selectors + "\n" + cssText, display, aligned, floated, boxed, indented, width, height, maxWidth);
+    }
+
+    boolean displays(String value) {
+        return value.equals(display);
+    }
+
+    /** {@code hasWhiteSpaceWrap}: Moon+ searches the accumulated text, not the property's value. */
+    boolean keepsWhiteSpace() {
+        return cssText != null && cssText.contains("white-space")
+                && (cssText.contains("pre-wrap") || cssText.contains("pre-line"));
+    }
+
+    private static @Nullable String or(@Nullable String first, @Nullable String second) {
+        return first != null ? first : second;
+    }
+
+    private static boolean hasBox(String css) {
+        for (String property : BOX) {
+            if (value(css, property) != null) {
+                return true;
+            }
+        }
+        for (String property : BORDER_OR_BACKGROUND) {
+            String value = value(css, property);
+            if (value != null && !NOTHING.contains(value)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static String withoutLineComments(String css) {
+        String text = css;
+        for (int at = text.indexOf("//"); at != -1; at = text.indexOf("//")) {
+            int end = text.indexOf('\n', at);
+            text = end == -1 ? text.substring(0, at) : text.substring(0, at) + text.substring(end);
+        }
+        return text.replace("\r", "");
+    }
+
+    /** {@code propertyTagIndex} + {@code propertyTagValue}: the first word after the property's first mention. */
+    static @Nullable String value(String css, String property) {
+        for (int at = css.indexOf(property); at != -1; at = css.indexOf(property, at + property.length())) {
+            int after = at + property.length();
+            if ((at == 0 || isSplit(css.charAt(at - 1))) && (after == css.length() || isSplit(css.charAt(after)))) {
+                int start = nextNotSplit(css, after + 1);
+                int end = nextSplit(css, start);
+                return end <= css.length() ? css.substring(start, end) : "";
+            }
+        }
+        return null;
+    }
+
+    /** {@code CSS.isSplitChar}, spaces included. */
+    static boolean isSplit(char c) {
+        return " ;:\n\r=\",\t{}".indexOf(c) >= 0;
+    }
+
+    static int nextNotSplit(String text, int from) {
+        int at = from;
+        while (at < text.length() - 1 && isSplit(text.charAt(at))) {
+            at++;
+        }
+        return at;
+    }
+
+    /** At least one character on; a parenthesised part is skipped whole. */
+    static int nextSplit(String text, int from) {
+        int at = from + 1;
+        while (at < text.length()) {
+            if (text.charAt(at) == '(' && text.indexOf(')', at) != -1) {
+                at = text.indexOf(')', at) + 1;
+            } else if (isSplit(text.charAt(at))) {
+                break;
+            } else {
+                at++;
+            }
+        }
+        return at;
+    }
+
+    static int priorNotSplit(String text, int from) {
+        int at = from - 1;
+        while (at > 0 && isSplit(text.charAt(at))) {
+            at--;
+        }
+        return at;
+    }
+}

@@ -112,6 +112,76 @@
       }
     },
     {
+      "id": "po-xii-p13",
+      "kind": "po",
+      "context": {
+        "how": "chapter list → XII, 12 page turns, close (2026-12-22)",
+        "page": "XII chunk @0, the hangman's letters",
+        "pageStartsWith": "And he starts reading out one.",
+        "statusLine": [
+          "XII (13/58)",
+          "33.8%"
+        ],
+        "finding": "The letters' <span>s are lines of their own on the screen: se.css's 'section.…-copyright-page blockquote p span {display: block}' applies to every blockquote p span."
+      },
+      "raw": "1738611943423*15@0#24956:33.8%",
+      "parsed": {
+        "format": "epub",
+        "deviceId": "1738611943423",
+        "chapter": 15,
+        "split": 0,
+        "offset": 24956,
+        "percent": "33.8",
+        "scroll": null
+      }
+    },
+    {
+      "id": "po-xii-p18",
+      "kind": "po",
+      "context": {
+        "how": "chapter list → XII, 17 page turns, close (2026-12-22)",
+        "page": "XII chunk @0, after the letters",
+        "pageStartsWith": "contending parties. The readywitted",
+        "statusLine": [
+          "XII (18/58)",
+          "34.3%"
+        ]
+      },
+      "raw": "1738611943423*15@0#35533:34.3%",
+      "parsed": {
+        "format": "epub",
+        "deviceId": "1738611943423",
+        "chapter": 15,
+        "split": 0,
+        "offset": 35533,
+        "percent": "34.3",
+        "scroll": null
+      }
+    },
+    {
+      "id": "po-xii-p34",
+      "kind": "po",
+      "context": {
+        "how": "chapter list → XII, 32 page turns, close (2026-12-22)",
+        "page": "XII chunk @0, after the poem",
+        "pageStartsWith": "ge.",
+        "statusLine": [
+          "XII (34/58)",
+          "35.7%"
+        ]
+      },
+      "raw": "1738611943423*15@0#68204:35.7%",
+      "parsed": {
+        "format": "epub",
+        "deviceId": "1738611943423",
+        "chapter": 15,
+        "split": 0,
+        "offset": 68204,
+        "percent": "35.7",
+        "scroll": null
+      }
+    },
+    {
       "id": "po-xii-chunk0-last-page",
       "kind": "po",
       "context": {

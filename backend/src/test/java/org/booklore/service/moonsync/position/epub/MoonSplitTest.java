@@ -5,14 +5,15 @@ import org.junit.jupiter.api.Test;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assumptions.assumeThat;
 
 /**
- * The raw chunk boundaries (readsync {@code moon_split.js}); the rendered side of the split map and the full port of
- * the bridge's split tests belong with the rendered-offset work.
+ * {@link MoonSplit}: readsync's chunking ({@code moon_split.js}, with the bridge's {@code describeMoonSplitMap}
+ * tests from {@code cfi.test.js}), then Moon+'s own ({@code A.createSplitHtmls}, decompiled 10.8).
  */
 class MoonSplitTest {
 
@@ -68,5 +69,120 @@ class MoonSplitTest {
         var boundaries = MoonSplit.rawBoundaries(Files.readString(file));
         assertThat(boundaries).hasSize(4);
         assertThat(boundaries.get(1)).isEqualTo(100639);
+    }
+
+    // --- describeMoonSplitMap (cfi.test.js) ---
+
+    @Test
+    void splitMapKeepsSmallChaptersUnsplit() {
+        String html = "<body><p>Hello world.</p></body>";
+        MoonSplit.SplitMap map = MoonSplit.readsyncSplitMap(html);
+        assertThat(map.chunks()).containsExactly(new MoonSplit.RawChunk(0, 0, html.length(), 0, "Hello world.".length()));
+        assertThat(map.hasPartLabels()).isTrue();
+    }
+
+    @Test
+    void splitMapReproducesTheReal1984Boundary() throws IOException {
+        Path file = TestEpubs.readsyncFixture("index_split_008_1984.html").orElse(null);
+        assumeThat(file).as("readsync's index_split_008_1984.html (set MOON_READSYNC_FIXTURES)").isNotNull();
+        MoonSplit.SplitMap map = MoonSplit.readsyncSplitMap(Files.readString(file));
+        assertThat(map.chunks()).hasSize(3);
+        assertThat(map.chunks().get(1).rawStart()).isEqualTo(100639);
+        assertThat(map.chunks().get(1).plainStart()).isEqualTo(93936);
+        assertThat(map.chunks().get(0).plainEnd()).isEqualTo(map.chunks().get(1).plainStart());
+        assertThat(map.hasPartLabels()).isTrue();
+    }
+
+    // --- Moon+ (A.createSplitHtmls) ---
+
+    private static final MoonRenderMode TRIM = MoonRenderMode.DEFAULT;
+
+    @Test
+    void aChapterUpToTheTriggerIsOneUnmarkedChunk() {
+        String html = "<p>" + "x".repeat(MoonSplit.SPLIT_TRIGGER - 7) + "</p>";
+        assertThat(html).hasSize(MoonSplit.SPLIT_TRIGGER);
+        assertThat(MoonSplit.moonChunks(html, TRIM)).containsExactly(new MoonSplit.Chunk(0, html.length(), "", null, html));
+    }
+
+    @Test
+    void moonCutsAtTheNextParagraphAndMarksEveryChunkButTheLast() {
+        String html = "<p>" + "x".repeat(MoonSplit.SPLIT_TRIGGER) + "</p><p>tail</p>";
+        int cut = html.indexOf("<p>tail");
+        assertThat(MoonSplit.moonChunks(html, TRIM)).containsExactly(
+                new MoonSplit.Chunk(0, cut, "", "[1/2]", html.substring(0, cut)),
+                new MoonSplit.Chunk(cut, html.length(), "", null, html.substring(cut)));
+    }
+
+    @Test
+    void moonPrefersAParagraphToACloserDiv() {
+        String html = "<p>" + "x".repeat(MoonSplit.SPLIT_TRIGGER) + "</p><div>d</div><p>" + "y".repeat(300) + "</p>";
+        assertThat(MoonSplit.moonChunks(html, TRIM).get(1).rawStart()).isEqualTo(html.indexOf("<p>y"));
+        // readsync takes whichever comes first.
+        assertThat(MoonSplit.rawBoundaries("<body>" + html + "</body>").get(1)).isEqualTo(6 + html.indexOf("<div>d"));
+    }
+
+    @Test
+    void moonCutsAfterTheNextTagWhenTheNextParagraphIsTooFar() {
+        String html = "<p>" + "x".repeat(MoonSplit.SPLIT_TRIGGER) + "<i>a</i>" + "y".repeat(MoonSplit.SPLIT_SEARCH_WINDOW + 10)
+                + "<div>d</div>" + "<p>" + "z".repeat(300) + "</p>";
+        // A <p> exists, so <div> is never tried, even though it's within reach.
+        assertThat(MoonSplit.moonChunks(html, TRIM).get(1).rawStart()).isEqualTo(html.indexOf("<i>") + 3);
+    }
+
+    @Test
+    void moonUsesADivOnlyWhenNoParagraphFollows() {
+        String html = "<div>" + "x".repeat(MoonSplit.SPLIT_TRIGGER) + "</div><div>" + "y".repeat(300) + "</div>";
+        assertThat(MoonSplit.moonChunks(html, TRIM).get(1).rawStart()).isEqualTo(html.indexOf("<div>y"));
+    }
+
+    @Test
+    void moonCarriesAnUnclosedDivWithoutShiftingTheNextCut() {
+        String open = "<div class=\"c\">";
+        String html = open + "<p>" + "x".repeat(MoonSplit.SPLIT_TRIGGER) + "</p><p>" + "y".repeat(MoonSplit.SPLIT_TRIGGER)
+                + "</p><p>" + "z".repeat(300) + "</p></div>";
+        List<MoonSplit.Chunk> chunks = MoonSplit.moonChunks(html, TRIM);
+        assertThat(chunks).hasSize(3);
+        assertThat(chunks.get(1).carried()).isEqualTo(open);
+        assertThat(chunks.get(1).html()).isEqualTo(open + html.substring(chunks.get(1).rawStart(), chunks.get(1).rawEnd()));
+        // The next search starts 100,000 after the cut, whatever was carried.
+        assertThat(chunks.get(2).rawStart()).isEqualTo(html.indexOf("<p>z"));
+        assertThat(chunks.get(2).carried()).isEqualTo(open); // no <div in chunk 1: the carried tag stays
+    }
+
+    @Test
+    void moonDropsABlankLastChunkAndNumbersTheRest() {
+        // Each search starts 100,000 after the cut, so only the last chunk can be short.
+        String head = "<p>" + "x".repeat(MoonSplit.SPLIT_TRIGGER) + "</p>";
+        String middle = "<p>" + "y".repeat(MoonSplit.SPLIT_TRIGGER) + "</p>";
+        List<MoonSplit.Chunk> chunks = MoonSplit.moonChunks(head + middle + "<p>\u3000</p>", TRIM);
+        assertThat(chunks).extracting(MoonSplit.Chunk::partLabel).containsExactly("[1/2]", null);
+        assertThat(chunks.get(1).rawEnd()).isEqualTo((head + middle).length());
+        // One chunk left is an unsplit chapter.
+        String single = head + "<p>\u3000</p>";
+        assertThat(MoonSplit.moonChunks(single, TRIM))
+                .containsExactly(new MoonSplit.Chunk(0, head.length(), "", null, head));
+        // An entity isn't decoded by Moon+'s blank test, so it counts as text.
+        assertThat(MoonSplit.moonChunks(head + "<p>&nbsp;</p>", TRIM)).hasSize(2);
+        assertThat(MoonSplit.html2Text("<p>&nbsp;</p>")).isEqualTo("&nbsp; ");
+    }
+
+    @Test
+    void chaptersOfTwoMillionCharactersOrMoreGetNoMarkers() {
+        StringBuilder html = new StringBuilder();
+        while (html.length() < MoonSplit.PART_LABEL_LIMIT) {
+            html.append("<p>").append("x".repeat(990)).append("</p>");
+        }
+        assertThat(MoonSplit.moonChunks(html.toString(), TRIM)).allSatisfy(c -> assertThat(c.partLabel()).isNull());
+    }
+
+    @Test
+    void cleaningRemovesSoftHyphensAndNewlinesAtTagsWithTrimming() {
+        assertThat(MoonSplit.cleanHtml("<p>\na\u00ADb\n</p>\r\n<br>", TRIM)).isEqualTo("<p>ab</p>");
+        assertThat(MoonSplit.cleanHtml("<p>\na\u00ADb\n</p>", new MoonRenderMode(false, false))).isEqualTo("<p>\nab\n</p>");
+    }
+
+    @Test
+    void html2TextIsTheTrimmedTextBetweenTags() {
+        assertThat(MoonSplit.html2Text("<body><p> a </p><!-- c --><p>b</p>tail")).isEqualTo("a b ");
     }
 }

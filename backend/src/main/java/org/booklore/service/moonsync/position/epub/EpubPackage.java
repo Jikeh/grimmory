@@ -448,6 +448,38 @@ public final class EpubPackage {
         return path.substring(path.lastIndexOf('/') + 1);
     }
 
+    /**
+     * The file Moon+ reads for a name in the book ({@code Epub.getSingleFileText}): the only entry with that file name,
+     * in any folder; else the first (by folder, then name) whose path ends in the given one, ignoring case; else the
+     * same with the file name alone.
+     */
+    Optional<byte[]> moonFile(String href) {
+        String name = moonEntry(percentDecode(href));
+        if (name == null && href.contains("/")) {
+            name = moonEntry(baseName(percentDecode(href)));
+        }
+        if (name == null) {
+            return Optional.empty();
+        }
+        try (ZipFile zip = open(file)) {
+            return Optional.of(readEntry(zip, name));
+        } catch (IOException e) {
+            throw new EpubContentException("failed to read " + name + " in " + file.getFileName() + ": " + e.getMessage(), e);
+        }
+    }
+
+    private @Nullable String moonEntry(String path) {
+        List<String> sameName = entryNames.stream().filter(n -> !n.endsWith("/") && baseName(n).equals(baseName(path))).toList();
+        if (sameName.size() == 1) {
+            return sameName.getFirst();
+        }
+        String lower = path.toLowerCase(Locale.ROOT);
+        return entryNames.stream()
+                .filter(n -> n.toLowerCase(Locale.ROOT).equals(lower) || n.toLowerCase(Locale.ROOT).endsWith("/" + lower))
+                .min(Comparator.comparing(EpubPackage::dirname).thenComparing(n -> n.toLowerCase(Locale.ROOT)))
+                .orElse(null);
+    }
+
     /** The EPUB file's size in bytes (Moon+ decides some chapter handling by it). */
     public long fileSize() {
         try {

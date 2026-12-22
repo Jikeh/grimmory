@@ -1,0 +1,398 @@
+package org.booklore.service.moonsync.position.epub;
+
+import org.booklore.service.moonsync.position.epub.MoonRender.Rules;
+import org.junit.jupiter.api.Nested;
+import org.junit.jupiter.api.Test;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+/**
+ * {@link MoonRender}: readsync's bridge tests ({@code cfi_bridge/test/moon_render.test.js}) under readsync's rules,
+ * with their inputs and expectations, then Moon+'s own rules (decompiled 10.8 {@code HtmlToSpannedConverter}).
+ */
+class MoonRenderTest {
+
+    private static final String NBSP = "\u00A0";
+    private static final MoonRenderMode TRIM = new MoonRenderMode(true, false);
+    private static final MoonRenderMode NO_TRIM = new MoonRenderMode(false, false);
+
+    private static MoonRendered readsync(String html, MoonRenderMode mode) {
+        return MoonRender.render(html, null, mode, Rules.READSYNC);
+    }
+
+    private static MoonRendered moon(String html) {
+        return MoonRender.render(html, null, TRIM, Rules.MOON);
+    }
+
+    private static MoonRendered moon(String html, MoonRenderMode mode) {
+        return MoonRender.render(html, null, mode, Rules.MOON);
+    }
+
+    /** moon_render.test.js, one test per JavaScript test. */
+    @Nested
+    class Readsync {
+
+        private static final String WORKED_EXAMPLE = "<p></p><p>Heading</p><p></p><p>Body <i>text</i><br>next&nbsp;line</p>";
+
+        @Test
+        void workedExampleMatchesTheDecompiledTrace() {
+            MoonRendered rendered = MoonRender.render(WORKED_EXAMPLE, "[1/3]", TRIM, Rules.READSYNC);
+            assertThat(rendered.text()).isEqualTo("Heading\nBody text\nnext" + NBSP + "line\n[1/3]");
+        }
+
+        @Test
+        void leadingAndMiddleBlankParagraphsAddNothing() {
+            MoonRendered rendered = MoonRender.render(WORKED_EXAMPLE, "[1/3]", TRIM, Rules.READSYNC);
+            assertThat(rendered.text()).startsWith("Heading").doesNotContain("\n\n");
+        }
+
+        @Test
+        void italicOnlyWraps() {
+            assertThat(readsync("<p><i>text</i></p>", TRIM).text()).isEqualTo("text\n");
+        }
+
+        @Test
+        void noBreakSpaceStaysANoBreakSpace() {
+            MoonRendered rendered = readsync("<p>next&nbsp;line</p>", TRIM);
+            assertThat(rendered.text()).isEqualTo("next" + NBSP + "line\n").doesNotContain(" ");
+        }
+
+        @Test
+        void finalChunkGetsNoMarker() {
+            assertThat(readsync("<p>Body text</p>", TRIM).text()).isEqualTo("Body text\n");
+        }
+
+        @Test
+        void markerBreakCollapsesIntoAPrecedingNewline() {
+            assertThat(MoonRender.render("<p>Body text</p>", "[2/5]", TRIM, Rules.READSYNC).text())
+                    .isEqualTo("Body text\n[2/5]");
+        }
+
+        @Test
+        void softHyphenIsRemoved() {
+            assertThat(readsync("<p>hyphen\u00ADated</p>", TRIM).text()).isEqualTo("hyphenated\n");
+        }
+
+        @Test
+        void softHyphenStillAdvancesThePlainOffset() {
+            MoonRendered rendered = readsync("<p>ab\u00ADcd</p>", TRIM);
+            assertThat(rendered.text()).isEqualTo("abcd\n");
+            assertThat(rendered.sourceLength()).isEqualTo(5);
+            assertThat(rendered.toMoon(2)).isEqualTo(2);
+            assertThat(rendered.toMoon(3)).isEqualTo(2);
+            assertThat(rendered.toMoon(5)).isEqualTo(4);
+        }
+
+        @Test
+        void whitespaceRunsCollapseToOneSpace() {
+            assertThat(readsync("<p>a   b\t\tc\n\nd</p>", TRIM).text()).isEqualTo("a b c d\n");
+        }
+
+        @Test
+        void collapsingLooksAcrossElements() {
+            assertThat(readsync("<p>a <i> </i>b</p>", TRIM).text()).isEqualTo("a b\n");
+        }
+
+        @Test
+        void trimmingDropsAnInterTagNewline() {
+            assertThat(readsync("<p>a</p>\n<p>b</p>", TRIM).text()).isEqualTo("a\nb\n");
+        }
+
+        @Test
+        void withoutTrimmingEveryBreakIsKept() {
+            assertThat(readsync("<p>a</p>\n<p>b</p>", NO_TRIM).text()).isEqualTo("a\n\nb\n\n");
+        }
+
+        @Test
+        void consecutiveParagraphsAreOneNewlineApart() {
+            assertThat(readsync("<p>First</p><p>Second</p><p>Third</p>", TRIM).text())
+                    .isEqualTo("First\nSecond\nThird\n");
+        }
+
+        @Test
+        void leadingEmptyParagraphAddsNothing() {
+            assertThat(readsync("<p></p><p>First</p>", TRIM).text()).isEqualTo("First\n");
+        }
+
+        @Test
+        void withoutTrimmingParagraphsAreABlankLineApart() {
+            assertThat(readsync("<p>First</p><p>Second</p>", NO_TRIM).text()).isEqualTo("First\n\nSecond\n\n");
+        }
+
+        @Test
+        void brIsOneNewline() {
+            assertThat(readsync("<p>a<br>b</p>", TRIM).text()).isEqualTo("a\nb\n");
+        }
+
+        @Test
+        void consecutiveBrsCollapseWithTrimming() {
+            assertThat(readsync("<p>a<br><br>b</p>", TRIM).text()).isEqualTo("a\nb\n");
+        }
+
+        @Test
+        void consecutiveBrsStayTwoWithoutTrimming() {
+            assertThat(readsync("<p>a<br><br>b</p>", NO_TRIM).text()).isEqualTo("a\n\nb\n\n");
+        }
+
+        @Test
+        void scriptAndStyleAreSkipped() {
+            assertThat(readsync("<p>a</p><script>ignored()</script><p>b</p>", TRIM).text()).isEqualTo("a\nb\n");
+        }
+
+        @Test
+        void tableIsTheIdentityOnPlainCharacters() {
+            MoonRendered rendered = readsync("<p>Hello world.</p>", TRIM);
+            assertThat(rendered.text()).isEqualTo("Hello world.\n");
+            for (int i = 0; i <= rendered.sourceLength(); i++) {
+                assertThat(rendered.toMoon(i)).isEqualTo(i);
+            }
+        }
+
+        @Test
+        void offsetsInACollapsedRunMapAfterTheSurvivingSpace() {
+            MoonRendered rendered = readsync("<p>a   b</p>", TRIM);
+            assertThat(rendered.text()).isEqualTo("a b\n");
+            assertThat(rendered.toMoon(1)).isEqualTo(1);
+            assertThat(rendered.toMoon(2)).isEqualTo(2);
+            assertThat(rendered.toMoon(3)).isEqualTo(2);
+            assertThat(rendered.toMoon(4)).isEqualTo(2);
+            assertThat(rendered.toMoon(5)).isEqualTo(3);
+        }
+
+        @Test
+        void offsetPastThePlainTextClampsToItsEnd() {
+            MoonRendered rendered = readsync("<p>abc</p>", TRIM);
+            assertThat(rendered.text()).isEqualTo("abc\n");
+            assertThat(rendered.toMoon(999)).isEqualTo(3);
+        }
+
+        @Test
+        void negativeOffsetThrows() {
+            MoonRendered rendered = readsync("<p>abc</p>", TRIM);
+            assertThatThrownBy(() -> rendered.toMoon(-1)).isInstanceOf(IllegalArgumentException.class);
+        }
+
+        @Test
+        void reverseMapRoundTripsOnPlainCharacters() {
+            MoonRendered rendered = readsync("<p>Hello world.</p>", TRIM);
+            for (int i = 0; i <= rendered.sourceLength(); i++) {
+                assertThat(rendered.toSource(rendered.toMoon(i))).isEqualTo(i);
+            }
+        }
+
+        @Test
+        void reverseMapTakesTheLowestPlainOffsetOfACollapsedRun() {
+            MoonRendered rendered = readsync("<p>a   b</p>", TRIM);
+            assertThat(rendered.toSource(0)).isEqualTo(0);
+            assertThat(rendered.toSource(1)).isEqualTo(1);
+            assertThat(rendered.toSource(2)).isEqualTo(2);
+            assertThat(rendered.toSource(3)).isEqualTo(5);
+        }
+
+        @Test
+        void reverseMapPastTheTextClampsToThePlainLength() {
+            MoonRendered rendered = readsync("<p>abc</p>", TRIM);
+            assertThat(rendered.toSource(999)).isEqualTo(rendered.sourceLength());
+        }
+
+        @Test
+        void reverseMapNegativeOffsetThrows() {
+            MoonRendered rendered = readsync("<p>abc</p>", TRIM);
+            assertThatThrownBy(() -> rendered.toSource(-1)).isInstanceOf(IllegalArgumentException.class);
+        }
+    }
+
+    /** Moon+'s rules ({@code HtmlToSpannedConverter}), each pinned on the smallest markup that shows it. */
+    @Nested
+    class Moon {
+
+        @Test
+        void workedExampleIsTheSame() {
+            String html = "<p></p><p>Heading</p><p></p><p>Body <i>text</i><br>next&nbsp;line</p>";
+            assertThat(MoonRender.render(html, "[1/3]", TRIM, Rules.MOON).text())
+                    .isEqualTo("Heading\nBody text\nnext" + NBSP + "line\n[1/3]");
+        }
+
+        @Test
+        void markerTextIsNotPlainText() {
+            MoonRendered rendered = MoonRender.render("<p>abc</p>", "[1/2]", TRIM, Rules.MOON);
+            assertThat(rendered.text()).isEqualTo("abc\n[1/2]");
+            assertThat(rendered.sourceLength()).isEqualTo(3);
+            assertThat(rendered.exactLength()).isEqualTo(rendered.text().length());
+        }
+
+        @Test
+        void divsBreakLinesOnce() {
+            assertThat(moon("<div>a</div><div>b</div>", NO_TRIM).text()).isEqualTo("a\nb");
+            assertThat(moon("<div>a<div>b</div>c</div>").text()).isEqualTo("a\nb\nc");
+        }
+
+        @Test
+        void aHeadingIsFollowedByABlankLineWithTrimming() {
+            assertThat(moon("<h2>Chapter 2</h2><p>Text</p>").text()).isEqualTo("Chapter 2\n\nText");
+            assertThat(moon("<p>Before</p><h2>Title</h2><p>After</p>").text()).isEqualTo("Before\n\nTitle\n\nAfter");
+        }
+
+        @Test
+        void aTableCellEndsWithAnIdeographicSpace() {
+            assertThat(moon("<table><tr><td>a</td><td>b</td></tr></table><p>c</p>").text())
+                    .isEqualTo("a\u3000 b\u3000 \nc");
+        }
+
+        @Test
+        void aTwoColumnTableWithSeveralRowsIsPaddedSoTheTextIsExactOnlyUpToIt() {
+            String table = "<table><tr><td>one</td><td>x</td></tr><tr><td>three</td><td>y</td></tr></table>";
+            MoonRendered rendered = moon("<p>before</p>" + table);
+            assertThat(rendered.exactLength()).isEqualTo("before\n".length());
+            assertThat(rendered.inexactReason()).hasValueSatisfying(reason -> assertThat(reason).contains("table"));
+        }
+
+        @Test
+        void aOneRowTableIsNotPadded() {
+            assertThat(moon("<table><tr><td>a</td><td>b</td></tr></table>").inexactReason()).isEmpty();
+        }
+
+        @Test
+        void listItemsAreLinesAndWhitespaceInsideAListIsIgnored() {
+            // handleBrSingle breaks a line even at the very start of the text.
+            assertThat(moon("<ul>\n  <li>a</li>\n  <li>b</li>\n</ul><p>c</p>").text()).isEqualTo("\na\nb\nc");
+            assertThat(moon("<p>x</p><ul>\n  <li>a</li>\n  <li>b</li>\n</ul>").text()).isEqualTo("x\na\nb");
+        }
+
+        @Test
+        void aChunkStartingInsideATableGetsTheTableTagSoupImplies() {
+            assertThat(MoonRender.withImpliedContainers("<p>x</p><tr><td>a</td></tr></table>"))
+                    .isEqualTo("<p>x</p><table><tr><td>a</td></tr></table>");
+            assertThat(MoonRender.withImpliedContainers("<table><tr><td>a</td></tr></table>"))
+                    .isEqualTo("<table><tr><td>a</td></tr></table>");
+            assertThat(moon("<p>x</p><tr><td>a</td><td>b</td></tr></table><p>y</p>").text())
+                    .isEqualTo("x\na\u3000 b\u3000 \ny");
+        }
+
+        @Test
+        void aRuleIsThreeBoxCharactersOnItsOwnLine() {
+            assertThat(moon("<p>a</p><hr/><p>b</p>").text()).isEqualTo("a\n\u2500\u2500\u2500\nb");
+        }
+
+        @Test
+        void anImageIsOneObjectReplacementCharacter() {
+            MoonRendered rendered = moon("<p>a<img src=\"x.png\"/>b</p>");
+            assertThat(rendered.text()).isEqualTo("a\uFFFCb");
+            assertThat(rendered.toMoon(1)).isEqualTo(2); // 'b', after the image
+            assertThat(rendered.toSource(1)).isEqualTo(1); // the image: the next plain character
+            assertThat(rendered.toSource(2)).isEqualTo(1);
+        }
+
+        @Test
+        void anImageWithoutASourceIsNothing() {
+            assertThat(moon("<p>a<img alt=\"x\"/>b</p>").text()).isEqualTo("ab");
+        }
+
+        @Test
+        void blankTextShorterThanFiveCharactersAfterALineBreakIsDropped() {
+            MoonRendered rendered = moon("<p>a</p><p>&nbsp;</p><p>b</p>");
+            assertThat(rendered.text()).isEqualTo("a\nb");
+            assertThat(moon("<p>a</p><p>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;</p><p>b</p>").text())
+                    .isEqualTo("a\n" + NBSP.repeat(5) + "\nb");
+            assertThat(moon("<p>a</p><p>&nbsp;</p><p>b</p>", NO_TRIM).text()).isEqualTo("a\n\n" + NBSP + "\n\nb");
+        }
+
+        @Test
+        void styleRpAndFootnoteAsidesAreDropped() {
+            assertThat(moon("<p>a</p><style>p{}</style><p>b</p>").text()).isEqualTo("a\nb");
+            assertThat(moon("<p>a</p><aside epub:type=\"footnote\">note</aside><p>b</p>").text()).isEqualTo("a\nb");
+            assertThat(moon("<p>a</p><aside>side</aside><p>b</p>").text()).isEqualTo("a\nside\nb");
+        }
+
+        @Test
+        void aScriptsTextIsShownButIsNoPlainText() {
+            MoonRendered rendered = moon("<p>a</p><script>x()</script><p>b</p>");
+            assertThat(rendered.text()).isEqualTo("a\nx()\nb");
+            assertThat(rendered.sourceLength()).isEqualTo(2);
+        }
+
+        @Test
+        void trailingBlanksAreTrimmed() {
+            assertThat(moon("<p>a</p><p>b&nbsp;</p>").text()).isEqualTo("a\nb");
+        }
+
+        @Test
+        void inlineDisplayNoneDropsTheText() {
+            assertThat(moon("<p>a<span style=\"display:none\">hidden</span>b</p>").text()).isEqualTo("ab");
+            assertThat(moon("<p>a</p><div style=\"visibility: hidden\">hidden</div><p>b</p>").text())
+                    .isEqualTo("a\nb");
+        }
+
+        @Test
+        void aBlockSpanIsALineAndAnInlineDivIsNot() {
+            assertThat(moon("<p>a<span style=\"display:block\">b</span>c</p>").text()).isEqualTo("a\nb\nc");
+            assertThat(moon("<p>a</p><div style=\"display:inline\">b</div>c").text()).isEqualTo("a\nbc");
+        }
+
+        @Test
+        void centredTextEndsItsLine() {
+            assertThat(moon("<center>a</center>b").text()).isEqualTo("a\nb");
+            assertThat(moon("<center><p>a</p></center><p>b</p>").text()).isEqualTo("a\nb");
+            assertThat(moon("x<center> </center>b").text()).isEqualTo("x b");
+            assertThat(moon("x<center><img src=\"i.png\"></center>b").text()).isEqualTo("x\uFFFCb");
+            assertThat(moon("<center>a<br></center>b").text()).isEqualTo("a\nb");
+        }
+
+        @Test
+        void aParagraphsMarginsChangeNothingWithTrimmingAndAreUncertainWithout() {
+            String html = "<p style=\"margin: 1em\">First</p><p style=\"margin: 1em\">Second</p>";
+            MoonRendered trimmed = moon(html, TRIM);
+            assertThat(trimmed.text()).isEqualTo("First\nSecond");
+            assertThat(trimmed.exactLength()).isEqualTo(trimmed.text().length());
+            MoonRendered untrimmed = moon(html, NO_TRIM);
+            assertThat(untrimmed.text()).isEqualTo("First\n\nSecond");
+            assertThat(untrimmed.exactLength()).isEqualTo("First\n".length());
+        }
+
+        @Test
+        void anAlignedSectionEndsItsLineButNotInATableAndAnAlignedSpanDoesNot() {
+            assertThat(moon("<section align=\"center\">a</section>b").text()).isEqualTo("a\nb");
+            assertThat(moon("<section style=\"text-align: right\">a</section>b").text()).isEqualTo("a\nb");
+            assertThat(moon("<section>a</section>b").text()).isEqualTo("ab");
+            assertThat(moon("<p>x</p><span align=\"right\">a</span>b").text()).isEqualTo("x\nab");
+            assertThat(moon("<table><tr><td><section align=\"center\">a</section>b</td></tr></table>").text())
+                    .isEqualTo("ab");
+        }
+
+        @Test
+        void aHiddenListIsSkipped() {
+            assertThat(moon("<p>a</p><ul hidden=\"hidden\"><li>x</li></ul><p>b</p>").text()).isEqualTo("a\nb");
+        }
+
+        @Test
+        void preKeepsSpacesAndNewlines() {
+            assertThat(moon("<pre>a  b\nc</pre>", NO_TRIM).text()).isEqualTo("a  b\nc");
+        }
+
+        @Test
+        void aParagraphInsideACellAddsNoBreak() {
+            assertThat(moon("<p>x</p><table><tr><td><p>a</p></td></tr></table><p>y</p>").text())
+                    .isEqualTo("x\na\u3000 \ny");
+        }
+
+        @Test
+        void rubyMakesTheWholeChunkInexact() {
+            MoonRendered rendered = moon("<p>a<ruby>b<rt>c</rt></ruby></p>");
+            assertThat(rendered.exactLength()).isZero();
+        }
+
+        @Test
+        void anEpubPageBreakMakesTheTextInexactFromThere() {
+            MoonRendered rendered = moon("<p>abc</p><span epub:type=\"pagebreak\" id=\"page12\"></span><p>d</p>");
+            assertThat(rendered.exactLength()).isEqualTo("abc\n".length());
+        }
+
+        @Test
+        void softHyphensAndNewlinesAtTagsAreCleanedAway() {
+            MoonRendered rendered = moon("<p>\nab\u00ADc\n</p>\n<p>d</p>");
+            assertThat(rendered.text()).isEqualTo("abc\nd");
+            assertThat(rendered.sourceLength()).isEqualTo("\nab\u00ADc\n\nd".length());
+        }
+    }
+}

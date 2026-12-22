@@ -1,5 +1,6 @@
 package org.booklore.service.moonsync.position.epub;
 
+import org.jsoup.nodes.Attribute;
 import org.jsoup.nodes.DataNode;
 import org.jsoup.nodes.Document;
 import org.jsoup.nodes.Element;
@@ -45,6 +46,8 @@ import java.util.regex.Pattern;
  *       data nodes, parse5 as text; only an HTML {@code <script>} or {@code <style>} keeps a data node here.</li>
  *   <li>Whitespace from character references in a table outside its cells is foster-parented before the table by
  *       parse5 (it comes as ordinary character tokens); jsoup keeps it in the table.</li>
+ *   <li>A carriage return can only come from a character reference ({@code &#13;}) and is no whitespace to parse5's
+ *       tree builder: before the body it opens it. jsoup drops it there.</li>
  *   <li>Character references to a surrogate ({@code &#xD800;}): U+FFFD; jsoup inserts the lone surrogate.</li>
  * </ul>
  */
@@ -58,6 +61,10 @@ public final class MoonHtml {
     /** Stands in for the text after {@code </body>} while jsoup parses; private-use characters, never in a book. */
     private static final String SENTINEL = "\uE000moon-after-body\uE000";
 
+    private static final Pattern CARRIAGE_RETURN_REFERENCE = Pattern.compile("&#(?:0*13|[xX]0*[dD]);");
+    /** Stands in for a referenced carriage return while jsoup parses, being no whitespace to it; private-use too. */
+    private static final char CARRIAGE_RETURN = '\uE001';
+
     private static final Pattern END_TAGS = Pattern.compile("</(?:body|html)[\\t\\n\\f ]*>", Pattern.CASE_INSENSITIVE);
 
     private static final Set<String> TABLE_CONTEXT = Set.of("table", "tbody", "thead", "tfoot", "tr");
@@ -66,13 +73,15 @@ public final class MoonHtml {
     }
 
     public static Document parse(String html) {
-        String normalized = normalizeNewlines(html);
+        String normalized = CARRIAGE_RETURN_REFERENCE.matcher(normalizeNewlines(html))
+                .replaceAll(String.valueOf(CARRIAGE_RETURN));
         Document document = withTextAfterBody(parseRaw(normalized), normalized);
         Element root = document.firstElementChild();
         if (root != null && document.head() != null) {
             dropWhitespaceBeforeHead(root, document.head());
         }
         fosterParentCharacterReferencesInTables(document, normalized);
+        restoreCarriageReturns(document);
         for (Element element : document.getAllElements()) {
             if (element.normalName().equals("template") && Parser.NamespaceHtml.equals(element.tag().namespace())) {
                 element.empty();
@@ -93,6 +102,22 @@ public final class MoonHtml {
 
     private static Document parseRaw(String html) {
         return Parser.htmlParser().setTrackPosition(true).parseInput(html, "");
+    }
+
+    private static void restoreCarriageReturns(Document document) {
+        NodeTraversor.traverse((node, depth) -> {
+            if (node instanceof TextNode text && text.getWholeText().indexOf(CARRIAGE_RETURN) >= 0) {
+                text.text(text.getWholeText().replace(CARRIAGE_RETURN, '\r'));
+            } else if (node instanceof DataNode data && data.getWholeData().indexOf(CARRIAGE_RETURN) >= 0) {
+                data.setWholeData(data.getWholeData().replace(String.valueOf(CARRIAGE_RETURN), "&#13;"));
+            } else if (node instanceof Element element) {
+                for (Attribute attribute : element.attributes()) {
+                    if (attribute.getValue().indexOf(CARRIAGE_RETURN) >= 0) {
+                        attribute.setValue(attribute.getValue().replace(CARRIAGE_RETURN, '\r'));
+                    }
+                }
+            }
+        }, document);
     }
 
     /** The WHATWG input stream's newline normalization. */

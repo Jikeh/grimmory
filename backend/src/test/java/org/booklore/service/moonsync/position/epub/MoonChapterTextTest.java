@@ -1,0 +1,160 @@
+package org.booklore.service.moonsync.position.epub;
+
+import org.booklore.service.moonsync.position.epub.MoonChapterText.ChunkPosition;
+import org.booklore.service.moonsync.position.epub.MoonChapterText.SpinePosition;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+
+import java.nio.file.Path;
+import java.util.LinkedHashMap;
+import java.util.Map;
+import java.util.stream.Collectors;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+/**
+ * {@link MoonChapterText}: Moon+ positions ↔ spine-file plain offsets, on small books. The first book is readsync's
+ * {@code tests/unit/test_epub_moon_offset.py} fixture, its tests adapted (deviation: a Moon+ offset counts from the
+ * start of Moon+'s chapter, which Moon+ renders on its own, not from the chapter's anchor in a rendering of the whole
+ * spine file; readsync's "5 → 18" is 19 here, the heading's own text having no line break inside).
+ */
+class MoonChapterTextTest {
+
+    private static final String BODY = "<html><body><p>Part one text.</p><h2 id=\"part2\">Part two</h2>"
+            + "<p>Part two text.</p></body></html>";
+
+    @TempDir
+    Path dir;
+
+    private MoonChapterText chapter(int number, Map<String, String> files, String navPoints) {
+        String[] names = files.keySet().toArray(String[]::new);
+        EpubPackage epub = EpubPackage.read(TestEpubs.epub(dir, TestEpubs.opf(true, names), TestEpubs.ncx(navPoints), files));
+        return MoonChapterText.of(MoonChapterAssembly.of(epub).chapter(number).orElseThrow(), epub, MoonRenderMode.DEFAULT);
+    }
+
+    private MoonChapterText partTwo() {
+        return chapter(1, Map.of("chapter1.xhtml", BODY), TestEpubs.navPoint("1", "One", "chapter1.xhtml")
+                + TestEpubs.navPoint("2", "Two", "chapter1.xhtml#part2"));
+    }
+
+    @Test
+    void theChapterIsRenderedFromItsOwnStart() {
+        assertThat(partTwo().rendered(0).text()).isEqualTo("Part two\n\nPart two text.");
+    }
+
+    @Test
+    void offsetZeroIsTheChaptersAnchor() {
+        assertThat(partTwo().toSpine(0, 0)).contains(new SpinePosition(0, 14, true));
+    }
+
+    @Test
+    void aMoonOffsetIsTranslatedNotAdded() {
+        MoonChapterText text = partTwo();
+        assertThat(text.toSpine(0, 5)).contains(new SpinePosition(0, 19, true));
+        // "Part two\n\nPart two text.": past the heading's two line breaks, 10 is the paragraph's first character.
+        assertThat(text.toSpine(0, 10)).contains(new SpinePosition(0, 22, true));
+        assertThat(text.toSpine(0, 12)).contains(new SpinePosition(0, 24, true));
+    }
+
+    @Test
+    void aLineBreakMoonInsertedMapsToTheNextCharacter() {
+        assertThat(partTwo().toSpine(0, 8)).contains(new SpinePosition(0, 22, true));
+        assertThat(partTwo().toSpine(0, 9)).contains(new SpinePosition(0, 22, true));
+    }
+
+    @Test
+    void anOffsetPastTheTextClampsToItsEnd() {
+        MoonChapterText text = partTwo();
+        SpinePosition end = new SpinePosition(0, 36, true);
+        assertThat(text.toSpine(0, 10_000)).hasValueSatisfying(p -> assertThat(p.offset()).isEqualTo(end.offset()));
+        assertThat(text.toSpine(0, 20_000)).hasValueSatisfying(p -> assertThat(p.offset()).isEqualTo(end.offset()));
+    }
+
+    @Test
+    void aChunkThatDoesNotExistIsNoPosition() {
+        assertThat(partTwo().toSpine(1, 5)).isEmpty();
+        assertThat(partTwo().toSpine(-1, 5)).isEmpty();
+        assertThat(partTwo().toSpine(0, -1)).isEmpty();
+    }
+
+    @Test
+    void spineOffsetsMapBackToTheChapter() {
+        MoonChapterText text = partTwo();
+        assertThat(text.toMoon(0, 14)).contains(new ChunkPosition(0, 0, true));
+        assertThat(text.toMoon(0, 19)).contains(new ChunkPosition(0, 5, true));
+        assertThat(text.toMoon(0, 22)).contains(new ChunkPosition(0, 10, true));
+        assertThat(text.toMoon(0, 5)).isEmpty(); // chapter 0's text
+        assertThat(text.toMoon(1, 0)).isEmpty();
+    }
+
+    @Test
+    void aSplitChapterRestartsItsOffsetsInEachChunk() {
+        String body = "<html><body><p>" + "x".repeat(MoonSplit.SPLIT_TRIGGER) + "</p><p>second</p></body></html>";
+        MoonChapterText text = chapter(0, Map.of("big.xhtml", body), TestEpubs.navPoint("1", "Big", "big.xhtml")
+                + TestEpubs.navPoint("2", "Other", "big.xhtml#none"));
+        assertThat(text.chunkCount()).isEqualTo(2);
+        assertThat(text.rendered(0).text()).endsWith("x\n[1/2]");
+        assertThat(text.rendered(1).text()).isEqualTo("second");
+        assertThat(text.toSpine(1, 0)).contains(new SpinePosition(0, MoonSplit.SPLIT_TRIGGER, true));
+        // The end of chunk 0 and the start of chunk 1 are the same file offset: it belongs to chunk 1.
+        assertThat(text.toMoon(0, MoonSplit.SPLIT_TRIGGER)).contains(new ChunkPosition(1, 0, true));
+        assertThat(text.toMoon(0, 3)).contains(new ChunkPosition(0, 3, true));
+    }
+
+    @Test
+    void aFileMoonAppendsToTheChapterMapsToItsOwnSpineIndex() {
+        Map<String, String> files = new LinkedHashMap<>();
+        files.put("a.xhtml", "<html><body><p>A text</p></body></html>");
+        files.put("b.xhtml", "<html><body><p>B text</p></body></html>");
+        files.put("c.xhtml", "<html><body><p>C text</p></body></html>");
+        MoonChapterText text = chapter(0, files, TestEpubs.navPoint("1", "A", "a.xhtml")
+                + TestEpubs.navPoint("2", "C", "c.xhtml"));
+        String rendered = text.rendered(0).text();
+        assertThat(rendered).isEqualTo("A text\nB text");
+        int b = rendered.indexOf('B');
+        assertThat(text.toSpine(0, b)).contains(new SpinePosition(1, 0, true));
+        assertThat(text.toSpine(0, 2)).contains(new SpinePosition(0, 2, true));
+        assertThat(text.toMoon(1, 2)).contains(new ChunkPosition(0, b + 2, true));
+        assertThat(text.toMoon(2, 0)).isEmpty();
+    }
+
+    /**
+     * A file starting with a BOM: the parser opens the body at it, as jsdom does, so the head's white space is body
+     * text and Moon+'s chapter starts after it.
+     */
+    @Test
+    void textBeforeTheBodyTagCountsInTheSpineFilesOffsets() {
+        String file = "\uFEFF<html>\n<head> <title>t</title></head>\n<body><p>A text</p></body></html>";
+        MoonChapterText text = chapter(0, Map.of("a.xhtml", file), TestEpubs.navPoint("1", "A", "a.xhtml")
+                + TestEpubs.navPoint("2", "None", "a.xhtml#none"));
+        String plain = ChapterText.of(file).segments().stream().map(s -> s.node().getWholeText()).collect(Collectors.joining());
+        int start = plain.indexOf("A text");
+        assertThat(start).isPositive();
+        assertThat(text.rendered(0).text()).isEqualTo("A text");
+        assertThat(text.toSpine(0, 2)).contains(new SpinePosition(0, start + 2, true));
+        assertThat(text.toMoon(0, start + 2)).contains(new ChunkPosition(0, 2, true));
+    }
+
+    /** {@code <title/>} is an open tag in HTML and swallows the file: it has no plain text to point into. */
+    @Test
+    void aFileWithoutPlainTextIsNoSpinePosition() {
+        String file = "<html><head><title/></head><body><p>A text</p></body></html>";
+        MoonChapterText text = chapter(0, Map.of("a.xhtml", file), TestEpubs.navPoint("1", "A", "a.xhtml")
+                + TestEpubs.navPoint("2", "None", "a.xhtml#none"));
+        assertThat(text.rendered(0).text()).isEqualTo("A text");
+        assertThat(text.toSpine(0, 2)).isEmpty();
+        assertThat(text.toMoon(0, 2)).isEmpty();
+    }
+
+    @Test
+    void textMoonInsertedItselfIsNoSpinePosition() {
+        // An ID chapter left empty becomes Moon+'s own <center><h2>title</h2> (MoonChapterAssemblyTest).
+        Map<String, String> files = new LinkedHashMap<>();
+        files.put("a.xhtml", "<html><body><p>one</p><span id=\"p2\"></span></body></html>");
+        files.put("b.xhtml", "<html><body><p>b</p></body></html>");
+        MoonChapterText text = chapter(1, files, TestEpubs.navPoint("1", "One", "a.xhtml")
+                + TestEpubs.navPoint("2", "Chapter 2", "a.xhtml#p2") + TestEpubs.navPoint("3", "B", "b.xhtml"));
+        assertThat(text.rendered(0).text()).isEqualTo("Chapter 2");
+        assertThat(text.toSpine(0, 0)).isEmpty();
+    }
+}

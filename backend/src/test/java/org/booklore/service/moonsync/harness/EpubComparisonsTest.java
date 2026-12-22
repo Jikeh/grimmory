@@ -13,7 +13,10 @@ import java.util.Objects;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-/** The Java side of {@code epub-structure}, {@code epub-parser-parity} and {@code epub-chapter-map}, on edge-cases.epub. */
+/**
+ * The Java side of {@code epub-structure}, {@code epub-parser-parity}, {@code epub-chapter-map} and
+ * {@code epub-moon-render}, on edge-cases.epub.
+ */
 class EpubComparisonsTest {
 
     private static final JsonMapper JSON = JsonMapper.builder().build();
@@ -36,7 +39,7 @@ class EpubComparisonsTest {
     @Test
     void structureListsSpineNavPointsAndTheirSpineIndexes() {
         JsonNode out = new EpubStructureComparison().run(edgeCases());
-        assertThat(out.get("spineHrefs")).hasSize(16);
+        assertThat(out.get("spineHrefs")).hasSize(17);
         assertThat(out.get("spinePaths").get(0).asString()).isEqualTo("OEBPS/Text/self-closing.xhtml");
         assertThat(out.get("ncxTrusted").asBoolean()).isTrue();
         JsonNode navPoints = out.get("navPoints");
@@ -57,7 +60,7 @@ class EpubComparisonsTest {
     @Test
     void paritySignatureCoversEverySpineFile() {
         JsonNode files = new EpubParserParityComparison().run(edgeCases()).get("files");
-        assertThat(files).hasSize(16);
+        assertThat(files).hasSize(17);
         assertThat(files.get(0).get("digest").asString()).hasSize(64);
     }
 
@@ -101,9 +104,30 @@ class EpubComparisonsTest {
     @Test
     void chapterMapCoversEveryChapterIndexAndReverseProbe() {
         JsonNode out = new EpubChapterMapComparison().run(edgeCases());
-        assertThat(out.get("chapters")).hasSize(18); // max(16 navPoints, 13 spine items) + 2
+        assertThat(out.get("chapters")).hasSize(19); // max(16 navPoints, 17 spine items) + 2
         assertThat(out.get("chapters").get(0).get("strict").toString()).isEqualTo("[0,0]");
         assertThat(out.get("chapters").get(1).get("relaxed").isNull()).isTrue(); // #nowhere doesn't resolve
         assertThat(out.get("reverse").get(0).get("result").toString()).isEqualTo("[0,0]");
+    }
+
+    @Test
+    void moonRenderSamplesAndDigestAreTheReferences() {
+        assertThat(EpubMoonRenderComparison.samples(0)).containsExactly(0, 1, 5);
+        assertThat(EpubMoonRenderComparison.samples(32))
+                .containsExactly(0, 1, 2, 4, 6, 8, 10, 12, 14, 16, 18, 20, 22, 24, 26, 28, 30, 31, 32, 37);
+        // Python: hashlib.sha256("a".encode("utf-16-le")).hexdigest()
+        assertThat(EpubMoonRenderComparison.digest("a"))
+                .isEqualTo("ffe9aaeaa2a2d5048174df0b80599ef0197ec024c4b051bc9860cff58ef7f9f3");
+    }
+
+    @Test
+    void moonRenderCoversEveryChunkInEveryMode() {
+        JsonNode out = new EpubMoonRenderComparison().run(edgeCases());
+        assertThat(out.get("files")).hasSize(17);
+        JsonNode first = out.get("files").get(0);
+        assertThat(first.get("split").get("chunks")).hasSize(first.get("chunks").size());
+        assertThat(first.get("chunks").get(0).get("modes").propertyNames())
+                .containsExactlyElementsOf(EpubMoonRenderComparison.MODES.keySet());
+        assertThat(new EpubMoonRenderComparison().run(notABook()).has(JsonDiff.ERROR)).isTrue();
     }
 }

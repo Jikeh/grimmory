@@ -1,0 +1,127 @@
+package org.booklore.service.moonsync.position.epub;
+
+import java.util.Optional;
+
+/**
+ * The text Moon+ renders for one chunk, and the map between its offsets and the chunk's plain-text offsets
+ * ({@link ChapterText}'s convention: every text node, script and style excluded).
+ *
+ * <p>Characters Moon+ adds itself (line breaks, image placeholders, the {@code [n/N]} marker) have no plain offset;
+ * plain characters it drops (collapsed whitespace, soft hyphens) have no rendered one. Under Moon+'s rules a plain
+ * offset maps to the rendered position of that character (past anything Moon+ inserted before it), and a rendered
+ * offset to the plain character it shows, or to the next one for an inserted character.
+ *
+ * <p>Under readsync's rules ({@link MoonRender.Rules#READSYNC}) the map is readsync's {@code table}
+ * ({@code moon_render.js}): {@code table[s]} is the rendered length once {@code s} plain characters have been read,
+ * so a paragraph's first character maps to the line break before it, and back to the plain offset after it.
+ *
+ * <p>Some markup makes Moon+'s text depend on things this library can't know (the screen's font metrics, a
+ * setting, a stylesheet rule it doesn't evaluate). The text is then only exact up to {@link #exactLength()}, and
+ * {@link #inexactReason()} says why.
+ */
+public final class MoonRendered {
+
+    private final String text;
+    private final int sourceLength;
+    /** READSYNC: readsync's table. MOON: per rendered character, twice its plain offset, minus one if Moon+ inserted it. */
+    private final int[] map;
+    private final boolean readsyncTable;
+    private final int exactLength;
+    private final Optional<String> inexactReason;
+
+    private MoonRendered(String text, int sourceLength, int[] map, boolean readsyncTable, int exactLength,
+                         Optional<String> inexactReason) {
+        this.text = text;
+        this.sourceLength = sourceLength;
+        this.map = map;
+        this.readsyncTable = readsyncTable;
+        this.exactLength = exactLength;
+        this.inexactReason = inexactReason;
+    }
+
+    static MoonRendered withTable(String text, int[] table, int exactLength, Optional<String> inexactReason) {
+        return new MoonRendered(text, table.length - 1, table, true, exactLength, inexactReason);
+    }
+
+    static MoonRendered withKeys(String text, int sourceLength, int[] keys, int exactLength, Optional<String> inexactReason) {
+        return new MoonRendered(text, sourceLength, keys, false, exactLength, inexactReason);
+    }
+
+    /** The rendered text, marker included. */
+    public String text() {
+        return text;
+    }
+
+    /** How many plain characters the chunk has. */
+    public int sourceLength() {
+        return sourceLength;
+    }
+
+    /** How much of {@link #text()} is certainly Moon+'s: all of it unless {@link #inexactReason()} is present. */
+    public int exactLength() {
+        return exactLength;
+    }
+
+    public Optional<String> inexactReason() {
+        return inexactReason;
+    }
+
+    /**
+     * The rendered offset of plain offset {@code sourceOffset}, clamped to the end of the plain text (where the
+     * text Moon+ adds after it, the marker included, starts).
+     *
+     * @throws IllegalArgumentException for a negative offset
+     */
+    public int toMoon(int sourceOffset) {
+        if (sourceOffset < 0) {
+            throw new IllegalArgumentException("sourceOffset must be >= 0, got " + sourceOffset);
+        }
+        if (readsyncTable) {
+            return map[Math.min(sourceOffset, map.length - 1)];
+        }
+        // The first character at or after the plain character, skipping what Moon+ inserted before it; at the end,
+        // before what it added after the last one.
+        int key = sourceOffset >= sourceLength ? 2 * sourceLength - 1 : 2 * sourceOffset;
+        int lo = 0;
+        int hi = map.length;
+        while (lo < hi) {
+            int mid = (lo + hi) >>> 1;
+            if (map[mid] < key) {
+                lo = mid + 1;
+            } else {
+                hi = mid;
+            }
+        }
+        return lo;
+    }
+
+    /**
+     * The plain offset of rendered offset {@code moonOffset}: the plain character shown there, the next one for a
+     * character Moon+ inserted, the plain length past the end.
+     *
+     * @throws IllegalArgumentException for a negative offset
+     */
+    public int toSource(int moonOffset) {
+        if (moonOffset < 0) {
+            throw new IllegalArgumentException("moonOffset must be >= 0, got " + moonOffset);
+        }
+        if (!readsyncTable) {
+            return moonOffset >= map.length ? sourceLength : (map[moonOffset] + 1) / 2;
+        }
+        // readsync's mapMoonOffsetToSourceOffset: the smallest plain offset whose table entry reaches it.
+        int lo = 0;
+        int hi = map.length - 1;
+        if (moonOffset > map[hi]) {
+            return hi;
+        }
+        while (lo < hi) {
+            int mid = (lo + hi) >>> 1;
+            if (map[mid] < moonOffset) {
+                lo = mid + 1;
+            } else {
+                hi = mid;
+            }
+        }
+        return lo;
+    }
+}

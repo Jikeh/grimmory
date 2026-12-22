@@ -10,7 +10,16 @@ from pathlib import Path
 import httpx
 import pytest
 
-from harness import COMPARISONS, an_roundtrip, epub_books, epub_chapter_map, epub_parser_parity, epub_structure, po_roundtrip
+from harness import (
+    COMPARISONS,
+    an_roundtrip,
+    epub_books,
+    epub_chapter_map,
+    epub_moon_render,
+    epub_parser_parity,
+    epub_structure,
+    po_roundtrip,
+)
 from harness.__main__ import write_reference
 from harness.fake_grimmory import FakeGrimmoryClient
 from harness.inputs import Roots
@@ -190,7 +199,7 @@ def epub_roots(tmp_path: Path) -> Roots:
 
 
 def test_epub_cases_are_corpus_books(epub_roots: Roots) -> None:
-    for module in (epub_structure, epub_parser_parity, epub_chapter_map):
+    for module in (epub_structure, epub_parser_parity, epub_chapter_map, epub_moon_render):
         assert [c.id for c in module.cases(epub_roots)] == ["corpus/Broken.epub", "corpus/Small.epub"]
     with pytest.raises(ValueError):
         epub_books.book_id({"file": "samples/x.epub"})
@@ -219,3 +228,21 @@ def test_epub_chapter_map_resolves_both_ways(epub_roots: Roots) -> None:
     output = epub_chapter_map.run({"file": "corpus/Small.epub"}, epub_roots)
     assert [c["relaxed"] for c in output["chapters"]] == [[0, 0], [0, 3], [1, 0], None, None]
     assert {"spine": 0, "offset": 4, "result": [1, 3]} in output["reverse"]
+
+
+def test_epub_moon_render_samples_are_both_ends_their_neighbours_and_sixteenths() -> None:
+    assert epub_moon_render.samples(0) == [0, 1, 5]
+    assert epub_moon_render.samples(32) == [0, 1, 2, 4, 6, 8, 10, 12, 14, 16, 18, 20, 22, 24, 26, 28, 30, 31, 32, 37]
+    assert epub_moon_render.digest("a") == "ffe9aaeaa2a2d5048174df0b80599ef0197ec024c4b051bc9860cff58ef7f9f3"
+    assert epub_moon_render.utf16_slice("a\U0001F600b", 1, 3) == "\U0001F600"
+
+
+@IN_IMAGE
+def test_epub_moon_render_renders_every_chunk_in_every_mode(epub_roots: Roots) -> None:
+    files = epub_moon_render.run({"file": "corpus/Small.epub"}, epub_roots)["files"]
+    assert [len(f["split"]["chunks"]) for f in files] == [1, 1]
+    modes = files[1]["chunks"][0]["modes"]
+    assert set(modes) == set(epub_moon_render.MODES)
+    assert modes["trim"]["length"] == len("three\n")
+    assert modes["notrim"]["length"] == len("three\n\n")
+    assert "error" in epub_moon_render.run({"file": "corpus/Broken.epub"}, epub_roots)
