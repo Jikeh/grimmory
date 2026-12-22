@@ -27,24 +27,28 @@ public final class MoonRendered {
     private final int[] map;
     private final boolean readsyncTable;
     private final int exactLength;
+    private final boolean plainOffsetKnownThere;
     private final Optional<String> inexactReason;
 
     private MoonRendered(String text, int sourceLength, int[] map, boolean readsyncTable, int exactLength,
-                         Optional<String> inexactReason) {
+                         boolean plainOffsetKnownThere, Optional<String> inexactReason) {
         this.text = text;
         this.sourceLength = sourceLength;
         this.map = map;
         this.readsyncTable = readsyncTable;
         this.exactLength = exactLength;
+        this.plainOffsetKnownThere = plainOffsetKnownThere;
         this.inexactReason = inexactReason;
     }
 
     static MoonRendered withTable(String text, int[] table, int exactLength, Optional<String> inexactReason) {
-        return new MoonRendered(text, table.length - 1, table, true, exactLength, inexactReason);
+        return new MoonRendered(text, table.length - 1, table, true, exactLength, true, inexactReason);
     }
 
-    static MoonRendered withKeys(String text, int sourceLength, int[] keys, int exactLength, Optional<String> inexactReason) {
-        return new MoonRendered(text, sourceLength, keys, false, exactLength, inexactReason);
+    /** @param plainOffsetKnownThere whether the plain offset is still certain at {@code exactLength} */
+    static MoonRendered withKeys(String text, int sourceLength, int[] keys, int exactLength, boolean plainOffsetKnownThere,
+                                 Optional<String> inexactReason) {
+        return new MoonRendered(text, sourceLength, keys, false, exactLength, plainOffsetKnownThere, inexactReason);
     }
 
     /** The rendered text, marker included. */
@@ -69,6 +73,14 @@ public final class MoonRendered {
     /** Whether the character at {@code moonOffset} is certainly there: Moon+ may insert text at the inexact end. */
     boolean isExactCharacter(int moonOffset) {
         return moonOffset < exactLength || inexactReason.isEmpty();
+    }
+
+    /**
+     * Whether {@link #toSource} is certain. It still is right at the inexact end when Moon+ may insert text there: the
+     * next plain character is the same. It isn't when Moon+'s parser and the plain text's read different characters.
+     */
+    boolean isExactPlainOffset(int moonOffset) {
+        return isExactCharacter(moonOffset) || moonOffset == exactLength && plainOffsetKnownThere;
     }
 
     /**

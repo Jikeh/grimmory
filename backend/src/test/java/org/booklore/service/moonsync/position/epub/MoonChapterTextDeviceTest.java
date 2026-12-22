@@ -258,11 +258,8 @@ class MoonChapterTextDeviceTest {
             return chapter(chapter).rendered(split);
         }
 
-        /** A spine file's plain text ({@link ChapterText}). */
         String plainText(int spineIndex) {
-            StringBuilder text = new StringBuilder();
-            ChapterText.of(epub.spineContent(spineIndex)).segments().forEach(s -> text.append(s.node().getWholeText()));
-            return text.toString();
+            return TestEpubs.plainText(epub.spineContent(spineIndex));
         }
     }
 }

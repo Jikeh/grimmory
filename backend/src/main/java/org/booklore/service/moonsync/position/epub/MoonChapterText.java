@@ -86,7 +86,8 @@ public final class MoonChapterText {
     }
 
     /**
-     * The spine file position of a Moon+ position, or empty for no such chunk or text Moon+ added itself. As in
+     * The spine file position of a Moon+ position, or empty for no such chunk, text Moon+ added itself, or text that isn't
+     * in the file's plain text (all of a file that an HTML parser takes to be its {@code <title/>}). As in
      * {@link #toMoon}, the offset is that of a character: for the end of a range, convert its last character and add one.
      */
     public Optional<SpinePosition> toSpine(int split, int offset) {
@@ -95,9 +96,7 @@ public final class MoonChapterText {
         }
         MoonRendered text = rendered(split);
         int plain = text.toSource(offset);
-        // Right where the uncertain text starts, everything before it is certain, and so is the plain offset.
-        // The other way round (toMoon), what Moon+ may have inserted there would move the character itself.
-        boolean exact = offset <= text.exactLength() || text.inexactReason().isEmpty();
+        boolean exact = text.isExactPlainOffset(offset);
         return spanAt(split, plain).filter(Span::mapped)
                 .map(span -> new SpinePosition(span.spineIndex(), span.spineStart() + plain - span.chunkStart(), exact));
     }
@@ -110,7 +109,8 @@ public final class MoonChapterText {
     }
 
     /**
-     * The Moon+ position of a spine file's plain offset, or empty when this chapter doesn't hold it. The end of the
+     * The Moon+ position of a spine file's plain offset, or empty when this chapter doesn't hold it, or not as the same
+     * text. The end of the
      * chapter's text counts as held, so where one chapter ends and the next one starts in the same file, both answer:
      * a position that starts there is the next chapter's.
      *
@@ -128,7 +128,7 @@ public final class MoonChapterText {
     private Optional<ChunkPosition> find(int spineIndex, int offset, Predicate<Span> reaches) {
         for (int split = 0; split < chunks.size(); split++) {
             for (Span span : spans(split)) {
-                if (span.spineIndex() == spineIndex && offset >= span.spineStart() && reaches.test(span)) {
+                if (span.mapped() && span.spineIndex() == spineIndex && offset >= span.spineStart() && reaches.test(span)) {
                     MoonRendered text = rendered(split);
                     int moon = text.toMoon(span.chunkStart() + offset - span.spineStart());
                     return Optional.of(new ChunkPosition(split, moon, text.isExactCharacter(moon)));

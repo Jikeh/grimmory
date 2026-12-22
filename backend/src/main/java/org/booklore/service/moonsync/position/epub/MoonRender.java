@@ -51,7 +51,8 @@ import java.util.function.IntUnaryOperator;
  * the label Moon+ puts after an image on the web, and, without trimming, paragraphs and empty elements with a margin,
  * padding, border, background or (with "indent paragraph" off) an indent.
  * The same goes for markup that TagSoup and the HTML parser behind the plain offsets read differently, and for text in
- * a table outside its cells.
+ * a table outside its cells: an HTML parser puts it in front of the table, so nothing is certain from the table's first
+ * text on.
  * The one line break Moon+ may leave at the very end of a chunk (after a drop cap, a border or a background) is not
  * in the text either; nothing comes after it.
  * Stylesheets and images are the book's, looked up through {@link Resources}.
@@ -161,11 +162,11 @@ public final class MoonRender {
     private int[] stamps = new int[256];
     private boolean[] fromSource = new boolean[256];
     private int cursor;
-    /** The furthest plain offset read: text TagSoup keeps in a table and an HTML parser moves out goes back. */
-    private int furthest;
 
     private int inexactAt = Integer.MAX_VALUE;
     private @Nullable String inexactReason;
+    /** From where on the plain offsets aren't certain either: the two parsers read different text. */
+    private int misreadAt = Integer.MAX_VALUE;
 
     // HtmlToSpannedConverter's state.
     private boolean ignoreStart;
@@ -326,6 +327,7 @@ public final class MoonRender {
                     @Override
                     public void uncertain(String reason) {
                         markInexact(out.length(), reason);
+                        misreadAt = Math.min(misreadAt, out.length());
                     }
                 });
         // convert(): trailing blanks are deleted.
@@ -382,10 +384,6 @@ public final class MoonRender {
             if (stamp == MoonChunkParser.NO_PLAIN_TEXT) {
                 appendMoon(sb.charAt(i), cursor);
             } else {
-                if (stamp < furthest) {
-                    markInexact(out.length(), "text in a table outside its cells");
-                }
-                furthest = Math.max(furthest, stamp);
                 appendSource(sb.charAt(i), stamp);
             }
         }
@@ -1274,6 +1272,9 @@ public final class MoonRender {
         IntUnaryOperator moved = at -> at <= from ? at : Math.max(from, at - (to - from));
         dropCaps.replaceAll(d -> new DropCap(moved.applyAsInt(d.start()), moved.applyAsInt(d.end())));
         marks.forEach(m -> m.start = moved.applyAsInt(m.start));
+        if (misreadAt > from && misreadAt != Integer.MAX_VALUE) {
+            misreadAt = Math.max(from, misreadAt - (to - from));
+        }
         if (inexactAt > from && inexactAt != Integer.MAX_VALUE) {
             inexactAt = Math.max(from, inexactAt - (to - from));
         }
@@ -1353,16 +1354,10 @@ public final class MoonRender {
 
     private MoonRendered result() {
         String text = out.toString();
-        int exact = Math.min(inexactAt, text.length());
-        Optional<String> reason = Optional.ofNullable(inexactReason);
         if (rules == Rules.MOON) {
-            // A plain character read as the s-th has stamp s; one Moon+ inserted after c plain characters, stamp c.
-            int[] keys = new int[text.length()];
-            for (int i = 0; i < keys.length; i++) {
-                int key = fromSource[i] ? 2 * (stamps[i] - 1) : 2 * stamps[i] - 1;
-                keys[i] = i == 0 ? key : Math.max(key, keys[i - 1]);
-            }
-            return MoonRendered.withKeys(text, cursor, keys, exact, reason);
+            int[] keys = ascendingKeys();
+            int exact = Math.min(inexactAt, text.length());
+            return MoonRendered.withKeys(text, cursor, keys, exact, misreadAt > exact, Optional.ofNullable(inexactReason));
         }
         // table[s]: a plain character read as the s-th counts from s on; one Moon+ added after it, from s + 1 on.
         int[] table = new int[cursor + 2];
@@ -1372,7 +1367,35 @@ public final class MoonRender {
         for (int s = 1; s < table.length; s++) {
             table[s] += table[s - 1];
         }
-        return MoonRendered.withTable(text, Arrays.copyOf(table, cursor + 1), exact, reason);
+        return MoonRendered.withTable(text, Arrays.copyOf(table, cursor + 1), Math.min(inexactAt, text.length()),
+                Optional.ofNullable(inexactReason));
+    }
+
+    /**
+     * {@link MoonRendered}'s key of each character. They go back where Moon+ shows text that an HTML parser moved in front
+     * of its table: nothing is certain then from the first character that comes after that text for the parser.
+     */
+    private int[] ascendingKeys() {
+        // A plain character read as the s-th has stamp s; one Moon+ inserted after c plain characters, stamp c.
+        int[] keys = new int[out.length()];
+        int furthest = -1;
+        int movedKey = Integer.MAX_VALUE;
+        for (int i = 0; i < keys.length; i++) {
+            int key = fromSource[i] ? 2 * (stamps[i] - 1) : 2 * stamps[i] - 1;
+            if (fromSource[i] && key < furthest) {
+                movedKey = Math.min(movedKey, key);
+            }
+            furthest = Math.max(furthest, key);
+            keys[i] = furthest;
+        }
+        for (int i = 0; i < keys.length && movedKey != Integer.MAX_VALUE; i++) {
+            if (keys[i] > movedKey) {
+                markInexact(i, "text in a table outside its cells");
+                misreadAt = Math.min(misreadAt, i);
+                break;
+            }
+        }
+        return keys;
     }
 
     // --- helpers ---

@@ -276,7 +276,8 @@ bytes. [decompiled `MRTextView`; readsync; device]
       its line. It is taken to have its own, as it does upright (pride's cover, 501 pixels). [decompiled; device: `P0a`]
   - Text that Moon+ and an HTML5 parser read differently, since the plain offsets come from the latter: named
     references only one of them knows, a `<` that is text to one and a tag to the other, a `<script>` or `<style>` that
-    ends elsewhere, text after `</body>`, and text in a table outside its cells. [decompiled]
+    ends elsewhere, text after `</body>`, and text in a table outside its cells (an HTML parser puts it in
+    front of the table, so this starts at the table's first text). [decompiled]
 - **Offsets ↔ plain text** (`MoonRendered`): a plain offset maps to the rendered position of that character, past
   the line breaks Moon+ inserted before it; a rendered offset on an inserted character maps to the next plain
   character. readsync's table maps a paragraph's first character to the break before it, one short.

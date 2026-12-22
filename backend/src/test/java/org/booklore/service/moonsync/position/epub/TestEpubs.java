@@ -17,6 +17,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipOutputStream;
@@ -129,6 +130,11 @@ final class TestEpubs {
     static String navPoint(String playOrder, String label, String src) {
         return "<navPoint id=\"np" + playOrder + "\" playOrder=\"" + playOrder + "\"><navLabel><text>" + label
                 + "</text></navLabel><content src=\"" + src + "\"/></navPoint>";
+    }
+
+    /** A spine file's plain text ({@link ChapterText}). */
+    static String plainText(String html) {
+        return ChapterText.of(html).segments().stream().map(s -> s.node().getWholeText()).collect(Collectors.joining());
     }
 
     static Path resource(String name) {

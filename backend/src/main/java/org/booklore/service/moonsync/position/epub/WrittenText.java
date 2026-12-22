@@ -18,8 +18,20 @@ import static org.jsoup.parser.Parser.unescapeEntities;
  */
 final class WrittenText {
 
-    /** {@code [start, end)} of the HTML holds {@code text}, which is at {@code plainStart} in the plain text. */
-    record Stretch(int start, int end, int plainStart, String text) {
+    /** A piece of the plain text, where it is written, and where it is in the plain text. */
+    record Stretch(MoonHtml.TextRun run, int plainStart) {
+
+        int start() {
+            return run.start();
+        }
+
+        int end() {
+            return run.end();
+        }
+
+        int length() {
+            return run.text().length();
+        }
     }
 
     /** Where each {@code \r\n}, one character of {@link #html}, starts in the HTML as it was given. */
@@ -35,7 +47,7 @@ final class WrittenText {
         StringBuilder plain = new StringBuilder();
         for (MoonHtml.TextRun run : MoonHtml.textRuns(raw)) {
             if (run.start() >= 0) {
-                stretches.putIfAbsent(run.start(), new Stretch(run.start(), run.end(), plain.length(), run.text()));
+                stretches.putIfAbsent(run.start(), new Stretch(run, plain.length()));
             }
             plain.append(run.text());
         }
@@ -64,7 +76,7 @@ final class WrittenText {
 
     /** The plain offset of what is written at {@code position}, which is in the stretch or its end. */
     int plainOffset(Stretch stretch, int position) {
-        int length = stretch.text().length();
+        int length = stretch.length();
         if (position >= stretch.end()) {
             return stretch.plainStart() + length;
         }

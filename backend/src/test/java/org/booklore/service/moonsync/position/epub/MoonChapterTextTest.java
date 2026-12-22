@@ -166,7 +166,7 @@ class MoonChapterTextTest {
                 + "</table></body></html>";
         MoonChapterText text = chapter(0, Map.of("big.xhtml", body), TestEpubs.navPoint("1", "Big", "big.xhtml")
                 + TestEpubs.navPoint("2", "Other", "big.xhtml#none"));
-        String plain = ChapterText.of(body).segments().stream().map(s -> s.node().getWholeText()).collect(Collectors.joining());
+        String plain = TestEpubs.plainText(body);
         assertThat(text.chunkCount()).isEqualTo(2);
         for (int split = 0; split < 2; split++) {
             String row = split == 0 ? "row number 5" : "row number 2500";
@@ -178,12 +178,38 @@ class MoonChapterTextTest {
         }
     }
 
+    /** The file's text is "LooseCellNext.": what an HTML parser put first, Moon+ shows after the cell. */
+    @Test
+    void aTablesLooseTextIsNowhereExact() {
+        MoonChapterText text = chapter(0, Map.of("a.xhtml", "<html><body><p>Before</p><table><tr><td>Cell</td></tr>Loose</table>"
+                + "<p>Next.</p></body></html>"), "");
+        assertThat(text.toMoon(0, 5)).contains(new ChunkPosition(0, 5, true));
+        for (int loose = 6; loose < 11; loose++) {
+            assertThat(text.toMoon(0, loose)).map(ChunkPosition::exact).contains(false);
+        }
+        assertThat(text.toSpine(0, text.rendered(0).text().indexOf("Loose"))).map(SpinePosition::exact).contains(false);
+    }
+
+    /** Where Moon+ only inserts something, the uncertain text's first character still is the plain text's next one. */
+    @Test
+    void theFirstCharacterTheParsersReadDifferentlyIsNotExact() {
+        MoonChapterText lessThan = chapter(0, Map.of("a.xhtml",
+                "<html><body><p>One.</p><p>I <3 you all, said she.</p><p>Next.</p></body></html>"), "");
+        assertThat(lessThan.toSpine(0, 4)).map(SpinePosition::exact).contains(true);
+        assertThat(lessThan.toSpine(0, 5)).map(SpinePosition::exact).contains(false);
+
+        MoonChapterText raw = chapter(0, Map.of("a.xhtml",
+                "<html><body><p>x</p><xmp>a &amp; b</xmp><p>y</p></body></html>"), "");
+        assertThat(raw.toSpine(0, 0)).contains(new SpinePosition(0, 0, true));
+        assertThat(raw.toSpine(0, 2)).map(SpinePosition::exact).contains(false);
+    }
+
     /** Without the comment, the newline comes right after {@code <pre>}, where an HTML parser drops it. */
     @Test
     void aNewlineDroppedAfterARemovedCommentMovesNothing() {
         String file = "<html><body><p>one two</p><pre><!-- c -->\ncode here</pre><p>three four</p></body></html>";
         MoonChapterText text = chapter(0, Map.of("a.xhtml", file), "");
-        String plain = ChapterText.of(file).segments().stream().map(s -> s.node().getWholeText()).collect(Collectors.joining());
+        String plain = TestEpubs.plainText(file);
         for (String words : List.of("one two", "code here", "three four")) {
             int moon = text.rendered(0).text().indexOf(words);
             int spine = plain.indexOf(words);
@@ -196,7 +222,7 @@ class MoonChapterTextTest {
     void windowsLineEndsAndCharacterReferencesAreMappedToo() {
         String file = "<html>\r\n<body>\r\n<p>a &amp; b\r\nc</p>\r\n<!-- c -->\r\n<p>d &eacute;&#13; e</p>\r\n</body></html>";
         MoonChapterText text = chapter(0, Map.of("a.xhtml", file), "");
-        String plain = ChapterText.of(file).segments().stream().map(s -> s.node().getWholeText()).collect(Collectors.joining());
+        String plain = TestEpubs.plainText(file);
         for (String character : List.of("a", "&", "b", "c", "d", "\u00E9", "e")) {
             int moon = text.rendered(0).text().indexOf(character);
             assertThat(text.toSpine(0, moon)).map(SpinePosition::offset).contains(plain.indexOf(character));
@@ -263,7 +289,7 @@ class MoonChapterTextTest {
         String file = "\uFEFF<html>\n<head> <title>t</title></head>\n<body><p>A text</p></body></html>";
         MoonChapterText text = chapter(0, Map.of("a.xhtml", file), TestEpubs.navPoint("1", "A", "a.xhtml")
                 + TestEpubs.navPoint("2", "None", "a.xhtml#none"));
-        String plain = ChapterText.of(file).segments().stream().map(s -> s.node().getWholeText()).collect(Collectors.joining());
+        String plain = TestEpubs.plainText(file);
         int start = plain.indexOf("A text");
         assertThat(start).isPositive();
         assertThat(text.rendered(0).text()).isEqualTo("A text");
