@@ -115,7 +115,7 @@ public final class MoonRender {
     /**
      * An image as {@code startImg} sees it.
      *
-     * @param parent     the style of the innermost open element that has one
+     * @param parent     the style of the innermost element on Moon+'s stack, empty when it has none
      * @param unbroken   {@code alt="nobreak"}: in its line whatever its width
      * @param lineHeight Moon+ may scale it to the height of the line: a footnote's image
      */
@@ -312,8 +312,8 @@ public final class MoonRender {
                     }
 
                     @Override
-                    public void endElement(String tag, Element element) {
-                        MoonRender.this.endElement(tag, element);
+                    public void endElement(String tag) {
+                        MoonRender.this.endElement(tag);
                     }
 
                     @Override
@@ -424,8 +424,8 @@ public final class MoonRender {
         }
     }
 
-    private void endElement(String tag, Element element) {
-        handleEndTag(tag, element);
+    private void endElement(String tag) {
+        handleEndTag(tag);
         if (tableStart != -1 && tableShape != null) {
             tableShape.end(tag);
             if (tag.equals("table")) {
@@ -551,7 +551,7 @@ public final class MoonRender {
         }
     }
 
-    private void handleEndTag(String tag, Element element) {
+    private void handleEndTag(String tag) {
         if (ignoreStart) {
             if (tag.equals("aside") || tag.equals("rp") || tag.equals("style")) {
                 ignoreStart = false;
@@ -1388,8 +1388,7 @@ public final class MoonRender {
         for (int s = 1; s < table.length; s++) {
             table[s] += table[s - 1];
         }
-        return MoonRendered.withTable(text, Arrays.copyOf(table, cursor + 1), Math.min(inexactAt, text.length()),
-                Optional.ofNullable(inexactReason));
+        return MoonRendered.withTable(text, Arrays.copyOf(table, cursor + 1));
     }
 
     /** {@link MoonRendered}'s key of each character. Where they would go back, the furthest one so far stands. */

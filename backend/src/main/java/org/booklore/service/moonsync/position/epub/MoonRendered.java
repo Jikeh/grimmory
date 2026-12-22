@@ -41,8 +41,9 @@ public final class MoonRendered {
         this.inexactReason = inexactReason;
     }
 
-    static MoonRendered withTable(String text, int[] table, int exactLength, Optional<String> inexactReason) {
-        return new MoonRendered(text, table.length - 1, table, true, exactLength, true, inexactReason);
+    /** By readsync's rules, which leave nothing uncertain. */
+    static MoonRendered withTable(String text, int[] table) {
+        return new MoonRendered(text, table.length - 1, table, true, text.length(), true, Optional.empty());
     }
 
     /** @param plainOffsetKnownThere whether the plain offset is still certain at {@code exactLength} */

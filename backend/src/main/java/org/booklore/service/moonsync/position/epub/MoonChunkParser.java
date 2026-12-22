@@ -11,11 +11,9 @@ import org.xml.sax.helpers.DefaultHandler;
 
 import java.io.IOException;
 import java.io.StringReader;
-import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Comparator;
-import java.util.Deque;
 import java.util.List;
 import java.util.Locale;
 import java.util.Set;
@@ -45,7 +43,7 @@ final class MoonChunkParser {
 
         void startElement(String tag, Element element);
 
-        void endElement(String tag, Element element);
+        void endElement(String tag);
 
         /**
          * One {@code characters()} call. {@code stamps[i]} is the plain offset just after character {@code i}, or
@@ -375,7 +373,6 @@ final class MoonChunkParser {
 
         private final Handler handler;
         private final @Nullable String partLabel;
-        private final Deque<Element> open = new ArrayDeque<>();
         private @Nullable Piece piece;
         /** How many of the piece's characters have come. */
         private int read;
@@ -448,7 +445,6 @@ final class MoonChunkParser {
             for (int i = 0; i < attributes.getLength(); i++) {
                 element.attr(attributes.getQName(i), attributes.getValue(i));
             }
-            open.push(element);
             handler.startElement(tag, element);
         }
 
@@ -459,7 +455,7 @@ final class MoonChunkParser {
             if (isScript(tag)) {
                 insideScript = false;
             }
-            handler.endElement(tag, open.pop());
+            handler.endElement(tag);
         }
 
         private static boolean isScript(String tag) {
