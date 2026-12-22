@@ -633,7 +633,7 @@ class MoonRenderTest {
         }
 
         @Test
-        void longTextComesInPiecesOfTheScannersBuffer() {
+        void longTextKeepsItsOffsetsHoweverTagSoupCutsIt() {
             // A blank in a later piece is judged with what is already there: nothing changes and offsets stay exact.
             String text = "word ".repeat(200).strip();
             MoonRendered rendered = moon("<p>" + text + "</p>");

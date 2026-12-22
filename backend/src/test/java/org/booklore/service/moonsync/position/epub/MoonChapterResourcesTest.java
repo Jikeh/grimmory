@@ -108,6 +108,28 @@ class MoonChapterResourcesTest {
     }
 
     @Test
+    void aTitleThatReplacesAnEmptyChapterHasNoStylesheets() {
+        assertThat(titleOnly("b.xhtml#id")).isEqualTo("Two"); // <center><h2>, for a file without text
+        assertThat(titleOnly("a.xhtml#missing")).isEmpty(); // <h2>, for an id that isn't there: hidden by its file's styles
+    }
+
+    /** The text of a second chapter that Moon+ only has a title for, in files that hide their headings. */
+    private String titleOnly(String target) {
+        String page = "<html><head><link rel=\"stylesheet\" href=\"c.css\"/></head><body>%s</body></html>";
+        Map<String, String> entries = new LinkedHashMap<>();
+        entries.put("a.xhtml", page.formatted("<p>one</p>"));
+        entries.put("b.xhtml", page.formatted("<div id=\"id\"> </div>"));
+        entries.put("c.xhtml", page.formatted("<p>three</p>"));
+        entries.put("c.css", "h2 { display: none }");
+        String toc = TestEpubs.navPoint("1", "One", "a.xhtml") + TestEpubs.navPoint("2", "Two", target)
+                + TestEpubs.navPoint("3", "Three", "c.xhtml");
+        EpubPackage epub = EpubPackage.read(TestEpubs.epub(dir, TestEpubs.opf(true, "a.xhtml", "b.xhtml", "c.xhtml"),
+                TestEpubs.ncx(toc), entries));
+        return MoonChapterText.of(MoonChapterAssembly.of(epub).chapter(1).orElseThrow(), epub, MoonRenderMode.DEFAULT)
+                .rendered(0).text();
+    }
+
+    @Test
     void anImportedStylesheetGoesBeforeTheOneImportingIt() {
         files.put("OEBPS/css/main.css", bytes("@import \"base.css\";\nspan { display: block }"));
         files.put("OEBPS/css/base.css", bytes("span { display: none } code { display: none }"));

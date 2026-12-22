@@ -171,7 +171,7 @@ public final class MoonRender {
     private boolean ignoreStart;
     private @Nullable String displayNoneTag;
     private @Nullable String mediaTag;
-    /** 0 outside an audio or video, 1 in one whose source is known, -1 in one that still waits for its source. */
+    /** 0 outside an audio or video, 1 in one with a {@code src}, -1 in one without: each {@code <source>} in it is drawn. */
     private int mediaTagStart;
     private boolean preTagStart;
     private boolean liStatement;
@@ -1006,8 +1006,9 @@ public final class MoonRender {
     }
 
     /**
-     * {@code startImg} for {@code <audio>} and {@code <video>}: always on a line of its own. Of its styles only the
-     * {@code style} attribute of the element with the {@code src} counts.
+     * {@code startImg} for {@code <audio>} and {@code <video>}: on a line of its own, except in a chapter that is one
+     * image, or with {@code alt="nobreak"} and no {@code display: block}. Of its styles only the {@code style} attribute of
+     * the element with the {@code src} counts.
      */
     private void appendMedia(Element element) {
         redrawnFrom = -1; // Moon+ forgets the image before it

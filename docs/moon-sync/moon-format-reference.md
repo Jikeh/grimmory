@@ -195,7 +195,8 @@ bytes. [decompiled `MRTextView`; readsync; device]
     unconditional one with trimming, unless the text is at most one character long) and a blank line after;
     `<dt>`, `<dd>`, `<blockquote>`, `<figure>`, `<figcaption>`, `<ul>`/`<ol>` before and after, `<li>` before — even
     at the very start of the text; `<table>`, `<tr>`, `<dl>`, `<pre>`, `<nav>`, `<hr2>`; `</fieldset>`.
-  - Characters Moon+ adds: `───` and a line break for `<hr>`; U+3000 and a space at the end of each table cell,
+  - Characters Moon+ adds: `───` between two line breaks for `<hr>` (the first only where the text doesn't already end in
+    one, but also at its very start); U+3000 and a space at the end of each table cell,
     unless the text is empty or ends in a line break there;
     one U+FFFC for each `<img>` (with a `src`), SVG `<image>`, `<audio>`/`<video>` with a source; the `[n/N]`
     marker after a line break. Trailing blanks at the end of a chunk are trimmed; Moon+ then adds one line break if
@@ -224,7 +225,8 @@ bytes. [decompiled `MRTextView`; readsync; device]
     of `@media`/`@supports` are ignored and the first rule inside such a block is lost. A chapter gets the
     stylesheets its files link, the files they `@import`, and each file's first `<style>` block. Its files
     (`Chapter.usedFiles`) are not always all it shows: of several spine files appended when it is read, those another
-    chapter counts as its own bring their text but not their styles.
+    chapter counts as its own bring their text but not their styles. A chapter whose title replaces its empty text
+    (`ifContentEmpty`) gets none.
     (`MoonChapterResources`) [decompiled]
     - Not reproduced, and not reported as inexact: Moon+ caches styles under a sum of hash codes
       (`MyHtml.getSecCacheName`), so an element can get the style of another one looked up before it, such as a `<p>`

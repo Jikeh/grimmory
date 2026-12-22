@@ -62,8 +62,8 @@ public final class MoonChapterAssembly {
      * One chapter: its assembled HTML (body content, Moon+'s markers included) and where each piece came from.
      *
      * @param usedFiles the spine files Moon+ counts as the chapter's ({@code Chapter.usedFiles}), whose stylesheets it
-     *                  gets: its own first, even when none of its text is shown, but not one that another chapter counts
-     *                  as its own and that is only appended when this one is read ({@link Chapter#lazy})
+     *                  gets: its own first, but not one that another chapter counts as its own and that is only appended
+     *                  when this one is read ({@link Chapter#lazy}); none when the chapter's title replaces its text
      */
     public record ChapterHtml(int chapter, MappedHtml content, List<Integer> usedFiles) {
 
@@ -692,6 +692,7 @@ public final class MoonChapterAssembly {
         }
         String html = cleaned.html();
         if (html.length() < EMPTY_CHAPTER_MAX && !html.contains("<im") && !html.contains(chapter.label) && hasNoText(html)) {
+            chapter.usedFiles.clear(); // Moon+ gives it an empty stylesheet
             return new MappedHtml().appendSynthetic("<center><h2>" + chapter.label + "</h2></center>");
         }
         return cleaned;

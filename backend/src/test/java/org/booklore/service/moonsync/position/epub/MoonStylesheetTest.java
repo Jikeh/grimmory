@@ -15,7 +15,7 @@ import static org.assertj.core.api.Assertions.assertThat;
  */
 class MoonStylesheetTest {
 
-    /** The display of the last element of a path like {@code section.a.b > p#x}, with every element still open. */
+    /** The display of the last element of a path like {@code section.a.b p#x}, with every element still open. */
     private static @Nullable String display(MoonStylesheet sheet, String path) {
         List<String> tags = new ArrayList<>();
         List<@Nullable String> classes = new ArrayList<>();
