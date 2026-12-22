@@ -655,6 +655,21 @@ class MoonRenderTest {
         }
 
         @Test
+        void anUndoneDropCapBringsBackTheAlignmentThatStartedWithIt() {
+            String text = "<span style=\"float:left\">T</span>he end</p><center><img align=\"left\" src=\"i.png\"/></center>text";
+            assertThat(moonWithSmallImages("<p align=\"center\">" + text).text()).isEqualTo("TThe end\n\uFFFC\ntext");
+            assertThat(moonWithSmallImages("<p align=\"center\">" + text).inexactReason()).isEmpty();
+            assertThat(moonWithSmallImages("<p>" + text).text()).isEqualTo("TThe end\n\uFFFCtext");
+        }
+
+        @Test
+        void theLastAlignmentEndsWhicheverElementItIsFrom() {
+            // The inner </aside> ends the skipping, so the </center> ends the alignment of the section around it.
+            assertThat(moon("<section align=\"center\"><section align=\"center\"><aside epub:type=\"footnote\"><center>"
+                    + "<aside>n</aside></center></aside>foo</section>bar</section>").text()).isEqualTo("foobar");
+        }
+
+        @Test
         void aFloatInAnotherLineLeavesTheDropCapAlone() {
             assertThat(moon("<p><span style=\"float:left\">T</span>here</p><p><span style=\"float:left\">A</span>nd</p>").text())
                     .isEqualTo("There\nAnd");
@@ -712,7 +727,7 @@ class MoonRenderTest {
         }
 
         @Test
-        void anImageOnTheWebIsFollowedByMoonsLabel() {
+        void anImageOnTheWebIsUncertainForMoonsLabelAfterIt() {
             MoonRendered rendered = moon("<p>a</p><p><img src=\"https://example.org/a.png\"/></p><p>b</p>");
             assertThat(rendered.exactLength()).isEqualTo("a\n".length());
             assertThat(rendered.inexactReason()).hasValueSatisfying(reason -> assertThat(reason).contains("web"));

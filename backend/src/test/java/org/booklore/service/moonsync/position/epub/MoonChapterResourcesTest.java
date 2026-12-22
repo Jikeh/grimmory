@@ -83,6 +83,30 @@ class MoonChapterResourcesTest {
         assertThat(render(LINK.formatted("missing.css"), LINES).text()).isEqualTo("abc");
     }
 
+    /** The last navPoint goes back to the first file, so Moon+ appends the files after it, the other chapters' too. */
+    @Test
+    void aFileOfAnotherChapterBringsItsTextWithoutItsStylesheets() {
+        String page = "<html><head>%s</head><body><p>one <span class=\"note\">block</span> two</p></body></html>";
+        String link = "<link rel=\"stylesheet\" href=\"c.css\"/>";
+        Map<String, String> files = new LinkedHashMap<>();
+        StringBuilder toc = new StringBuilder();
+        files.put("index.xhtml", page.formatted(""));
+        files.put("pre.xhtml", page.formatted(""));
+        for (int i = 1; i <= 4; i++) {
+            files.put("c" + i + ".xhtml", page.formatted(link));
+            toc.append(TestEpubs.navPoint(String.valueOf(i), "C" + i, "c" + i + ".xhtml"));
+        }
+        toc.append(TestEpubs.navPoint("5", "Index", "index.xhtml"));
+        String[] spine = files.keySet().toArray(String[]::new);
+        files.put("c.css", ".note { display: block }");
+        EpubPackage epub = EpubPackage.read(TestEpubs.epub(dir, TestEpubs.opf(true, spine), TestEpubs.ncx(toc.toString()), files));
+        MoonChapterAssembly assembly = MoonChapterAssembly.of(epub);
+        String own = MoonChapterText.of(assembly.chapter(1).orElseThrow(), epub, MoonRenderMode.DEFAULT).rendered(0).text();
+        assertThat(own).isEqualTo("one\u0020\nblock\ntwo");
+        String last = MoonChapterText.of(assembly.chapter(5).orElseThrow(), epub, MoonRenderMode.DEFAULT).rendered(0).text();
+        assertThat(last.lines().filter(line -> line.equals("one block two"))).hasSize(6);
+    }
+
     @Test
     void anImportedStylesheetGoesBeforeTheOneImportingIt() {
         files.put("OEBPS/css/main.css", bytes("@import \"base.css\";\nspan { display: block }"));
@@ -229,7 +253,7 @@ class MoonChapterResourcesTest {
             "600, 1200, UNKNOWN",
             "1200, 9000, UNKNOWN",
     })
-    void aVeryTallImageIsUncertain(int width, int height, ImageLine expected) {
+    void aTallImageIsUncertainWhenItMayBeFittedToThePage(int width, int height, ImageLine expected) {
         assertThat(line("", "", Optional.of(new ImageSize(width, height)))).isEqualTo(expected);
     }
 

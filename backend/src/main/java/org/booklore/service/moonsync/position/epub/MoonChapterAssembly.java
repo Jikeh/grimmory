@@ -5,7 +5,7 @@ import org.jspecify.annotations.Nullable;
 
 import java.util.ArrayList;
 import java.util.HashMap;
-import java.util.HashSet;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -58,8 +58,14 @@ import java.util.stream.IntStream;
  */
 public final class MoonChapterAssembly {
 
-    /** One chapter: its assembled HTML (body content, Moon+'s markers included) and where each piece came from. */
-    public record ChapterHtml(int chapter, MappedHtml content) {
+    /**
+     * One chapter: its assembled HTML (body content, Moon+'s markers included) and where each piece came from.
+     *
+     * @param usedFiles the spine files Moon+ counts as the chapter's ({@code Chapter.usedFiles}), whose stylesheets it
+     *                  gets: its own first, even when none of its text is shown, but not one that another chapter counts
+     *                  as its own and that is only appended when this one is read ({@link Chapter#lazy})
+     */
+    public record ChapterHtml(int chapter, MappedHtml content, List<Integer> usedFiles) {
 
         public String html() {
             return content.html();
@@ -129,7 +135,9 @@ public final class MoonChapterAssembly {
                     return Optional.empty(); // Moon+ would call it chapter i, or its text isn't in the spine
                 }
                 try {
-                    return Optional.of(new ChapterHtml(number, text(i)));
+                    MappedHtml text = text(i);
+                    List<Integer> used = chapter.usedFiles.stream().filter(this::isReadable).toList();
+                    return Optional.of(new ChapterHtml(number, text, used));
                 } catch (MissingFileException e) {
                     return Optional.empty();
                 }
@@ -156,7 +164,7 @@ public final class MoonChapterAssembly {
         int depth;
         String label;
         boolean hasSubChapter;
-        final Set<Integer> usedFiles = new HashSet<>();
+        final Set<Integer> usedFiles = new LinkedHashSet<>();
         /** Files appended eagerly ({@code additionalText}), in order. */
         final List<Integer> additional = new ArrayList<>();
         /** {@code #MORE#_from|to}: every spine file strictly between, appended when the chapter is read. */
@@ -261,6 +269,7 @@ public final class MoonChapterAssembly {
                     headChapter = 1;
                 } else {
                     list.getFirst().direct.appendSynthetic(PAGE_BREAK).append(head);
+                    list.getFirst().usedFiles.add(list.get(firstChapterPos).spineIndex);
                 }
             }
         }
@@ -414,6 +423,7 @@ public final class MoonChapterAssembly {
             appendFile(html, file);
         }
         front.direct = html;
+        front.usedFiles.addAll(files);
         return front;
     }
 
@@ -450,6 +460,7 @@ public final class MoonChapterAssembly {
         if (nextHasIdTag(i) && !sameFile(chapters, i, i + 1)) {
             MappedHtml head = headBeforeAnchor(i + 1);
             if (head != null) {
+                chapter.usedFiles.add(chapters.get(i + 1).spineIndex);
                 text.appendSynthetic(PAGE_BREAK).append(head);
             }
         }
@@ -726,6 +737,10 @@ public final class MoonChapterAssembly {
 
     private FileText file(int spineIndex) {
         return files.computeIfAbsent(spineIndex, this::readFile).orElseThrow(() -> new MissingFileException(spineIndex));
+    }
+
+    private boolean isReadable(int spineIndex) {
+        return files.computeIfAbsent(spineIndex, this::readFile).isPresent();
     }
 
     private Optional<FileText> readFile(int spineIndex) {

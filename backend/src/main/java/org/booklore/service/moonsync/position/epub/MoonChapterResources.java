@@ -69,16 +69,12 @@ final class MoonChapterResources implements MoonRender.Resources {
         this.imageOnlyChapter = imageOnlyChapter;
     }
 
-    /**
-     * The stylesheets of the files the chapter's text comes from. Moon+ also reads those of the chapter's own file when
-     * its title stands in for text whose id isn't found ({@code getChapterTextWithIDTag}, {@code getCSS}); only one that
-     * hides or floats a heading would matter there.
-     */
+    /** The stylesheets of the chapter's files ({@link ChapterHtml#usedFiles}), which may not be all its text is from. */
     static MoonChapterResources of(ChapterHtml chapter, EpubPackage epub) {
         List<String> links = new ArrayList<>();
         StringBuilder styleBlocks = new StringBuilder();
         String bodyClass = null;
-        for (int file : chapter.pieces().stream().filter(p -> !p.synthetic()).map(MappedHtml.Piece::spineIndex).distinct().toList()) {
+        for (int file : chapter.usedFiles()) {
             String text = epub.spineContent(file);
             String lower = MoonSplit.lowerCaseIfSameLength(text);
             addStylesheetLinks(lower, epub.spinePath(file), links);
@@ -230,8 +226,8 @@ final class MoonChapterResources implements MoonRender.Resources {
             }
             String href = attributeIn(html.substring(start, end), "href=\"");
             if (href != null) {
-                String folder = path.contains("/") ? path.substring(0, path.lastIndexOf('/') + 1) : "";
-                String link = href.contains("/") ? href : folder + href;
+                String folder = EpubPackage.dirname(path);
+                String link = href.contains("/") || folder.isEmpty() ? href : folder + "/" + href;
                 if (!links.contains(link)) {
                     links.add(link);
                 }
@@ -307,7 +303,7 @@ final class MoonChapterResources implements MoonRender.Resources {
         return epub.moonFile(name).map(bytes -> new String(bytes, StandardCharsets.UTF_8)).orElse(null);
     }
 
-    /** {@code Epub.ifHasImageOnly}, for one image: the whole (short) HTML has no text and a single image with a source. */
+    /** {@code Epub.ifHasImageOnly}, for one image: a single image with a source, and at most one character of text. */
     static boolean isImageOnly(String html) {
         if (html.length() >= IMAGE_ONLY_CHAPTER || !html.contains("<im") || MoonSplit.html2Text(html).trim().length() > 1) {
             return false;

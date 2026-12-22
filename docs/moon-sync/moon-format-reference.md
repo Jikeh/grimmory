@@ -222,7 +222,9 @@ bytes. [decompiled `MRTextView`; readsync; device]
     −8 in the poem. [device: ulysses `po-xii-p13` 24,956, `po-xii-p18` 35,533, `po-xii-p34` 68,204] Several
     classes match one by one and all together in the attribute's order; `:` selectors are ignored; the conditions
     of `@media`/`@supports` are ignored and the first rule inside such a block is lost. A chapter gets the
-    stylesheets its files link, the files they `@import`, and each file's first `<style>` block.
+    stylesheets its files link, the files they `@import`, and each file's first `<style>` block. Its files
+    (`Chapter.usedFiles`) are not always all it shows: of several spine files appended when it is read, those another
+    chapter counts as its own bring their text but not their styles.
     (`MoonChapterResources`) [decompiled]
     - Not reproduced, and not reported as inexact: Moon+ caches styles under a sum of hash codes
       (`MyHtml.getSecCacheName`), so an element can get the style of another one looked up before it, such as a `<p>`
@@ -235,13 +237,14 @@ bytes. [decompiled `MRTextView`; readsync; device]
     stays in the text. `width: 100%` counts as the parent's width when that is a percentage; other percentages count
     from 1 to 99 only, by their whole number. Images with `display: block`
     always get one, and so do `<audio>` and `<video>`, unless they have `alt="nobreak"` and no `display: block`. In a
-    chapter that is nothing but one image (under 600 characters of HTML, no text), neither the image nor a player beside
+    chapter that is nothing but one image (under 600 characters of HTML, at most one character of text), neither the image nor a player beside
     it gets breaks. Pride and
     Prejudice's cover reads "line break, U+FFFC, line break". [device: pride `P0a`; decompiled]
   - Drop caps: one or two characters with `float: left|right` at the start of a line lose the blanks inside the
     floated element, and the breaks and blank text after it. If another float ends in the same line, the drop cap is
     undone: Moon+ puts its original content back in front of it, so the text has it twice (`TThere`), and the second
-    float isn't one (`removeFloatInSameLine`). [decompiled]
+    float isn't one (`removeFloatInSameLine`). The copy also brings back the starts of elements that have ended since
+    then, so a later alignment can end from there. [decompiled]
 - **Not reproducible, so reported as inexact** from where they start (`MoonRendered.exactLength`; ruby makes the
   whole chunk inexact):
   - A table of at least two rows with text in the first cell and at least two cells in its last row: Moon+ pads

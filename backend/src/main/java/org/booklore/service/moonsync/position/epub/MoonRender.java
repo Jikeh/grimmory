@@ -8,13 +8,15 @@ import org.jspecify.annotations.Nullable;
 
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.EnumMap;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.function.IntUnaryOperator;
-import java.util.stream.Stream;
 
 /**
  * The text Moon+ renders for one chunk of a chapter (its {@code Spanned} buffer), whose character positions are the
@@ -89,7 +91,7 @@ public final class MoonRender {
         /** Whether an image in the book stands on its own line. */
         ImageLine imageLine(Image image);
 
-        /** Whether the chapter is one image and no text: nothing in it, a player neither, gets a line of its own. */
+        /** Whether the chapter is one image, with one character of text at most: nothing in it gets a line of its own. */
         default boolean imageOnlyChapter() {
             return false;
         }
@@ -181,16 +183,10 @@ public final class MoonRender {
     private final List<String> openTags = new ArrayList<>();
     private final List<@Nullable String> openClasses = new ArrayList<>();
     private final List<OpenStyle> openStyles = new ArrayList<>();
-    /** {@code Hide}, {@code Alignment} and {@code FloatQuote} spans still open, and where they start. */
-    private final List<OpenSpan> hides = new ArrayList<>();
-    private final List<OpenSpan> alignments = new ArrayList<>();
-    private final List<OpenSpan> floats = new ArrayList<>();
-    /** {@code MarginQuote}, followed only with trimming off. */
-    private final List<OpenSpan> boxes = new ArrayList<>();
-    /** {@code MyBullet}. */
-    private final List<Bullet> bullets = new ArrayList<>();
-    /** {@code Href}. */
-    private final List<OpenLink> links = new ArrayList<>();
+    /** The marks in the buffer, oldest first. */
+    private final List<Mark> marks = new ArrayList<>();
+    /** {@code hideTag}, {@code marginTag}, {@code alignTag}, {@code floatTag}: the styles that still have to end theirs. */
+    private final Map<MarkKind, List<OpenStyle>> markingStyles = new EnumMap<>(MarkKind.class);
     private final List<DropCap> dropCaps = new ArrayList<>();
     /** {@code deletedFloatContent}: what the last drop cap was made of. */
     private Characters dropCapContent = Characters.NONE;
@@ -206,8 +202,6 @@ public final class MoonRender {
      * in a hidden element. -1 for none.
      */
     private int redrawnFrom = -1;
-    /** {@code Header}: headings still open; Moon+ ends only those it has started. */
-    private int openHeadings;
     /** {@code readsync}: inside a {@code <pre>}. */
     private int preDepth;
 
@@ -224,28 +218,55 @@ public final class MoonRender {
         }
     }
 
-    /** @param owner whose end closes it; null for a {@code <center>} */
-    private record OpenSpan(@Nullable OpenStyle owner, int start) {
+    private enum MarkKind {
+        /** {@code Hide}. */
+        HIDDEN,
+        /** {@code MarginQuote}, followed only with trimming off. */
+        BOX,
+        /** {@code Alignment}. */
+        ALIGNMENT,
+        /** {@code FloatQuote}. */
+        FLOAT,
+        /** {@code MyBullet}. */
+        BULLET,
+        /** {@code Href}. */
+        LINK,
+        /** {@code Header}. */
+        HEADING
+    }
 
-        boolean isOf(@Nullable OpenStyle style) {
-            return style != null && owner == style;
+    /**
+     * Where an element started ({@code start}: an empty span in the buffer). Moon+ ends the last one of a kind, whichever
+     * element it is from, so what counts is which object it is.
+     */
+    private static final class Mark {
+
+        private final MarkKind kind;
+        private final @Nullable Element element;
+        private final boolean aligned;
+        private int start;
+
+        /**
+         * @param element a link's
+         * @param aligned whether a list item is
+         */
+        Mark(MarkKind kind, int start, @Nullable Element element, boolean aligned) {
+            this.kind = kind;
+            this.start = start;
+            this.element = element;
+            this.aligned = aligned;
         }
-    }
-
-    private record OpenLink(Element element, int start) {
-    }
-
-    private record Bullet(boolean aligned, int start) {
     }
 
     /** {@code MyFloatSpan}: one or two characters set beside the lines that follow. */
     private record DropCap(int start, int end) {
     }
 
-    /** A copy of a part of the buffer. */
-    private record Characters(String text, int[] stamps, boolean[] fromSource) {
+    /** A copy of a part of the buffer, with the marks in it and where they are from its start. */
+    private record Characters(String text, int[] stamps, boolean[] fromSource, Map<Mark, Integer> marks,
+                              List<DropCap> dropCaps) {
 
-        static final Characters NONE = new Characters("", new int[0], new boolean[0]);
+        static final Characters NONE = new Characters("", new int[0], new boolean[0], Map.of(), List.of());
     }
 
     private MoonRender(MoonRenderMode mode, Rules rules, Resources resources) {
@@ -418,7 +439,7 @@ public final class MoonRender {
             appendMedia(element);
         }
         switch (tag) {
-            case "a" -> links.add(new OpenLink(element, out.length()));
+            case "a" -> marks.add(new Mark(MarkKind.LINK, out.length(), element, false));
             case "p" -> {
                 if (liStatement && !mode.trimBlankSpace()) {
                     checkUnknownImage(); // in a list, a paragraph right after the image's own line adds no break
@@ -452,7 +473,7 @@ public final class MoonRender {
                 handleP(null, false);
                 pushOpen(tag, element);
             }
-            case "center" -> alignments.add(new OpenSpan(null, out.length()));
+            case "center" -> mark(MarkKind.ALIGNMENT);
             case "figure", "figcaption" -> {
                 handleBrSingle();
                 startCss(tag, element);
@@ -481,7 +502,8 @@ public final class MoonRender {
                 }
                 liStatement = true;
                 handleBrSingle();
-                bullets.add(new Bullet(isAligned(resources.style(tag, element, openTags, openClasses)), out.length()));
+                marks.add(new Mark(MarkKind.BULLET, out.length(), null,
+                        isAligned(resources.style(tag, element, openTags, openClasses))));
             }
             case "blockquote" -> handleBrSingle();
             case "img", "image" -> startImg(tag, element);
@@ -502,13 +524,13 @@ public final class MoonRender {
             }
             default -> {
                 if (isHeader(tag)) {
-                    openHeadings++;
                     if (mode.trimBlankSpace() && out.length() > 1) {
                         checkUnknownImage();
                         handleBr2();
                     } else {
                         handleP(style, false);
                     }
+                    mark(MarkKind.HEADING);
                 }
             }
         }
@@ -587,11 +609,8 @@ public final class MoonRender {
             default -> {
                 if (isHeader(tag)) {
                     handleP(lastStyle(tag), false);
-                    if (openHeadings > 0) {
-                        openHeadings--;
-                        if (mode.trimBlankSpace()) {
-                            handleBr2();
-                        }
+                    if (removeLastMark(MarkKind.HEADING) != null && mode.trimBlankSpace()) {
+                        handleBr2();
                     }
                 }
             }
@@ -641,18 +660,18 @@ public final class MoonRender {
             preTagStart = true;
         }
         if (style.displays("none")) {
-            hides.add(new OpenSpan(open, out.length()));
+            mark(MarkKind.HIDDEN, open);
             return style;
         }
         if (!mode.trimBlankSpace() && hasParagraphProperty(style) && !tag.equals("code")
                 && (!tag.equals("span") || style.displays("block"))) {
-            boxes.add(new OpenSpan(open, out.length()));
+            mark(MarkKind.BOX, open);
         }
         if (style.aligned() && tableStart == -1 && (!tag.equals("span") || style.displays("block"))) {
-            alignments.add(new OpenSpan(open, out.length()));
+            mark(MarkKind.ALIGNMENT, open);
         }
         if (style.floated()) {
-            floats.add(new OpenSpan(open, out.length()));
+            mark(MarkKind.FLOAT, open);
         }
         return style;
     }
@@ -663,45 +682,71 @@ public final class MoonRender {
         if (open != null && open.style != null && open.style.keepsWhiteSpace()) {
             preTagStart = false;
         }
-        if (endsLast(hides, open)) {
-            delete(hides.removeLast().start(), out.length());
+        Mark hidden = endsLast(MarkKind.HIDDEN, open) ? removeLastMark(MarkKind.HIDDEN) : null;
+        if (hidden != null) {
+            delete(hidden.start, out.length());
         }
-        if (endsLast(boxes, open)) {
-            int start = Math.min(boxes.removeLast().start(), out.length());
-            if (out.substring(start).isBlank()) {
-                markInexact(out.length(), "an empty element that may have margins (Moon+ gives it a line without trimming)");
-            }
+        Mark box = endsLast(MarkKind.BOX, open) ? removeLastMark(MarkKind.BOX) : null;
+        if (box != null && out.substring(box.start).isBlank()) {
+            markInexact(out.length(), "an empty element that may have margins (Moon+ gives it a line without trimming)");
         }
-        if (endsLast(alignments, open)) {
+        if (endsLast(MarkKind.ALIGNMENT, open)) {
             endAlignment();
         }
-        if (endsLast(floats, open)) {
-            endFloat(floats.removeLast().start());
+        Mark floated = endsLast(MarkKind.FLOAT, open) ? removeLastMark(MarkKind.FLOAT) : null;
+        if (floated != null) {
+            endFloat(floated.start);
         }
         popOpen();
     }
 
-    private static boolean endsLast(List<OpenSpan> spans, @Nullable OpenStyle open) {
-        return !spans.isEmpty() && spans.getLast().isOf(open);
+    private void mark(MarkKind kind) {
+        marks.add(new Mark(kind, out.length(), null, false));
+    }
+
+    private void mark(MarkKind kind, OpenStyle style) {
+        mark(kind);
+        markingStyles.computeIfAbsent(kind, k -> new ArrayList<>()).add(style);
+    }
+
+    /** Whether the style is the last that made such a mark: it then ends one, not necessarily its own. */
+    private boolean endsLast(MarkKind kind, @Nullable OpenStyle style) {
+        List<OpenStyle> styles = markingStyles.getOrDefault(kind, List.of());
+        if (style == null || styles.isEmpty() || styles.getLast() != style) {
+            return false;
+        }
+        styles.removeLast();
+        return true;
+    }
+
+    /** {@code getLast}. */
+    private @Nullable Mark lastMark(MarkKind kind) {
+        for (Mark mark : marks.reversed()) {
+            if (mark.kind == kind) {
+                return mark;
+            }
+        }
+        return null;
+    }
+
+    private @Nullable Mark removeLastMark(MarkKind kind) {
+        Mark last = lastMark(kind);
+        marks.remove(last);
+        return last;
     }
 
     private void endAlignment() {
-        if (!alignments.isEmpty()) {
-            int start = alignments.removeLast().start();
-            if (start < out.length()) {
-                align(start);
-            }
+        Mark alignment = removeLastMark(MarkKind.ALIGNMENT);
+        if (alignment != null && alignment.start < out.length()) {
+            align(alignment.start);
         }
     }
 
     /** An aligned {@code li} is an aligned text too, in a table as well. */
     private void endBullet() {
-        if (bullets.isEmpty()) {
-            return;
-        }
-        Bullet bullet = bullets.removeLast();
-        if (bullet.aligned()) {
-            align(afterBreaks(bullet.start()));
+        Mark bullet = removeLastMark(MarkKind.BULLET);
+        if (bullet != null && bullet.aligned) {
+            align(afterBreaks(bullet.start));
         }
     }
 
@@ -768,11 +813,12 @@ public final class MoonRender {
             return;
         }
         dropCapContent = copy(start, out.length());
-        delete(last + 1, out.length());
+        Characters letters = last > first ? copy(first, last + 1) : copy(first, first + 1);
+        delete(start, out.length());
+        append(letters, 0);
         if (last > first) {
-            delete(first + 1, last);
+            append(letters, last - first);
         }
-        delete(start, first);
         dropCaps.add(new DropCap(start, out.length()));
         afterDropCap = true;
     }
@@ -780,7 +826,8 @@ public final class MoonRender {
     /**
      * {@code removeFloatInSameLine}: a line has one float. When another comes in the line of a drop cap (or right
      * after it), the drop cap ends, and Moon+ puts what it was made of back in front of its characters, so they are
-     * there twice. The second float isn't one.
+     * there twice. The second float isn't one. The copy brings back the marks that were in it, also of elements that have
+     * ended since: another element's end may then end one of those.
      */
     private boolean undoDropCapInSameLine() {
         if (dropCaps.isEmpty()) {
@@ -921,7 +968,8 @@ public final class MoonRender {
     private boolean redrawingChangesNothing() {
         int end = out.length();
         return resources.imageOnlyChapter() && redrawnFrom == end - 1
-                && Stream.of(hides, floats, alignments).flatMap(List::stream).noneMatch(s -> s.start() == end);
+                && marks.stream().noneMatch(m -> m.start == end
+                && (m.kind == MarkKind.HIDDEN || m.kind == MarkKind.FLOAT || m.kind == MarkKind.ALIGNMENT));
     }
 
     private boolean mayTakeLineHeight(Element image) {
@@ -929,7 +977,9 @@ public final class MoonRender {
         if (own != null && own.contains("duokan") && image.hasAttr("alt")) {
             return true;
         }
-        return !links.isEmpty() && (namesAFootnote(own) || namesAFootnote(attribute(links.getLast().element(), "class")));
+        Mark link = lastMark(MarkKind.LINK);
+        return link != null && link.element != null
+                && (namesAFootnote(own) || namesAFootnote(attribute(link.element, "class")));
     }
 
     private static boolean namesAFootnote(@Nullable String cssClass) {
@@ -984,16 +1034,13 @@ public final class MoonRender {
      * the last one Moon+ opened, whichever ends.
      */
     private void endA() {
-        if (links.isEmpty()) {
-            return;
-        }
-        OpenLink link = links.removeLast();
-        if (link.element().hasAttr("href") || !link.element().id().startsWith("page")) {
+        Mark link = removeLastMark(MarkKind.LINK);
+        if (link == null || link.element == null || link.element.hasAttr("href") || !link.element.id().startsWith("page")) {
             return;
         }
         // Line breaks right after an image that may have its own line may be that line's, and the link empty.
-        boolean mayBeEmpty = unknownImages.contains(link.start() - 1) && afterBreaks(link.start()) == out.length();
-        if (link.start() == out.length() || mayBeEmpty) {
+        boolean mayBeEmpty = unknownImages.contains(link.start - 1) && afterBreaks(link.start) == out.length();
+        if (link.start == out.length() || mayBeEmpty) {
             markInexact(out.length(), PAGE_BREAK);
         }
     }
@@ -1217,18 +1264,33 @@ public final class MoonRender {
         dropCaps.removeIf(d -> d.start() >= from && d.end() <= to);
         IntUnaryOperator moved = at -> at <= from ? at : Math.max(from, at - (to - from));
         dropCaps.replaceAll(d -> new DropCap(moved.applyAsInt(d.start()), moved.applyAsInt(d.end())));
-        moveOpenSpans(moved);
+        marks.forEach(m -> m.start = moved.applyAsInt(m.start));
         if (inexactAt > from && inexactAt != Integer.MAX_VALUE) {
             inexactAt = Math.max(from, inexactAt - (to - from));
         }
     }
 
-    private Characters copy(int from, int to) {
-        return new Characters(out.substring(from, to), Arrays.copyOfRange(stamps, from, to),
-                Arrays.copyOfRange(fromSource, from, to));
+    private void append(Characters characters, int index) {
+        append(characters.text().charAt(index), characters.stamps()[index], characters.fromSource()[index]);
     }
 
-    /** Spans that start at {@code at} stay there, as Android's marks do; later ones move. */
+    private Characters copy(int from, int to) {
+        Map<Mark, Integer> copiedMarks = new LinkedHashMap<>();
+        for (Mark mark : marks) {
+            if (mark.start >= from && mark.start <= to) {
+                copiedMarks.put(mark, mark.start - from);
+            }
+        }
+        List<DropCap> copiedDropCaps = dropCaps.stream().filter(d -> d.start() >= from && d.end() <= to)
+                .map(d -> new DropCap(d.start() - from, d.end() - from)).toList();
+        return new Characters(out.substring(from, to), Arrays.copyOfRange(stamps, from, to),
+                Arrays.copyOfRange(fromSource, from, to), copiedMarks, copiedDropCaps);
+    }
+
+    /**
+     * Marks at {@code at} stay there, as Android's do; later ones move. Marks in the copy that aren't in the buffer any
+     * more are added, as the last ones.
+     */
     private void insert(int at, Characters characters) {
         int count = characters.text().length();
         int length = out.length();
@@ -1242,16 +1304,14 @@ public final class MoonRender {
         System.arraycopy(characters.fromSource(), 0, fromSource, at, count);
         out.insert(at, characters.text());
         moveUnknownImages(image -> image < at ? image : image + count);
-        moveOpenSpans(start -> start > at ? start + count : start);
-    }
-
-    /** @param moved a start's new position */
-    private void moveOpenSpans(IntUnaryOperator moved) {
-        for (List<OpenSpan> spans : List.of(hides, boxes, alignments, floats)) {
-            spans.replaceAll(s -> new OpenSpan(s.owner(), moved.applyAsInt(s.start())));
-        }
-        bullets.replaceAll(b -> new Bullet(b.aligned(), moved.applyAsInt(b.start())));
-        links.replaceAll(l -> new OpenLink(l.element(), moved.applyAsInt(l.start())));
+        marks.forEach(m -> m.start = m.start > at ? m.start + count : m.start);
+        characters.marks().forEach((mark, offset) -> {
+            if (!marks.contains(mark)) {
+                mark.start = at + offset;
+                marks.add(mark);
+            }
+        });
+        characters.dropCaps().forEach(d -> dropCaps.add(new DropCap(at + d.start(), at + d.end())));
     }
 
     /** @param moved an image's new position, negative when it is gone */

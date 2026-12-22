@@ -736,7 +736,7 @@ public final class EpubPackage {
         return (c >= '0' && c <= '9') || (c >= 'a' && c <= 'f') || (c >= 'A' && c <= 'F');
     }
 
-    private static String dirname(String path) {
+    static String dirname(String path) {
         int slash = path.lastIndexOf('/');
         return slash >= 0 ? path.substring(0, slash) : "";
     }

@@ -184,7 +184,7 @@ class MoonChapterTextTest {
 
     @Test
     void textMoonInsertedItselfIsNoSpinePosition() {
-        // An ID chapter left empty becomes Moon+'s own <center><h2>title</h2> (MoonChapterAssemblyTest).
+        // An ID chapter left empty becomes Moon+'s own <center><h2>title</h2></center> (MoonChapterAssemblyTest).
         Map<String, String> files = new LinkedHashMap<>();
         files.put("a.xhtml", "<html><body><p>one</p><span id=\"p2\"></span></body></html>");
         files.put("b.xhtml", "<html><body><p>b</p></body></html>");
