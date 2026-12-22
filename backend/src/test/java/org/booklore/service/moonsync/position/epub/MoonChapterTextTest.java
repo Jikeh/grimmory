@@ -111,6 +111,25 @@ class MoonChapterTextTest {
     }
 
     @Test
+    void blanksThatStartAChunkAreGoneUnderACarriedDivThatKeepsWhiteSpace() {
+        String x = "x".repeat(MoonSplit.SPLIT_TRIGGER);
+        String body = "<html><body><div style=\"white-space:pre-wrap\">" + x + "<i>y</i>  \n ab<b>c</b></div></body></html>";
+        MoonChapterText text = chapter(0, Map.of("big.xhtml", body), TestEpubs.navPoint("1", "Big", "big.xhtml")
+                + TestEpubs.navPoint("2", "Other", "big.xhtml#none"));
+        assertThat(text.chunkCount()).isEqualTo(2);
+        int cut = MoonSplit.SPLIT_TRIGGER; // after the <i>
+        assertThat(text.rendered(1).text()).isEqualTo("y  \n abc");
+        assertThat(text.toSpine(1, 0)).contains(new SpinePosition(0, cut, true));
+
+        String blanks = body.replace("<i>y</i>", "<i>");
+        MoonChapterText blank = chapter(0, Map.of("big.xhtml", blanks), TestEpubs.navPoint("1", "Big", "big.xhtml")
+                + TestEpubs.navPoint("2", "Other", "big.xhtml#none"));
+        assertThat(blank.rendered(1).text()).isEqualTo("abc");
+        assertThat(blank.toSpine(1, 0)).contains(new SpinePosition(0, cut + 4, true));
+        assertThat(blank.toMoon(0, cut + 5)).contains(new ChunkPosition(1, 1, true));
+    }
+
+    @Test
     void aFileMoonAppendsToTheChapterMapsToItsOwnSpineIndex() {
         Map<String, String> files = new LinkedHashMap<>();
         files.put("a.xhtml", "<html><body><p>A text</p></body></html>");

@@ -585,6 +585,32 @@ class MoonRenderTest {
         }
 
         @Test
+        void aScriptWhoseEndTagSoupMissesEndsWhatIsCertain() {
+            String longScript = "x = 1; ".repeat(100);
+            for (String script : List.of("<script><</script>", "<script>document.write(\"</b\")</script>",
+                    "<script>" + longScript + "<</script>", "<styl<e/>")) {
+                for (String text : List.of("d", "word ".repeat(60))) {
+                    MoonRendered rendered = moon("<p>a</p>" + script + "<p>" + text + "</p>");
+                    assertThat(rendered.inexactReason()).as(script).isPresent();
+                    assertThat(rendered.exactLength()).as(script).isBetween(1, "a\n".length());
+                }
+            }
+            assertThat(moon("<p>a</p><script>" + longScript + "</script><p>d</p>").inexactReason()).isEmpty();
+        }
+
+        @Test
+        void aHiddenImageDoesNotHideWhatTheImageBeforeItLeavesOpen() {
+            String open = "<p>t</p><p><img src=\"a\" style=\"width:3em\"/>";
+            assertThat(moonWithSmallImages(open + "c</p>").exactLength()).isEqualTo(2);
+            for (String hidden : List.of("<img src=\"b\" style=\"width:80%\"/>", "<img src=\"b\"/>",
+                    "<img src=\"b\" style=\"width:3em\"/>", "x<img src=\"b\" style=\"width:80%\"/>y")) {
+                MoonRendered rendered = moonWithSmallImages(open + "<span style=\"display:none\">" + hidden + "</span>c</p>");
+                assertThat(rendered.text()).as(hidden).isEqualTo("t\n\uFFFCc");
+                assertThat(rendered.exactLength()).as(hidden).isEqualTo(2);
+            }
+        }
+
+        @Test
         void longTextComesInPiecesOfTheScannersBuffer() {
             // A blank in a later piece is judged with what is already there: nothing changes and offsets stay exact.
             String text = "word ".repeat(200).strip();

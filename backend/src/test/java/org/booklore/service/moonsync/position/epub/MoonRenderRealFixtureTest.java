@@ -89,11 +89,13 @@ class MoonRenderRealFixtureTest {
         assumeThat(pair).as("readsync's fixtures (set MOON_READSYNC_FIXTURES)").isNotNull();
         Path book = TestEpubs.readsyncFixture("1984.epub").orElseThrow();
         EpubPackage epub = EpubPackage.read(book);
-        MoonChapterText chapter = MoonChapterText.of(MoonChapterAssembly.of(epub).chapter(pair.chapter()).orElseThrow(),
-                epub, MODE);
-        MoonRendered rendered = chapter.rendered(pair.split());
-        assertThat(rendered.text().substring(pair.start(), pair.start() + pair.length()))
-                .isEqualTo(pair.text().replace("<BR>", "\n"));
+        MoonChapterAssembly.ChapterHtml html = MoonChapterAssembly.of(epub).chapter(pair.chapter()).orElseThrow();
+        // Production assumes "indent paragraph" is off; the highlights don't depend on it.
+        for (MoonRenderMode mode : List.of(MODE, new MoonRenderMode(false, false))) {
+            MoonRendered rendered = MoonChapterText.of(html, epub, mode).rendered(pair.split());
+            assertThat(rendered.text().substring(pair.start(), pair.start() + pair.length())).as(mode.toString())
+                    .isEqualTo(pair.text().replace("<BR>", "\n"));
+        }
     }
 
     private static MoonRendered readsyncChunk(Pair pair) throws IOException {

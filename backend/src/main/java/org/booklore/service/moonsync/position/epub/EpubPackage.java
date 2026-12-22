@@ -73,6 +73,9 @@ public final class EpubPackage {
     private static final DocumentBuilderFactory XML = xmlFactory(true);
     /** Moon+'s {@code Epub.getDocument}: a default, not namespace-aware parser (used for the nav, which only it reads). */
     private static final DocumentBuilderFactory PLAIN_XML = xmlFactory(false);
+    /** The order Moon+ keeps a book's files in: by folder, then by name whatever its case. */
+    private static final Comparator<String> MOON_FILE_ORDER =
+            Comparator.comparing(EpubPackage::dirname).thenComparing(n -> n.toLowerCase(Locale.ROOT));
 
     private final Path file;
     private final String opfDir;
@@ -326,8 +329,7 @@ public final class EpubPackage {
             return sameBase.getFirst();
         }
         List<String> ordered = names.stream()
-                .sorted(Comparator.comparing((String n) -> n.substring(0, Math.max(0, n.lastIndexOf('/'))))
-                        .thenComparing(n -> n.toLowerCase(Locale.ROOT)))
+                .sorted(MOON_FILE_ORDER)
                 .toList()
                 .reversed();
         for (String name : ordered) {
@@ -495,7 +497,7 @@ public final class EpubPackage {
         String lower = path.toLowerCase(Locale.ROOT);
         return entryNames.stream()
                 .filter(n -> n.toLowerCase(Locale.ROOT).equals(lower) || n.toLowerCase(Locale.ROOT).endsWith("/" + lower))
-                .min(Comparator.comparing(EpubPackage::dirname).thenComparing(n -> n.toLowerCase(Locale.ROOT)))
+                .min(MOON_FILE_ORDER)
                 .orElse(null);
     }
 

@@ -5,7 +5,9 @@ import org.junit.jupiter.api.Test;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.Arrays;
 import java.util.List;
+import java.util.stream.Collectors;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -147,6 +149,28 @@ class MoonSplitTest {
         // The next search starts 100,000 after the cut, whatever was carried.
         assertThat(chunks.get(2).rawStart()).isEqualTo(html.indexOf("<p>z"));
         assertThat(chunks.get(2).carried()).isEqualTo(open); // no <div in chunk 1: the carried tag stays
+    }
+
+    @Test
+    void moonCleansASliceBeforeItPutsTheCarriedDivInFront() {
+        String carried = "<div>";
+        String slice = "\n \u00AD <p>a\n</p>\n <br>";
+        MoonRenderMode noTrim = new MoonRenderMode(false, false);
+        assertThat(cleaned(new MoonSplit.Chunk(0, 0, carried, null, carried + slice), noTrim)).isEqualTo("<div><p>a\n</p>");
+        assertThat(cleaned(new MoonSplit.Chunk(0, 0, carried, null, carried + slice), TRIM)).isEqualTo("<div><p>a</p>");
+        // A slice that is too long isn't trimmed; the newline goes only because the carried tag ends right before it.
+        String tooLong = "\n " + "x".repeat(100_000);
+        assertThat(cleaned(new MoonSplit.Chunk(0, 0, carried, null, carried + tooLong), noTrim)).isEqualTo(carried + tooLong);
+        assertThat(cleaned(new MoonSplit.Chunk(0, 0, carried, null, carried + tooLong), TRIM))
+                .isEqualTo(carried + tooLong.substring(1));
+        // The label follows the cleaned slice: newlines right before it go too, with trimming.
+        assertThat(cleaned(new MoonSplit.Chunk(0, 0, "", "[1/2]", tooLong + "\r\n"), TRIM)).isEqualTo(tooLong);
+        assertThat(cleaned(new MoonSplit.Chunk(0, 0, "", "[1/2]", tooLong + "\r\n"), noTrim)).isEqualTo(tooLong + "\r\n");
+    }
+
+    private static String cleaned(MoonSplit.Chunk chunk, MoonRenderMode mode) {
+        return Arrays.stream(MoonSplit.keptByCleaning(chunk, mode))
+                .mapToObj(i -> chunk.html().substring(i, i + 1)).collect(Collectors.joining());
     }
 
     @Test

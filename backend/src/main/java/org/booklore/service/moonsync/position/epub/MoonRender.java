@@ -8,10 +8,12 @@ import org.jspecify.annotations.Nullable;
 
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.IntUnaryOperator;
 
 /**
  * The text Moon+ renders for one chunk of a chapter (its {@code Spanned} buffer), whose character positions are the
@@ -43,6 +45,8 @@ import java.util.Set;
  * breaks ({@code addEpub3PrintEditionNumbers}, a setting that is on by default), ruby annotations, an image that may
  * or may not get its own line (wider than a third of the page or not) where that changes the text, floated images,
  * the label Moon+ puts after an image on the web, and, without trimming, paragraphs and empty elements with margins.
+ * The same goes for markup that TagSoup and the HTML parser behind the plain offsets read differently, and for text in
+ * a table outside its cells.
  * The one line break Moon+ may leave at the very end of a chunk (after a drop cap, a border or a background) is not
  * in the text either; nothing comes after it.
  * Stylesheets and images are the book's, looked up through {@link Resources}.
@@ -157,6 +161,7 @@ public final class MoonRender {
     private boolean ignoreStart;
     private @Nullable String displayNoneTag;
     private @Nullable String mediaTag;
+    /** 0 outside an audio or video, 1 in one whose source is known, -1 in one that still waits for its source. */
     private int mediaTagStart;
     private boolean preTagStart;
     private boolean liStatement;
@@ -185,8 +190,8 @@ public final class MoonRender {
     private boolean afterDropCap;
     /** The text ends in an image that may have a line of its own ({@link ImageLine#UNKNOWN}). */
     private boolean afterUnknownImage;
-    /** Where the last such image is; -1 when the last image was no such one. */
-    private int unknownImageAt = -1;
+    /** Where such images are in the text. */
+    private final Set<Integer> unknownImages = new HashSet<>();
     /**
      * {@code savedImgStartPos}: where such an image is, as long as no line break followed. Moon+ may delete everything
      * from there and draw the image again when text comes, even when the image was in a hidden element. -1 for none.
@@ -241,16 +246,22 @@ public final class MoonRender {
     }
 
     /**
-     * Renders a chunk.
+     * Renders HTML that has no {@code <div …>} carried into it.
      *
-     * @param html      the chunk's HTML: the {@code <div …>} carried into it, then its slice of the chapter
+     * @param html      the chunk's HTML
      * @param partLabel the chunk's {@code [n/N]} label, or {@code null} for the last chunk (or an unsplit chapter);
      *                  its text is Moon+'s, never plain text
      */
     static MoonRendered render(String html, @Nullable String partLabel, MoonRenderMode mode, Rules rules,
                                Resources resources) {
-        MoonRender render = new MoonRender(mode, rules, resources);
-        return rules == Rules.MOON ? render.moon(html, partLabel) : render.readsync(html, partLabel);
+        return rules == Rules.MOON
+                ? render(new MoonSplit.Chunk(0, html.length(), "", partLabel, html), mode, resources)
+                : new MoonRender(mode, rules, resources).readsync(html, partLabel);
+    }
+
+    /** Renders one of Moon+'s chunks by its rules. */
+    static MoonRendered render(MoonSplit.Chunk chunk, MoonRenderMode mode, Resources resources) {
+        return new MoonRender(mode, Rules.MOON, resources).moon(chunk);
     }
 
     /** The text by readsync's rules, for the differential harness. */
@@ -260,8 +271,8 @@ public final class MoonRender {
 
     // --- Moon+ ---
 
-    private MoonRendered moon(String html, @Nullable String partLabel) {
-        int plainLength = MoonChunkParser.parse(html, partLabel == null ? null : markerHtml(partLabel), mode,
+    private MoonRendered moon(MoonSplit.Chunk chunk) {
+        int plainLength = MoonChunkParser.parse(chunk, mode,
                 new MoonChunkParser.Handler() {
                     @Override
                     public void startElement(String tag, Element element) {
@@ -645,8 +656,11 @@ public final class MoonRender {
         if (endsLast(hides, open)) {
             delete(hides.removeLast().start(), out.length());
         }
-        if (endsLast(boxes, open) && out.substring(Math.min(boxes.removeLast().start(), out.length())).isBlank()) {
-            markInexact(out.length(), "an empty element that may have margins (Moon+ gives it a line without trimming)");
+        if (endsLast(boxes, open)) {
+            int start = Math.min(boxes.removeLast().start(), out.length());
+            if (out.substring(start).isBlank()) {
+                markInexact(out.length(), "an empty element that may have margins (Moon+ gives it a line without trimming)");
+            }
         }
         if (endsLast(alignments, open)) {
             endAlignment();
@@ -710,8 +724,8 @@ public final class MoonRender {
         if (inexactAt <= out.length()) {
             markInexact(start, "a float around something uncertain");
         }
-        if (unknownImageAt != -1 && start == unknownImageAt + 1) {
-            markInexact(unknownImageAt, UNKNOWN_IMAGE); // only a float at a line's start can be a drop cap
+        if (unknownImages.contains(start - 1)) {
+            markInexact(start - 1, UNKNOWN_IMAGE); // only a float at a line's start can be a drop cap
         }
         if (undoDropCapInSameLine()) {
             return;
@@ -879,8 +893,11 @@ public final class MoonRender {
             handleBr2();
         }
         afterUnknownImage = line == ImageLine.UNKNOWN;
-        unknownImageAt = afterUnknownImage ? out.length() - 1 : -1;
-        redrawnFrom = unknownImageAt;
+        redrawnFrom = -1; // Moon+ only remembers the last image, a hidden one too
+        if (afterUnknownImage) {
+            redrawnFrom = out.length() - 1;
+            unknownImages.add(redrawnFrom);
+        }
     }
 
     private boolean mayTakeLineHeight(Element image) {
@@ -1147,8 +1164,9 @@ public final class MoonRender {
         System.arraycopy(stamps, to, stamps, from, length - to);
         System.arraycopy(fromSource, to, fromSource, from, length - to);
         out.delete(from, to);
-        // An image that may have a line of its own ends the text again when the line break after it goes.
-        afterUnknownImage = from > 0 && from - 1 == unknownImageAt;
+        moveUnknownImages(at -> at < from ? at : at < to ? -1 : at - (to - from));
+        // An image that may have a line of its own ends the text again when what came after it goes.
+        afterUnknownImage = unknownImages.contains(out.length() - 1);
         dropCaps.removeIf(d -> d.start() >= from && d.end() <= to);
         if (inexactAt > from && inexactAt != Integer.MAX_VALUE) {
             inexactAt = Math.max(from, inexactAt - (to - from));
@@ -1173,11 +1191,19 @@ public final class MoonRender {
         System.arraycopy(characters.stamps(), 0, stamps, at, count);
         System.arraycopy(characters.fromSource(), 0, fromSource, at, count);
         out.insert(at, characters.text());
+        moveUnknownImages(image -> image < at ? image : image + count);
         for (List<OpenSpan> spans : List.of(hides, boxes, alignments, floats)) {
             spans.replaceAll(s -> s.start() > at ? new OpenSpan(s.owner(), s.start() + count) : s);
         }
         bullets.replaceAll(b -> b.start() > at ? new Bullet(b.aligned(), b.start() + count) : b);
         links.replaceAll(l -> l.start() > at ? new OpenLink(l.element(), l.start() + count) : l);
+    }
+
+    /** @param moved an image's new position, negative when it is gone */
+    private void moveUnknownImages(IntUnaryOperator moved) {
+        List<Integer> positions = unknownImages.stream().map(moved::applyAsInt).filter(at -> at >= 0).toList();
+        unknownImages.clear();
+        unknownImages.addAll(positions);
     }
 
     private void markInexact(int at, String reason) {

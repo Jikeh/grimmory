@@ -190,7 +190,7 @@ bytes. [decompiled `MRTextView`; readsync; device]
     right after a line break is dropped (a `&nbsp;` paragraph, pride `P0b`; also one with five `&nbsp;`, five pieces). The text of a `<script>` is shown; `<style>`, `<rp>` and an
     `epub:type="footnote"` `<aside>` are not.
   - Line breaks (with trimming, a break is added only where the text doesn't already end in one):
-    `<p>` and `<div>` before and after (the first `<p>` of a table cell adds none); `<br>`; a heading before (an
+    `<p>` and `<div>` before and after (the first `<p>` of a table cell adds none, nor does a `</p>` in a cell that starts after some text); `<br>`; a heading before (an
     unconditional one with trimming, unless the text is at most one character long) and a blank line after;
     `<dt>`, `<dd>`, `<blockquote>`, `<figure>`, `<figcaption>`, `<ul>`/`<ol>` before and after, `<li>` before — even
     at the very start of the text; `<table>`, `<tr>`, `<dl>`, `<pre>`, `<nav>`, `<hr2>`; `</fieldset>`.

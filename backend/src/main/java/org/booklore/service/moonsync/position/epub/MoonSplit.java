@@ -6,6 +6,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
+import java.util.stream.IntStream;
 
 /**
  * Where Moon+ cuts an oversized chapter into chunks (the {@code split} of a {@code .po}), two ways:
@@ -138,7 +139,7 @@ public final class MoonSplit {
 
     /** {@code A.cleanHtml} for HTML content. */
     static String cleanHtml(String html, MoonRenderMode mode) {
-        int[] kept = keptByCleaning(html, mode);
+        int[] kept = clean(html, IntStream.range(0, html.length()).toArray(), mode);
         StringBuilder cleaned = new StringBuilder(kept.length);
         for (int position : kept) {
             cleaned.append(html.charAt(position));
@@ -147,32 +148,50 @@ public final class MoonSplit {
     }
 
     /**
-     * The positions {@code A.cleanHtml} keeps: soft hyphens go; with trimming, so do the newlines right after a
-     * {@code >} and right before a {@code <}; and {@code deleteEndBreak}'s trailing breaks and blanks.
+     * The positions in {@link Chunk#html()} that Moon+ keeps. It cleans twice: {@code createSplitHtmls} the slice alone,
+     * then {@code BaseEBook} the whole, with the carried tag before it and the {@code [n/N]} label after it.
      */
-    static int[] keptByCleaning(String html, MoonRenderMode mode) {
-        int[] kept = new int[html.length()];
+    static int[] keptByCleaning(Chunk chunk, MoonRenderMode mode) {
+        String html = chunk.html();
+        int carried = chunk.carried().length();
+        int[] slice = clean(html, IntStream.range(carried, html.length()).toArray(), mode);
+        int[] whole = IntStream.concat(IntStream.range(0, carried), Arrays.stream(slice)).toArray();
+        if (chunk.partLabel() == null) {
+            return clean(html, whole, mode);
+        }
+        if (!mode.trimBlankSpace()) {
+            return whole;
+        }
+        int[] kept = withoutNewlinesAtTags(html, whole);
+        return Arrays.copyOf(kept, withoutTrailingNewlines(html, kept, kept.length)); // the label starts with a tag
+    }
+
+    /**
+     * Which of these positions {@code A.cleanHtml} keeps: soft hyphens go; with trimming, so do the newlines right
+     * after a {@code >} and right before a {@code <}; and {@code deleteEndBreak}'s blanks and breaks.
+     */
+    private static int[] clean(String html, int[] positions, MoonRenderMode mode) {
+        int[] kept = Arrays.stream(positions).filter(i -> html.charAt(i) != SOFT_HYPHEN).toArray();
+        return deleteEndBreak(html, mode.trimBlankSpace() ? withoutNewlinesAtTags(html, kept) : kept);
+    }
+
+    private static int[] withoutNewlinesAtTags(String html, int[] positions) {
+        int[] kept = new int[positions.length];
         int size = 0;
-        for (int i = 0; i < html.length(); i++) {
-            char c = html.charAt(i);
-            if (c == SOFT_HYPHEN) {
-                continue;
-            }
-            if (mode.trimBlankSpace()) {
-                if (c == '<') {
-                    size = withoutTrailingNewlines(html, kept, size);
-                } else if (isNewline(html, i) && size > 0 && html.charAt(kept[size - 1]) == '>') {
-                    i += c == '\r' ? 1 : 0;
+        for (int i = 0; i < positions.length; i++) {
+            char c = html.charAt(positions[i]);
+            if (c == '<') {
+                size = withoutTrailingNewlines(html, kept, size);
+            } else if (size > 0 && html.charAt(kept[size - 1]) == '>') {
+                boolean pair = c == '\r' && i + 1 < positions.length && html.charAt(positions[i + 1]) == '\n';
+                if (c == '\n' || pair) {
+                    i += pair ? 1 : 0;
                     continue;
                 }
             }
-            kept[size++] = i;
+            kept[size++] = positions[i];
         }
-        return deleteEndBreak(html, Arrays.copyOf(kept, size));
-    }
-
-    private static boolean isNewline(String html, int at) {
-        return html.startsWith("\n", at) || html.startsWith("\r\n", at);
+        return Arrays.copyOf(kept, size);
     }
 
     private static int withoutTrailingNewlines(String html, int[] kept, int size) {

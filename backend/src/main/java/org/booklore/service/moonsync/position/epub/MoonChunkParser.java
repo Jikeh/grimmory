@@ -103,27 +103,20 @@ final class MoonChunkParser {
         }
     }
 
-    /**
-     * @param html       the chunk's HTML before cleaning
-     * @param markerHtml the markup Moon+ appends for the {@code [n/N]} label, or {@code null} without one
-     * @return how many plain characters the chunk has
-     */
-    static int parse(String html, @Nullable String markerHtml, MoonRenderMode mode, Handler handler) {
-        String source = MoonHtml.normalizeNewlines(html);
-        int[] kept = withoutByteOrderMark(source, keptInSource(html, mode));
-        if (markerHtml != null && mode.trimBlankSpace()) {
-            kept = withoutNewlinesAtEnd(source, kept); // the label starts with a tag, and Moon+ cleans again with it
-        }
-        MoonChunkParser chunk = new MoonChunkParser(source, kept);
-        int length = chunk.addPieces();
-        if (chunk.untracked) {
+    /** @return how many plain characters the chunk has */
+    static int parse(MoonSplit.Chunk chunk, MoonRenderMode mode, Handler handler) {
+        String source = MoonHtml.normalizeNewlines(chunk.html());
+        int[] kept = withoutByteOrderMark(source, keptInSource(chunk, mode));
+        MoonChunkParser parsed = new MoonChunkParser(source, kept);
+        int length = parsed.addPieces();
+        if (parsed.untracked) {
             handler.uncertain("text the HTML parser moved");
         }
         Parser parser = new Parser();
-        parser.setContentHandler(chunk.new Events(handler));
+        parser.setContentHandler(parsed.new Events(handler));
         try {
             parser.setProperty(Parser.schemaProperty, new MoonSchema());
-            parser.parse(new InputSource(new StringReader(chunk.withPieceMarkers(kept, markerHtml))));
+            parser.parse(new InputSource(new StringReader(parsed.withPieceMarkers(kept, chunk.partLabel()))));
         } catch (IOException | SAXException e) {
             throw new IllegalStateException("TagSoup failed on a chunk in memory", e);
         }
@@ -131,8 +124,9 @@ final class MoonChunkParser {
     }
 
     /** Moon+ cleans the raw text (a lone carriage return is no newline to it); positions are the normalized text's. */
-    private static int[] keptInSource(String html, MoonRenderMode mode) {
-        int[] kept = MoonSplit.keptByCleaning(html, mode);
+    private static int[] keptInSource(MoonSplit.Chunk chunk, MoonRenderMode mode) {
+        String html = chunk.html();
+        int[] kept = MoonSplit.keptByCleaning(chunk, mode);
         int[] positions = new int[kept.length];
         int size = 0;
         int next = 0;
@@ -153,14 +147,6 @@ final class MoonChunkParser {
     /** TagSoup skips one at the very start, where a piece's number would hide it. */
     private static int[] withoutByteOrderMark(String source, int[] kept) {
         return kept.length > 0 && source.charAt(kept[0]) == BYTE_ORDER_MARK ? Arrays.copyOfRange(kept, 1, kept.length) : kept;
-    }
-
-    private static int[] withoutNewlinesAtEnd(String source, int[] kept) {
-        int size = kept.length;
-        while (size > 0 && source.charAt(kept[size - 1]) == '\n') {
-            size--;
-        }
-        return Arrays.copyOf(kept, size);
     }
 
     private int addPieces() {
@@ -299,7 +285,7 @@ final class MoonChunkParser {
         return decoded.length();
     }
 
-    private String withPieceMarkers(int[] keptPositions, @Nullable String markerHtml) {
+    private String withPieceMarkers(int[] keptPositions, @Nullable String partLabel) {
         StringBuilder out = new StringBuilder(source.length() + pieces.size() * 20);
         int next = 0;
         for (int piece = 0; piece < pieces.size(); piece++) {
@@ -311,8 +297,8 @@ final class MoonChunkParser {
         while (next < keptPositions.length) {
             out.append(source.charAt(keptPositions[next++]));
         }
-        if (markerHtml != null) {
-            out.append(markerHtml); // the last piece has all its characters by now: the label is no plain text
+        if (partLabel != null) {
+            out.append(MoonRender.markerHtml(partLabel)); // the last piece has all its characters by now: the label is no plain text
         }
         return out.toString();
     }
@@ -325,6 +311,8 @@ final class MoonChunkParser {
         private @Nullable Piece piece;
         /** How many of the piece's characters have come. */
         private int read;
+        /** Text in no piece, held back until all of it is there: TagSoup may cut it anywhere. */
+        private final List<String> unknownText = new ArrayList<>();
 
         Events(Handler handler) {
             this.handler = handler;
@@ -332,6 +320,7 @@ final class MoonChunkParser {
 
         @Override
         public void processingInstruction(String target, String data) {
+            passUnknownText();
             if (!target.equals(PIECE)) {
                 return;
             }
@@ -348,6 +337,7 @@ final class MoonChunkParser {
 
         @Override
         public void startElement(String uri, String localName, String qName, Attributes attributes) {
+            passUnknownText();
             String tag = localName.toLowerCase(Locale.ROOT);
             if (tag.equals("script") || tag.equals("style")) {
                 piece = null; // its text is in no piece
@@ -365,19 +355,37 @@ final class MoonChunkParser {
 
         @Override
         public void endElement(String uri, String localName, String qName) {
+            passUnknownText();
             handler.endElement(localName.toLowerCase(Locale.ROOT), open.pop());
         }
 
         @Override
         public void characters(char[] ch, int start, int length) {
             String text = new String(ch, start, length);
+            if (piece == null) {
+                unknownText.add(text);
+                return;
+            }
             handler.characters(text, stamps(text));
             passRead();
+        }
+
+        /**
+         * TagSoup misses the end of a script after a {@code <} or an unfinished end tag, and then reads everything
+         * that follows as its text, the numbers of the pieces included.
+         */
+        private void passUnknownText() {
+            if (String.join("", unknownText).contains(PIECE)) {
+                handler.uncertain("a script that doesn't end for Moon+");
+            }
+            unknownText.forEach(text -> handler.characters(text, stamps(text)));
+            unknownText.clear();
         }
 
         /** TagSoup's name for whitespace where the open element can't hold text: Moon+ ignores it. */
         @Override
         public void ignorableWhitespace(char[] ch, int start, int length) {
+            passUnknownText();
             stamps(new String(ch, start, length));
             passRead();
         }

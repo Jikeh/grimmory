@@ -80,7 +80,7 @@ public final class MoonChapterText {
     public MoonRendered rendered(int split) {
         return rendered.computeIfAbsent(split, s -> {
             MoonSplit.Chunk chunk = chunks.get(s);
-            return MoonRender.render(chunk.html(), chunk.partLabel(), mode, MoonRender.Rules.MOON, resources);
+            return MoonRender.render(chunk, mode, resources);
         });
     }
 
