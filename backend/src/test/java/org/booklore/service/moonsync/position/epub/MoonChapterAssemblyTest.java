@@ -158,6 +158,13 @@ class MoonChapterAssemblyTest {
     }
 
     @Test
+    void aReferencedBlankIsTextToMoonSoTheChapterKeepsIt() {
+        MoonChapterAssembly assembly = book(np("1", "a.xhtml") + np("2", "a.xhtml#p2") + np("3", "b.xhtml"),
+                files("a.xhtml", body("<p>one</p><p id=\"p2\">&nbsp;</p>"), "b.xhtml", body("<p>b</p>")));
+        assertThat(html(assembly, 1)).isEqualTo("<p id=\"p2\">&nbsp;</p>");
+    }
+
+    @Test
     void piecesTraceEveryCharacterBackToItsSpineFile() {
         String head = "<p>" + "h".repeat(600) + "</p>";
         MoonChapterAssembly assembly = book(np("1", "a.xhtml") + np("2", "b.xhtml#x"), files(

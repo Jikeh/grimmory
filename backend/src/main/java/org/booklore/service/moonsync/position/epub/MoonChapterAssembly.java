@@ -7,7 +7,6 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.OptionalInt;
@@ -652,7 +651,7 @@ public final class MoonChapterAssembly {
         FileText file = file(spineIndex);
         html.appendSynthetic("<a name=" + file.name + ">");
         String body = file.bodyText();
-        boolean blank = body.length() <= NEAR_EMPTY_FILE && plainText(body).isBlank();
+        boolean blank = body.length() <= NEAR_EMPTY_FILE && MoonSplit.html2Text(body).isBlank();
         if (spineIndex > 0 && !blank) {
             html.appendSynthetic(PAGE_BREAK);
         }
@@ -674,7 +673,7 @@ public final class MoonChapterAssembly {
             from = open;
         }
         String html = cleaned.html();
-        if (html.length() < EMPTY_CHAPTER_MAX && !html.contains("<im") && !html.contains(chapter.label) && plainText(html).isBlank()) {
+        if (html.length() < EMPTY_CHAPTER_MAX && !html.contains("<im") && !html.contains(chapter.label) && MoonSplit.html2Text(html).isBlank()) {
             return new MappedHtml().appendSynthetic("<center><h2>" + chapter.label + "</h2></center>");
         }
         return cleaned;
@@ -699,7 +698,7 @@ public final class MoonChapterAssembly {
         return idPos > FAR_INTO_BODY || (idPos > FAR_INTO_SHORT_BODY && idPos > bodyLength / 4);
     }
 
-    /** Approximates Moon+'s {@code T.html2Text} / {@code Html.fromHtml} text, used only for its emptiness thresholds. */
+    /** Approximates Moon+'s rendered text ({@code A.myFromHtml}), used only for its length. */
     private static String plainText(String html) {
         return Jsoup.parseBodyFragment(html).text();
     }
@@ -737,10 +736,7 @@ public final class MoonChapterAssembly {
 
     /** {@code T.getHtmlBody}: between {@code <body…>} and the next {@code </body>}, else inside {@code <html…>}, else all. */
     static BodyRange htmlBody(String html) {
-        String lower = html.toLowerCase(Locale.ROOT);
-        if (lower.length() != html.length()) {
-            lower = html;
-        }
+        String lower = MoonSplit.lowerCaseIfSameLength(html);
         BodyRange body = between(html, lower, "<body", "</body>");
         if (body == null) {
             body = between(html, lower, "<html", "</html>");

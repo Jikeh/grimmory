@@ -1,7 +1,11 @@
 package org.booklore.service.moonsync.position.epub;
 
+import org.booklore.service.moonsync.position.epub.MoonRender.Image;
+import org.booklore.service.moonsync.position.epub.MoonRender.ImageLine;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 
 import javax.imageio.ImageIO;
 import java.awt.image.BufferedImage;
@@ -12,6 +16,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.OptionalInt;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -24,6 +29,9 @@ class MoonChapterResourcesTest {
 
     private static final String LINK = "<link rel=\"stylesheet\" href=\"%s\"/>";
     private static final String LINES = "<p>a<span>b</span>c</p>";
+
+    private static final OptionalInt SMALL = OptionalInt.of(20);
+    private static final OptionalInt WIDE = OptionalInt.of(1200);
 
     @TempDir
     Path dir;
@@ -112,8 +120,10 @@ class MoonChapterResourcesTest {
     }
 
     @Test
-    void anImagesWidthInPercentDecidesWithoutTheFile() {
+    void anImagesWidthInPercentDecidesWhenMoonCanReadTheFile() {
+        files.put("OEBPS/text/x.png", png(250));
         assertThat(render("", "<p>a<img style=\"width:80%\" src=\"x.png\"/>b</p>").text()).isEqualTo("a\n\uFFFC\nb");
+        assertThat(render("", "<p>a<img style=\"width:80%\" src=\"missing.png\"/>b</p>").inexactReason()).isPresent();
         MoonRendered narrow = render("", "<p>a<img style=\"width:10%\" src=\"x.png\"/>b</p>");
         assertThat(narrow.text()).isEqualTo("a\uFFFCb");
         assertThat(narrow.exactLength()).isEqualTo(3);
@@ -140,5 +150,64 @@ class MoonChapterResourcesTest {
         assertThat(MoonChapterResources.isImageOnly("<img src=\"x.png\"/><img src=\"y.png\"/>")).isFalse();
         assertThat(MoonChapterResources.isImageOnly("<p></p>")).isFalse();
         assertThat(MoonChapterResources.isImageOnly("<p><img src=\"x.png\"/></p>" + " ".repeat(600))).isFalse();
+    }
+
+    // --- imageLine by itself ---
+
+    private static ImageLine line(String style, String parent, OptionalInt width) {
+        return MoonChapterResources.imageLine(new Image("i.png", MoonCssStyle.EMPTY.with(style),
+                MoonCssStyle.EMPTY.with(parent), false, false), () -> width);
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+            "20, SHARED",
+            "300, UNKNOWN",
+            "1200, OWN",
+    })
+    void anUnstyledImageGoesByItsWidth(int width, ImageLine expected) {
+        assertThat(line("", "", OptionalInt.of(width))).isEqualTo(expected);
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+            "width: 100%, '', OWN",
+            "width: 10%, '', SHARED",
+            "width: 33%, '', UNKNOWN",
+            // As wide as its parent, which is 28.1% of the page: 313-p.epub's ornamental breaks.
+            "width: 100%, width: 20%, SHARED",
+            "width: 100%, width: 28.1%, UNKNOWN",
+            "width: 100%, width: 60%, OWN",
+            "width: 100%, width: 100%, OWN",
+            "width: 100%, width: 20em, OWN",
+            "width: 100%, width: 20%; display: block, OWN",
+            "width: 50%, width: 20%, OWN",
+    })
+    void aWidthInPercentCountsOfThePageOrOfTheParent(String style, String parent, ImageLine expected) {
+        assertThat(line(style, parent, WIDE)).isEqualTo(expected);
+    }
+
+    @Test
+    void aBlockImageHasItsOwnLine() {
+        assertThat(line("display: block", "", SMALL)).isEqualTo(ImageLine.OWN);
+        assertThat(line("display: block", "", OptionalInt.empty())).isEqualTo(ImageLine.OWN);
+    }
+
+    @Test
+    void aStyleThatMaySetTheLinesHeightLeavesItOpen() {
+        assertThat(line("display: inline", "", WIDE)).isEqualTo(ImageLine.UNKNOWN);
+        assertThat(line("height: 1em", "", WIDE)).isEqualTo(ImageLine.UNKNOWN);
+        assertThat(line("width: 3em", "", WIDE)).isEqualTo(ImageLine.UNKNOWN);
+    }
+
+    @Test
+    void anImageWithoutAKnownSizeLeavesItOpen() {
+        assertThat(line("width: 100%", "", OptionalInt.empty())).isEqualTo(ImageLine.UNKNOWN);
+    }
+
+    @Test
+    void altNobreakKeepsAWideImageInItsLine() {
+        Image image = new Image("i.png", MoonCssStyle.EMPTY, MoonCssStyle.EMPTY, true, false);
+        assertThat(MoonChapterResources.imageLine(image, () -> WIDE)).isEqualTo(ImageLine.SHARED);
     }
 }

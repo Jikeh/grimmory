@@ -143,7 +143,9 @@ bytes. [decompiled `MRTextView`; readsync; device]
 - **Positions don't depend on display settings** (except after a padded table, below). The same text got the same
   position at the user's settings, at font 24 / line spacing 12 / margins 60, and in landscape, and highlights
   made at one setting land on the same words at the others. [device: pride `P1`/`I1` 396, `P2`/`I2` 0, `P3`/`I4` 934, `P5`/`L3` 2508,
-  `L1` 1349 = "To-morrow" 1346 + 3]
+  `L1` 1349 = "To-morrow" 1346 + 3] Three settings do change the text, all off by default: showing footnotes in the
+  chapter (`footnoteInChapterText`: footnote `<aside>`s stay), and "disable CSS" for alignment or for other styles
+  (no breaks after aligned text, no drop caps). The renderer assumes the defaults. [decompiled]
 - In the `.po`, `offset` is where the page on screen starts:
   - At the user's settings and in landscape it is the page's first character [device: pride
     `po-baseline-ch2-p2` 1993 = `P4`; `po-inv2-ch2-p2` 1368 = the quote before `L2` "Aye" at 1369].
@@ -179,13 +181,14 @@ bytes. [decompiled `MRTextView`; readsync; device]
     right after a line break is dropped (a `&nbsp;` paragraph, pride `P0b`; also one with five `&nbsp;`, five pieces). The text of a `<script>` is shown; `<style>`, `<rp>` and an
     `epub:type="footnote"` `<aside>` are not.
   - Line breaks (with trimming, a break is added only where the text doesn't already end in one):
-    `<p>` and `<div>` before and after (a `<p>` inside a table cell adds none); `<br>`; a heading before (an
+    `<p>` and `<div>` before and after (the first `<p>` of a table cell adds none); `<br>`; a heading before (an
     unconditional one with trimming, unless the text is at most one character long) and a blank line after;
     `<dt>`, `<dd>`, `<blockquote>`, `<figure>`, `<figcaption>`, `<ul>`/`<ol>` before and after, `<li>` before — even
     at the very start of the text; `<table>`, `<tr>`, `<dl>`, `<pre>`, `<nav>`, `<hr2>`.
   - Characters Moon+ adds: `───` and a line break for `<hr>`; U+3000 and a space at the end of each table cell;
     one U+FFFC for each `<img>` (with a `src`), SVG `<image>`, `<audio>`/`<video>` with a source; the `[n/N]`
-    marker after a line break. Trailing blanks at the end of a chunk are trimmed.
+    marker after a line break. Trailing blanks at the end of a chunk are trimmed; Moon+ then adds one line break if
+    the chunk ends in the lines of a drop cap or in a border or background, which `MoonRender` leaves out.
   - Without trimming (2016-era Moon+, readsync's nine 1984 highlights): every break is unconditional, paragraphs
     are a blank line apart. All nine land exactly under these rules too (`MoonRenderRealFixtureTest`). In 10.8
     a paragraph with margins, padding, a border or a background would get one break instead of two
@@ -206,13 +209,19 @@ bytes. [decompiled `MRTextView`; readsync; device]
     stylesheets its files link, the files they `@import`, and each file's first `<style>` block.
     (`MoonChapterResources`) [decompiled]
   - Alignment: `<center>`, and an element with `text-align` or `align` (not an inline `<span>`, not in a table),
-    ends its line. [decompiled]
+    ends its line; so does a `<li>` with `text-align`. [decompiled]
+  - An `<ol>` is never taken off Moon+'s stack of open elements, so an element of the same name around it can end with
+    the wrong style: `<div style="display:none"><div><ol>…</ol></div>…</div>` stays visible. [decompiled]
   - An image wider than a third of the page gets a line of its own (a break before and after); a narrower one
-    stays in the text. `<audio>` and `<video>` always get one. Pride and Prejudice's cover reads "line break, U+FFFC, line break".
+    stays in the text. `width: 100%` counts as the parent's width when that is a percentage. `<audio>`, `<video>` and
+    images with `display: block` always get one. Pride and Prejudice's cover reads "line break, U+FFFC, line break".
     [device: pride `P0a`; decompiled]
   - Drop caps: one or two characters with `float: left|right` at the start of a line lose the blanks inside the
-    floated element, and the breaks and blank text after it. [decompiled]
-- **Not reproducible, so reported as inexact** from where they start (`MoonRendered.exactLength`):
+    floated element, and the breaks and blank text after it. If another float ends in the same line, the drop cap is
+    undone: Moon+ puts its original content back in front of it, so the text has it twice (`TThere`), and the second
+    float isn't one (`removeFloatInSameLine`). [decompiled]
+- **Not reproducible, so reported as inexact** from where they start (`MoonRendered.exactLength`; ruby makes the
+  whole chunk inexact):
   - A table of at least two rows with text in the first cell and at least two cells in its last row: Moon+ pads
     each first cell with no-break spaces up to the widest one's width, **measured with the screen's font**
     (`dealTableContent`). Positions after such a table depend on the display settings, unlike everywhere else.
@@ -223,7 +232,9 @@ bytes. [decompiled `MRTextView`; readsync; device]
     without `href` and such an id): Moon+ inserts the print page number when its "EPUB page numbers" setting is on
     (the default). Ruby annotations. [decompiled]
   - An image in a line of text whose width doesn't settle whether it gets its own line on every screen (100 to
-    479 pixels, or a size in other units), and a floated image. [decompiled]
+    479 pixels, or a size in other units; inside a link whose class names a footnote Moon+ may shrink any image to the
+    line's height), a floated image, and an image on the web, which is followed by a "download" label in the phone's
+    language. [decompiled]
 - **Offsets ↔ plain text** (`MoonRendered`): a plain offset maps to the rendered position of that character, past
   the line breaks Moon+ inserted before it; a rendered offset on an inserted character maps to the next plain
   character. readsync's table maps a paragraph's first character to the break before it, one short.

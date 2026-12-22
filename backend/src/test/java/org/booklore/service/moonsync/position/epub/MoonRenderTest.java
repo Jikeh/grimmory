@@ -1,8 +1,12 @@
 package org.booklore.service.moonsync.position.epub;
 
 import org.booklore.service.moonsync.position.epub.MoonRender.Rules;
+import org.jsoup.nodes.Element;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+
+import java.util.List;
+import java.util.OptionalInt;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -27,6 +31,21 @@ class MoonRenderTest {
 
     private static MoonRendered moon(String html, MoonRenderMode mode) {
         return MoonRender.render(html, null, mode, Rules.MOON);
+    }
+
+    /** With images narrow enough for the line on every screen, as far as their styles don't say otherwise. */
+    private static MoonRendered moonWithSmallImages(String html) {
+        return MoonRender.render(html, null, TRIM, Rules.MOON, new MoonRender.Resources() {
+            @Override
+            public MoonCssStyle style(String tag, Element element, List<String> openTags, List<String> openClasses) {
+                return MoonRender.Resources.NONE.style(tag, element, openTags, openClasses);
+            }
+
+            @Override
+            public MoonRender.ImageLine imageLine(MoonRender.Image image) {
+                return MoonChapterResources.imageLine(image, () -> OptionalInt.of(20));
+            }
+        });
     }
 
     /** moon_render.test.js, one test per JavaScript test. */
@@ -479,6 +498,116 @@ class MoonRenderTest {
             assertThat(rendered.text()).isEqualTo(text);
             assertThat(rendered.toMoon(777)).isEqualTo(777);
             assertThat(rendered.inexactReason()).isEmpty();
+        }
+
+        @Test
+        void aSecondFloatInADropCapsLinePutsTheFirstOnesTextBack() {
+            MoonRendered nested = moon("<p><span style=\"float:left\"><span style=\"float:left\">T</span></span>here</p>");
+            assertThat(nested.text()).isEqualTo("TThere");
+            assertThat(nested.inexactReason()).isEmpty();
+            assertThat(nested.toMoon(0)).isZero();
+            assertThat(nested.toMoon(1)).isEqualTo(2);
+            assertThat(nested.toSource(2)).isEqualTo(1);
+            assertThat(moon("<p><span style=\"float:left\">T</span>here<span style=\"float:right\">12</span> x</p>").text())
+                    .isEqualTo("TThere12 x");
+        }
+
+        @Test
+        void aFloatInAnotherLineLeavesTheDropCapAlone() {
+            assertThat(moon("<p><span style=\"float:left\">T</span>here</p><p><span style=\"float:left\">A</span>nd</p>").text())
+                    .isEqualTo("There\nAnd");
+        }
+
+        @Test
+        void aFloatedImageIsInexactFromTheLineItMayTake() {
+            MoonRendered rendered = moon("<p>x</p><p>y<img style=\"float:left;display:block\" src=\"i.png\"/></p>");
+            assertThat(rendered.exactLength()).isEqualTo("x\ny".length());
+        }
+
+        @Test
+        void aFloatedImageInADropCapsLineIsAnOrdinaryOne() {
+            assertThat(moon("<p><span style=\"float:left\">T</span>here<img src=\"i.png\" align=\"left\"/></p>").text())
+                    .isEqualTo("TThere\uFFFC");
+        }
+
+        @Test
+        void anOlHidesWhichElementEnds() {
+            // Moon+ never takes an <ol> off its stack: the outer element ends the inner one's style, so it stays shown.
+            assertThat(moon("<div style=\"display:none\"><div><ol><li>x</li></ol></div>hidden</div><p>y</p>").text())
+                    .isEqualTo("\nx\nhidden\ny");
+        }
+
+        @Test
+        void anUnstyledTitleNeverEndsItsAlignment() {
+            assertThat(moon("<p>x</p><section epub:type=\"title\">a</section>b").text()).isEqualTo("x\nab");
+            assertThat(moon("<p>x</p><section epub:type=\"title\" style=\"color:red\">a</section>b").text())
+                    .isEqualTo("x\na\nb");
+        }
+
+        @Test
+        void anAlignedListItemEndsItsLine() {
+            String html = "<p>x</p><section><li style=\"text-align:%s\">a</li></section>b";
+            assertThat(moon(html.formatted("center")).text()).isEqualTo("x\na\nb");
+            assertThat(moon(html.formatted("inherit")).text()).isEqualTo("x\nab");
+        }
+
+        @Test
+        void anImageThatOpensALineCountsAsAlignedText() {
+            assertThat(moon("<p>x</p><p><img src=\"i.png\" style=\"display:none\"/><section align=\"center\"> </section>y</p>").text())
+                    .isEqualTo("x\ny");
+            assertThat(moonWithSmallImages("<p>x</p><p><img src=\"i.png\"/><section align=\"center\"> </section>y</p>").text())
+                    .isEqualTo("x\n\uFFFC \ny");
+        }
+
+        @Test
+        void aHeadingWithoutAStartAddsNoBlankLine() {
+            assertThat(moon("<nav hidden=\"hidden\"><h4><nav></nav></h4></nav>a").text()).isEqualTo("a");
+        }
+
+        @Test
+        void aBlockImageHasALineOfItsOwnWhateverItsSize() {
+            assertThat(moon("<p>x<img src=\"i.png\" style=\"display:block\"/>y</p>").text()).isEqualTo("x\n\uFFFC\ny");
+        }
+
+        @Test
+        void anImageOnTheWebIsFollowedByMoonsLabel() {
+            MoonRendered rendered = moon("<p>a</p><p><img src=\"https://example.org/a.png\"/></p><p>b</p>");
+            assertThat(rendered.exactLength()).isEqualTo("a\n".length());
+            assertThat(rendered.inexactReason()).hasValueSatisfying(reason -> assertThat(reason).contains("web"));
+        }
+
+        @Test
+        void anImageInAFootnoteLinkMayTakeTheLinesHeight() {
+            assertThat(moonWithSmallImages("<p>a<a class=\"footnote\" href=\"#n\"><img src=\"i.png\"/></a>b</p>").exactLength())
+                    .isEqualTo(0);
+            assertThat(moonWithSmallImages("<p>a<a href=\"#n\"><img src=\"i.png\"/></a>b</p>").inexactReason()).isEmpty();
+        }
+
+        @Test
+        void aHiddenImageThatMayBeDrawnAgainMakesWhatFollowsInexact() {
+            MoonRendered rendered = moon("<p>a</p><span style=\"display:none\"><img src=\"i.png\"/></span>b");
+            assertThat(rendered.text()).isEqualTo("a\nb");
+            assertThat(rendered.exactLength()).isEqualTo("a\n".length());
+        }
+
+        @Test
+        void aBreakThatIsHiddenAgainLeavesTheImageBeforeItInDoubt() {
+            MoonRendered rendered = moon("<p>a</p><p><img src=\"i.png\"/><span style=\"display:none\"><br/></span>b</p>");
+            assertThat(rendered.text()).isEqualTo("a\n\uFFFCb");
+            assertThat(rendered.exactLength()).isEqualTo("a\n".length());
+        }
+
+        @Test
+        void aSecondFloatAfterSomethingUncertainMakesTheDropCapUncertain() {
+            MoonRendered rendered = moon("<p>x</p><p><span style=\"float:left\">T</span>here<img src=\"i.png\"/>y"
+                    + "<span style=\"float:left\">z</span></p>");
+            assertThat(rendered.exactLength()).isEqualTo("x\n".length());
+        }
+
+        @Test
+        void aPresFirstNewlineIsReadWithTheTextAfterIt() {
+            MoonRenderMode indented = new MoonRenderMode(false, true);
+            assertThat(moon("<pre>\n\u3000z</pre>", indented).text()).isEqualTo("\n\u3000z");
         }
 
         @Test

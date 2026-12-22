@@ -14,9 +14,9 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.Iterator;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.OptionalInt;
+import java.util.function.Supplier;
 
 /**
  * What Moon+ looks up in the book while it renders one chapter: the stylesheets of the chapter's files
@@ -56,10 +56,7 @@ final class MoonChapterResources implements MoonRender.Resources {
         String bodyClass = null;
         for (int file : chapter.pieces().stream().filter(p -> !p.synthetic()).map(MappedHtml.Piece::spineIndex).distinct().toList()) {
             String text = epub.spineContent(file);
-            String lower = text.toLowerCase(Locale.ROOT);
-            if (lower.length() != text.length()) {
-                lower = text; // T.getLowerCaseIfSameLen
-            }
+            String lower = MoonSplit.lowerCaseIfSameLength(text);
             addStylesheetLinks(lower, epub.spinePath(file), links);
             addStyleBlock(lower, styleBlocks);
             String declared = bodyClass(lower);
@@ -83,30 +80,50 @@ final class MoonChapterResources implements MoonRender.Resources {
     }
 
     @Override
-    public MoonCssStyle style(String tag, Element element, List<String> openTags, List<@Nullable String> openClasses) {
+    public @Nullable MoonCssStyle style(String tag, Element element, List<String> openTags,
+                                        List<@Nullable String> openClasses) {
         MoonCssStyle style = stylesheet.resolve(tag, MoonRender.attribute(element, "id"),
                 MoonRender.attribute(element, "class"), openTags, openClasses);
-        return element.hasAttr("style") ? style.with(element.attr("style")) : style;
+        if (element.hasAttr("style")) {
+            return style.with(element.attr("style"));
+        }
+        return stylesheet.isEmpty() ? null : style;
     }
 
     @Override
-    public MoonRender.ImageLine imageLine(String source, MoonCssStyle style) {
+    public MoonRender.ImageLine imageLine(MoonRender.Image image) {
         if (imageOnlyChapter) {
             return MoonRender.ImageLine.SHARED;
         }
-        if (style.displays("inline") || style.displays("inline-block")) {
+        return imageLine(image, () -> imageWidths.computeIfAbsent(image.source(), this::imageWidth));
+    }
+
+    /** {@code startImg}, outside a chapter that is an image only; {@code imageWidth} is in the file's pixels. */
+    static MoonRender.ImageLine imageLine(MoonRender.Image image, Supplier<OptionalInt> imageWidth) {
+        MoonCssStyle style = image.style();
+        if (style.displays("block")) {
+            return MoonRender.ImageLine.OWN;
+        }
+        if (image.lineHeight() || style.displays("inline") || style.displays("inline-block")) {
             return MoonRender.ImageLine.UNKNOWN; // depends on what follows it and on the line height
         }
         if (style.height() != null && !style.height().equals("auto") && !style.height().endsWith("%")) {
             return MoonRender.ImageLine.UNKNOWN;
         }
-        String width = style.width() == null || style.width().equals("auto") ? null : style.width();
-        if (width != null) {
-            return width.endsWith("%") ? byShare(width) : MoonRender.ImageLine.UNKNOWN;
-        }
-        OptionalInt pixels = imageWidths.computeIfAbsent(source, this::imageWidth);
+        OptionalInt pixels = imageWidth.get();
         if (pixels.isEmpty()) {
-            return MoonRender.ImageLine.UNKNOWN;
+            return image.unbroken() ? MoonRender.ImageLine.SHARED : MoonRender.ImageLine.UNKNOWN;
+        }
+        String parentWidth = image.parentWidth();
+        if (parentWidth != null && image.parent().displays("block")) {
+            return MoonRender.ImageLine.OWN;
+        }
+        if (image.unbroken()) {
+            return MoonRender.ImageLine.SHARED;
+        }
+        String width = parentWidth != null ? parentWidth : style.width();
+        if (width != null && !width.equals("auto")) {
+            return width.endsWith("%") ? byShare(width) : MoonRender.ImageLine.UNKNOWN;
         }
         return pixels.getAsInt() >= WIDE_IMAGE ? MoonRender.ImageLine.OWN
                 : pixels.getAsInt() < NARROW_IMAGE ? MoonRender.ImageLine.SHARED : MoonRender.ImageLine.UNKNOWN;

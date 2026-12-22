@@ -83,10 +83,7 @@ public final class MoonSplit {
             String cleaned = cleanHtml(slice, mode);
             if (cleaned.length() >= EMPTY_CHUNK || !MoonRender.isEmptyText(html2Text(cleaned))) {
                 kept.add(new Kept(start, cut, carry, slice));
-                String lower = cleaned.toLowerCase(Locale.ROOT);
-                if (lower.length() != cleaned.length()) {
-                    lower = cleaned;
-                }
+                String lower = lowerCaseIfSameLength(cleaned);
                 int open = lower.lastIndexOf("<div", searchFrom);
                 if (open >= 0) {
                     if (lower.lastIndexOf("</div") < open) {
@@ -225,6 +222,12 @@ public final class MoonSplit {
             }
         }
         return true;
+    }
+
+    /** {@code T.getLowerCaseIfSameLen}: positions in the result are positions in {@code text}. */
+    static String lowerCaseIfSameLength(String text) {
+        String lower = text.toLowerCase(Locale.ROOT);
+        return lower.length() == text.length() ? lower : text;
     }
 
     /** {@code T.html2Text}: the trimmed text between each {@code >} and the next {@code <}, comments removed. */

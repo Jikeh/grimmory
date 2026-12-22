@@ -18,6 +18,8 @@ import java.util.Deque;
 import java.util.List;
 import java.util.Locale;
 
+import static org.jsoup.parser.Parser.unescapeEntities;
+
 /**
  * Parses a chunk as Moon+ does: cleaned ({@link MoonSplit#keptByCleaning}), then read by TagSoup, whose elements and
  * text pieces are what {@code HtmlToSpannedConverter} sees. TagSoup and an HTML5 parser disagree often enough to move
@@ -120,11 +122,16 @@ final class MoonChunkParser {
 
     private int addPieces() {
         int plain = 0;
+        int previousEnd = 0;
         for (MoonHtml.TextRun run : MoonHtml.textRuns(BODY + source)) {
             if (run.start() < BODY.length()) {
                 untracked = true;
             } else if (!run.insideScriptOrStyle()) {
-                addPieces(run.start() - BODY.length(), run.end() - BODY.length(), run.text(), plain);
+                int start = run.start() - BODY.length();
+                // An HTML parser drops the newline right after <pre>, so it belongs to no plain text; TagSoup keeps it.
+                boolean newlineDropped = start - 2 >= previousEnd && source.startsWith(">\n", start - 2);
+                previousEnd = run.end() - BODY.length();
+                addPieces(start, previousEnd, run.text(), plain, newlineDropped ? 1 : 0);
             }
             plain += run.text().length();
         }
@@ -132,23 +139,25 @@ final class MoonChunkParser {
         return plain;
     }
 
-    /** One text node, cut where TagSoup cuts it: before every {@code &}. */
-    private void addPieces(int start, int end, String text, int plainStart) {
+    /**
+     * One text node, cut where TagSoup cuts it: before every {@code &}.
+     *
+     * @param dropped how many characters right before it are in TagSoup's text but not in {@code text}
+     */
+    private void addPieces(int start, int end, String text, int plainStart, int dropped) {
         List<Piece> found = new ArrayList<>();
         StringBuilder decoded = new StringBuilder();
-        // An HTML parser drops the newline right after <pre>; it belongs to no plain text.
-        int dropped = source.startsWith("\n", start) && !text.startsWith("\n") ? 1 : 0;
-        int at = start;
+        int at = start - dropped;
         while (at < end) {
             int next = source.indexOf('&', at + 1);
             int stop = next < 0 || next > end ? end : next;
             String raw = source.substring(at, stop);
-            String piece = raw.startsWith("&") ? org.jsoup.parser.Parser.unescapeEntities(raw, false) : raw;
+            String piece = raw.startsWith("&") ? unescapeEntities(raw, false) : raw;
             found.add(piece(at, raw, piece, plainStart - dropped + decoded.length(), plainStart));
             decoded.append(piece);
             at = stop;
         }
-        if (decoded.substring(Math.min(dropped, decoded.length())).equals(text)) {
+        if (decoded.substring(dropped).equals(text)) {
             pieces.addAll(found);
         } else {
             // Text the HTML parser doesn't decode (<xmp>) or changed: known as a whole only.

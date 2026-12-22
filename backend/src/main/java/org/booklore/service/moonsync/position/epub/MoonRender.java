@@ -42,7 +42,9 @@ import java.util.Set;
  * ({@code dealTableContent}: depends on the screen's font metrics), print page numbers inserted for EPUB 3 page
  * breaks ({@code addEpub3PrintEditionNumbers}, a setting that is on by default), ruby annotations, an image that may
  * or may not get its own line (wider than a third of the page or not) where that changes the text, floated images,
- * and, without trimming, paragraphs and empty elements with margins.
+ * the label Moon+ puts after an image on the web, and, without trimming, paragraphs and empty elements with margins.
+ * The one line break Moon+ may leave at the very end of a chunk (after a drop cap, a border or a background) is not
+ * in the text either; nothing comes after it.
  * Stylesheets and images are the book's, looked up through {@link Resources}.
  */
 public final class MoonRender {
@@ -68,29 +70,48 @@ public final class MoonRender {
     interface Resources {
 
         /**
-         * The style Moon+ resolves for an element ({@code getStyleFromAttr}).
+         * The style Moon+ resolves for an element ({@code getStyleFromAttr}): null when the chapter has no
+         * stylesheet rules and the element no {@code style}.
          *
          * @param openTags    the elements Moon+ keeps on its stack, outermost first ({@code tags}, {@code classes})
          * @param openClasses their classes, null without a {@code class} attribute
          */
-        MoonCssStyle style(String tag, Element element, List<String> openTags, List<@Nullable String> openClasses);
+        @Nullable MoonCssStyle style(String tag, Element element, List<String> openTags,
+                                     List<@Nullable String> openClasses);
 
-        /** Whether the image at {@code source}, in the book, stands on its own line. */
-        ImageLine imageLine(String source, MoonCssStyle style);
+        /** Whether an image in the book stands on its own line. */
+        ImageLine imageLine(Image image);
 
         /** No stylesheets and no images: {@code style} attributes only. */
         Resources NONE = new Resources() {
             @Override
-            public MoonCssStyle style(String tag, Element element, List<String> openTags,
-                                      List<@Nullable String> openClasses) {
-                return element.hasAttr("style") ? MoonCssStyle.EMPTY.with(element.attr("style")) : MoonCssStyle.EMPTY;
+            public @Nullable MoonCssStyle style(String tag, Element element, List<String> openTags,
+                                                List<@Nullable String> openClasses) {
+                return element.hasAttr("style") ? MoonCssStyle.EMPTY.with(element.attr("style")) : null;
             }
 
             @Override
-            public ImageLine imageLine(String source, MoonCssStyle style) {
-                return ImageLine.UNKNOWN;
+            public ImageLine imageLine(Image image) {
+                return image.style().displays("block") ? ImageLine.OWN : ImageLine.UNKNOWN;
             }
         };
+    }
+
+    /**
+     * An image as {@code startImg} sees it.
+     *
+     * @param parent     the style of the innermost open element that has one
+     * @param unbroken   {@code alt="nobreak"}: in its line whatever its width
+     * @param lineHeight Moon+ may scale it to the height of the line: in a footnote link, or a duokan footnote
+     */
+    record Image(String source, MoonCssStyle style, MoonCssStyle parent, boolean unbroken, boolean lineHeight) {
+
+        /** The parent's {@code width} in percent, which Moon+ takes for an image as wide as its parent. */
+        @Nullable String parentWidth() {
+            String width = parent.width();
+            return "100%".equals(style.width()) && width != null && width.contains("%") && !width.contains("100")
+                    ? width : null;
+        }
     }
 
     /** The markup {@code A.createSplitHtmls} appends to every chunk but the last, around its {@code [n/N]} label. */
@@ -108,12 +129,14 @@ public final class MoonRender {
     private static final String CELL_END = "\u3000 ";
     private static final String PAGE_BREAK = "an EPUB 3 page break (Moon+ inserts its print page number)";
     private static final String UNKNOWN_IMAGE = "an image that has its own line on a narrow enough page only";
+    private static final String FLOATED_IMAGE = "a floated image";
 
     /** {@code cssUsedTag}: the elements {@code startCSS}/{@code endCSS} run for. */
     private static final Set<String> CSS_TAGS = Set.of("blockquote", "p", "div", "fieldset", "code", "span", "section",
             "h1", "h2", "h3", "h4", "h5", "h6");
     private static final Set<String> RUBY_TAGS = Set.of("ruby", "rb", "rt");
     private static final Set<String> ALIGN_VALUES = Set.of("center", "right", "justify");
+    private static final Set<String> FLOAT_VALUES = Set.of("left", "right");
 
     private final MoonRenderMode mode;
     private final Rules rules;
@@ -144,23 +167,71 @@ public final class MoonRender {
     /** {@code tags}, {@code classes}, {@code cssStyles}: a stack Moon+ pops without looking, and never for {@code ol}. */
     private final List<String> openTags = new ArrayList<>();
     private final List<@Nullable String> openClasses = new ArrayList<>();
-    private final List<@Nullable MoonCssStyle> openStyles = new ArrayList<>();
+    private final List<OpenStyle> openStyles = new ArrayList<>();
     /** {@code Hide}, {@code Alignment} and {@code FloatQuote} spans still open, and where they start. */
     private final List<OpenSpan> hides = new ArrayList<>();
     private final List<OpenSpan> alignments = new ArrayList<>();
     private final List<OpenSpan> floats = new ArrayList<>();
-    /** {@code Href}: links without an {@code href}, which may be print page anchors. */
-    private final List<OpenSpan> anchors = new ArrayList<>();
     /** {@code MarginQuote}, followed only with trimming off. */
     private final List<OpenSpan> boxes = new ArrayList<>();
+    /** {@code MyBullet}. */
+    private final List<Bullet> bullets = new ArrayList<>();
+    /** {@code Href}. */
+    private final List<OpenLink> links = new ArrayList<>();
+    private final List<DropCap> dropCaps = new ArrayList<>();
+    /** {@code deletedFloatContent}: what the last drop cap was made of. */
+    private Characters dropCapContent = Characters.NONE;
     /** {@code floatSpanType}: after a drop cap, line breaks and blanks are dropped until the next text. */
     private boolean afterDropCap;
     /** The text ends in an image that may have a line of its own ({@link ImageLine#UNKNOWN}). */
     private boolean afterUnknownImage;
+    /** Where the last such image is; -1 when the last image was no such one. */
+    private int unknownImageAt = -1;
+    /**
+     * {@code savedImgStartPos}: where such an image is, as long as no line break followed. Moon+ may delete everything
+     * from there and draw the image again when text comes, even when the image was in a hidden element. -1 for none.
+     */
+    private int redrawnFrom = -1;
+    /** {@code Header}: headings still open; Moon+ ends only those it has started. */
+    private int openHeadings;
     /** {@code readsync}: inside a {@code <pre>}. */
     private int preDepth;
 
-    private record OpenSpan(Element element, int start) {
+    /**
+     * An element on Moon+'s stack. Moon+ looks an ending element up by its name and compares style objects, so after
+     * an {@code ol} it may end another element's spans, or none: what counts is which object it is, not its value.
+     */
+    private static final class OpenStyle {
+
+        private final @Nullable MoonCssStyle style;
+
+        OpenStyle(@Nullable MoonCssStyle style) {
+            this.style = style;
+        }
+    }
+
+    /** @param owner whose end closes it; null for a {@code <center>} */
+    private record OpenSpan(@Nullable OpenStyle owner, int start) {
+
+        boolean isOf(@Nullable OpenStyle style) {
+            return style != null && owner == style;
+        }
+    }
+
+    private record OpenLink(Element element, int start) {
+    }
+
+    private record Bullet(boolean aligned, int start) {
+    }
+
+    /** {@code MyFloatSpan}: one or two characters set beside the lines that follow. */
+    private record DropCap(int start, int end) {
+    }
+
+    /** A copy of a part of the buffer. */
+    private record Characters(String text, int[] stamps, boolean[] fromSource) {
+
+        static final Characters NONE = new Characters("", new int[0], new boolean[0]);
     }
 
     private MoonRender(MoonRenderMode mode, Rules rules, Resources resources) {
@@ -258,6 +329,10 @@ public final class MoonRender {
             return;
         }
         afterDropCap = false;
+        if (redrawnFrom != -1) {
+            markInexact(Math.min(redrawnFrom, out.length()), UNKNOWN_IMAGE);
+            redrawnFrom = -1;
+        }
         for (int i = 0; i < sb.length(); i++) {
             int stamp = sbStamps.get(i);
             if (stamp == MoonChunkParser.NO_PLAIN_TEXT) {
@@ -300,6 +375,7 @@ public final class MoonRender {
                 if (tableLevel == 1) {
                     if (tableShape.padded()) {
                         markInexact(tableStart, "a table Moon+ pads to its font's text widths");
+                        markUncertainDropCap();
                     }
                     tableStart = -1;
                     tableShape = null;
@@ -319,9 +395,7 @@ public final class MoonRender {
         }
         switch (tag) {
             case "a" -> {
-                if (!element.hasAttr("href")) {
-                    anchors.add(new OpenSpan(element, out.length()));
-                }
+                links.add(new OpenLink(element, out.length()));
             }
             case "p" -> {
                 if (!(liStatement && !out.isEmpty() && lastChar() == '\n') && out.length() > tdStart) {
@@ -351,9 +425,9 @@ public final class MoonRender {
             case "pre" -> {
                 preTagStart = true;
                 handleP(null, false);
-                pushOpen(tag, element, null);
+                pushOpen(tag, element);
             }
-            case "center" -> alignments.add(new OpenSpan(element, out.length()));
+            case "center" -> alignments.add(new OpenSpan(null, out.length()));
             case "figure", "figcaption" -> {
                 handleBrSingle();
                 startCss(tag, element);
@@ -364,7 +438,7 @@ public final class MoonRender {
             }
             case "dt" -> {
                 handleBrSingle();
-                pushOpen(tag, element, null);
+                pushOpen(tag, element);
             }
             case "dd" -> handleBrSingle();
             case "table" -> handleP(null, false);
@@ -374,7 +448,7 @@ public final class MoonRender {
                     return;
                 }
                 handleBrSingle();
-                pushOpen(tag, element, null);
+                pushOpen(tag, element);
             }
             case "li" -> {
                 if (displayNone(tag, element)) {
@@ -382,6 +456,7 @@ public final class MoonRender {
                 }
                 liStatement = true;
                 handleBrSingle();
+                bullets.add(new Bullet(isAligned(resources.style(tag, element, openTags, openClasses)), out.length()));
             }
             case "blockquote" -> handleBrSingle();
             case "img", "image" -> startImg(tag, element);
@@ -397,12 +472,14 @@ public final class MoonRender {
             case "nav" -> {
                 if (!displayNone(tag, element)) {
                     handleBr();
-                    pushOpen(tag, element, null);
+                    pushOpen(tag, element);
                 }
             }
             default -> {
                 if (isHeader(tag)) {
+                    openHeadings++;
                     if (mode.trimBlankSpace() && out.length() > 1) {
+                        checkUnknownImage();
                         handleBr2();
                     } else {
                         handleP(style, false);
@@ -443,17 +520,17 @@ public final class MoonRender {
                 }
             }
             case "br" -> handleBr();
-            case "aside" -> endCss(tag, element);
+            case "aside" -> endCss(tag);
             case "pre" -> {
                 preTagStart = false;
                 handleBrSingle();
                 handleP(null, false);
                 popOpen();
             }
-            case "center" -> endAlignment(element);
+            case "center" -> endAlignment();
             case "audio", "video" -> mediaTagStart = 0;
             case "figure", "figcaption", "dl" -> {
-                endCss(tag, element);
+                endCss(tag);
                 handleP(null, false);
             }
             case "dt" -> {
@@ -476,20 +553,26 @@ public final class MoonRender {
                 popOpen();
             }
             case "ol" -> handleBrSingle(); // Moon+ forgets to pop it
-            case "li" -> liStatement = false;
+            case "li" -> {
+                liStatement = false;
+                endBullet();
+            }
             case "a" -> endA(element);
             case "blockquote" -> handleBrSingle();
             default -> {
                 if (isHeader(tag)) {
                     handleP(lastStyle(tag), false);
-                    if (mode.trimBlankSpace()) {
-                        handleBr2();
+                    if (openHeadings > 0) {
+                        openHeadings--;
+                        if (mode.trimBlankSpace()) {
+                            handleBr2();
+                        }
                     }
                 }
             }
         }
         if (CSS_TAGS.contains(tag)) {
-            endCss(tag, element);
+            endCss(tag);
             if (tag.equals("fieldset")) {
                 handleBr();
             }
@@ -501,7 +584,7 @@ public final class MoonRender {
     }
 
     /** {@code startCSS}, as far as it changes the text. */
-    private MoonCssStyle startCss(String tag, Element element) {
+    private @Nullable MoonCssStyle startCss(String tag, Element element) {
         if ((tag.equals("span") || tag.equals("div")) && element.id().startsWith("page")
                 && element.attr("epub:type").toLowerCase(Locale.ROOT).contains("pagebreak")) {
             markInexact(out.length(), PAGE_BREAK);
@@ -509,70 +592,109 @@ public final class MoonRender {
         openTags.add(tag);
         openClasses.add(attribute(element, "class"));
         MoonCssStyle style = resources.style(tag, element, openTags, openClasses);
-        if (tag.equals("fieldset") && style.equals(MoonCssStyle.EMPTY)) {
-            style = style.withBox();
+        if (style == null && tag.equals("fieldset")) {
+            style = MoonCssStyle.EMPTY.withBox();
         }
         if (ALIGN_VALUES.contains(element.attr("align"))) {
-            style = style.withAlignment();
+            style = orEmpty(style).withAlignment();
         }
-        if ((mode.indentParagraph() && isHeader(tag))
-                || (!tag.startsWith("h") && element.attr("epub:type").contains("title"))) {
-            style = style.withBox();
-            style = isHeader(tag) ? style : style.withAlignment();
+        if (mode.indentParagraph() && isHeader(tag)) {
+            style = orEmpty(style).withBox();
         }
-        openStyles.add(style);
+        boolean title = !tag.startsWith("h") && element.attr("epub:type").contains("title");
+        boolean unstyledTitle = title && style == null;
+        if (title) {
+            style = orEmpty(style).withBox().withAlignment();
+        }
+        OpenStyle open = new OpenStyle(style);
+        // The style Moon+ makes for a title that has none isn't on its stack, so nothing ever closes its spans.
+        openStyles.add(unstyledTitle ? new OpenStyle(null) : open);
+        if (style == null) {
+            return null;
+        }
         if (style.keepsWhiteSpace()) {
             preTagStart = true;
         }
         if (style.displays("none")) {
-            hides.add(new OpenSpan(element, out.length()));
+            hides.add(new OpenSpan(open, out.length()));
             return style;
         }
         if (!mode.trimBlankSpace() && hasParagraphProperty(style) && !tag.equals("code")
                 && (!tag.equals("span") || style.displays("block"))) {
-            boxes.add(new OpenSpan(element, out.length()));
+            boxes.add(new OpenSpan(open, out.length()));
         }
         if (style.aligned() && tableStart == -1 && (!tag.equals("span") || style.displays("block"))) {
-            alignments.add(new OpenSpan(element, out.length()));
+            alignments.add(new OpenSpan(open, out.length()));
         }
         if (style.floated()) {
-            floats.add(new OpenSpan(element, out.length()));
+            floats.add(new OpenSpan(open, out.length()));
         }
         return style;
     }
 
     /** {@code endCSS}. */
-    private void endCss(String tag, Element element) {
-        MoonCssStyle style = lastStyle(tag);
-        if (style != null && style.keepsWhiteSpace()) {
+    private void endCss(String tag) {
+        OpenStyle open = lastOpen(tag);
+        if (open != null && open.style != null && open.style.keepsWhiteSpace()) {
             preTagStart = false;
         }
-        if (!hides.isEmpty() && hides.getLast().element() == element) {
+        if (endsLast(hides, open)) {
             delete(hides.removeLast().start(), out.length());
         }
-        if (!boxes.isEmpty() && boxes.getLast().element() == element
-                && out.substring(Math.min(boxes.removeLast().start(), out.length())).isBlank()) {
+        if (endsLast(boxes, open) && out.substring(Math.min(boxes.removeLast().start(), out.length())).isBlank()) {
             markInexact(out.length(), "an empty element that may have margins (Moon+ gives it a line without trimming)");
         }
-        endAlignment(element);
-        if (!floats.isEmpty() && floats.getLast().element() == element) {
+        if (endsLast(alignments, open)) {
+            endAlignment();
+        }
+        if (endsLast(floats, open)) {
             endFloat(floats.removeLast().start());
         }
         popOpen();
     }
 
-    /** {@code setAlignment}: aligned text ends its line. */
-    private void endAlignment(Element element) {
-        if (alignments.isEmpty() || alignments.getLast().element() != element) {
+    private static boolean endsLast(List<OpenSpan> spans, @Nullable OpenStyle open) {
+        return !spans.isEmpty() && spans.getLast().isOf(open);
+    }
+
+    private void endAlignment() {
+        if (!alignments.isEmpty()) {
+            int start = alignments.removeLast().start();
+            if (start < out.length()) {
+                align(start);
+            }
+        }
+    }
+
+    /** An aligned {@code li} is an aligned text too, in a table as well. */
+    private void endBullet() {
+        if (bullets.isEmpty()) {
             return;
         }
-        int start = alignments.removeLast().start();
-        int length = out.length();
-        if (start >= length || (length - start == 1 && out.charAt(start) == OBJECT_REPLACEMENT)
-                || isEmptyText(out.substring(start)) || lastChar() == '\n') {
+        Bullet bullet = bullets.removeLast();
+        if (bullet.aligned()) {
+            align(afterBreaks(bullet.start()));
+        }
+    }
+
+    /** {@code setAlignment}: aligned text ends its line, with an image that opens the line counted as text. */
+    private void align(int start) {
+        if (out.length() - start == 1 && out.charAt(start) == OBJECT_REPLACEMENT) {
             return;
         }
-        handleBr2();
+        int from = afterBreaks(start);
+        boolean afterImage = from > 1 && out.charAt(from - 1) == OBJECT_REPLACEMENT && out.charAt(from - 2) == '\n';
+        if ((afterImage || !isEmptyText(out.substring(from))) && lastChar() != '\n') {
+            handleBr2();
+        }
+    }
+
+    private int afterBreaks(int start) {
+        int from = start;
+        while (from < out.length() && out.charAt(from) == '\n') {
+            from++;
+        }
+        return from;
     }
 
     /**
@@ -581,6 +703,12 @@ public final class MoonRender {
      * image does the same when it has a size and room beside it, so what follows it isn't certain.
      */
     private void endFloat(int start) {
+        if (inexactAt < out.length()) {
+            markInexact(start, "a float around something uncertain");
+        }
+        if (undoDropCapInSameLine()) {
+            return;
+        }
         int first = start;
         int last = out.length() - 1;
         while (first <= last && isEmptyChar(out.charAt(first))) {
@@ -593,7 +721,7 @@ public final class MoonRender {
             return;
         }
         if (out.charAt(first) == OBJECT_REPLACEMENT) {
-            markInexact(first, "a floated image");
+            markInexact(start, FLOATED_IMAGE);
             return;
         }
         int second = first + 1;
@@ -604,18 +732,61 @@ public final class MoonRender {
         if (!dropCap) {
             return;
         }
+        dropCapContent = copy(start, out.length());
         delete(last + 1, out.length());
         if (last > first) {
             delete(first + 1, last);
         }
         delete(start, first);
+        dropCaps.add(new DropCap(start, out.length()));
         afterDropCap = true;
     }
 
-    private void pushOpen(String tag, Element element, @Nullable MoonCssStyle style) {
+    /**
+     * {@code removeFloatInSameLine}: a line has one float. When another comes in the line of a drop cap (or right
+     * after it), the drop cap ends, and Moon+ puts what it was made of back in front of its characters, so they are
+     * there twice. The second float isn't one.
+     */
+    private boolean undoDropCapInSameLine() {
+        if (dropCaps.isEmpty()) {
+            return false;
+        }
+        markUncertainDropCap();
+        DropCap dropCap = dropCaps.getLast();
+        int last = out.length() - 1;
+        while (last > 0 && out.charAt(last) == '\n') {
+            last--;
+        }
+        for (int i = dropCap.start() + 1; i < last; i++) {
+            if (out.charAt(i) == '\n') {
+                return false;
+            }
+        }
+        dropCaps.removeLast();
+        // What Moon+ puts back is the plain text; the drop cap's own characters stay as a copy of it.
+        for (int i = dropCap.start(); i < dropCap.end(); i++) {
+            fromSource[i] = false;
+        }
+        insert(dropCap.start(), dropCapContent);
+        return true;
+    }
+
+    /** When the certain text ends in the line of a drop cap, so may the second float that undoes it. */
+    private void markUncertainDropCap() {
+        for (DropCap dropCap : dropCaps.reversed()) {
+            if (dropCap.start() < inexactAt) {
+                if (inexactAt <= out.length() && out.substring(dropCap.start(), inexactAt).indexOf('\n') == -1) {
+                    markInexact(dropCap.start(), "a second float near a drop cap");
+                }
+                return;
+            }
+        }
+    }
+
+    private void pushOpen(String tag, Element element) {
         openTags.add(tag);
         openClasses.add(attribute(element, "class"));
-        openStyles.add(style);
+        openStyles.add(new OpenStyle(null));
     }
 
     /** {@code removeTagCache}: whatever is last, which after an {@code ol} isn't the element that ends. */
@@ -629,6 +800,11 @@ public final class MoonRender {
 
     /** {@code getLastCssStyle}: the style of the innermost open CSS element with this name. */
     private @Nullable MoonCssStyle lastStyle(String tag) {
+        OpenStyle open = lastOpen(tag);
+        return open == null ? null : open.style;
+    }
+
+    private @Nullable OpenStyle lastOpen(String tag) {
         for (int i = openTags.size() - 1; i >= 0; i--) {
             if (openTags.get(i).equals(tag)) {
                 return openStyles.get(i);
@@ -637,13 +813,21 @@ public final class MoonRender {
         return null;
     }
 
+    private static MoonCssStyle orEmpty(@Nullable MoonCssStyle style) {
+        return style == null ? MoonCssStyle.EMPTY : style;
+    }
+
+    private static boolean isAligned(@Nullable MoonCssStyle style) {
+        return style != null && style.aligned();
+    }
+
     private static boolean isDisplay(@Nullable MoonCssStyle style, String display) {
         return style != null && style.displays(display);
     }
 
     /** {@code displayNone(style, attributes, tag)}: a hidden list or nav is skipped up to its end tag. */
     private boolean displayNone(String tag, Element element) {
-        if (resources.style(tag, element, openTags, openClasses).displays("none")
+        if (isDisplay(resources.style(tag, element, openTags, openClasses), "none")
                 || "hidden".equalsIgnoreCase(element.attr("hidden"))) {
             displayNoneTag = tag;
             return true;
@@ -660,25 +844,44 @@ public final class MoonRender {
         if (source == null) {
             return;
         }
-        MoonCssStyle style = resources.style(tag, element, openTags, openClasses);
+        MoonCssStyle style = orEmpty(resources.style(tag, element, openTags, openClasses));
         if (style.displays("none")) {
             return;
         }
-        String align = element.attr("align");
-        ImageLine line = element.attr("alt").equals("nobreak") ? ImageLine.SHARED : resources.imageLine(source, style);
+        boolean floated = (style.floated() || FLOAT_VALUES.contains(element.attr("align"))) && !undoDropCapInSameLine();
+        ImageLine line = resources.imageLine(new Image(source, style,
+                openStyles.isEmpty() ? MoonCssStyle.EMPTY : orEmpty(openStyles.getLast().style),
+                element.attr("alt").equals("nobreak"), mayTakeLineHeight(element)));
+        if (floated) {
+            markInexact(out.length(), FLOATED_IMAGE);
+        }
+        if (isOnTheWeb(source)) {
+            markInexact(out.length(), "an image on the web (Moon+ puts a label after it until it is loaded)");
+        }
         if (line == ImageLine.OWN) {
             handleBrSingle();
         } else if (line == ImageLine.UNKNOWN && (out.isEmpty() || lastChar() != '\n')) {
             markInexact(Math.max(0, out.length() - 1), UNKNOWN_IMAGE);
         }
         appendMoonText(String.valueOf(OBJECT_REPLACEMENT));
-        if (style.floated() || align.equals("left") || align.equals("right")) {
-            markInexact(out.length() - 1, "a floated image");
-        }
         if (line == ImageLine.OWN) {
             handleBr2();
         }
         afterUnknownImage = line == ImageLine.UNKNOWN;
+        unknownImageAt = afterUnknownImage ? out.length() - 1 : -1;
+        redrawnFrom = unknownImageAt;
+    }
+
+    private boolean mayTakeLineHeight(Element image) {
+        String duokan = attribute(image, "class");
+        String link = links.isEmpty() ? null : attribute(links.getLast().element(), "class");
+        return (duokan != null && duokan.contains("duokan") && image.hasAttr("alt"))
+                || (link != null && (link.contains("duokan") || link.contains("foot")));
+    }
+
+    private static boolean isOnTheWeb(String source) {
+        String lower = source.toLowerCase(Locale.ROOT);
+        return lower.startsWith("http:") || lower.startsWith("https:");
     }
 
     private static @Nullable String imageSource(String tag, Element element) {
@@ -700,8 +903,8 @@ public final class MoonRender {
 
     /** {@code endA}: an empty link without {@code href} whose id starts with "page" gets a print page number. */
     private void endA(Element element) {
-        if (!anchors.isEmpty() && anchors.getLast().element() == element
-                && anchors.removeLast().start() == out.length() && element.id().startsWith("page")) {
+        if (!links.isEmpty() && links.removeLast().start() == out.length() && !element.hasAttr("href")
+                && element.id().startsWith("page")) {
             markInexact(out.length(), PAGE_BREAK);
         }
     }
@@ -851,7 +1054,8 @@ public final class MoonRender {
         }
         if (!mode.trimBlankSpace() && hasParagraphProperty(style)) {
             // 10.8 adds no blank line here; the Moon+ of the only highlights recorded without trimming (2016) did.
-            markInexact(out.length(), "a paragraph with margins (without trimming, Moon+'s versions differ)");
+            markInexact(redrawnFrom != -1 ? redrawnFrom : out.length(),
+                    "a paragraph with margins (without trimming, Moon+'s versions differ)");
         }
         handleBr();
     }
@@ -878,6 +1082,7 @@ public final class MoonRender {
 
     private void handleBr2() {
         if (!afterDropCap) {
+            redrawnFrom = -1;
             appendMoon('\n', cursor);
         }
     }
@@ -932,6 +1137,37 @@ public final class MoonRender {
         System.arraycopy(stamps, to, stamps, from, length - to);
         System.arraycopy(fromSource, to, fromSource, from, length - to);
         out.delete(from, to);
+        // An image that may have a line of its own ends the text again when the line break after it goes.
+        afterUnknownImage = from > 0 && from - 1 == unknownImageAt;
+        dropCaps.removeIf(d -> d.start() >= from && d.end() <= to);
+        if (inexactAt > from && inexactAt != Integer.MAX_VALUE) {
+            inexactAt = Math.max(from, inexactAt - (to - from));
+        }
+    }
+
+    private Characters copy(int from, int to) {
+        return new Characters(out.substring(from, to), Arrays.copyOfRange(stamps, from, to),
+                Arrays.copyOfRange(fromSource, from, to));
+    }
+
+    /** Spans that start at {@code at} stay there, as Android's marks do; later ones move. */
+    private void insert(int at, Characters characters) {
+        int count = characters.text().length();
+        int length = out.length();
+        if (length + count > stamps.length) {
+            stamps = Arrays.copyOf(stamps, (length + count) * 2);
+            fromSource = Arrays.copyOf(fromSource, (length + count) * 2);
+        }
+        System.arraycopy(stamps, at, stamps, at + count, length - at);
+        System.arraycopy(fromSource, at, fromSource, at + count, length - at);
+        System.arraycopy(characters.stamps(), 0, stamps, at, count);
+        System.arraycopy(characters.fromSource(), 0, fromSource, at, count);
+        out.insert(at, characters.text());
+        for (List<OpenSpan> spans : List.of(hides, boxes, alignments, floats)) {
+            spans.replaceAll(s -> s.start() > at ? new OpenSpan(s.owner(), s.start() + count) : s);
+        }
+        bullets.replaceAll(b -> b.start() > at ? new Bullet(b.aligned(), b.start() + count) : b);
+        links.replaceAll(l -> l.start() > at ? new OpenLink(l.element(), l.start() + count) : l);
     }
 
     private void markInexact(int at, String reason) {
