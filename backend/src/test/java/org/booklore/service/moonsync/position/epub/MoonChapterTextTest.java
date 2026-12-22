@@ -7,8 +7,10 @@ import org.junit.jupiter.api.io.TempDir;
 
 import java.nio.file.Path;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
+import java.util.stream.IntStream;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -139,6 +141,67 @@ class MoonChapterTextTest {
         assertThat(oneFile.rendered(1).text()).isEqualTo("Second part");
         assertThat(oneFile.toMoon(0, MoonSplit.SPLIT_TRIGGER)).contains(new ChunkPosition(1, 0, true));
         assertThat(oneFile.toMoon(0, MoonSplit.SPLIT_TRIGGER + 4)).contains(new ChunkPosition(1, 4, true));
+    }
+
+    /**
+     * An HTML parser moves a table's text outside its cells in front of the table, in the whole file also the text
+     * after the place where a chapter starts: "two words" is the file's text from 12 on, not from 10.
+     */
+    @Test
+    void aChapterThatStartsInATableWithLooseTextIsMappedByWhereItsTextIsWritten() {
+        MoonChapterText text = chapter(1, Map.of("a.xhtml", "<html><body><p>before</p><table><tr><td>one</td></tr>&nbsp;"
+                        + "<tr id=\"c2\"><td>two words</td></tr>&nbsp;<tr><td>three</td></tr>&nbsp;</table><p>after</p></body></html>"),
+                TestEpubs.navPoint("1", "One", "a.xhtml") + TestEpubs.navPoint("2", "Two", "a.xhtml#c2"));
+        assertThat(text.rendered(0).text()).startsWith("two words");
+        assertThat(text.toSpine(0, 0)).contains(new SpinePosition(0, 12, true));
+        assertThat(text.toSpine(0, 4)).contains(new SpinePosition(0, 16, true));
+        assertThat(text.toMoon(0, 12)).contains(new ChunkPosition(0, 0, true));
+        assertThat(text.toMoon(0, 9)).isEmpty(); // "one" is the first chapter's, though loose text of this one ends there
+    }
+
+    @Test
+    void aTableWithLooseTextCutIntoChunksIsMappedByWhereItsTextIsWritten() {
+        String body = "<html><body><table>" + IntStream.range(0, 3000)
+                .mapToObj(i -> "&#13;\n<tr>&#13;\n<td>row number " + i + "</td>&#13;\n</tr>").collect(Collectors.joining())
+                + "</table></body></html>";
+        MoonChapterText text = chapter(0, Map.of("big.xhtml", body), TestEpubs.navPoint("1", "Big", "big.xhtml")
+                + TestEpubs.navPoint("2", "Other", "big.xhtml#none"));
+        String plain = ChapterText.of(body).segments().stream().map(s -> s.node().getWholeText()).collect(Collectors.joining());
+        assertThat(text.chunkCount()).isEqualTo(2);
+        for (int split = 0; split < 2; split++) {
+            String row = split == 0 ? "row number 5" : "row number 2500";
+            int moon = text.rendered(split).text().indexOf(row);
+            int spine = plain.indexOf(row);
+            assertThat(text.toSpine(split, moon)).map(SpinePosition::offset).contains(spine);
+            assertThat(text.toMoon(0, spine)).map(ChunkPosition::split).contains(split);
+            assertThat(text.toMoon(0, spine)).map(ChunkPosition::offset).contains(moon);
+        }
+    }
+
+    /** Without the comment, the newline comes right after {@code <pre>}, where an HTML parser drops it. */
+    @Test
+    void aNewlineDroppedAfterARemovedCommentMovesNothing() {
+        String file = "<html><body><p>one two</p><pre><!-- c -->\ncode here</pre><p>three four</p></body></html>";
+        MoonChapterText text = chapter(0, Map.of("a.xhtml", file), "");
+        String plain = ChapterText.of(file).segments().stream().map(s -> s.node().getWholeText()).collect(Collectors.joining());
+        for (String words : List.of("one two", "code here", "three four")) {
+            int moon = text.rendered(0).text().indexOf(words);
+            int spine = plain.indexOf(words);
+            assertThat(text.toSpine(0, moon)).map(SpinePosition::offset).contains(spine);
+            assertThat(text.toMoon(0, spine)).map(ChunkPosition::offset).contains(moon);
+        }
+    }
+
+    @Test
+    void windowsLineEndsAndCharacterReferencesAreMappedToo() {
+        String file = "<html>\r\n<body>\r\n<p>a &amp; b\r\nc</p>\r\n<!-- c -->\r\n<p>d &eacute;&#13; e</p>\r\n</body></html>";
+        MoonChapterText text = chapter(0, Map.of("a.xhtml", file), "");
+        String plain = ChapterText.of(file).segments().stream().map(s -> s.node().getWholeText()).collect(Collectors.joining());
+        for (String character : List.of("a", "&", "b", "c", "d", "\u00E9", "e")) {
+            int moon = text.rendered(0).text().indexOf(character);
+            assertThat(text.toSpine(0, moon)).map(SpinePosition::offset).contains(plain.indexOf(character));
+            assertThat(text.toMoon(0, plain.indexOf(character))).map(ChunkPosition::offset).contains(moon);
+        }
     }
 
     @Test

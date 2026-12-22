@@ -87,11 +87,16 @@ public final class MoonRendered {
         // The first character at or after the plain character, skipping what Moon+ inserted before it; at the end,
         // before what it added after the last one.
         int key = sourceOffset >= sourceLength ? 2 * sourceLength - 1 : 2 * sourceOffset;
+        return firstAtLeast(key);
+    }
+
+    /** The first index of the (ascending) map whose value is at least {@code value}, its length without one. */
+    private int firstAtLeast(int value) {
         int lo = 0;
         int hi = map.length;
         while (lo < hi) {
             int mid = (lo + hi) >>> 1;
-            if (map[mid] < key) {
+            if (map[mid] < value) {
                 lo = mid + 1;
             } else {
                 hi = mid;
@@ -114,19 +119,6 @@ public final class MoonRendered {
             return moonOffset >= map.length ? sourceLength : (map[moonOffset] + 1) / 2;
         }
         // readsync's mapMoonOffsetToSourceOffset: the smallest plain offset whose table entry reaches it.
-        int lo = 0;
-        int hi = map.length - 1;
-        if (moonOffset > map[hi]) {
-            return hi;
-        }
-        while (lo < hi) {
-            int mid = (lo + hi) >>> 1;
-            if (map[mid] < moonOffset) {
-                lo = mid + 1;
-            } else {
-                hi = mid;
-            }
-        }
-        return lo;
+        return Math.min(firstAtLeast(moonOffset), sourceLength);
     }
 }

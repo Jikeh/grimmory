@@ -192,11 +192,15 @@ class MoonSplitTest {
 
     @Test
     void chaptersOfTwoMillionCharactersOrMoreGetNoMarkers() {
-        StringBuilder html = new StringBuilder();
-        while (html.length() < MoonSplit.PART_LABEL_LIMIT) {
-            html.append("<p>").append("x".repeat(990)).append("</p>");
-        }
-        assertThat(MoonSplit.moonChunks(html.toString(), TRIM)).allSatisfy(c -> assertThat(c.partLabel()).isNull());
+        String atTheLimit = ("<p>" + "x".repeat(993) + "</p>").repeat(MoonSplit.PART_LABEL_LIMIT / 1000);
+        assertThat(atTheLimit).hasSize(MoonSplit.PART_LABEL_LIMIT);
+        assertThat(MoonSplit.moonChunks(atTheLimit, TRIM)).hasSizeGreaterThan(1)
+                .allSatisfy(c -> assertThat(c.partLabel()).isNull());
+        assertThat(MoonSplit.readsyncSplitMap(atTheLimit).hasPartLabels()).isFalse();
+
+        String justBelow = atTheLimit.replaceFirst("x", "");
+        assertThat(MoonSplit.moonChunks(justBelow, TRIM).getFirst().partLabel()).startsWith("[1/");
+        assertThat(MoonSplit.readsyncSplitMap(justBelow).hasPartLabels()).isTrue();
     }
 
     @Test

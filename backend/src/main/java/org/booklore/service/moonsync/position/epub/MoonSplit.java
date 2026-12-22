@@ -47,9 +47,9 @@ public final class MoonSplit {
 
     /**
      * One chunk Moon+ renders: {@code [rawStart, rawEnd)} of the chapter's HTML, the {@code <div …>} tag carried into
-     * it, and its {@code [n/N]} label ({@code null} for the last chunk and an unsplit chapter). {@link #html()} is
-     * what it renders before cleaning: the carried tag, then the slice (cut short for an oversized chunk, as Moon+
-     * does).
+     * it, and its {@code [n/N]} label ({@code null} for the last chunk, an unsplit chapter and one of
+     * {@value #PART_LABEL_LIMIT} characters or more). {@link #html()} is what it renders before cleaning: the carried
+     * tag, then the slice (cut short for an oversized chunk, as Moon+ does).
      */
     public record Chunk(int rawStart, int rawEnd, String carried, @Nullable String partLabel, String html) {
     }

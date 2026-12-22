@@ -278,7 +278,7 @@ public final class MoonRender {
      * Renders HTML that has no {@code <div …>} carried into it.
      *
      * @param html      the chunk's HTML
-     * @param partLabel the chunk's {@code [n/N]} label, or {@code null} for the last chunk (or an unsplit chapter);
+     * @param partLabel the chunk's {@code [n/N]} label, or {@code null} when it has none ({@link MoonSplit.Chunk});
      *                  its text is Moon+'s, never plain text
      */
     static MoonRendered render(String html, @Nullable String partLabel, MoonRenderMode mode, Rules rules,

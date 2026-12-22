@@ -3,12 +3,14 @@ package org.booklore.service.moonsync.position.epub;
 import org.booklore.service.moonsync.position.epub.MoonChapterAssembly.ChapterHtml;
 
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.function.IntFunction;
 import java.util.function.Predicate;
+import java.util.stream.IntStream;
 
 /**
  * Moon+'s text of one chapter, chunk by chunk, and the map between a Moon+ position in it ({@code split},
@@ -17,8 +19,8 @@ import java.util.function.Predicate;
  * <p>The chapter is Moon+'s own assembly ({@link MoonChapterAssembly}: its spine files, the markup Moon+ inserts
  * between them), cut into Moon+'s chunks ({@link MoonSplit#moonChunks}) and rendered with Moon+'s rules
  * ({@link MoonRender}). A rendered offset goes to the chunk's plain offset ({@link MoonRendered#toSource}), and from
- * there, through the assembly's {@link MappedHtml.Piece}s, to the spine file it was copied from. Text Moon+ inserted
- * itself (an empty chapter's title) maps to no file.
+ * there, through the assembly's {@link MappedHtml.Piece}s, to the same text in the spine file it was copied from
+ * ({@link WrittenText}). Text Moon+ inserted itself (an empty chapter's title) maps to no file.
  *
  * <p>Not thread-safe: chunks are rendered and mapped on first use.
  */
@@ -46,10 +48,6 @@ public final class MoonChapterText {
         }
     }
 
-    /** A position in the HTML of a chunk or of a spine file. */
-    private record Place(int owner, int position) {
-    }
-
     private final ChapterHtml chapter;
     private final MoonRenderMode mode;
     private final MoonRender.Resources resources;
@@ -57,9 +55,7 @@ public final class MoonChapterText {
     private final List<MoonSplit.Chunk> chunks;
     private final Map<Integer, MoonRendered> rendered = new HashMap<>();
     private final Map<Integer, List<Span>> spans = new HashMap<>();
-    private final Map<Integer, String> files = new HashMap<>();
-    private final Map<Place, Integer> chunkPlainBefore = new HashMap<>();
-    private final Map<Place, Integer> filePlainBefore = new HashMap<>();
+    private final Map<Integer, WrittenText> files = new HashMap<>();
 
     private MoonChapterText(ChapterHtml chapter, MoonRenderMode mode, MoonRender.Resources resources,
                             IntFunction<String> spineContent) {
@@ -123,12 +119,13 @@ public final class MoonChapterText {
      * is past Moon+'s line break, or in another chunk or chapter.
      */
     public Optional<ChunkPosition> toMoon(int spineIndex, int offset) {
-        // The end of a span, or a span without text, only counts when no other one holds the character itself.
-        return toMoon(spineIndex, offset, span -> offset < span.spineEnd())
-                .or(() -> toMoon(spineIndex, offset, span -> offset == span.spineEnd()));
+        // Only the end of all the chapter has of the file counts: what follows any other span is another one's text.
+        return find(spineIndex, offset, span -> offset < span.spineEnd())
+                .or(() -> offset == end(spineIndex) ? find(spineIndex, offset, span -> offset == span.spineEnd())
+                        : Optional.empty());
     }
 
-    private Optional<ChunkPosition> toMoon(int spineIndex, int offset, Predicate<Span> reaches) {
+    private Optional<ChunkPosition> find(int spineIndex, int offset, Predicate<Span> reaches) {
         for (int split = 0; split < chunks.size(); split++) {
             for (Span span : spans(split)) {
                 if (span.spineIndex() == spineIndex && offset >= span.spineStart() && reaches.test(span)) {
@@ -141,58 +138,88 @@ public final class MoonChapterText {
         return Optional.empty();
     }
 
+    /** Where the chapter's text of a spine file ends, {@code -1} without any of that file. */
+    private int end(int spineIndex) {
+        return IntStream.range(0, chunks.size()).boxed().flatMap(split -> spans(split).stream())
+                .filter(span -> span.spineIndex() == spineIndex).mapToInt(Span::spineEnd).max().orElse(-1);
+    }
+
     private List<Span> spans(int split) {
         return spans.computeIfAbsent(split, this::buildSpans);
     }
 
     /**
-     * The chunk's plain text, piece by piece: each piece's slice of the chunk and of its spine file, compared by
-     * plain length (text parsed up to each boundary, as readsync measures chunk starts). A piece whose two lengths
-     * differ (markup that parses differently cut out of its file) maps to no file rather than to a guess.
+     * The chunk's plain text from start to end, each stretch with the place in a spine file where the same text is
+     * written. Text of the chunk that isn't in its file as such (Moon+'s own, or markup that parses differently cut
+     * out of its file) maps to no file rather than to a guess. A piece without text is a place in its file all the
+     * same.
      */
     private List<Span> buildSpans(int split) {
         MoonSplit.Chunk chunk = chunks.get(split);
-        String html = chunk.html();
-        int sliceEnd = html.length();
-        List<Span> out = new ArrayList<>();
+        WrittenText chunkText = new WrittenText(MoonChunkParser.BODY + chunk.html());
+        int sliceStart = MoonChunkParser.BODY.length() + chunk.carried().length();
+        int sliceEnd = MoonChunkParser.BODY.length() + chunk.html().length();
+        List<Span> found = new ArrayList<>();
         for (MappedHtml.Piece piece : chapter.pieces()) {
             int from = Math.max(piece.at(), chunk.rawStart());
-            int to = Math.min(piece.end(), chunk.rawEnd());
-            if (from >= to) {
-                continue;
+            int to = Math.min(Math.min(piece.end(), chunk.rawEnd()), chunk.rawStart() + sliceEnd - sliceStart);
+            if (from < to && !piece.synthetic()) {
+                WrittenText file = files.computeIfAbsent(piece.spineIndex(), i -> new WrittenText(spineContent.apply(i)));
+                int fileFrom = piece.sourceStart() + from - piece.at();
+                addSpans(found, piece.spineIndex(), chunkText, chunkText.position(sliceStart + from - chunk.rawStart()),
+                        chunkText.position(sliceStart + to - chunk.rawStart()), file, file.position(fileFrom));
             }
-            int chunkFrom = Math.min(chunk.carried().length() + from - chunk.rawStart(), sliceEnd);
-            int chunkTo = Math.min(chunk.carried().length() + to - chunk.rawStart(), sliceEnd);
-            int start = chunkPlainBefore(split, html, chunkFrom);
-            int end = chunkPlainBefore(split, html, chunkTo);
-            if (piece.synthetic()) {
-                out.add(new Span(start, end, Span.NO_FILE, 0));
-                continue;
+        }
+        found.sort(Comparator.comparingInt(Span::chunkStart));
+        return withoutGaps(found, chunkText.text().length());
+    }
+
+    /** The text written in {@code [from, to)} of the chunk, which is a copy of the file's HTML from {@code fileFrom} on. */
+    private static void addSpans(List<Span> spans, int spineIndex, WrittenText chunk, int from, int to,
+                                 WrittenText file, int fileFrom) {
+        int shift = fileFrom - from;
+        List<WrittenText.Stretch> written = chunk.writtenIn(from, to);
+        if (written.isEmpty()) {
+            int at = chunk.plainOffsetFrom(from);
+            spans.add(new Span(at, at, spineIndex, file.plainOffsetFrom(fileFrom)));
+        }
+        for (WrittenText.Stretch inChunk : written) {
+            int start = Math.max(inChunk.start(), from);
+            int end = Math.min(inChunk.end(), to);
+            for (WrittenText.Stretch inFile : file.writtenIn(start + shift, end + shift)) {
+                int commonStart = Math.max(start, inFile.start() - shift);
+                int commonEnd = Math.min(end, inFile.end() - shift);
+                int chunkStart = chunk.plainOffset(inChunk, commonStart);
+                int chunkEnd = chunk.plainOffset(inChunk, commonEnd);
+                int spineStart = file.plainOffset(inFile, commonStart + shift);
+                int spineEnd = file.plainOffset(inFile, commonEnd + shift);
+                if (chunk.text().substring(chunkStart, chunkEnd).equals(file.text().substring(spineStart, spineEnd))) {
+                    spans.add(new Span(chunkStart, chunkEnd, spineIndex, spineStart));
+                }
             }
-            String file = files.computeIfAbsent(piece.spineIndex(), spineContent::apply);
-            int fileFrom = piece.sourceStart() + from - piece.at();
-            int fileTo = fileFrom + (to - from);
-            int spineStart = filePlainBefore(piece.spineIndex(), file, fileFrom);
-            int spineEnd = filePlainBefore(piece.spineIndex(), file, fileTo);
-            boolean sameLength = spineEnd - spineStart == end - start;
-            out.add(new Span(start, end, sameLength ? piece.spineIndex() : Span.NO_FILE, sameLength ? spineStart : 0));
+        }
+    }
+
+    /** Spans in order, joined where one goes on where the last one ended, with the text in none as {@code NO_FILE}. */
+    private static List<Span> withoutGaps(List<Span> found, int length) {
+        List<Span> out = new ArrayList<>();
+        int end = 0;
+        for (Span span : found) {
+            if (span.chunkStart() > end) {
+                out.add(new Span(end, span.chunkStart(), Span.NO_FILE, 0));
+            }
+            Span last = out.isEmpty() ? null : out.getLast();
+            if (last != null && last.spineIndex() == span.spineIndex() && last.chunkEnd() == span.chunkStart()
+                    && last.spineEnd() == span.spineStart()) {
+                out.set(out.size() - 1, new Span(last.chunkStart(), span.chunkEnd(), last.spineIndex(), last.spineStart()));
+            } else {
+                out.add(span);
+            }
+            end = span.chunkEnd();
+        }
+        if (end < length) {
+            out.add(new Span(end, length, Span.NO_FILE, 0));
         }
         return List.copyOf(out);
-    }
-
-    private int chunkPlainBefore(int split, String html, int position) {
-        return chunkPlainBefore.computeIfAbsent(new Place(split, position),
-                k -> ChapterText.of(MoonChunkParser.BODY + html.substring(0, position)).length());
-    }
-
-    private int filePlainBefore(int spineIndex, String file, int position) {
-        MoonChapterAssembly.BodyRange body = MoonChapterAssembly.htmlBody(file);
-        // Moon+'s chapter holds the body only: text after </body> (which the HTML parser moves into it) isn't in it.
-        int at = Math.min(position, body.end());
-        return filePlainBefore.computeIfAbsent(new Place(spineIndex, at), k -> plainLength(file, at));
-    }
-
-    private static int plainLength(String html, int position) {
-        return position == 0 ? 0 : ChapterText.of(html.substring(0, position)).length();
     }
 }

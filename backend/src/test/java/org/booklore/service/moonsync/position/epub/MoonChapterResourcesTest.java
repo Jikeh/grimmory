@@ -292,9 +292,9 @@ class MoonChapterResourcesTest {
             "width: 25%, '', SHARED",
             "width: 33%, '', UNKNOWN",
             "width: 40%, '', OWN",
-            // As wide as its parent, which is 28.1% of the page: 313-p.epub's ornamental breaks.
+            // As wide as its parent.
             "width: 100%, width: 20%, SHARED",
-            "width: 100%, width: 28.1%, UNKNOWN",
+            "width: 100%, width: 28.1%, UNKNOWN", // 313-p.epub's ornamental breaks
             "width: 100%, width: 60%, OWN",
             "width: 100%, width: 100%, OWN",
             "width: 100%, width: 20em, OWN",

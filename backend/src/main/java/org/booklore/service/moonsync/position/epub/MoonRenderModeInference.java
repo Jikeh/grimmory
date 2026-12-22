@@ -13,7 +13,7 @@ import java.util.Optional;
 
 /**
  * Which {@link MoonRenderMode} Moon+ used for a book, inferred from its existing highlights: readsync's
- * {@code infer_render_mode} ({@code interops/moon_render_mode.py}), ported as is.
+ * {@code infer_render_mode} ({@code interops/moon_render_mode.py}).
  *
  * <p>Neither the {@code .an} header's {@code trim:} flag nor one fixed mode can be trusted: on one book readsync saw
  * 2016 highlights that only match with trimming off and current ones that only match with it on. So each candidate
@@ -27,8 +27,9 @@ import java.util.Optional;
  *       With none fresh enough, {@link MoonRenderMode#DEFAULT} is returned uncalibrated.</li>
  * </ul>
  *
- * <p>Deviation from readsync: the chunk is Moon+'s assembled chapter ({@link MoonChapterText}), not the spine file
- * of the same number.
+ * <p>Deviations from readsync: the chunk is Moon+'s assembled chapter ({@link MoonChapterText}), not the spine file
+ * of the same number; only highlights count, for the colours too, where readsync takes in bookmarks that have a
+ * text; and a highlight's offset and length count UTF-16 units, as Moon+'s do, not code points.
  */
 public final class MoonRenderModeInference {
 
