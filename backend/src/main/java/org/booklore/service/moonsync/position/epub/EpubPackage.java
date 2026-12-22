@@ -65,6 +65,9 @@ public final class EpubPackage {
     private static final String OPF_NS = "http://www.idpf.org/2007/opf";
     private static final String NCX_NS = "http://www.daisy.org/z3986/2005/ncx/";
     private static final String NCX_MEDIA_TYPE = "application/x-dtbncx+xml";
+    /** {@code BaseEBook.Chapter}: a label longer than the first keeps as many characters as the second. */
+    private static final int LONGEST_LABEL = 403;
+    private static final int CUT_LABEL = 400;
     private static final Charset ZIP_NAME_FALLBACK = Charset.forName("IBM437");
     /** A {@code navPoint} start tag, with or without a prefix, in lower-cased text. */
     private static final Pattern NAV_POINT_TAG = Pattern.compile("<(?:[a-z0-9_.-]+:)?navpoint[\\s>/]");
@@ -651,9 +654,13 @@ public final class EpubPackage {
         return new NcxRead(entries.isEmpty() ? null : List.copyOf(entries), irregular);
     }
 
-    /** {@code Epub.getChapter}'s label: line breaks removed, trimmed; {@code ""} for none. */
+    /**
+     * {@code Epub.getChapter}'s label: line breaks removed, trimmed, and a long one cut ({@code BaseEBook.Chapter}'s
+     * constructor); {@code ""} for none.
+     */
     private static String normalizedLabel(@Nullable String label) {
-        return label == null ? "" : label.replace("\n", "").replace("\r", "").trim();
+        String name = label == null ? "" : label.replace("\n", "").replace("\r", "").trim();
+        return name.length() > LONGEST_LABEL ? name.substring(0, CUT_LABEL) + "..." : name;
     }
 
     /**

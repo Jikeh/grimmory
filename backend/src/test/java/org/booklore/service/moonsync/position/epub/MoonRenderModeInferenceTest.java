@@ -73,6 +73,24 @@ class MoonRenderModeInferenceTest {
         assertThat(infer(records)).isEqualTo(new Result(NO_TRIM, true));
     }
 
+    /** The colour is settled before the age: else the only fresh highlight, Grimmory's own, would decide. */
+    @Test
+    void oldHighlightsCountForTheMajorityColour() {
+        List<MoonAnnotationRecord> records = List.of(highlight(1, "A", STALE, NATIVE_COLOR), highlight(1, "A", STALE, NATIVE_COLOR),
+                highlight(2, "B", RECENT, GRIMMORY_COLOR));
+        assertThat(infer(records)).isEqualTo(new Result(MoonRenderMode.DEFAULT, false));
+    }
+
+    @Test
+    void aHighlightIsComparedInItsOwnSplitChunk() {
+        MoonRenderModeInference.ChunkText chunks = (chapter, split, mode) ->
+                Optional.of(mode.trimBlankSpace() == (split == 0) ? "text" : "else");
+        MoonAnnotationRecord second = new MoonAnnotationRecord("1", "b.epub", "/b.epub", "/b.epub", 1, 1, 0, 4, 0,
+                RECENT.toEpochMilli(), "", "", "text", "0", "0", "0");
+        assertThat(MoonRenderModeInference.infer(List.of(second), chunks, NOW)).isEqualTo(new Result(NO_TRIM, true));
+        assertThat(MoonRenderModeInference.infer(List.of(at(0, 4, "text")), chunks, NOW)).isEqualTo(new Result(TRIM, true));
+    }
+
     @Test
     void anEvenColourSplitLeavesEveryHighlightIn() {
         List<MoonAnnotationRecord> records = List.of(highlight(1, "A", OLDER_BUT_FRESH, 111), highlight(2, "B", RECENT, 222));

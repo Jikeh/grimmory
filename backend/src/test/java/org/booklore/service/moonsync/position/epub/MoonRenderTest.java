@@ -316,6 +316,7 @@ class MoonRenderTest {
         @Test
         void styleRpAndFootnoteAsidesAreDropped() {
             assertThat(moon("<p>a</p><style>p{}</style><p>b</p>").text()).isEqualTo("a\nb");
+            assertThat(moon("<p>a<rp>(</rp>b</p>").text()).isEqualTo("ab");
             assertThat(moon("<p>a</p><aside epub:type=\"footnote\">note</aside><p>b</p>").text()).isEqualTo("a\nb");
             assertThat(moon("<p>a</p><aside>side</aside><p>b</p>").text()).isEqualTo("a\nside\nb");
         }

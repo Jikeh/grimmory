@@ -323,9 +323,9 @@ final class MoonStylesheet {
         if (i == last && child != -1) {
             return selector.substring(child + 1).trim().equals(tag);
         }
-        String rest = selector.substring(selector.indexOf(' ', at) + 1).stripLeading();
+        String rest = withoutLeadingSpaces(selector.substring(selector.indexOf(' ', at) + 1));
         if (rest.startsWith(">")) {
-            rest = selector.substring(1).stripLeading(); // Moon+ cuts the whole selector here, not the rest
+            rest = withoutLeadingSpaces(selector.substring(1)); // Moon+ cuts the whole selector here, not the rest
         }
         if (isElement(rest, tag, className)) {
             return true;
@@ -341,6 +341,15 @@ final class MoonStylesheet {
         }
         String whole = wholeClass(SPACES.split(classes));
         return next.equals(whole) || next.equals(open + whole);
+    }
+
+    /** Spaces only: a part indented with a tab keeps it, and matches nothing. */
+    private static String withoutLeadingSpaces(String text) {
+        int at = 0;
+        while (at < text.length() && text.charAt(at) == ' ') {
+            at++;
+        }
+        return text.substring(at);
     }
 
     private static boolean anyOpen(String part, int before, List<String> openTags, List<@Nullable String> openClasses) {

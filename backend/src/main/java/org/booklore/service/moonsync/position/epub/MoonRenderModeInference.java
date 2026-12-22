@@ -116,6 +116,6 @@ public final class MoonRenderModeInference {
         String rendered = text.get();
         int start = (int) Math.min(record.offset(), rendered.length());
         int end = (int) Math.min((long) start + Math.max(record.length(), 0), rendered.length());
-        return rendered.substring(start, end).equals(record.text().replace("<BR>", "\n"));
+        return rendered.substring(start, end).equals(record.highlightedText());
     }
 }

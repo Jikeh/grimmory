@@ -65,6 +65,19 @@ class MoonChapterAssemblyTest {
         return TestEpubs.navPoint(order, "Chapter " + order, src);
     }
 
+    /** The constructor of {@code BaseEBook.Chapter}; the title is the text of a chapter whose id isn't in its file. */
+    @Test
+    void aTitleOver403CharactersIsCut() {
+        for (int length : new int[]{403, 404}) {
+            String title = "t".repeat(length);
+            MoonChapterAssembly assembly = book(TestEpubs.navPoint("1", "One", "a.xhtml")
+                            + TestEpubs.navPoint("2", title, "a.xhtml#gone") + TestEpubs.navPoint("3", "Three", "c.xhtml"),
+                    files("a.xhtml", body("<p>one</p>"), "b.xhtml", body("<p>two</p>"), "c.xhtml", body("<p>three</p>")));
+            assertThat(html(assembly, 1)).startsWith("<h2>" + (length == 403 ? title : "t".repeat(400) + "...") + "</h2>")
+                    .contains("<p>two</p>");
+        }
+    }
+
     @Test
     void withoutATrustedNcxEachSpineFileIsAChapter() {
         MoonChapterAssembly assembly = book(null, files("a.xhtml", body("<p>A</p>"), "b.xhtml", body("<p>B</p>")));

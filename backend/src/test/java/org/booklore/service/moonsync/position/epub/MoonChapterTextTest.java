@@ -20,7 +20,10 @@ import static org.assertj.core.api.Assertions.assertThat;
  * {@link MoonChapterText}: Moon+ positions ↔ spine-file plain offsets, on small books. The first book is readsync's
  * {@code tests/unit/test_epub_moon_offset.py} fixture, its tests adapted (deviation: a Moon+ offset counts from the
  * start of Moon+'s chapter, which Moon+ renders on its own, not from the chapter's anchor in a rendering of the whole
- * spine file; readsync's "5 → 18" is 19 here, the heading's own text having no line break inside).
+ * spine file; readsync's "5 → 18" is 19 here, the heading's own text having no line break inside). Two more deviations:
+ * an offset past the text gives its end, not exact, where readsync gives nothing, and so does the end of the file the
+ * other way ({@code select_chunk_containing} is half open): a range's end is a position too. readsync's test of a book
+ * that can't be downloaded has no counterpart, as this class reads no book.
  */
 class MoonChapterTextTest {
 
@@ -34,6 +37,21 @@ class MoonChapterTextTest {
         String[] names = files.keySet().toArray(String[]::new);
         EpubPackage epub = EpubPackage.read(TestEpubs.epub(dir, TestEpubs.opf(true, names), TestEpubs.ncx(navPoints), files));
         return MoonChapterText.of(MoonChapterAssembly.of(epub).chapter(number).orElseThrow(), epub, MoonRenderMode.DEFAULT);
+    }
+
+    @Test
+    void withoutTrimmingTheOffsetsPassEveryLineBreakAndBlankLine() {
+        EpubPackage epub = EpubPackage.read(TestEpubs.epub(dir, TestEpubs.opf(false, "a.xhtml"), null,
+                Map.of("a.xhtml", "<html><body><p>one</p><p>&nbsp;</p><p>two</p></body></html>")));
+        MoonChapterText text = MoonChapterText.of(MoonChapterAssembly.of(epub).chapter(0).orElseThrow(), epub,
+                new MoonRenderMode(false, false));
+        assertThat(text.rendered(0).text()).isEqualTo("one\n\n\u00a0\n\ntwo");
+        assertThat(text.toSpine(0, 2)).contains(new SpinePosition(0, 2, true));
+        assertThat(text.toSpine(0, 5)).contains(new SpinePosition(0, 3, true));
+        assertThat(text.toSpine(0, 8)).contains(new SpinePosition(0, 4, true));
+        assertThat(text.toMoon(0, 3)).contains(new ChunkPosition(0, 5, true));
+        assertThat(text.toMoon(0, 4)).contains(new ChunkPosition(0, 8, true));
+        assertThat(text.toMoon(0, 6)).contains(new ChunkPosition(0, 10, true));
     }
 
     private MoonChapterText partTwo() {

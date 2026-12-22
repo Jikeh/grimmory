@@ -50,6 +50,16 @@ class MoonSplitTest {
     }
 
     @Test
+    void aCarriedDivCountsTowardsTheNextTriggerInReadsync() {
+        String div = "<div class=\"" + "c".repeat(136) + "\">"; // 150 characters
+        String paragraph = "<p>" + "x".repeat(93) + "</p>"; // 100 characters
+        String html = "<body>" + div + paragraph.repeat(2500) + "</body>";
+        int first = "<body>".length() + div.length() + 999 * paragraph.length();
+        // Without the carried tag the second chunk would hold 1,000 paragraphs.
+        assertThat(MoonSplit.rawBoundaries(html)).containsExactly(0, first, first + 999 * paragraph.length(), html.length());
+    }
+
+    @Test
     void bodyRangeIsBetweenTheBodyTagAndTheLastBodyEnd() {
         String html = "<html><BODY class=x>a</body>b</Body></html>";
         int[] range = MoonSplit.bodyContentRange(html);

@@ -98,6 +98,13 @@ class MoonStylesheetTest {
         assertThat(display(sheet("div > p { display: block }"), "div p")).isEqualTo("block");
     }
 
+    /** {@code step2Fit} skips spaces only; {@code trimClassName} has made spaces of the line breaks, but not of tabs. */
+    @Test
+    void aSelectorPartIndentedWithATabMatchesNothing() {
+        assertThat(display(sheet("div\n  blockquote p { display: none }"), "div blockquote p")).isEqualTo("none");
+        assertThat(display(sheet("div\n\tblockquote p { display: none }"), "div blockquote p")).isNull();
+    }
+
     @Test
     void theBodysClassIsNoAncestorToFind() {
         MoonStylesheet sheet = new MoonStylesheet("book");

@@ -81,7 +81,7 @@ changed; the `.po` only when the position changed, except on a forced "Sync to c
     (`getTextBeforeTag`).
   - Every chapter but the front matter has its HTML comments removed (`ifContentEmpty`), and becomes
     `<center><h2>title</h2></center>` when fewer than 200 characters, no text, no image and no copy of the title (in an
-    attribute) are left. Without a usable NCX the title comes
+    attribute) are left. A title over 403 characters is cut to 400 and "...". Without a usable NCX the title comes
     from elsewhere (a contents page, the file's `<title>`, the book's name), which isn't ported: such a chapter, in no
     library book, stays without text here.
   - `<hr2>` adds no character itself: it is a paragraph break plus a zero-width page-break span
