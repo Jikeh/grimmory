@@ -111,6 +111,9 @@ final class MoonChunkParser {
     static int parse(String html, @Nullable String markerHtml, MoonRenderMode mode, Handler handler) {
         String source = MoonHtml.normalizeNewlines(html);
         int[] kept = withoutByteOrderMark(source, keptInSource(html, mode));
+        if (markerHtml != null && mode.trimBlankSpace()) {
+            kept = withoutNewlinesAtEnd(source, kept); // the label starts with a tag, and Moon+ cleans again with it
+        }
         MoonChunkParser chunk = new MoonChunkParser(source, kept);
         int length = chunk.addPieces();
         if (chunk.untracked) {
@@ -152,6 +155,14 @@ final class MoonChunkParser {
         return kept.length > 0 && source.charAt(kept[0]) == BYTE_ORDER_MARK ? Arrays.copyOfRange(kept, 1, kept.length) : kept;
     }
 
+    private static int[] withoutNewlinesAtEnd(String source, int[] kept) {
+        int size = kept.length;
+        while (size > 0 && source.charAt(kept[size - 1]) == '\n') {
+            size--;
+        }
+        return Arrays.copyOf(kept, size);
+    }
+
     private int addPieces() {
         int plain = 0;
         int previousEnd = 0;
@@ -184,10 +195,10 @@ final class MoonChunkParser {
     }
 
     /**
-     * The {@code <script>} or {@code <style>} that TagSoup takes the plain text {@code [start, end)} to be in, or to
-     * have in it, {@code -1} when there is none. An HTML parser sees no tag in the text of a {@code <title>}, and ends
-     * a {@code <script/>} at once in SVG; to TagSoup everything up to an end tag is the script's text, so nothing is
-     * certain any more (and a piece marker would be text too).
+     * Where nothing is certain any more because TagSoup takes the plain text {@code [start, end)} to be in a
+     * {@code <script>} or {@code <style>}, or to have one in it; {@code -1} when it doesn't. An HTML parser sees no
+     * tag in the text of a {@code <title>}, and ends a {@code <script/>} at once in SVG; to TagSoup everything up to an
+     * end tag is the script's text (and a piece marker would be text too).
      *
      * @param from where the plain text before it ends
      */
@@ -196,7 +207,7 @@ final class MoonChunkParser {
         while (tag.find()) {
             int endTag = tag.start() < start ? endTag(tag.group(1), tag.end(), start) : -1;
             if (endTag < 0) {
-                return tag.start();
+                return tag.start() < start ? from : start; // not at the tag: that may be inside another one (<p<script>)
             }
             tag.region(endTag, end);
         }
@@ -222,21 +233,40 @@ final class MoonChunkParser {
         List<Piece> found = new ArrayList<>();
         StringBuilder decoded = new StringBuilder();
         int at = start - dropped;
+        boolean markup = false;
         while (at < end) {
             int next = source.indexOf('&', at + 1);
             int stop = next < 0 || next > end ? end : next;
             String raw = source.substring(at, stop);
+            if (mayOpenTag(at, stop)) {
+                markup = true;
+                break;
+            }
             String piece = raw.startsWith("&") ? unescapeEntities(raw, false) : raw;
             found.add(piece(at, raw, piece, plainStart - dropped + decoded.length(), plainStart));
             decoded.append(piece);
             at = stop;
         }
-        if (decoded.substring(dropped).equals(text)) {
+        String known = decoded.substring(Math.min(dropped, decoded.length()));
+        if (markup && text.startsWith(known)) {
+            pieces.addAll(found);
+            pieces.add(new Piece(at, "", new int[0], plainStart + known.length(), plainStart + text.length(), true));
+        } else if (known.equals(text)) {
             pieces.addAll(found);
         } else {
             // Text the HTML parser doesn't decode (<xmp>) or changed: known as a whole only.
             pieces.add(new Piece(start, "", new int[0], plainStart, plainStart + text.length(), true));
         }
+    }
+
+    /** A {@code <} that is text to an HTML parser ({@code <3}); to TagSoup only one before a space surely is. */
+    private boolean mayOpenTag(int from, int to) {
+        for (int at = source.indexOf('<', from); at >= 0 && at < to; at = source.indexOf('<', at + 1)) {
+            if (!source.startsWith(" ", at + 1)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private Piece piece(int at, String raw, String decoded, int plain, int runStart) {
@@ -276,20 +306,15 @@ final class MoonChunkParser {
             while (next < keptPositions.length && keptPositions[next] < pieces.get(piece).at()) {
                 out.append(source.charAt(keptPositions[next++]));
             }
-            appendPieceMarker(out, piece);
+            out.append("<?").append(PIECE).append(' ').append(piece).append('>');
         }
         while (next < keptPositions.length) {
             out.append(source.charAt(keptPositions[next++]));
         }
         if (markerHtml != null) {
-            appendPieceMarker(out, pieces.size()); // no such piece: the label is no plain text
-            out.append(markerHtml);
+            out.append(markerHtml); // the last piece has all its characters by now: the label is no plain text
         }
         return out.toString();
-    }
-
-    private static void appendPieceMarker(StringBuilder out, int piece) {
-        out.append("<?").append(PIECE).append(' ').append(piece).append('>');
     }
 
     /** TagSoup's events, with plain offsets. */
@@ -310,12 +335,11 @@ final class MoonChunkParser {
             if (!target.equals(PIECE)) {
                 return;
             }
-            int number = Integer.parseInt(data.strip());
-            piece = number < pieces.size() ? pieces.get(number) : null;
-            read = 0;
-            if (piece == null) {
-                return;
+            if (piece != null && !piece.text().substring(read).isBlank()) {
+                handler.uncertain("text that is markup to Moon+");
             }
+            piece = pieces.get(Integer.parseInt(data.strip()));
+            read = 0;
             handler.plainOffset(piece.text().isEmpty() ? piece.plainEnd() : piece.plainStart());
             if (piece.uncertain()) {
                 handler.uncertain("text the HTML parser reads differently");
@@ -330,6 +354,9 @@ final class MoonChunkParser {
             }
             Element element = new Element(tag);
             for (int i = 0; i < attributes.getLength(); i++) {
+                if (attributes.getQName(i).contains(PIECE) || attributes.getValue(i).contains(PIECE)) {
+                    handler.uncertain("a tag that ends elsewhere for Moon+");
+                }
                 element.attr(attributes.getQName(i), attributes.getValue(i));
             }
             open.push(element);

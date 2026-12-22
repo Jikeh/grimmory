@@ -22,8 +22,9 @@ import java.util.regex.Pattern;
  * {@code blockquote p span}; Ulysses XII shows it on the device. {@code :} selectors are dropped, {@code @media} and
  * {@code @supports} conditions are ignored, and the first rule inside such a block is lost with its {@code @}.
  *
- * <p>Left out: Moon+ caches an element's style by its tag, class, id, parent, depth and outermost element only, so
- * two elements that differ further up may share the first one's. In 160 real books that never changed a line.
+ * <p>Left out: Moon+ caches an element's style under a sum of hash codes (tag, class, id, parent, depth and outermost
+ * element, {@code MyHtml.getSecCacheName}), so two elements, even a parent and its child, may share the
+ * first one's. In 160 real books that never changed a line.
  *
  * <p>Not thread-safe.
  */

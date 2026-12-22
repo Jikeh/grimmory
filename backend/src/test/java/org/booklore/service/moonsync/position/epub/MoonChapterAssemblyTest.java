@@ -173,6 +173,13 @@ class MoonChapterAssemblyTest {
     }
 
     @Test
+    void anIdeographicSpaceIsTextToMoonSoTheChapterKeepsIt() {
+        MoonChapterAssembly assembly = book(np("1", "a.xhtml") + np("2", "b.xhtml"),
+                files("a.xhtml", body("<p>\u3000</p>"), "b.xhtml", body("<p>b</p>")));
+        assertThat(html(assembly, 0)).isEqualTo("<p>\u3000</p>");
+    }
+
+    @Test
     void piecesTraceEveryCharacterBackToItsSpineFile() {
         String head = "<p>" + "h".repeat(600) + "</p>";
         MoonChapterAssembly assembly = book(np("1", "a.xhtml") + np("2", "b.xhtml#x"), files(

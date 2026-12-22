@@ -652,11 +652,16 @@ public final class MoonChapterAssembly {
         FileText file = file(spineIndex);
         html.appendSynthetic("<a name=" + file.name + ">");
         String body = file.bodyText();
-        boolean blank = body.length() <= NEAR_EMPTY_FILE && MoonSplit.html2Text(body).isBlank();
+        boolean blank = body.length() <= NEAR_EMPTY_FILE && hasNoText(body);
         if (spineIndex > 0 && !blank) {
             html.appendSynthetic(PAGE_BREAK);
         }
         html.appendSource(spineIndex, file.full, file.body.start(), file.body.end());
+    }
+
+    /** Java's {@code trim}, as in Moon+: an ideographic space is text. */
+    private static boolean hasNoText(String html) {
+        return MoonSplit.html2Text(html).trim().isEmpty();
     }
 
     /** {@code ifContentEmpty}: comments removed; a chapter left without text, images or its title becomes its title. */
@@ -674,7 +679,7 @@ public final class MoonChapterAssembly {
             from = open;
         }
         String html = cleaned.html();
-        if (html.length() < EMPTY_CHAPTER_MAX && !html.contains("<im") && !html.contains(chapter.label) && MoonSplit.html2Text(html).isBlank()) {
+        if (html.length() < EMPTY_CHAPTER_MAX && !html.contains("<im") && !html.contains(chapter.label) && hasNoText(html)) {
             return new MappedHtml().appendSynthetic("<center><h2>" + chapter.label + "</h2></center>");
         }
         return cleaned;

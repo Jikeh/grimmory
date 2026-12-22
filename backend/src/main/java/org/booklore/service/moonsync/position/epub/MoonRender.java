@@ -18,9 +18,9 @@ import java.util.Set;
  * {@code .po}/{@code .an} offsets, mapped to the chunk's plain-text offsets ({@link MoonRendered}).
  *
  * <p>Moon+ cleans the chunk ({@code A.cleanHtml}: soft hyphens removed; with "trim blank space", newline runs after a
- * {@code >} and before a {@code <} removed), parses it with TagSoup and builds its text in
- * {@code HtmlToSpannedConverter}. This receives the same events from the same parser ({@link MoonChunkParser}), with
- * the plain offset of every character.
+ * {@code >} and before a {@code <} removed; {@code A.deleteEndBreak}: line breaks and blanks at its end removed),
+ * parses it with TagSoup and builds its text in {@code HtmlToSpannedConverter}. This receives the same
+ * events from the same parser ({@link MoonChunkParser}), with the plain offset of every character.
  *
  * <p>Two rule sets:
  * <ul>
@@ -50,7 +50,7 @@ import java.util.Set;
 public final class MoonRender {
 
     /** Which converter to reproduce. */
-    public enum Rules {
+    enum Rules {
         /** Moon+ 10.8, the rules real positions use. */
         MOON,
         /** readsync's {@code moon_render.js}, for the differential harness only. */
@@ -253,8 +253,9 @@ public final class MoonRender {
         return rules == Rules.MOON ? render.moon(html, partLabel) : render.readsync(html, partLabel);
     }
 
-    public static MoonRendered render(String html, @Nullable String partLabel, MoonRenderMode mode, Rules rules) {
-        return render(html, partLabel, mode, rules, Resources.NONE);
+    /** The text by readsync's rules, for the differential harness. */
+    public static MoonRendered renderAsReadsync(String html, @Nullable String partLabel, MoonRenderMode mode) {
+        return render(html, partLabel, mode, Rules.READSYNC, Resources.NONE);
     }
 
     // --- Moon+ ---
@@ -398,6 +399,9 @@ public final class MoonRender {
                 links.add(new OpenLink(element, out.length()));
             }
             case "p" -> {
+                if (liStatement && !mode.trimBlankSpace()) {
+                    checkUnknownImage(); // in a list, a paragraph right after the image's own line adds no break
+                }
                 if (!(liStatement && !out.isEmpty() && lastChar() == '\n') && out.length() > tdStart) {
                     handleP(style, false);
                 }
@@ -703,8 +707,11 @@ public final class MoonRender {
      * image does the same when it has a size and room beside it, so what follows it isn't certain.
      */
     private void endFloat(int start) {
-        if (inexactAt < out.length()) {
+        if (inexactAt <= out.length()) {
             markInexact(start, "a float around something uncertain");
+        }
+        if (unknownImageAt != -1 && start == unknownImageAt + 1) {
+            markInexact(unknownImageAt, UNKNOWN_IMAGE); // only a float at a line's start can be a drop cap
         }
         if (undoDropCapInSameLine()) {
             return;
@@ -771,11 +778,15 @@ public final class MoonRender {
         return true;
     }
 
-    /** When the certain text ends in the line of a drop cap, so may the second float that undoes it. */
+    /**
+     * When the certain text ends in the line of a drop cap, or in the line breaks right after it, so may the second
+     * float that undoes it.
+     */
     private void markUncertainDropCap() {
         for (DropCap dropCap : dropCaps.reversed()) {
             if (dropCap.start() < inexactAt) {
-                if (inexactAt <= out.length() && out.substring(dropCap.start(), inexactAt).indexOf('\n') == -1) {
+                if (inexactAt <= out.length()
+                        && out.substring(dropCap.start(), inexactAt).stripTrailing().indexOf('\n') == -1) {
                     markInexact(dropCap.start(), "a second float near a drop cap");
                 }
                 return;
@@ -1040,7 +1051,7 @@ public final class MoonRender {
     // --- shared: HtmlToSpannedConverter's line breaks ---
 
     private void handleP(@Nullable MoonCssStyle style, boolean block) {
-        // An image with its own line has broken it already: a paragraph's breaks end up the same either way.
+        // An image with its own line has broken it already: outside a list, a paragraph's breaks end up the same.
         afterUnknownImage = false;
         int length = out.length();
         if (length == 0 || (length >= 2 && lastChar() == '\n' && out.charAt(length - 2) == '\n')) {

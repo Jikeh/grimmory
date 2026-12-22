@@ -108,7 +108,11 @@ public final class MoonChapterText {
         return Optional.empty();
     }
 
-    /** The Moon+ position of a spine file's plain offset, or empty when this chapter doesn't hold it. */
+    /**
+     * The Moon+ position of a spine file's plain offset, or empty when this chapter doesn't hold it. The end of the
+     * chapter's text counts as held, so where one chapter ends and the next one starts in the same file, both answer:
+     * a position that starts there is the next chapter's.
+     */
     public Optional<ChunkPosition> toMoon(int spineIndex, int offset) {
         for (int split = 0; split < chunks.size(); split++) {
             for (Span span : spans(split)) {

@@ -22,15 +22,15 @@ class MoonRenderTest {
     private static final MoonRenderMode NO_TRIM = new MoonRenderMode(false, false);
 
     private static MoonRendered readsync(String html, MoonRenderMode mode) {
-        return MoonRender.render(html, null, mode, Rules.READSYNC);
+        return MoonRender.renderAsReadsync(html, null, mode);
     }
 
     private static MoonRendered moon(String html) {
-        return MoonRender.render(html, null, TRIM, Rules.MOON);
+        return MoonRender.render(html, null, TRIM, Rules.MOON, MoonRender.Resources.NONE);
     }
 
     private static MoonRendered moon(String html, MoonRenderMode mode) {
-        return MoonRender.render(html, null, mode, Rules.MOON);
+        return MoonRender.render(html, null, mode, Rules.MOON, MoonRender.Resources.NONE);
     }
 
     /** With images narrow enough for the line on every screen, as far as their styles don't say otherwise. */
@@ -56,13 +56,13 @@ class MoonRenderTest {
 
         @Test
         void workedExampleMatchesTheDecompiledTrace() {
-            MoonRendered rendered = MoonRender.render(WORKED_EXAMPLE, "[1/3]", TRIM, Rules.READSYNC);
+            MoonRendered rendered = MoonRender.renderAsReadsync(WORKED_EXAMPLE, "[1/3]", TRIM);
             assertThat(rendered.text()).isEqualTo("Heading\nBody text\nnext" + NBSP + "line\n[1/3]");
         }
 
         @Test
         void leadingAndMiddleBlankParagraphsAddNothing() {
-            MoonRendered rendered = MoonRender.render(WORKED_EXAMPLE, "[1/3]", TRIM, Rules.READSYNC);
+            MoonRendered rendered = MoonRender.renderAsReadsync(WORKED_EXAMPLE, "[1/3]", TRIM);
             assertThat(rendered.text()).startsWith("Heading").doesNotContain("\n\n");
         }
 
@@ -84,7 +84,7 @@ class MoonRenderTest {
 
         @Test
         void markerBreakCollapsesIntoAPrecedingNewline() {
-            assertThat(MoonRender.render("<p>Body text</p>", "[2/5]", TRIM, Rules.READSYNC).text())
+            assertThat(MoonRender.renderAsReadsync("<p>Body text</p>", "[2/5]", TRIM).text())
                     .isEqualTo("Body text\n[2/5]");
         }
 
@@ -229,13 +229,13 @@ class MoonRenderTest {
         @Test
         void workedExampleIsTheSame() {
             String html = "<p></p><p>Heading</p><p></p><p>Body <i>text</i><br>next&nbsp;line</p>";
-            assertThat(MoonRender.render(html, "[1/3]", TRIM, Rules.MOON).text())
+            assertThat(MoonRender.render(html, "[1/3]", TRIM, Rules.MOON, MoonRender.Resources.NONE).text())
                     .isEqualTo("Heading\nBody text\nnext" + NBSP + "line\n[1/3]");
         }
 
         @Test
         void markerTextIsNotPlainText() {
-            MoonRendered rendered = MoonRender.render("<p>abc</p>", "[1/2]", TRIM, Rules.MOON);
+            MoonRendered rendered = MoonRender.render("<p>abc</p>", "[1/2]", TRIM, Rules.MOON, MoonRender.Resources.NONE);
             assertThat(rendered.text()).isEqualTo("abc\n[1/2]");
             assertThat(rendered.sourceLength()).isEqualTo(3);
             assertThat(rendered.exactLength()).isEqualTo(rendered.text().length());
@@ -520,6 +520,46 @@ class MoonRenderTest {
         }
 
         @Test
+        void aLessThanSignThatMayBeATagToMoonIsUncertain() {
+            assertThat(moon("<p>a < b &amp; c</p>").inexactReason()).isEmpty();
+            for (String html : List.of("<p>a &amp; <& b</p><p>next</p>", "<p>a &amp; <3 b</p>", "<p>a &amp; 1<2&#10;<dl>n</dl></p>")) {
+                assertThat(moon(html).exactLength()).as(html).isEqualTo("a ".length());
+            }
+        }
+
+        @Test
+        void aStyleOpenAtTheEndTakesTheLabelInAsMoonDoes() {
+            MoonRendered rendered = MoonRender.render("<p>a</p><style/>", "[1/2]", TRIM, Rules.MOON, MoonRender.Resources.NONE);
+            assertThat(rendered.text()).doesNotContain("moon-piece");
+        }
+
+        @Test
+        void aFloatOrDropCapNextToUncertainTextIsUncertain() {
+            String page = "<a id=\"page5\"></a>";
+            assertThat(moon("<aside style=\"float:right\">&nbsp;B" + page + "</aside>").exactLength()).isEqualTo(0);
+            assertThat(moon("<h2 style=\"float:left\">n</h2>n<li>" + page + "</li><h2 style=\"float:left\"></h2>").exactLength())
+                    .isEqualTo(0);
+        }
+
+        @Test
+        void aFloatRightAfterAnImageOfUnknownWidthIsUncertain() {
+            String html = "<li><img src=\"i.png\" style=\"height:30px\"/><h2 style=\"float:left\">a</h2></li>";
+            assertThat(moon(html, NO_TRIM).exactLength()).isEqualTo(moon(html, NO_TRIM).text().indexOf('\uFFFC'));
+        }
+
+        @Test
+        void aNewlineBeforeTheLabelIsCleanedAway() {
+            assertThat(MoonRender.render("x\n\u00a0 ", "[1/2]", TRIM, Rules.MOON, MoonRender.Resources.NONE).text())
+                    .isEqualTo("x\n[1/2]");
+        }
+
+        @Test
+        void aParagraphAfterAnImageInAListIsUncertainWithoutTrimming() {
+            String html = "<ul><li><img src=\"i.png\" style=\"height:30px\"/><p>r</p></li></ul>";
+            assertThat(moon(html, NO_TRIM).exactLength()).isLessThanOrEqualTo(moon(html, NO_TRIM).text().indexOf('\uFFFC') + 1);
+        }
+
+        @Test
         void aByteOrderMarkThatOpensTheChunkIsPlainTextOnly() {
             MoonRendered rendered = moon("\uFEFFab");
             assertThat(rendered.text()).isEqualTo("ab");
@@ -541,6 +581,7 @@ class MoonRenderTest {
                 assertThat(rendered.inexactReason()).as(html).isPresent();
                 assertThat(rendered.exactLength()).as(html).isBetween(1, "a\nb".length());
             }
+            assertThat(moon("a<p<script>v</i>").exactLength()).isEqualTo(1);
         }
 
         @Test

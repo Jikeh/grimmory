@@ -1,6 +1,5 @@
 package org.booklore.service.moonsync.position.epub;
 
-import org.booklore.service.moonsync.position.epub.MoonRender.Rules;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
@@ -103,7 +102,7 @@ class MoonRenderRealFixtureTest {
         MoonSplit.RawChunk chunk = map.chunks().get(pair.split());
         boolean last = pair.split() == map.chunks().size() - 1;
         String label = last ? null : "[" + (pair.split() + 1) + "/" + map.chunks().size() + "]";
-        return MoonRender.render(html.substring(chunk.rawStart(), chunk.rawEnd()), label, MODE, Rules.READSYNC);
+        return MoonRender.renderAsReadsync(html.substring(chunk.rawStart(), chunk.rawEnd()), label, MODE);
     }
 
     private static void assumeFixtures() {

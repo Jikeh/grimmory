@@ -21,12 +21,12 @@ import java.util.TreeSet;
 
 /**
  * Comparison {@code epub-moon-render}: readsync's split map and rendered text, against {@link MoonSplit#readsyncSplitMap}
- * and {@link MoonRender} with {@link MoonRender.Rules#READSYNC}, per spine file, chunk and render mode; reference side
+ * and {@link MoonRender#renderAsReadsync}, per spine file, chunk and render mode; reference side
  * {@code reference/harness/epub_moon_render.py}, which defines the modes and the sampled offsets.
  *
  * <p>This checks the Java renderer's shared core (whitespace, paragraph and line-break handling, both trim modes,
  * soft hyphens, {@code <pre>}, the offset maps) against readsync. Where Moon+'s own rules differ from readsync's
- * ({@link MoonRender.Rules#MOON}), the device fixtures are the reference, not readsync.
+ * ({@code MoonRender.Rules.MOON}), the device fixtures are the reference, not readsync.
  */
 final class EpubMoonRenderComparison implements HarnessComparison {
 
@@ -72,7 +72,7 @@ final class EpubMoonRenderComparison implements HarnessComparison {
                     String label = index == count - 1 ? null : "[" + (index + 1) + "/" + count + "]";
                     ObjectNode modes = chunks.addObject().put("subIndex", index).putObject("modes");
                     MODES.forEach((name, mode) -> render(modes.putObject(name),
-                            MoonRender.render(chunkHtml, label, mode, MoonRender.Rules.READSYNC),
+                            MoonRender.renderAsReadsync(chunkHtml, label, mode),
                             chunk.plainEnd() - chunk.plainStart()));
                 }
             }

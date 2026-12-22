@@ -77,8 +77,8 @@ changed; the `.po` only when the position changed, except on a forced "Sync to c
   - Unclaimed files before the first chapter's file are chapter 0; so is the body before the first chapter's
     anchor when longer than 100 characters (P&P: title page, `<hr2>`, the table of contents). The head of a file
     before a later chapter's anchor goes to the chapter before it when long enough.
-  - An ID-addressed chapter has its HTML comments removed (`ifContentEmpty`), and becomes `<center><h2>title</h2>`
-    when nothing is left.
+  - Every chapter but the front matter has its HTML comments removed (`ifContentEmpty`), and becomes
+    `<center><h2>title</h2></center>` when no text is left.
   - `<hr2>` adds no character itself: it is a paragraph break plus a zero-width page-break span
     (`HtmlToSpannedConverter`).
   - Pinocchio's chapter 40, chunk 2: the device's end-of-book offset (65,889, at the last page's start) is ~1,300
@@ -169,7 +169,8 @@ bytes. [decompiled `MRTextView`; readsync; device]
   `Rules.MOON` and checked against every probe and page start of the three EPUB fixtures
   (`MoonChapterTextDeviceTest`). [decompiled; device]
   - Cleaning: soft hyphens removed (a `&shy;` stays); with "trim blank space", newline runs right after a `>` and
-    right before a `<` removed. Then TagSoup parses the chunk. [decompiled]
+    right before a `<` removed; trailing `<br>`s and blanks, no-break and ideographic spaces included, removed
+    (`A.deleteEndBreak`). Then TagSoup parses the chunk. [decompiled]
   - TagSoup's reading of the markup moves offsets, so `MoonChunkParser` uses the same parser: the public TagSoup
     1.2.1, corrected where Moon+'s copy differs (30 entities it doesn't know, such as `&COPY;` and `&LT;`, stay as
     written; `<noscript>` is a plain block). Its events are the same as those of Moon+'s copy on all 7,923 chunks of a
@@ -216,6 +217,9 @@ bytes. [decompiled `MRTextView`; readsync; device]
     of `@media`/`@supports` are ignored and the first rule inside such a block is lost. A chapter gets the
     stylesheets its files link, the files they `@import`, and each file's first `<style>` block.
     (`MoonChapterResources`) [decompiled]
+    - Not reproduced, and not reported as inexact: Moon+ caches styles under a sum of hash codes
+      (`MyHtml.getSecCacheName`), so an element can get the style of another one looked up before it, such as a `<p>`
+      that of its parent `<dd id="x">`. No line of 160 real books changes; in random documents it is very rare.
   - Alignment: `<center>`, and an element with `text-align` or `align` (not an inline `<span>`, not in a table),
     ends its line; so does a `<li>` with `text-align`. [decompiled]
   - An `<ol>` is never taken off Moon+'s stack of open elements, so an element of the same name around it can end with
@@ -241,9 +245,12 @@ bytes. [decompiled `MRTextView`; readsync; device]
     without `href` and such an id): Moon+ inserts the print page number when its "EPUB page numbers" setting is on
     (the default). Ruby annotations. [decompiled]
   - An image in a line of text whose width doesn't settle whether it gets its own line on every screen (100 to
-    479 pixels, or a size in other units; inside a link, when its class or the image's names a footnote, Moon+ may
-    shrink any image to the line's height), a floated image, and an image on the web, which is followed by a "download"
+    479 pixels, a size in other units, a percentage near a third of the page, or `display: inline|inline-block`; inside
+    a link, when its class or the image's names a footnote, Moon+ may shrink any image to the line's height), a floated image, and an image on the web, which is followed by a "download"
     label in the phone's language. [decompiled]
+  - Text that Moon+ and an HTML5 parser read differently, since the plain offsets come from the latter: named
+    references only one of them knows, a `<` that is text to one and a tag to the other, a `<script>` or `<style>` that
+    ends elsewhere, text after `</body>`, and text in a table outside its cells.
 - **Offsets ↔ plain text** (`MoonRendered`): a plain offset maps to the rendered position of that character, past
   the line breaks Moon+ inserted before it; a rendered offset on an inserted character maps to the next plain
   character. readsync's table maps a paragraph's first character to the break before it, one short.
