@@ -122,7 +122,7 @@ readsync]
     shifts its next search start by the carried tag's length.
   - Each chunk is cleaned (`A.cleanHtml`, as below) before the carried tag is looked for. A chunk shorter than
     200 characters with no visible text (`T.html2Text`: entities aren't decoded, so `&nbsp;` counts as text) is
-    dropped and not numbered; only the last chunk can be that short. [decompiled]
+    dropped and not numbered; in practice only the last chunk is that short. [decompiled]
   - A chunk longer than 500,000 characters (no tag anywhere after the search start) is cut to its first 200,000.
     [decompiled]
 - 100,000 is the default of the preference `maxHtmlChapterSize5`. [decompiled `A.java`] Every chunk boundary
@@ -150,7 +150,9 @@ bytes. [decompiled `MRTextView`; readsync; device]
     opens a piece of text, so a book that indents its paragraphs with those would be off. No line of 160 real books
     changes.
   - "EPUB page numbers" (`epubPageNum`, on by default): print page numbers at page breaks, reported as inexact.
-  - Off by default, and the renderer assumes that: footnotes in the chapter (`footnoteInChapterText`: footnote
+  - Off by default, and the renderer assumes that: Moon+ Pro's name replacement (`do_names_replacement`, rules per book
+    and for all books, applied to the chunk's HTML before it is rendered), the conversion between Simplified and
+    Traditional Chinese, footnotes in the chapter (`footnoteInChapterText`: footnote
     `<aside>`s stay), "disable CSS" for alignment or for other styles (no breaks after aligned text, no drop caps), and
     "fit image to screen" (`fitImageToScreen`: small images get a line of their own too).
 - In the `.po`, `offset` is where the page on screen starts:

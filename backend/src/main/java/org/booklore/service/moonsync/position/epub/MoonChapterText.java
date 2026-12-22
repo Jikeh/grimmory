@@ -8,6 +8,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.function.IntFunction;
+import java.util.function.Predicate;
 
 /**
  * Moon+'s text of one chapter, chunk by chunk, and the map between a Moon+ position in it ({@code split},
@@ -38,6 +39,10 @@ public final class MoonChapterText {
 
         boolean mapped() {
             return spineIndex != NO_FILE;
+        }
+
+        int spineEnd() {
+            return spineStart + chunkEnd - chunkStart;
         }
     }
 
@@ -94,21 +99,18 @@ public final class MoonChapterText {
         }
         MoonRendered text = rendered(split);
         int plain = text.toSource(offset);
+        // Right where the uncertain text starts, everything before it is certain, and so is the plain offset.
+        // The other way round (toMoon), what Moon+ may have inserted there would move the character itself.
+        boolean exact = offset <= text.exactLength() || text.inexactReason().isEmpty();
+        return spanAt(split, plain).filter(Span::mapped)
+                .map(span -> new SpinePosition(span.spineIndex(), span.spineStart() + plain - span.chunkStart(), exact));
+    }
+
+    /** The span of the chunk that holds the character at a plain offset; at the text's end, the last file's there. */
+    private Optional<Span> spanAt(int split, int plain) {
         List<Span> chunkSpans = spans(split);
-        for (int i = 0; i < chunkSpans.size(); i++) {
-            Span span = chunkSpans.get(i);
-            boolean last = i == chunkSpans.size() - 1;
-            if (plain >= span.chunkStart() && (plain < span.chunkEnd() || (last && plain == span.chunkEnd()))) {
-                if (!span.mapped()) {
-                    return Optional.empty();
-                }
-                // Right where the uncertain text starts, everything before it is certain, and so is the plain offset.
-                // The other way round (toMoon), what Moon+ may have inserted there would move the character itself.
-                return Optional.of(new SpinePosition(span.spineIndex(), span.spineStart() + plain - span.chunkStart(),
-                        offset <= text.exactLength() || text.inexactReason().isEmpty()));
-            }
-        }
-        return Optional.empty();
+        return chunkSpans.stream().filter(span -> plain >= span.chunkStart() && plain < span.chunkEnd()).findFirst()
+                .or(() -> chunkSpans.reversed().stream().filter(span -> span.mapped() && plain == span.chunkEnd()).findFirst());
     }
 
     /**
@@ -121,13 +123,15 @@ public final class MoonChapterText {
      * is past Moon+'s line break, or in another chunk or chapter.
      */
     public Optional<ChunkPosition> toMoon(int spineIndex, int offset) {
+        // The end of a span, or a span without text, only counts when no other one holds the character itself.
+        return toMoon(spineIndex, offset, span -> offset < span.spineEnd())
+                .or(() -> toMoon(spineIndex, offset, span -> offset == span.spineEnd()));
+    }
+
+    private Optional<ChunkPosition> toMoon(int spineIndex, int offset, Predicate<Span> reaches) {
         for (int split = 0; split < chunks.size(); split++) {
             for (Span span : spans(split)) {
-                int length = span.chunkEnd() - span.chunkStart();
-                if (span.spineIndex() == spineIndex && offset >= span.spineStart() && offset <= span.spineStart() + length) {
-                    if (offset == span.spineStart() + length && length > 0 && continues(split, span)) {
-                        continue; // the next span starts there
-                    }
+                if (span.spineIndex() == spineIndex && offset >= span.spineStart() && reaches.test(span)) {
                     MoonRendered text = rendered(split);
                     int moon = text.toMoon(span.chunkStart() + offset - span.spineStart());
                     return Optional.of(new ChunkPosition(split, moon, text.isExactCharacter(moon)));
@@ -135,19 +139,6 @@ public final class MoonChapterText {
             }
         }
         return Optional.empty();
-    }
-
-    /** Whether the file text right after {@code span} is in this chapter too. */
-    private boolean continues(int split, Span span) {
-        for (int s = split; s < chunks.size(); s++) {
-            for (Span next : spans(s)) {
-                if (next != span && next.spineIndex() == span.spineIndex()
-                        && next.spineStart() == span.spineStart() + span.chunkEnd() - span.chunkStart()) {
-                    return true;
-                }
-            }
-        }
-        return false;
     }
 
     private List<Span> spans(int split) {

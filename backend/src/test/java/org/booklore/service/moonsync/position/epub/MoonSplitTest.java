@@ -175,7 +175,7 @@ class MoonSplitTest {
 
     @Test
     void moonDropsABlankLastChunkAndNumbersTheRest() {
-        // Each search starts 100,000 after the cut, so only the last chunk can be short.
+        // Each search starts 100,000 after the cut, so in practice only the last chunk can be short.
         String head = "<p>" + "x".repeat(MoonSplit.SPLIT_TRIGGER) + "</p>";
         String middle = "<p>" + "y".repeat(MoonSplit.SPLIT_TRIGGER) + "</p>";
         List<MoonSplit.Chunk> chunks = MoonSplit.moonChunks(head + middle + "<p>\u3000</p>", TRIM);

@@ -118,6 +118,43 @@ class MoonChapterTextTest {
         assertThat(text.toMoon(0, 3)).contains(new ChunkPosition(0, 3, true));
     }
 
+    /** A chunk can end with a file's markup without any of its text, which then starts the next chunk. */
+    @Test
+    void textAfterMarkupThatEndsAChunkIsInTheNextChunk() {
+        String paragraphs = "<p>" + "x".repeat(MoonSplit.SPLIT_TRIGGER) + "</p>";
+        Map<String, String> files = new LinkedHashMap<>();
+        files.put("a.xhtml", "<html><body>" + paragraphs + "</body></html>");
+        files.put("b.xhtml", "<html><body><div><p>Second file</p></div></body></html>");
+        files.put("c.xhtml", "<html><body><p>C</p></body></html>");
+        MoonChapterText twoFiles = chapter(0, files, TestEpubs.navPoint("1", "A", "a.xhtml")
+                + TestEpubs.navPoint("2", "C", "c.xhtml"));
+        assertThat(twoFiles.rendered(1).text()).isEqualTo("Second file");
+        assertThat(twoFiles.toSpine(1, 0)).contains(new SpinePosition(1, 0, true));
+        assertThat(twoFiles.toMoon(1, 0)).contains(new ChunkPosition(1, 0, true));
+
+        // Moon+ removes the comment, which leaves two pieces of the file, the second starting before the cut.
+        String body = "<html><body>" + paragraphs + "<!-- c --><div><p>Second part</p></div></body></html>";
+        MoonChapterText oneFile = chapter(0, Map.of("big.xhtml", body), TestEpubs.navPoint("1", "Big", "big.xhtml")
+                + TestEpubs.navPoint("2", "Other", "big.xhtml#none"));
+        assertThat(oneFile.rendered(1).text()).isEqualTo("Second part");
+        assertThat(oneFile.toMoon(0, MoonSplit.SPLIT_TRIGGER)).contains(new ChunkPosition(1, 0, true));
+        assertThat(oneFile.toMoon(0, MoonSplit.SPLIT_TRIGGER + 4)).contains(new ChunkPosition(1, 4, true));
+    }
+
+    @Test
+    void theEndOfAChunkIsItsLastFilesWhenOnlyMoonsMarkupFollows() {
+        Map<String, String> files = new LinkedHashMap<>();
+        files.put("a.xhtml", "<html><body><p>one</p><img src=\"x.png\"/></body></html>");
+        files.put("b.xhtml", "<html><body></body></html>");
+        files.put("c.xhtml", "<html><body><p>C</p></body></html>");
+        MoonChapterText text = chapter(0, files, TestEpubs.navPoint("1", "A", "a.xhtml")
+                + TestEpubs.navPoint("2", "C", "c.xhtml"));
+        assertThat(text.rendered(0).text()).isEqualTo("one\n\uFFFC");
+        assertThat(text.toSpine(0, 4)).map(SpinePosition::spineIndex).contains(0);
+        assertThat(text.toSpine(0, 4)).map(SpinePosition::offset).contains(3);
+        assertThat(text.toMoon(0, 3)).isPresent();
+    }
+
     @Test
     void blanksThatStartAChunkAreGoneUnderACarriedDivThatKeepsWhiteSpace() {
         String x = "x".repeat(MoonSplit.SPLIT_TRIGGER);

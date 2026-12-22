@@ -450,10 +450,10 @@ public final class MoonChapterAssembly {
         }
         if (chapter.fragment == null && !nextHasIdTag(i)) {
             if (chapter.hasSubChapter && sameFile(chapters, i, i + 1)) {
-                return contentEmptyCheck(chapter, new MappedHtml());
+                return titleIfEmpty(chapter, new MappedHtml());
             }
             FileText file = file(chapter.spineIndex);
-            return contentEmptyCheck(chapter, new MappedHtml()
+            return titleIfEmpty(chapter, new MappedHtml()
                     .appendSource(chapter.spineIndex, file.full, file.body.start(), file.body.end())
                     .append(additional(chapter)));
         }
@@ -465,7 +465,7 @@ public final class MoonChapterAssembly {
                 text.appendSynthetic(PAGE_BREAK).append(head);
             }
         }
-        return contentEmptyCheck(chapter, text);
+        return titleIfEmpty(chapter, text);
     }
 
     private boolean nextHasIdTag(int i) {
@@ -677,8 +677,11 @@ public final class MoonChapterAssembly {
         return MoonSplit.html2Text(html).trim().isEmpty();
     }
 
-    /** {@code ifContentEmpty}: comments removed; a chapter left without text, images or its title becomes its title. */
-    private static MappedHtml contentEmptyCheck(Chapter chapter, MappedHtml text) {
+    /**
+     * {@code ifContentEmpty}: comments removed; a chapter left without text, images or its title becomes its title, and
+     * no file counts as its own any more.
+     */
+    private static MappedHtml titleIfEmpty(Chapter chapter, MappedHtml text) {
         MappedHtml cleaned = text;
         int from = 0;
         while (true) {

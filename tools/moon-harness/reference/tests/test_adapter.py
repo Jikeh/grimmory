@@ -182,18 +182,22 @@ _NCX = """<?xml version="1.0"?>
 """
 
 
+def _write_small_epub(path: Path, first_body: str) -> None:
+    with zipfile.ZipFile(path, "w") as zf:
+        zf.writestr("META-INF/container.xml", '<container xmlns="urn:oasis:names:tc:opendocument:xmlns:container">'
+                    '<rootfiles><rootfile full-path="OEBPS/content.opf"/></rootfiles></container>')
+        zf.writestr("OEBPS/content.opf", _OPF)
+        zf.writestr("OEBPS/toc.ncx", _NCX)
+        zf.writestr("OEBPS/a.xhtml", f"<html><body>{first_body}</body></html>")
+        zf.writestr("OEBPS/b%20c.xhtml", "<html>\r\n<body><p>three</p></body></html>")
+
+
 @pytest.fixture
 def epub_roots(tmp_path: Path) -> Roots:
     samples, corpus = tmp_path / "samples", tmp_path / "corpus"
     samples.mkdir()
     corpus.mkdir()
-    with zipfile.ZipFile(corpus / "Small.epub", "w") as zf:
-        zf.writestr("META-INF/container.xml", '<container xmlns="urn:oasis:names:tc:opendocument:xmlns:container">'
-                    '<rootfiles><rootfile full-path="OEBPS/content.opf"/></rootfiles></container>')
-        zf.writestr("OEBPS/content.opf", _OPF)
-        zf.writestr("OEBPS/toc.ncx", _NCX)
-        zf.writestr("OEBPS/a.xhtml", '<html><body><p>one</p><h2 id="two">two</h2></body></html>')
-        zf.writestr("OEBPS/b%20c.xhtml", "<html>\r\n<body><p>three</p></body></html>")
+    _write_small_epub(corpus / "Small.epub", '<p>one</p><h2 id="two">two</h2>')
     (corpus / "Broken.epub").write_bytes(b"not a zip")
     return Roots(samples=samples, corpus=corpus)
 
@@ -246,3 +250,14 @@ def test_epub_moon_render_renders_every_chunk_in_every_mode(epub_roots: Roots) -
     assert modes["trim"]["length"] == len("three\n")
     assert modes["notrim"]["length"] == len("three\n\n")
     assert "error" in epub_moon_render.run({"file": "corpus/Broken.epub"}, epub_roots)
+
+
+@IN_IMAGE
+def test_epub_moon_render_slices_and_labels_the_chunks_of_a_long_file(epub_roots: Roots) -> None:
+    long = "x" * 100_000
+    _write_small_epub(epub_roots.corpus / "Long.epub", f"<p>{long}</p><p>second</p>")
+    file = epub_moon_render.run({"file": "corpus/Long.epub"}, epub_roots)["files"][0]
+    assert [c["subIndex"] for c in file["split"]["chunks"]] == [0, 1]
+    first, second = (chunk["modes"]["trim"] for chunk in file["chunks"])
+    assert first["sha256"] == epub_moon_render.digest(f"{long}\n[1/2]")
+    assert second["sha256"] == epub_moon_render.digest("second\n")

@@ -86,7 +86,7 @@ class MoonHtmlTest {
     }
 
     @Test
-    void aCarriageReturnReferenceIsLeftAloneInAttributesAndRawText() {
+    void aCarriageReturnReferenceIsReadInAttributesAndLeftAloneInRawText() {
         Document document = MoonHtml.parse("<body><xmp>a&#13;b</xmp><p class=\"a&#13;b\">x</p></body>");
         assertThat(document.selectFirst("xmp").wholeText()).isEqualTo("a&#13;b");
         assertThat(document.selectFirst("p").attr("class")).isEqualTo("a\rb");
