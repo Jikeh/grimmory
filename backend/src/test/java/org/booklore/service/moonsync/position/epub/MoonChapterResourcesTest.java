@@ -263,8 +263,8 @@ class MoonChapterResourcesTest {
     /** Taken over many screens, upright and on their side, with one page and two: Moon+ fits tall images to the page. */
     @ParameterizedTest
     @CsvSource({
-            "84, 400, SHARED",
-            "85, 85, UNKNOWN",
+            "82, 400, SHARED",
+            "83, 97, UNKNOWN",
             "40, 499, SHARED",
             "40, 500, UNKNOWN",
             "40, 2300, UNKNOWN",
@@ -346,5 +346,17 @@ class MoonChapterResourcesTest {
         // One that may be scaled to its line is drawn again when text follows, which can cost what came in between.
         Image small = new Image("i.png", MoonCssStyle.EMPTY.with("width: 3em"), MoonCssStyle.EMPTY, true, false);
         assertThat(MoonChapterResources.imageLine(small, () -> WIDE)).isEqualTo(ImageLine.UNKNOWN);
+    }
+
+    @Test
+    void altNobreakWithoutAKnownSizeIsOpenInABlockWithAWidth() {
+        assertThat(unbrokenOfUnknownSize("display: block")).isEqualTo(ImageLine.SHARED);
+        assertThat(unbrokenOfUnknownSize("width: 50%")).isEqualTo(ImageLine.SHARED);
+        assertThat(unbrokenOfUnknownSize("display: block; width: 50%")).isEqualTo(ImageLine.UNKNOWN);
+    }
+
+    private static ImageLine unbrokenOfUnknownSize(String parent) {
+        Image image = new Image("i.svg", MoonCssStyle.EMPTY.with("width: 100%"), MoonCssStyle.EMPTY.with(parent), true, false);
+        return MoonChapterResources.imageLine(image, Optional::empty);
     }
 }

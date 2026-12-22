@@ -549,7 +549,7 @@ class MoonRenderTest {
         }
 
         @Test
-        void aFloatRightAfterAnImageOfUnknownWidthIsUncertain() {
+        void aFloatStraightAfterAnImageOfUnknownWidthIsUncertain() {
             String html = "<li><img src=\"i.png\" style=\"height:30px\"/><h2 style=\"float:left\">a</h2></li>";
             assertThat(moon(html, NO_TRIM).exactLength()).isEqualTo(moon(html, NO_TRIM).text().indexOf('\uFFFC'));
         }

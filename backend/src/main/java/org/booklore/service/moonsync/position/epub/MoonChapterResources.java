@@ -31,11 +31,11 @@ final class MoonChapterResources implements MoonRender.Resources {
     /**
      * An image wider than a third of the page gets its own line. Pages are a phone's or a tablet's, upright or on their
      * side, with one page or two, and images are scaled by the screen's density, so only widths (in the file's pixels)
-     * clear of them are certain. The one exception: on some phones held sideways an image of 500 to 540 pixels stays in
+     * clear of them are certain. The one exception: on some phones held sideways an image of 500 to 545 pixels stays in
      * its line. It counts as wide all the same, as it is upright (the device fixtures have one).
      */
     private static final int WIDE_IMAGE = 500;
-    private static final int NARROW_IMAGE = 85;
+    private static final int NARROW_IMAGE = 83;
     /**
      * {@code A.zoomImageRate}: an image this many times as tall as wide may be shrunk to the page's height (with two
      * pages side by side) or, when it is taller than the page, enlarged to its width.
@@ -139,12 +139,13 @@ final class MoonChapterResources implements MoonRender.Resources {
         if (style.width() != null && !style.width().equals("auto") && !style.width().endsWith("%")) {
             return MoonRender.ImageLine.UNKNOWN;
         }
+        String parentWidth = image.parentWidth();
+        boolean fillsBlock = parentWidth != null && image.parent().displays("block");
         ImageSize pixels = imageSize.get().orElse(null);
         if (pixels == null) {
-            return image.unbroken() ? MoonRender.ImageLine.SHARED : MoonRender.ImageLine.UNKNOWN;
+            return image.unbroken() && !fillsBlock ? MoonRender.ImageLine.SHARED : MoonRender.ImageLine.UNKNOWN;
         }
-        String parentWidth = image.parentWidth();
-        if (parentWidth != null && image.parent().displays("block")) {
+        if (fillsBlock) {
             return MoonRender.ImageLine.OWN;
         }
         if (image.unbroken()) {

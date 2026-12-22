@@ -146,7 +146,7 @@ public final class MoonRender {
     private static final String UNKNOWN_IMAGE = "an image that has its own line on a narrow enough page only";
     private static final String FLOATED_IMAGE = "a floated image";
 
-    /** {@code cssUsedTag}: the elements {@code startCSS}/{@code endCSS} run for. */
+    /** {@code cssUsedTag}: {@code startCSS}/{@code endCSS} run for these, and for a few that have a case of their own. */
     private static final Set<String> CSS_TAGS = Set.of("blockquote", "p", "div", "fieldset", "code", "span", "section",
             "h1", "h2", "h3", "h4", "h5", "h6");
     private static final Set<String> RUBY_TAGS = Set.of("ruby", "rb", "rt");

@@ -184,8 +184,8 @@ bytes. [decompiled `MRTextView`; readsync; device]
     in front of it, and again after. Then TagSoup parses the chunk. [decompiled]
   - TagSoup's reading of the markup moves offsets, so `MoonChunkParser` uses the same parser: the public TagSoup
     1.2.1, corrected where Moon+'s copy differs (30 entities it doesn't know, such as `&COPY;` and `&LT;`, stay as
-    written; it knows `&race;`; `<noscript>` is a plain block; for Moon+ `]]]>` doesn't end a CDATA section, which is
-    the only difference between the two scanners' state tables). Its events are the same as those of Moon+'s copy on all 7,923 chunks of a
+    written; it knows `&race;`; `<noscript>` is a plain block). One difference isn't corrected, the only one between the
+    two scanners' state tables: for Moon+ `]]]>` doesn't end a CDATA section, whose text is reported inexact anyway. Its events are the same as those of Moon+'s copy on all 7,923 chunks of a
     160-book library. What differs from an HTML5 parser, and so from the browser's text:
     - Text arrives in pieces: one ends at every tag and every `&`, and after some 180 characters.
     - A reference to a control character (`&#13;`, `&#10;`, `&#9;`) gives nothing.
@@ -267,14 +267,14 @@ bytes. [decompiled `MRTextView`; readsync; device]
   - EPUB 3 page breaks (`<span>`/`<div>` with an id starting "page" and `epub:type` "pagebreak", an empty `<a>`
     without `href` and such an id): Moon+ inserts the print page number when its "EPUB page numbers" setting is on
     (the default). Ruby annotations. [decompiled]
-  - An image in a line of text whose width doesn't settle whether it gets its own line on every screen (85 to
+  - An image in a line of text whose width doesn't settle whether it gets its own line on every screen (83 to
     499 pixels; at least twice as tall as wide and either that wide or 500 pixels tall, because Moon+ fits tall images to
     the page; a size in other units, a `width` near a third of the page, a `height` of at most 20%, or
     `display: inline|inline-block`; one whose file name several images have, when their sizes don't all lead to the same; one that is missing or unreadable;
     one with a `duokan` class and an `alt`; inside a link, when its class or the image's names a footnote, Moon+ may
     shrink any image to the line's height), a floated image, and an image on the web, which is followed by a "download"
     label in the phone's language. [decompiled]
-    - Not reported: on some phones held sideways (a page over 1,500 pixels wide), an image of 500 to 540 pixels stays in
+    - Not reported: on some phones held sideways (a page over 1,500 pixels wide), an image of 500 to 545 pixels stays in
       its line. It is taken to have its own, as it does upright (pride's cover, 501 pixels). [decompiled; device: `P0a`]
   - Text that Moon+ and an HTML5 parser read differently, since the plain offsets come from the latter: named
     references only one of them knows, a `<` that is text to one and a tag to the other, a `<script>` or `<style>` that

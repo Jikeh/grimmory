@@ -46,7 +46,7 @@ record MoonCssStyle(@Nullable String cssText, @Nullable String display, boolean 
             newDisplay = "none";
         }
         String align = value(css, "text-align");
-        String floating = value(css, "float");
+        String floating = failsBeforeFloat(css) ? null : value(css, "float");
         return new MoonCssStyle(text, or(newDisplay, display),
                 aligned || (align != null && ALIGNMENTS.contains(align)),
                 floated || "left".equals(floating) || "right".equals(floating),
@@ -94,6 +94,14 @@ record MoonCssStyle(@Nullable String cssText, @Nullable String display, boolean 
 
     private static @Nullable String or(@Nullable String first, @Nullable String second) {
         return first != null ? first : second;
+    }
+
+    /**
+     * Moon+ fails on a {@code font-family} with nothing after it, and what it reads later is lost: of what counts here,
+     * the {@code float}, margins and borders. The latter two count all the same, which only makes the text uncertain.
+     */
+    private static boolean failsBeforeFloat(String css) {
+        return afterFirst(css, "font-family") >= css.length();
     }
 
     private static boolean hasBox(String css) {

@@ -42,6 +42,24 @@ class MoonCssStyleTest {
         assertThat(MoonCssStyle.EMPTY.with(css).boxed()).isFalse();
     }
 
+    /** Moon+ fails on a {@code font-family} that ends the declarations, before it gets to the {@code float}. */
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', value = {
+            "float: left|true", "float: right; color: red|true", "float: none|false",
+            "float: left; font-family:|false", "float: left; font-family|false", "font-family: a; float: left|true",
+            "float: left; font-family:;|true", "font-family: a; float: left; font-family:|true"})
+    void aFloatCountsUnlessMoonFailsBeforeIt(String css, boolean floated) {
+        assertThat(MoonCssStyle.EMPTY.with(css).floated()).isEqualTo(floated);
+    }
+
+    @Test
+    void whatWasReadBeforeAFailureStays() {
+        MoonCssStyle style = MoonCssStyle.EMPTY.with("float: left").with("display: block; text-align: center; font-family:");
+        assertThat(style.floated()).isTrue();
+        assertThat(style.display()).isEqualTo("block");
+        assertThat(style.aligned()).isTrue();
+    }
+
     @Test
     void combiningKeepsWhatOnlyOneHasAndPrefersTheSecond() {
         MoonCssStyle first = MoonCssStyle.EMPTY.with("display: block; float: left; width: 10%");
