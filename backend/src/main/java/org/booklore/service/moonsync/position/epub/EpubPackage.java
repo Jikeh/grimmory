@@ -468,6 +468,25 @@ public final class EpubPackage {
         }
     }
 
+    /**
+     * Every file with this name's last part, in any folder, ignoring case: what an image's {@code src} can be to Moon+
+     * ({@code Epub.getImageFile} resolves it against the chapter open at the time).
+     */
+    List<byte[]> filesNamed(String baseName) {
+        String decoded = baseName(percentDecode(baseName));
+        List<String> names = entryNames.stream()
+                .filter(n -> baseName(n).equalsIgnoreCase(baseName) || baseName(n).equalsIgnoreCase(decoded)).toList();
+        List<byte[]> found = new ArrayList<>();
+        try (ZipFile zip = open(file)) {
+            for (String name : names) {
+                found.add(readEntry(zip, name));
+            }
+        } catch (IOException e) {
+            throw new EpubContentException("failed to read " + baseName + " in " + file.getFileName() + ": " + e.getMessage(), e);
+        }
+        return found;
+    }
+
     private @Nullable String singleFileEntry(String path) {
         List<String> sameName = entryNames.stream().filter(n -> !n.endsWith("/") && baseName(n).equals(baseName(path))).toList();
         if (sameName.size() == 1) {

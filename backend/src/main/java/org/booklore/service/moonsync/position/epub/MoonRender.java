@@ -33,7 +33,7 @@ import java.util.Set;
  *       {@code epub:type="footnote"} {@code aside} is dropped, a piece of blank text shorter than five characters
  *       after a line break is dropped with trimming on, and trailing blanks are trimmed.</li>
  *   <li>{@link Rules#READSYNC}: readsync's {@code cfi_bridge/lib/moon_render.js}, which only knew {@code <p>},
- *       {@code <br>} and {@code <pre>}; kept so the differential harness can check the shared core against
+ *       {@code <br>} and {@code <pre>}; kept so the differential harness can compare that much with
  *       readsync. Never used for real positions.</li>
  * </ul>
  *
@@ -859,7 +859,7 @@ public final class MoonRender {
         if (style.displays("none")) {
             return;
         }
-        boolean floated = isFloated(element, style);
+        boolean floated = hasFloat(element, style) && !undoDropCapInSameLine(); // the second float in a line isn't one
         ImageLine line = resources.imageLine(new Image(source, style,
                 openStyles.isEmpty() ? MoonCssStyle.EMPTY : orEmpty(openStyles.getLast().style),
                 element.attr("alt").equals("nobreak"), mayTakeLineHeight(element)));
@@ -900,9 +900,8 @@ public final class MoonRender {
         return lower.startsWith("http:") || lower.startsWith("https:");
     }
 
-    /** An image that isn't the only float in its line is an ordinary one. */
-    private boolean isFloated(Element image, MoonCssStyle style) {
-        return (style.floated() || FLOAT_VALUES.contains(image.attr("align"))) && !undoDropCapInSameLine();
+    private static boolean hasFloat(Element image, MoonCssStyle style) {
+        return style.floated() || FLOAT_VALUES.contains(image.attr("align"));
     }
 
     private static @Nullable String imageSource(String tag, Element element) {
@@ -924,7 +923,7 @@ public final class MoonRender {
         if (style.displays("none")) {
             return;
         }
-        if (isFloated(element, style)) {
+        if (hasFloat(element, style) && !undoDropCapInSameLine()) {
             markInexact(out.length(), FLOATED_IMAGE);
         }
         handleBrSingle();

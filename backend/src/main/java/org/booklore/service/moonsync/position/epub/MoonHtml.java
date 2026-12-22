@@ -63,8 +63,8 @@ public final class MoonHtml {
     private static final String SENTINEL = "\uE000moon-after-body\uE000";
 
     private static final Pattern CARRIAGE_RETURN_REFERENCE = Pattern.compile("&#(?:0*13|[xX]0*[dD]);");
-    /** Stands in for a referenced carriage return while jsoup parses, being no whitespace to it; private-use too. */
-    private static final char CARRIAGE_RETURN = '\uE001';
+    /** Where the private-use characters start of which one stands in for a referenced carriage return. */
+    private static final char PRIVATE_USE = '\uE001';
 
     private static final Pattern END_TAGS = Pattern.compile("</(?:body|html)[\\t\\n\\f ]*>", Pattern.CASE_INSENSITIVE);
 
@@ -165,9 +165,15 @@ public final class MoonHtml {
     private static Unmerged parseUnmerged(String html) {
         List<CarriageReturn> carriageReturns = new ArrayList<>();
         StringBuilder replaced = new StringBuilder();
-        Matcher reference = CARRIAGE_RETURN_REFERENCE.matcher(normalizeNewlines(html));
+        String withNewlines = normalizeNewlines(html);
+        // While jsoup parses: no whitespace to it, and not in the text itself.
+        char carriageReturn = PRIVATE_USE;
+        while (withNewlines.indexOf(carriageReturn) >= 0) {
+            carriageReturn++;
+        }
+        Matcher reference = CARRIAGE_RETURN_REFERENCE.matcher(withNewlines);
         while (reference.find()) {
-            reference.appendReplacement(replaced, String.valueOf(CARRIAGE_RETURN));
+            reference.appendReplacement(replaced, String.valueOf(carriageReturn));
             carriageReturns.add(new CarriageReturn(replaced.length() - 1, reference.group()));
         }
         String normalized = reference.appendTail(replaced).toString();
@@ -182,7 +188,9 @@ public final class MoonHtml {
             carriageReturns.replaceAll(r -> r.at() < parsed.sentinelAt() ? r
                     : new CarriageReturn(r.at() + SENTINEL.length(), r.written()));
         }
-        restoreCarriageReturns(document, carriageReturns);
+        if (!carriageReturns.isEmpty()) {
+            restoreCarriageReturns(document, carriageReturn, carriageReturns);
+        }
         for (Element element : document.getAllElements()) {
             if (element.normalName().equals("template") && Parser.NamespaceHtml.equals(element.tag().namespace())) {
                 element.empty();
@@ -195,16 +203,16 @@ public final class MoonHtml {
         return Parser.htmlParser().setTrackPosition(true).parseInput(html, "");
     }
 
-    private static void restoreCarriageReturns(Document document, List<CarriageReturn> references) {
+    private static void restoreCarriageReturns(Document document, char standIn, List<CarriageReturn> references) {
         NodeTraversor.traverse((node, depth) -> {
-            if (node instanceof TextNode text && text.getWholeText().indexOf(CARRIAGE_RETURN) >= 0) {
-                text.text(text.getWholeText().replace(CARRIAGE_RETURN, '\r'));
-            } else if (node instanceof DataNode data && data.getWholeData().indexOf(CARRIAGE_RETURN) >= 0) {
-                data.setWholeData(asWritten(data, references));
+            if (node instanceof TextNode text && text.getWholeText().indexOf(standIn) >= 0) {
+                text.text(text.getWholeText().replace(standIn, '\r'));
+            } else if (node instanceof DataNode data && data.getWholeData().indexOf(standIn) >= 0) {
+                data.setWholeData(asWritten(data, standIn, references));
             } else if (node instanceof Element element) {
                 for (Attribute attribute : element.attributes()) {
-                    if (attribute.getValue().indexOf(CARRIAGE_RETURN) >= 0) {
-                        attribute.setValue(attribute.getValue().replace(CARRIAGE_RETURN, '\r'));
+                    if (attribute.getValue().indexOf(standIn) >= 0) {
+                        attribute.setValue(attribute.getValue().replace(standIn, '\r'));
                     }
                 }
             }
@@ -212,12 +220,12 @@ public final class MoonHtml {
     }
 
     /** Raw text isn't decoded: its references read as they were written. */
-    private static String asWritten(DataNode data, List<CarriageReturn> references) {
+    private static String asWritten(DataNode data, char standIn, List<CarriageReturn> references) {
         Iterator<CarriageReturn> inside = references.stream()
                 .filter(r -> data.sourceRange().isTracked() && r.at() >= data.sourceRange().startPos()).iterator();
         StringBuilder text = new StringBuilder();
         for (char c : data.getWholeData().toCharArray()) {
-            if (c == CARRIAGE_RETURN) {
+            if (c == standIn) {
                 text.append(inside.hasNext() ? inside.next().written() : "&#13;");
             } else {
                 text.append(c);

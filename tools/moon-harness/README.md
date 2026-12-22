@@ -67,7 +67,8 @@ and so does a comparison with no cases (e.g. a samples override holding no match
 | `epub-chapter-map` | `EpubNcxCache` | `MoonChapterMap` | every chapter index, with and without the single-chunk guard; reverse lookups at 0 and around each anchor |
 | `epub-moon-render` | the bridge's `describeMoonSplitMap`, `renderMoonChunk`, `mapSourceOffsetToMoonOffset`, `mapMoonOffsetToSourceOffset` | `MoonSplit.readsyncSplitMap`, `MoonRender` with `Rules.READSYNC` | per spine file: the split map (raw and plain chunk bounds, part labels); per chunk, in four render modes (trimming on/off × indent on/off): the rendered text's length and digest, sampled plain → rendered and rendered → plain offsets |
 
-`epub-moon-render` checks the renderer's shared core against readsync. Production positions use Moon+'s own rules
+`epub-moon-render` checks the port of readsync's renderer, which shares only its line breaks and text buffer with the
+rules production uses: no differences here says little about real offsets. Production positions use Moon+'s own rules
 (`MoonRender.Rules.MOON`: block elements, tables, lists, images, Moon+'s chunking), where readsync is known to be
 off; those are proven against the device fixtures instead (`MoonChapterTextDeviceTest`), not against readsync.
 

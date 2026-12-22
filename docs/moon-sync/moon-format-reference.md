@@ -144,8 +144,11 @@ bytes. [decompiled `MRTextView`; readsync; device]
   position at the user's settings, at font 24 / line spacing 12 / margins 60, and in landscape, and highlights
   made at one setting land on the same words at the others. [device: pride `P1`/`I1` 396, `P2`/`I2` 0, `P3`/`I4` 934, `P5`/`L3` 2508,
   `L1` 1349 = "To-morrow" 1346 + 3] These settings do change the text [decompiled `A.java`]:
-  - "Trim blank space" and "indent paragraph": in the `.an` header, and inferred from an annotation
-    (`MoonRenderModeInference`).
+  - "Trim blank space": inferred from an annotation (`MoonRenderModeInference`), because the flags in the `.an` header
+    don't always match the text the annotations were made on.
+  - "Indent paragraph": assumed off, whatever the header says. When it is on, Moon+ drops an ideographic space that
+    opens a piece of text, so a book that indents its paragraphs with those would be off. No line of 160 real books
+    changes.
   - "EPUB page numbers" (`epubPageNum`, on by default): print page numbers at page breaks, reported as inexact.
   - Off by default, and the renderer assumes that: footnotes in the chapter (`footnoteInChapterText`: footnote
     `<aside>`s stay), "disable CSS" for alignment or for other styles (no breaks after aligned text, no drop caps), and
@@ -190,8 +193,9 @@ bytes. [decompiled `MRTextView`; readsync; device]
     `<p>` and `<div>` before and after (the first `<p>` of a table cell adds none); `<br>`; a heading before (an
     unconditional one with trimming, unless the text is at most one character long) and a blank line after;
     `<dt>`, `<dd>`, `<blockquote>`, `<figure>`, `<figcaption>`, `<ul>`/`<ol>` before and after, `<li>` before — even
-    at the very start of the text; `<table>`, `<tr>`, `<dl>`, `<pre>`, `<nav>`, `<hr2>`.
-  - Characters Moon+ adds: `───` and a line break for `<hr>`; U+3000 and a space at the end of each table cell;
+    at the very start of the text; `<table>`, `<tr>`, `<dl>`, `<pre>`, `<nav>`, `<hr2>`; `</fieldset>`.
+  - Characters Moon+ adds: `───` and a line break for `<hr>`; U+3000 and a space at the end of each table cell,
+    unless the text is empty or ends in a line break there;
     one U+FFFC for each `<img>` (with a `src`), SVG `<image>`, `<audio>`/`<video>` with a source; the `[n/N]`
     marker after a line break. Trailing blanks at the end of a chunk are trimmed; Moon+ then adds one line break if
     the chunk ends in the lines of a drop cap or in a border or background, which `MoonRender` leaves out.
@@ -225,10 +229,10 @@ bytes. [decompiled `MRTextView`; readsync; device]
   - An `<ol>` is never taken off Moon+'s stack of open elements, so an element of the same name around it can end with
     the wrong style: `<div style="display:none"><div><ol>…</ol></div>…</div>` stays visible. [decompiled]
   - An image wider than a third of the page gets a line of its own (a break before and after); a narrower one
-    stays in the text. `width: 100%` counts as the parent's width when that is a percentage. `<audio>`, `<video>` and
-    images with `display: block` always get one. In a chapter that is nothing but one image (under 600 characters of
-    HTML, no text), the image gets no breaks. Pride and Prejudice's cover reads "line break, U+FFFC, line break".
-    [device: pride `P0a`; decompiled]
+    stays in the text. `width: 100%` counts as the parent's width when that is a percentage; other percentages count
+    from 1 to 99 only, by their whole number. `<audio>`, `<video>` and images with `display: block` always get one. In
+    a chapter that is nothing but one image (under 600 characters of HTML, no text), the image gets no breaks. Pride and
+    Prejudice's cover reads "line break, U+FFFC, line break". [device: pride `P0a`; decompiled]
   - Drop caps: one or two characters with `float: left|right` at the start of a line lose the blanks inside the
     floated element, and the breaks and blank text after it. If another float ends in the same line, the drop cap is
     undone: Moon+ puts its original content back in front of it, so the text has it twice (`TThere`), and the second
@@ -245,9 +249,10 @@ bytes. [decompiled `MRTextView`; readsync; device]
     without `href` and such an id): Moon+ inserts the print page number when its "EPUB page numbers" setting is on
     (the default). Ruby annotations. [decompiled]
   - An image in a line of text whose width doesn't settle whether it gets its own line on every screen (100 to
-    479 pixels, a size in other units, a percentage near a third of the page, or `display: inline|inline-block`; inside
-    a link, when its class or the image's names a footnote, Moon+ may shrink any image to the line's height), a floated image, and an image on the web, which is followed by a "download"
-    label in the phone's language. [decompiled]
+    479 pixels, a size in other units, a `width` near a third of the page, a `height` of at most 20%, or
+    `display: inline|inline-block`; one whose file name several images of different width have; inside a link, when its
+    class or the image's names a footnote, Moon+ may shrink any image to the line's height), a floated image, and an
+    image on the web, which is followed by a "download" label in the phone's language. [decompiled]
   - Text that Moon+ and an HTML5 parser read differently, since the plain offsets come from the latter: named
     references only one of them knows, a `<` that is text to one and a tag to the other, a `<script>` or `<style>` that
     ends elsewhere, text after `</body>`, and text in a table outside its cells.

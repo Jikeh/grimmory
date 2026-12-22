@@ -17,6 +17,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.OptionalInt;
 import java.util.function.Supplier;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 /**
  * What Moon+ looks up in the book while it renders one chapter: the stylesheets of the chapter's files
@@ -32,8 +34,12 @@ final class MoonChapterResources implements MoonRender.Resources {
      */
     private static final int WIDE_IMAGE = 480;
     private static final int NARROW_IMAGE = 100;
-    private static final double WIDE_SHARE = 0.4;
-    private static final double NARROW_SHARE = 0.25;
+    private static final int WIDE_PERCENT = 40;
+    private static final int NARROW_PERCENT = 25;
+    /** A {@code height} of so many percent of the page's width may be at most one line's, which scales the image to it. */
+    private static final int LINE_HEIGHT_PERCENT = 20;
+    /** What {@code T.string2Int} reads. */
+    private static final Pattern WHOLE_NUMBER = Pattern.compile("[-0-9][0-9]*");
     /** {@code Epub.getCSS}: a {@code <style>} block of a shorter file counts only when the file has text. */
     private static final int SHORT_FILE = 1500;
     /** {@code Epub.ifHasImageOnly}: a longer chapter is never "an image only". */
@@ -95,7 +101,7 @@ final class MoonChapterResources implements MoonRender.Resources {
         if (imageOnlyChapter) {
             return MoonRender.ImageLine.SHARED;
         }
-        return imageLine(image, () -> imageWidths.computeIfAbsent(image.source(), this::imageWidth));
+        return imageLine(image, () -> imageWidths.computeIfAbsent(EpubPackage.baseName(image.source()), this::imageWidth));
     }
 
     /** {@code startImg}, outside a chapter that is an image only; {@code imageWidth} is in the file's pixels. */
@@ -107,7 +113,11 @@ final class MoonChapterResources implements MoonRender.Resources {
         if (image.lineHeight() || style.displays("inline") || style.displays("inline-block")) {
             return MoonRender.ImageLine.UNKNOWN; // depends on what follows it and on the line height
         }
-        if (style.height() != null && !style.height().equals("auto") && !style.height().endsWith("%")) {
+        if (style.height() != null && !style.height().equals("auto") && !(style.height().endsWith("%")
+                && wholeNumber(style.height()) > LINE_HEIGHT_PERCENT)) {
+            return MoonRender.ImageLine.UNKNOWN;
+        }
+        if (style.width() != null && !style.width().equals("auto") && !style.width().endsWith("%")) {
             return MoonRender.ImageLine.UNKNOWN;
         }
         OptionalInt pixels = imageWidth.get();
@@ -122,28 +132,43 @@ final class MoonChapterResources implements MoonRender.Resources {
             return MoonRender.ImageLine.SHARED;
         }
         String width = parentWidth != null ? parentWidth : style.width();
-        if (width != null && !width.equals("auto")) {
-            return width.endsWith("%") ? byShare(width) : MoonRender.ImageLine.UNKNOWN;
+        if (width == null || width.equals("auto")) {
+            return byWidth(pixels.getAsInt());
         }
-        return pixels.getAsInt() >= WIDE_IMAGE ? MoonRender.ImageLine.OWN
-                : pixels.getAsInt() < NARROW_IMAGE ? MoonRender.ImageLine.SHARED : MoonRender.ImageLine.UNKNOWN;
+        if (width.equals("100%")) {
+            return MoonRender.ImageLine.OWN;
+        }
+        int percent = wholeNumber(width);
+        if (percent <= 0 || percent >= 100) {
+            return byWidth(pixels.getAsInt()); // Moon+ leaves the image as it is
+        }
+        return percent >= WIDE_PERCENT ? MoonRender.ImageLine.OWN
+                : percent <= NARROW_PERCENT ? MoonRender.ImageLine.SHARED : MoonRender.ImageLine.UNKNOWN;
     }
 
-    private static MoonRender.ImageLine byShare(String percent) {
+    private static MoonRender.ImageLine byWidth(int pixels) {
+        return pixels >= WIDE_IMAGE ? MoonRender.ImageLine.OWN
+                : pixels < NARROW_IMAGE ? MoonRender.ImageLine.SHARED : MoonRender.ImageLine.UNKNOWN;
+    }
+
+    private static int wholeNumber(String size) {
+        Matcher number = WHOLE_NUMBER.matcher(size);
         try {
-            double share = Double.parseDouble(percent.substring(0, percent.length() - 1).strip()) / 100;
-            return share >= WIDE_SHARE ? MoonRender.ImageLine.OWN
-                    : share <= NARROW_SHARE ? MoonRender.ImageLine.SHARED : MoonRender.ImageLine.UNKNOWN;
-        } catch (NumberFormatException e) {
-            return MoonRender.ImageLine.UNKNOWN;
+            return number.find() ? Integer.parseInt(number.group()) : 0;
+        } catch (NumberFormatException e) { // a lone minus sign, or too long
+            return 0;
         }
     }
 
-    private OptionalInt imageWidth(String source) {
-        byte[] bytes = epub.moonFile(source).orElse(null);
-        if (bytes == null) {
-            return OptionalInt.empty();
-        }
+    /** The width of the image with this file name; unknown when several have it and their widths don't lead to the same. */
+    private OptionalInt imageWidth(String fileName) {
+        List<OptionalInt> widths = epub.filesNamed(fileName).stream().map(MoonChapterResources::imageWidth).toList();
+        boolean alike = widths.stream().allMatch(OptionalInt::isPresent)
+                && widths.stream().map(w -> byWidth(w.getAsInt())).distinct().count() == 1;
+        return alike ? widths.getFirst() : OptionalInt.empty();
+    }
+
+    private static OptionalInt imageWidth(byte[] bytes) {
         try (ImageInputStream in = ImageIO.createImageInputStream(new ByteArrayInputStream(bytes))) {
             Iterator<ImageReader> readers = ImageIO.getImageReaders(in);
             if (!readers.hasNext()) {
@@ -260,12 +285,18 @@ final class MoonChapterResources implements MoonRender.Resources {
         if (html.length() >= IMAGE_ONLY_CHAPTER || !html.contains("<im") || MoonSplit.html2Text(html).trim().length() > 1) {
             return false;
         }
-        int img = html.indexOf("<img");
-        int image = html.indexOf("<image");
+        String line = html.replaceAll("[\r\n\t]", "").replaceAll("<div.*?>", "");
+        int img = line.indexOf("<img");
+        int image = line.indexOf("<image");
         if (img != -1 && image != -1) {
             return false;
         }
-        int at = html.indexOf(image == -1 ? " src" : "href", Math.max(img, image));
-        return at != -1 && html.indexOf("<im", at) == -1;
+        int source = line.indexOf(image == -1 ? " src" : " xlink:href", Math.max(img, image));
+        if (source == -1 && image != -1) {
+            source = line.indexOf(" href");
+        }
+        int quote = source == -1 ? -1 : line.indexOf('"', source);
+        return quote != -1 && line.indexOf('"', quote + 1) != -1
+                && line.indexOf("<img", quote) == -1 && line.indexOf("<image", quote) == -1;
     }
 }

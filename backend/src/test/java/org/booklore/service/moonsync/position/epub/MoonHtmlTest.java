@@ -71,6 +71,12 @@ class MoonHtmlTest {
     }
 
     @Test
+    void privateUseCharactersStayWhatTheyAre() {
+        assertThat(MoonHtml.parse("<p>a\uE001b</p>").body().wholeText()).isEqualTo("a\uE001b");
+        assertThat(MoonHtml.parse("<p>a\uE001b&#13;\uE002</p>").body().wholeText()).isEqualTo("a\uE001b\r\uE002");
+    }
+
+    @Test
     void aCarriageReturnReferenceOpensTheBody() {
         assertThat(texts(MoonHtml.parse("&#13;\n<li>x</li>").body())).containsExactly("\"\r\n\"", "<li>");
         assertThat(texts(MoonHtml.parse("\n&#x0D;<p>x").body())).containsExactly("\"\r\"", "<p>");

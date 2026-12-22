@@ -24,7 +24,7 @@ import java.util.TreeSet;
  * and {@link MoonRender#renderAsReadsync}, per spine file, chunk and render mode; reference side
  * {@code reference/harness/epub_moon_render.py}, which defines the modes and the sampled offsets.
  *
- * <p>This checks the Java renderer's shared core (whitespace, paragraph and line-break handling, both trim modes,
+ * <p>This checks the Java port of readsync's renderer (whitespace, paragraph and line-break handling, both trim modes,
  * soft hyphens, {@code <pre>}, the offset maps) against readsync. Where Moon+'s own rules differ from readsync's
  * ({@code MoonRender.Rules.MOON}), the device fixtures are the reference, not readsync.
  */

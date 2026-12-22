@@ -107,6 +107,17 @@ class MoonChapterResourcesTest {
     }
 
     @Test
+    void imagesWithTheSameNameAreUncertainUnlessTheyLeadToTheSame() {
+        String html = "<p>a <img src=\"../images/b/x.png\"/>b</p>";
+        files.put("OEBPS/images/a/x.png", png(1200));
+        files.put("OEBPS/images/b/x.png", png(20));
+        assertThat(render("", html).inexactReason()).isPresent();
+        files.put("OEBPS/images/a/x.png", png(30));
+        assertThat(render("", html).text()).isEqualTo("a \uFFFCb");
+        assertThat(render("", html).inexactReason()).isEmpty();
+    }
+
+    @Test
     void anImageOfMiddlingOrUnknownWidthIsUncertainOnlyWhereItWouldMatter() {
         files.put("OEBPS/images/middle.png", png(250));
         for (String name : new String[]{"middle.png", "missing.png"}) {
@@ -149,6 +160,10 @@ class MoonChapterResourcesTest {
         assertThat(MoonChapterResources.isImageOnly("<p>text<img src=\"x.png\"/></p>")).isFalse();
         assertThat(MoonChapterResources.isImageOnly("<img src=\"x.png\"/><img src=\"y.png\"/>")).isFalse();
         assertThat(MoonChapterResources.isImageOnly("<p></p>")).isFalse();
+        assertThat(MoonChapterResources.isImageOnly("<svg><image href=\"x.png\"/></svg>")).isTrue();
+        // Moon+ looks for these to the letter.
+        assertThat(MoonChapterResources.isImageOnly("<img src='x.png'/>")).isFalse();
+        assertThat(MoonChapterResources.isImageOnly("<image width=\"1\"\n\txlink:href=\"x.png\"/>")).isFalse();
         assertThat(MoonChapterResources.isImageOnly("<p><img src=\"x.png\"/></p>" + " ".repeat(600))).isFalse();
     }
 
@@ -173,7 +188,9 @@ class MoonChapterResourcesTest {
     @CsvSource({
             "width: 100%, '', OWN",
             "width: 10%, '', SHARED",
+            "width: 25%, '', SHARED",
             "width: 33%, '', UNKNOWN",
+            "width: 40%, '', OWN",
             // As wide as its parent, which is 28.1% of the page: 313-p.epub's ornamental breaks.
             "width: 100%, width: 20%, SHARED",
             "width: 100%, width: 28.1%, UNKNOWN",
@@ -185,6 +202,22 @@ class MoonChapterResourcesTest {
     })
     void aWidthInPercentCountsOfThePageOrOfTheParent(String style, String parent, ImageLine expected) {
         assertThat(line(style, parent, WIDE)).isEqualTo(expected);
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+            "20, width: 115%, '', SHARED",
+            "20, width: 100.0%, '', SHARED",
+            "20, width: 100%, width: 120%, SHARED",
+            "1200, width: 0.5%, '', OWN",
+            "1200, width: -50%, '', OWN",
+            "1200, width: 10.9%, '', SHARED",
+            "1200, height: 4%, '', UNKNOWN",
+            "1200, height: 4%; width: 50%, '', UNKNOWN",
+            "1200, height: 80%, '', OWN",
+    })
+    void percentagesCountAsMoonReadsThem(int width, String style, String parent, ImageLine expected) {
+        assertThat(line(style, parent, OptionalInt.of(width))).isEqualTo(expected);
     }
 
     @Test
@@ -209,5 +242,8 @@ class MoonChapterResourcesTest {
     void altNobreakKeepsAWideImageInItsLine() {
         Image image = new Image("i.png", MoonCssStyle.EMPTY, MoonCssStyle.EMPTY, true, false);
         assertThat(MoonChapterResources.imageLine(image, () -> WIDE)).isEqualTo(ImageLine.SHARED);
+        // One that may be scaled to its line is drawn again when text follows, which can cost what came in between.
+        Image small = new Image("i.png", MoonCssStyle.EMPTY.with("width: 3em"), MoonCssStyle.EMPTY, true, false);
+        assertThat(MoonChapterResources.imageLine(small, () -> WIDE)).isEqualTo(ImageLine.UNKNOWN);
     }
 }
