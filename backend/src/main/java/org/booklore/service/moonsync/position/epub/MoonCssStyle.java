@@ -4,6 +4,7 @@ import org.jspecify.annotations.Nullable;
 
 import java.util.List;
 import java.util.Set;
+import java.util.regex.Pattern;
 
 /**
  * The CSS properties that change Moon+'s text, read and merged as Moon+ does ({@code CSS.Style}: its
@@ -27,6 +28,10 @@ record MoonCssStyle(@Nullable String cssText, @Nullable String display, boolean 
     private static final Set<String> ALIGNMENTS = Set.of("center", "right", "end", "left", "start", "justify");
     private static final Set<String> NO_BACKGROUND = Set.of("none", "0", "0px", "transparent", "inherit", "initial");
     private static final Set<String> NO_WIDTH = Set.of("0", "0px");
+    /** The usual colours of a border; one that is missing here only makes the border count. */
+    private static final Pattern COLOR = Pattern.compile("currentcolor|transparent"
+            + "|(?i:#[0-9a-f]{3}|#[0-9a-f]{6}|rgb\\(\\d{1,3},\\d{1,3},\\d{1,3}\\)"
+            + "|black|white|gr[ae]y|silver|red|green|blue|navy|maroon|brown)");
     private static final List<String> BOX = List.of("margin", "margin-top", "margin-bottom", "margin-left",
             "margin-right", "padding", "padding-top", "padding-bottom", "padding-left", "padding-right");
     private static final List<String> BORDER = List.of("border", "border-top", "border-bottom", "border-left",
@@ -98,8 +103,7 @@ record MoonCssStyle(@Nullable String cssText, @Nullable String display, boolean 
             }
         }
         for (String property : BORDER) {
-            List<String> border = words(css, property);
-            if (!border.isEmpty() && !border.contains("none") && !NO_WIDTH.contains(border.getFirst())
+            if (isBorder(words(css, property))
                     || !Set.of("none").containsAll(words(css, property + "-style")) // any other word is a style to Moon+
                     || !NO_WIDTH.containsAll(words(css, property + "-width"))) {
                 return true;
@@ -109,6 +113,36 @@ record MoonCssStyle(@Nullable String cssText, @Nullable String display, boolean 
         return !background.contains("transparent") && !NO_BACKGROUND.containsAll(background)
                 || !NO_BACKGROUND.containsAll(words(css, "background-color"))
                 || value(css, "background-image") != null; // even "none" is an image to Moon+
+    }
+
+    /** {@code Style.Border}: which word is the width and which the style depends on the words before and after it. */
+    private static boolean isBorder(List<String> words) {
+        if (words.isEmpty()) {
+            return false;
+        }
+        String first = words.getFirst();
+        if (words.size() < 3) {
+            String style = words.size() == 2 && isBorderWidth(first) ? words.get(1) : first;
+            return !NO_WIDTH.contains(first) && !"none".equals(style);
+        }
+        String width;
+        String style;
+        if (isBorderWidth(first)) {
+            width = first;
+            style = COLOR.matcher(words.get(2)).matches() ? words.get(1) : words.get(2);
+        } else if (isBorderWidth(words.get(1))) {
+            width = words.get(1);
+            style = COLOR.matcher(first).matches() ? words.get(2) : first;
+        } else {
+            width = words.get(2);
+            style = COLOR.matcher(first).matches() ? words.get(1) : first;
+        }
+        return !NO_WIDTH.contains(width) && !"none".equals(style);
+    }
+
+    private static boolean isBorderWidth(String word) {
+        return word.contains("thin") || word.contains("medium") || word.contains("thick")
+                || !word.isEmpty() && ".0123456789".indexOf(word.charAt(0)) >= 0;
     }
 
     private static String withoutLineComments(String css) {

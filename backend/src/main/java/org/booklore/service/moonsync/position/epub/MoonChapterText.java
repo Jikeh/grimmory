@@ -99,6 +99,7 @@ public final class MoonChapterText {
      * The spine file position of a Moon+ position, or empty for no such chunk, text Moon+ added itself, or text that isn't
      * in the file's plain text (all of a file that an HTML parser takes to be its {@code <title/>}). As in
      * {@link #toMoon}, the offset is that of a character: for the end of a range, convert its last character and add one.
+     * An offset past the chunk's text gives the text's end, not exact: it was measured in another mode or edition.
      */
     public Optional<SpinePosition> toSpine(int split, int offset) {
         if (split < 0 || split >= chunks.size() || offset < 0) {
@@ -106,7 +107,8 @@ public final class MoonChapterText {
         }
         MoonRendered text = rendered(split);
         int plain = text.toSource(offset);
-        boolean exact = text.isExactPlainOffset(offset) && plain < origin(split).sharedUntil();
+        boolean exact = offset <= text.text().length() && text.isExactPlainOffset(offset)
+                && plain < origin(split).sharedUntil();
         return spanAt(split, plain).filter(Span::mapped)
                 .map(span -> new SpinePosition(span.spineIndex(), span.spineStart() + plain - span.chunkStart(), exact));
     }

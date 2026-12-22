@@ -67,10 +67,12 @@ class MoonChapterTextTest {
     }
 
     @Test
-    void anOffsetPastTheTextClampsToItsEnd() {
+    void anOffsetPastTheTextIsItsEndButNotExact() {
         MoonChapterText text = partTwo();
-        assertThat(text.toSpine(0, 10_000)).contains(new SpinePosition(0, 36, true));
-        assertThat(text.toSpine(0, 20_000)).contains(new SpinePosition(0, 36, true));
+        int end = text.rendered(0).text().length();
+        assertThat(text.toSpine(0, end)).contains(new SpinePosition(0, 36, true));
+        assertThat(text.toSpine(0, end + 1)).contains(new SpinePosition(0, 36, false));
+        assertThat(text.toSpine(0, 20_000)).contains(new SpinePosition(0, 36, false));
     }
 
     @Test

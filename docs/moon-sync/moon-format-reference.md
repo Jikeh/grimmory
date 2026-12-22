@@ -218,6 +218,7 @@ bytes. [decompiled `MRTextView`; readsync; device]
     one break instead of two
     (`CSS.hasParagraphProperty`), which contradicts those highlights, whose paragraphs all have margins; the text
     follows the highlights and is reported as inexact from the first such paragraph, or from an empty element of that kind.
+    Moon+ takes a `border`'s style by its place (`CSS.Style.Border`): `none` elsewhere, as in `black none`, is a border.
   - CSS: an element's `display: none` (or `visibility: hidden`) drops its text, `display: block` on a `<span>` and
     `display: inline` on a `<div>` change its breaks, `white-space: pre-wrap|pre-line` keeps spaces. Both the
     `style` attribute and the book's stylesheets count, for `blockquote`, `p`, `div`, `fieldset`, `code`, `span`,

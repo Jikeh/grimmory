@@ -22,6 +22,8 @@ class MoonCssStyleTest {
     @ValueSource(strings = {"margin: 0", "margin-top: 1em", "padding-left: 5px", "border: 1px solid", "background: red",
             "border-style: solid", "border-top-style:solid", "border-style: none solid", "border-style: 0",
             "border-top: 1px 0", "border-width: 0 1px", "border: inherit",
+            "border: black none", "border: solid none", "border-top: #fff none", "border: solid 1px none",
+            "border: 1px none solid", "border: windowtext none medium",
             "border-bottom-width:2px", "background-image: none", "background-image: url(a b.png)",
             "background: none repeat scroll 0 0 #fff", "background:url(a.png)"})
     void marginsPaddingBordersAndBackgroundsMakeABox(String css) {
@@ -29,7 +31,11 @@ class MoonCssStyleTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"border: none", "border: 0", "border: 0 solid red", "border-style: none; border-width: 0 0px",
+    @ValueSource(strings = {"border: none", "border: 0", "border: 0 solid red", "border: none black",
+            "border: medium none", "border: 1px none black", "border: 1px none #000", "border-top: 1px none rgb(0,0,0)",
+            "border: black none 1px", "border: black 1px none", "border: #000 none 0", "border: currentColor none 0",
+            "border: 1px solid none", "border: none 1px solid", "border: solid 0 red",
+            "border-style: none; border-width: 0 0px",
             "border-radius: 3px", "background: transparent", "background: none repeat transparent", "background-color: inherit",
             "text-indent: 1em", "color: red"})
     void otherwiseThereIsNoBox(String css) {
