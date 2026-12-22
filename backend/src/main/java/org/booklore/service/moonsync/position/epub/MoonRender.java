@@ -102,7 +102,7 @@ public final class MoonRender {
      *
      * @param parent     the style of the innermost open element that has one
      * @param unbroken   {@code alt="nobreak"}: in its line whatever its width
-     * @param lineHeight Moon+ may scale it to the height of the line: in a footnote link, or a duokan footnote
+     * @param lineHeight Moon+ may scale it to the height of the line: a footnote's image
      */
     record Image(String source, MoonCssStyle style, MoonCssStyle parent, boolean unbroken, boolean lineHeight) {
 
@@ -391,7 +391,7 @@ public final class MoonRender {
         }
         MoonCssStyle style = CSS_TAGS.contains(tag) ? startCss(tag, element) : null;
         if (mediaTagStart == -1 && tag.equals("source") && !element.attr("src").isEmpty() && mediaTag != null) {
-            appendMedia();
+            appendMedia(element);
         }
         switch (tag) {
             case "a" -> {
@@ -464,7 +464,7 @@ public final class MoonRender {
                 mediaTag = tag;
                 if (!element.attr("src").isEmpty()) {
                     mediaTagStart = 1;
-                    appendMedia();
+                    appendMedia(element);
                 } else {
                     mediaTagStart = -1;
                 }
@@ -545,7 +545,7 @@ public final class MoonRender {
             case "td", "th" -> {
                 tdStart = 0;
                 if (!out.isEmpty() && lastChar() != '\n') {
-                    appendText(CELL_END);
+                    appendMoonText(CELL_END);
                 }
             }
             case "ul" -> {
@@ -848,7 +848,7 @@ public final class MoonRender {
         if (style.displays("none")) {
             return;
         }
-        boolean floated = (style.floated() || FLOAT_VALUES.contains(element.attr("align"))) && !undoDropCapInSameLine();
+        boolean floated = isFloated(element, style);
         ImageLine line = resources.imageLine(new Image(source, style,
                 openStyles.isEmpty() ? MoonCssStyle.EMPTY : orEmpty(openStyles.getLast().style),
                 element.attr("alt").equals("nobreak"), mayTakeLineHeight(element)));
@@ -873,15 +873,25 @@ public final class MoonRender {
     }
 
     private boolean mayTakeLineHeight(Element image) {
-        String duokan = attribute(image, "class");
-        String link = links.isEmpty() ? null : attribute(links.getLast().element(), "class");
-        return (duokan != null && duokan.contains("duokan") && image.hasAttr("alt"))
-                || (link != null && (link.contains("duokan") || link.contains("foot")));
+        String own = attribute(image, "class");
+        if (own != null && own.contains("duokan") && image.hasAttr("alt")) {
+            return true;
+        }
+        return !links.isEmpty() && (namesAFootnote(own) || namesAFootnote(attribute(links.getLast().element(), "class")));
+    }
+
+    private static boolean namesAFootnote(@Nullable String cssClass) {
+        return cssClass != null && (cssClass.contains("duokan") || cssClass.contains("foot"));
     }
 
     private static boolean isOnTheWeb(String source) {
         String lower = source.toLowerCase(Locale.ROOT);
         return lower.startsWith("http:") || lower.startsWith("https:");
+    }
+
+    /** An image that isn't the only float in its line is an ordinary one. */
+    private boolean isFloated(Element image, MoonCssStyle style) {
+        return (style.floated() || FLOAT_VALUES.contains(image.attr("align"))) && !undoDropCapInSameLine();
     }
 
     private static @Nullable String imageSource(String tag, Element element) {
@@ -894,8 +904,18 @@ public final class MoonRender {
         return null;
     }
 
-    /** {@code startImg} for {@code <audio>} and {@code <video>}: always on a line of its own. */
-    private void appendMedia() {
+    /**
+     * {@code startImg} for {@code <audio>} and {@code <video>}: always on a line of its own. Of its styles only the
+     * {@code style} attribute of the element with the {@code src} counts.
+     */
+    private void appendMedia(Element element) {
+        MoonCssStyle style = MoonCssStyle.EMPTY.with(element.attr("style"));
+        if (style.displays("none")) {
+            return;
+        }
+        if (isFloated(element, style)) {
+            markInexact(out.length(), FLOATED_IMAGE);
+        }
         handleBrSingle();
         appendMoonText(String.valueOf(OBJECT_REPLACEMENT));
         handleBr2();
@@ -910,27 +930,7 @@ public final class MoonRender {
     }
 
     private void appendHr() {
-        appendText(out.isEmpty() || lastChar() != '\n' ? "\n" + HR_TEXT : HR_TEXT);
-    }
-
-    /** {@code appendText}. */
-    private void appendText(String text) {
-        String value = text;
-        if (value.startsWith("\n") && !out.isEmpty() && lastChar() == '\n') {
-            value = value.substring(1);
-            if (value.isEmpty()) {
-                return;
-            }
-        }
-        if (!out.isEmpty()) {
-            if (value.equals("\n")) {
-                handleBr();
-            } else {
-                appendMoonText(value);
-            }
-        } else if (value.length() > 1) {
-            appendMoonText(value);
-        }
+        appendMoonText(out.isEmpty() || lastChar() != '\n' ? "\n" + HR_TEXT : HR_TEXT);
     }
 
     // --- readsync ---

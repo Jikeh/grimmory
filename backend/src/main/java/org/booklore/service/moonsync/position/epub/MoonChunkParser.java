@@ -1,5 +1,6 @@
 package org.booklore.service.moonsync.position.epub;
 
+import org.ccil.cowan.tagsoup.HTMLSchema;
 import org.ccil.cowan.tagsoup.Parser;
 import org.jsoup.nodes.Element;
 import org.jspecify.annotations.Nullable;
@@ -17,6 +18,9 @@ import java.util.Comparator;
 import java.util.Deque;
 import java.util.List;
 import java.util.Locale;
+import java.util.Set;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 import static org.jsoup.parser.Parser.unescapeEntities;
 
@@ -56,8 +60,30 @@ final class MoonChunkParser {
 
     static final int NO_PLAIN_TEXT = 0;
 
+    /** The entities and the one element that Moon+'s copy of TagSoup reads differently from the public one. */
+    private static final class MoonSchema extends HTMLSchema {
+
+        private static final Set<String> UNKNOWN_ENTITIES = Set.of("AMP", "Because", "Breve", "COPY", "CenterDot",
+                "Diamond", "DownArrow", "ExponentialE", "ForAll", "GT", "LT", "LeftArrow", "LeftRightArrow",
+                "LongLeftArrow", "LongLeftRightArrow", "LongRightArrow", "Lsh", "QUOT", "REG", "RightArrow", "Rsh",
+                "Square", "Sum", "TRADE", "Therefore", "UnderBar", "UpArrow", "UpDownArrow", "bsolhsub", "suphsol");
+
+        MoonSchema() {
+            elementType("noscript", M_PCDATA | M_INLINE | M_BLOCK, M_BLOCK, 0);
+            parent("noscript", "body");
+        }
+
+        /** Some others give Moon+ another character ({@code &phi;}), but one all the same: offsets don't change. */
+        @Override
+        public int getEntity(String name) {
+            return UNKNOWN_ENTITIES.contains(name) ? 0 : super.getEntity(name);
+        }
+    }
+
     /** Put before a chunk's HTML for {@link MoonHtml}: a chunk is {@code <body>} content. */
     static final String BODY = "<body>";
+    private static final char BYTE_ORDER_MARK = '\uFEFF';
+    private static final Pattern SCRIPT_OR_STYLE = Pattern.compile("<(script|style)\\b", Pattern.CASE_INSENSITIVE);
     private static final String PIECE = "moon-piece";
 
     /** Plain text TagSoup reports without interruption: its characters after cleaning, and their stamps. */
@@ -84,7 +110,7 @@ final class MoonChunkParser {
      */
     static int parse(String html, @Nullable String markerHtml, MoonRenderMode mode, Handler handler) {
         String source = MoonHtml.normalizeNewlines(html);
-        int[] kept = keptInSource(html, mode);
+        int[] kept = withoutByteOrderMark(source, keptInSource(html, mode));
         MoonChunkParser chunk = new MoonChunkParser(source, kept);
         int length = chunk.addPieces();
         if (chunk.untracked) {
@@ -93,6 +119,7 @@ final class MoonChunkParser {
         Parser parser = new Parser();
         parser.setContentHandler(chunk.new Events(handler));
         try {
+            parser.setProperty(Parser.schemaProperty, new MoonSchema());
             parser.parse(new InputSource(new StringReader(chunk.withPieceMarkers(kept, markerHtml))));
         } catch (IOException | SAXException e) {
             throw new IllegalStateException("TagSoup failed on a chunk in memory", e);
@@ -120,23 +147,70 @@ final class MoonChunkParser {
         return Arrays.copyOf(positions, size);
     }
 
+    /** TagSoup skips one at the very start, where a piece's number would hide it. */
+    private static int[] withoutByteOrderMark(String source, int[] kept) {
+        return kept.length > 0 && source.charAt(kept[0]) == BYTE_ORDER_MARK ? Arrays.copyOfRange(kept, 1, kept.length) : kept;
+    }
+
     private int addPieces() {
         int plain = 0;
         int previousEnd = 0;
+        boolean insideScript = false;
         for (MoonHtml.TextRun run : MoonHtml.textRuns(BODY + source)) {
-            if (run.start() < BODY.length()) {
+            int start = run.start() - BODY.length();
+            int script = insideScript || start < 0 ? -1
+                    : scriptAround(Math.min(previousEnd, start), start, run.end() - BODY.length());
+            if (start < 0) {
                 untracked = true;
-            } else if (!run.insideScriptOrStyle()) {
-                int start = run.start() - BODY.length();
+            } else if (script >= 0) {
+                pieces.add(new Piece(script, "", new int[0], plain, plain + run.text().length(), true));
+                insideScript = true;
+            } else if (!insideScript) {
                 // An HTML parser drops the newline right after <pre>, so it belongs to no plain text; TagSoup keeps it.
                 boolean newlineDropped = start - 2 >= previousEnd && source.startsWith(">\n", start - 2);
+                if (start > previousEnd && source.charAt(start - 1) != '>' && !newlineDropped) {
+                    // It dropped more of this text (a blank between two </html>), which TagSoup reads as one.
+                    int at = Math.max(previousEnd, source.lastIndexOf('>', start - 1) + 1);
+                    pieces.add(new Piece(at, "", new int[0], plain, plain + run.text().length(), true));
+                } else {
+                    addPieces(start, run.end() - BODY.length(), run.text(), plain, newlineDropped ? 1 : 0);
+                }
                 previousEnd = run.end() - BODY.length();
-                addPieces(start, previousEnd, run.text(), plain, newlineDropped ? 1 : 0);
             }
             plain += run.text().length();
         }
         pieces.sort(Comparator.comparingInt(Piece::at));
         return plain;
+    }
+
+    /**
+     * The {@code <script>} or {@code <style>} that TagSoup takes the plain text {@code [start, end)} to be in, or to
+     * have in it, {@code -1} when there is none. An HTML parser sees no tag in the text of a {@code <title>}, and ends
+     * a {@code <script/>} at once in SVG; to TagSoup everything up to an end tag is the script's text, so nothing is
+     * certain any more (and a piece marker would be text too).
+     *
+     * @param from where the plain text before it ends
+     */
+    private int scriptAround(int from, int start, int end) {
+        Matcher tag = SCRIPT_OR_STYLE.matcher(source).region(from, end);
+        while (tag.find()) {
+            int endTag = tag.start() < start ? endTag(tag.group(1), tag.end(), start) : -1;
+            if (endTag < 0) {
+                return tag.start();
+            }
+            tag.region(endTag, end);
+        }
+        return -1;
+    }
+
+    private int endTag(String name, int from, int to) {
+        String endTag = "</" + name;
+        for (int at = source.indexOf("</", from); at >= 0 && at < to; at = source.indexOf("</", at + 2)) {
+            if (source.regionMatches(true, at, endTag, 0, endTag.length())) {
+                return at;
+            }
+        }
+        return -1;
     }
 
     /**

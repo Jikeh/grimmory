@@ -35,9 +35,9 @@ import java.util.stream.IntStream;
  *       {@code getTextBeforeTag}); Pride and Prejudice's chapter 0 is its title page plus the table of contents at the
  *       head of the next file [device: {@code pride-and-prejudice.json}]. Likewise, the head of a file before a later
  *       chapter's anchor is appended to the chapter before it ({@code getMoreContentFromNextID_Tag}).</li>
- *   <li>A chapter with a sub-chapter starting in the same file is empty; one whose id isn't found, after a chapter in
- *       the same file, is just its title; an ID-addressed chapter has its HTML comments removed and, when that leaves
- *       no text, becomes its title ({@code ifContentEmpty}).</li>
+ *   <li>A chapter with a sub-chapter starting in the same file has no text of its own; one whose id isn't found, after
+ *       a chapter in the same file, is just its title. Every chapter but the front matter has its HTML comments removed
+ *       and, when that leaves no text, becomes its title ({@code ifContentEmpty}).</li>
  *   <li>Untrusted NCX ({@link EpubPackage#ncxTrusted()} false): chapter <i>n</i> is spine file <i>n</i>.</li>
  * </ul>
  * Each spine file contributes its {@code <body>} content ({@code T.getHtmlBody}).
@@ -438,11 +438,12 @@ public final class MoonChapterAssembly {
         }
         if (chapter.fragment == null && !nextHasIdTag(i)) {
             if (chapter.hasSubChapter && sameFile(chapters, i, i + 1)) {
-                return new MappedHtml();
+                return contentEmptyCheck(chapter, new MappedHtml());
             }
             FileText file = file(chapter.spineIndex);
-            return new MappedHtml().appendSource(chapter.spineIndex, file.full, file.body.start(), file.body.end())
-                    .append(additional(chapter));
+            return contentEmptyCheck(chapter, new MappedHtml()
+                    .appendSource(chapter.spineIndex, file.full, file.body.start(), file.body.end())
+                    .append(additional(chapter)));
         }
         MappedHtml text = textWithIdTag(i);
         if (nextHasIdTag(i) && !sameFile(chapters, i, i + 1)) {

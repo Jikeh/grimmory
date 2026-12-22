@@ -68,7 +68,6 @@ public final class MoonHtml {
 
     private static final Pattern END_TAGS = Pattern.compile("</(?:body|html)[\\t\\n\\f ]*>", Pattern.CASE_INSENSITIVE);
 
-    private static final Set<String> SCRIPT_OR_STYLE = Set.of("script", "style");
     private static final Set<String> TABLE_CONTEXT = Set.of("table", "tbody", "thead", "tfoot", "tr");
 
     private MoonHtml() {
@@ -78,12 +77,31 @@ public final class MoonHtml {
     private record CarriageReturn(int at, String written) {
     }
 
-    /** jsoup's tree, normalized except that a run of text may still be several nodes, which know their source. */
-    private record Unmerged(Document document, List<CarriageReturn> carriageReturns) {
+    /**
+     * jsoup's tree of {@code source}. When there is text after {@code </body>}, that is the node {@code moved} in the
+     * body, and {@code source} has the sentinel at {@code sentinelAt}, right before the end tag.
+     */
+    private record WithMovedText(Document document, String source, @Nullable TextNode moved, int sentinelAt) {
+
+        static WithMovedText nothingMoved(Document document, String source) {
+            return new WithMovedText(document, source, null, source.length());
+        }
+    }
+
+    /**
+     * jsoup's tree, normalized except that a run of text may still be several nodes, which know their source (all but
+     * the moved text).
+     */
+    private record Unmerged(WithMovedText parsed, List<CarriageReturn> carriageReturns) {
+
+        Document document() {
+            return parsed.document();
+        }
 
         /** A position of the parsed text in the caller's (newline-normalized) HTML. */
         int inSource(int position) {
-            int at = position;
+            int at = position <= parsed.sentinelAt() ? position
+                    : Math.max(parsed.sentinelAt(), position - SENTINEL.length());
             for (CarriageReturn reference : carriageReturns) {
                 if (reference.at() >= position) {
                     break;
@@ -96,9 +114,10 @@ public final class MoonHtml {
 
     /**
      * A stretch of the plain text ({@link ChapterText}) and where it is written: {@code [start, end)} of the
-     * newline-normalized HTML, {@code -1} when jsoup doesn't say.
+     * newline-normalized HTML, {@code -1} when jsoup doesn't say. Text after {@code </body>} is an empty stretch where
+     * that tag starts, since other markup can be in between.
      */
-    record TextRun(int start, int end, String text, boolean insideScriptOrStyle) {
+    record TextRun(int start, int end, String text) {
     }
 
     public static Document parse(String html) {
@@ -130,12 +149,14 @@ public final class MoonHtml {
             } else {
                 return;
             }
-            if (!text.isEmpty()) {
+            if (!text.isEmpty() && node == parsed.parsed().moved()) {
+                int at = parsed.inSource(parsed.parsed().sentinelAt());
+                runs.add(new TextRun(at, at, text));
+            } else if (!text.isEmpty()) {
                 Range range = node.sourceRange();
                 boolean tracked = range.isTracked();
                 runs.add(new TextRun(tracked ? parsed.inSource(range.startPos()) : -1,
-                        tracked ? parsed.inSource(range.endPos()) : -1, text,
-                        node.parent() instanceof Element parent && SCRIPT_OR_STYLE.contains(parent.normalName())));
+                        tracked ? parsed.inSource(range.endPos()) : -1, text));
             }
         }, parsed.document().body());
         return runs;
@@ -150,19 +171,24 @@ public final class MoonHtml {
             carriageReturns.add(new CarriageReturn(replaced.length() - 1, reference.group()));
         }
         String normalized = reference.appendTail(replaced).toString();
-        Document document = withTextAfterBody(parseRaw(normalized), normalized);
+        WithMovedText parsed = withTextAfterBody(parseRaw(normalized), normalized);
+        Document document = parsed.document();
         Element root = document.firstElementChild();
         if (root != null && document.head() != null) {
             dropWhitespaceBeforeHead(root, document.head());
         }
-        fosterParentCharacterReferencesInTables(document, normalized);
+        fosterParentCharacterReferencesInTables(document, parsed.source());
+        if (parsed.moved() != null) {
+            carriageReturns.replaceAll(r -> r.at() < parsed.sentinelAt() ? r
+                    : new CarriageReturn(r.at() + SENTINEL.length(), r.written()));
+        }
         restoreCarriageReturns(document, carriageReturns);
         for (Element element : document.getAllElements()) {
             if (element.normalName().equals("template") && Parser.NamespaceHtml.equals(element.tag().namespace())) {
                 element.empty();
             }
         }
-        return new Unmerged(document, carriageReturns);
+        return new Unmerged(parsed, carriageReturns);
     }
 
     private static Document parseRaw(String html) {
@@ -225,14 +251,15 @@ public final class MoonHtml {
      * Text after {@code </body>} (and whitespace after {@code </html>}), where the "after body" modes put it: inserted
      * "in body" at the current node, after reconstructing the active formatting elements. jsoup puts the whitespace
      * elsewhere, so the source is parsed again with a sentinel right before the end tag: jsoup inserts the sentinel by
-     * the in-body rules, reconstruction included, and the sentinel is then replaced by that text.
+     * the in-body rules, reconstruction included, and the sentinel then gives way to that text.
      */
-    private static Document withTextAfterBody(Document document, String source) {
+    private static WithMovedText withTextAfterBody(Document document, String source) {
         Element body = document.body();
         int end = body != null && closedInSource(body) ? body.endSourceRange().startPos()
                 : source.toLowerCase(Locale.ROOT).lastIndexOf("</html");
         if (end < 0 || insideText(document, end)) {
-            return document; // no end tag, or one inside raw text (a <title/> runs to the end of the file)
+            // No end tag, or one inside raw text (a <title/> runs to the end of the file).
+            return WithMovedText.nothingMoved(document, source);
         }
         String after = textAfter(source, end);
         if (after == null) {
@@ -242,18 +269,26 @@ public final class MoonHtml {
             after = text.append(trailingWhitespace(source)).toString();
         }
         if (after.isEmpty()) {
-            return document;
+            return WithMovedText.nothingMoved(document, source);
         }
-        Document again = parseRaw(source.substring(0, end) + SENTINEL + source.substring(end));
+        TextNode moved = new TextNode(after);
+        String withSentinel = source.substring(0, end) + SENTINEL + source.substring(end);
+        Document again = parseRaw(withSentinel);
         textFrom(again, end + SENTINEL.length()).forEach(Node::remove);
         for (TextNode text : textFrom(again, 0)) {
             int at = text.getWholeText().indexOf(SENTINEL);
             if (at >= 0) {
-                text.text(text.getWholeText().substring(0, at) + after);
+                text.after(moved);
+                String before = text.getWholeText().substring(0, at);
+                if (before.isEmpty()) {
+                    text.remove();
+                } else {
+                    text.text(before);
+                }
                 break;
             }
         }
-        return again;
+        return new WithMovedText(again, withSentinel, moved, end);
     }
 
     /**

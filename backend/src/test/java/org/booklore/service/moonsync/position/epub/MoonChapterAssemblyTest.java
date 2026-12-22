@@ -158,6 +158,14 @@ class MoonChapterAssemblyTest {
     }
 
     @Test
+    void wholeFileChaptersLoseTheirCommentsAndBecomeTheirTitleWhenEmptyToo() {
+        MoonChapterAssembly assembly = book(np("1", "a.xhtml") + np("2", "b.xhtml") + np("3", "c.xhtml"),
+                files("a.xhtml", body("<p>a<!-- c --></p>"), "b.xhtml", body("<div> </div>"), "c.xhtml", body("<p>c</p>")));
+        assertThat(html(assembly, 0)).isEqualTo("<p>a</p>");
+        assertThat(html(assembly, 1)).isEqualTo("<center><h2>Chapter 2</h2></center>");
+    }
+
+    @Test
     void aReferencedBlankIsTextToMoonSoTheChapterKeepsIt() {
         MoonChapterAssembly assembly = book(np("1", "a.xhtml") + np("2", "a.xhtml#p2") + np("3", "b.xhtml"),
                 files("a.xhtml", body("<p>one</p><p id=\"p2\">&nbsp;</p>"), "b.xhtml", body("<p>b</p>")));

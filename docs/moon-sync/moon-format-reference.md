@@ -143,9 +143,13 @@ bytes. [decompiled `MRTextView`; readsync; device]
 - **Positions don't depend on display settings** (except after a padded table, below). The same text got the same
   position at the user's settings, at font 24 / line spacing 12 / margins 60, and in landscape, and highlights
   made at one setting land on the same words at the others. [device: pride `P1`/`I1` 396, `P2`/`I2` 0, `P3`/`I4` 934, `P5`/`L3` 2508,
-  `L1` 1349 = "To-morrow" 1346 + 3] Three settings do change the text, all off by default: showing footnotes in the
-  chapter (`footnoteInChapterText`: footnote `<aside>`s stay), and "disable CSS" for alignment or for other styles
-  (no breaks after aligned text, no drop caps). The renderer assumes the defaults. [decompiled]
+  `L1` 1349 = "To-morrow" 1346 + 3] These settings do change the text [decompiled `A.java`]:
+  - "Trim blank space" and "indent paragraph": in the `.an` header, and inferred from an annotation
+    (`MoonRenderModeInference`).
+  - "EPUB page numbers" (`epubPageNum`, on by default): print page numbers at page breaks, reported as inexact.
+  - Off by default, and the renderer assumes that: footnotes in the chapter (`footnoteInChapterText`: footnote
+    `<aside>`s stay), "disable CSS" for alignment or for other styles (no breaks after aligned text, no drop caps), and
+    "fit image to screen" (`fitImageToScreen`: small images get a line of their own too).
 - In the `.po`, `offset` is where the page on screen starts:
   - At the user's settings and in landscape it is the page's first character [device: pride
     `po-baseline-ch2-p2` 1993 = `P4`; `po-inv2-ch2-p2` 1368 = the quote before `L2` "Aye" at 1369].
@@ -166,9 +170,10 @@ bytes. [decompiled `MRTextView`; readsync; device]
   (`MoonChapterTextDeviceTest`). [decompiled; device]
   - Cleaning: soft hyphens removed (a `&shy;` stays); with "trim blank space", newline runs right after a `>` and
     right before a `<` removed. Then TagSoup parses the chunk. [decompiled]
-  - TagSoup's reading of the markup moves offsets, so `MoonChunkParser` uses the same parser (the public TagSoup
-    1.2.1, whose events are the same as those of Moon+'s copy on all 7,923 chunks of a 160-book library). What
-    differs from an HTML5 parser, and so from the browser's text:
+  - TagSoup's reading of the markup moves offsets, so `MoonChunkParser` uses the same parser: the public TagSoup
+    1.2.1, corrected where Moon+'s copy differs (30 entities it doesn't know, such as `&COPY;` and `&LT;`, stay as
+    written; `<noscript>` is a plain block). Its events are the same as those of Moon+'s copy on all 7,923 chunks of a
+    160-book library. What differs from an HTML5 parser, and so from the browser's text:
     - Text arrives in pieces: one ends at every tag and every `&`, and after some 180 characters.
     - A reference to a control character (`&#13;`, `&#10;`, `&#9;`) gives nothing.
     - `<a id="x"/>`, `<h2/>` and the like end at once.
@@ -189,17 +194,20 @@ bytes. [decompiled `MRTextView`; readsync; device]
     one U+FFFC for each `<img>` (with a `src`), SVG `<image>`, `<audio>`/`<video>` with a source; the `[n/N]`
     marker after a line break. Trailing blanks at the end of a chunk are trimmed; Moon+ then adds one line break if
     the chunk ends in the lines of a drop cap or in a border or background, which `MoonRender` leaves out.
-  - Without trimming (2016-era Moon+, readsync's nine 1984 highlights): every break is unconditional, paragraphs
-    are a blank line apart. All nine land exactly under these rules too (`MoonRenderRealFixtureTest`). In 10.8
-    a paragraph with margins, padding, a border or a background would get one break instead of two
+  - Without trimming (2016-era Moon+, readsync's nine 1984 highlights): the breaks of `<p>`, `<br>`, headings, tables,
+    `<nav>` and `<pre>` are unconditional and paragraphs are a blank line apart; those of lists, `<dt>`, `<blockquote>`,
+    block `<span>`s and media, and the one before a `<dd>`, `<figure>` or `<figcaption>`, are still added only where
+    the text doesn't end in one. All nine land exactly under these rules too (`MoonRenderRealFixtureTest`). In 10.8 a
+    paragraph with margins, padding, a border or a background would get one break instead of two
     (`CSS.hasParagraphProperty`), which contradicts those highlights, whose paragraphs all have margins; the text
     follows the highlights and is reported as inexact from the first such paragraph.
   - CSS: an element's `display: none` (or `visibility: hidden`) drops its text, `display: block` on a `<span>` and
     `display: inline` on a `<div>` change its breaks, `white-space: pre-wrap|pre-line` keeps spaces. Both the
     `style` attribute and the book's stylesheets count, for `blockquote`, `p`, `div`, `fieldset`, `code`, `span`,
     `section`, `aside`, `figure`, `figcaption`, `dl` and headings. On `ul`, `ol`, `li` and `nav` only `display: none`
-    counts (as does a `hidden="hidden"` attribute); on images, `display`, `float` and the size, of which the last
-    `width` and `height` named in a rule win. (`MoonCssStyle`)
+    counts (as does a `hidden="hidden"` attribute), and on `li` also `text-align`; on images, `display`,
+    `float` and the size, of which the last `width` and `height` named in a rule win; on `<audio>` and `<video>`,
+    `display: none` and `float` in the `style` attribute only. (`MoonCssStyle`)
   - Stylesheets are matched **loosely** (`MoonStylesheet`): of a selector with ancestors only the parts next to the
     element are tested, so Ulysses' `section.copyright-page blockquote p span { display: block }` turns every
     `blockquote p span` of the book into a line. In chapter XII that is +1 before page 13, +3 in the letters and
@@ -214,7 +222,8 @@ bytes. [decompiled `MRTextView`; readsync; device]
     the wrong style: `<div style="display:none"><div><ol>…</ol></div>…</div>` stays visible. [decompiled]
   - An image wider than a third of the page gets a line of its own (a break before and after); a narrower one
     stays in the text. `width: 100%` counts as the parent's width when that is a percentage. `<audio>`, `<video>` and
-    images with `display: block` always get one. Pride and Prejudice's cover reads "line break, U+FFFC, line break".
+    images with `display: block` always get one. In a chapter that is nothing but one image (under 600 characters of
+    HTML, no text), the image gets no breaks. Pride and Prejudice's cover reads "line break, U+FFFC, line break".
     [device: pride `P0a`; decompiled]
   - Drop caps: one or two characters with `float: left|right` at the start of a line lose the blanks inside the
     floated element, and the breaks and blank text after it. If another float ends in the same line, the drop cap is
@@ -232,9 +241,9 @@ bytes. [decompiled `MRTextView`; readsync; device]
     without `href` and such an id): Moon+ inserts the print page number when its "EPUB page numbers" setting is on
     (the default). Ruby annotations. [decompiled]
   - An image in a line of text whose width doesn't settle whether it gets its own line on every screen (100 to
-    479 pixels, or a size in other units; inside a link whose class names a footnote Moon+ may shrink any image to the
-    line's height), a floated image, and an image on the web, which is followed by a "download" label in the phone's
-    language. [decompiled]
+    479 pixels, or a size in other units; inside a link, when its class or the image's names a footnote, Moon+ may
+    shrink any image to the line's height), a floated image, and an image on the web, which is followed by a "download"
+    label in the phone's language. [decompiled]
 - **Offsets ↔ plain text** (`MoonRendered`): a plain offset maps to the rendered position of that character, past
   the line breaks Moon+ inserted before it; a rendered offset on an inserted character maps to the next plain
   character. readsync's table maps a paragraph's first character to the break before it, one short.

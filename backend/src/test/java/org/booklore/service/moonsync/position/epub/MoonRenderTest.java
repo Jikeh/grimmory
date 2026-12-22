@@ -491,6 +491,59 @@ class MoonRenderTest {
         }
 
         @Test
+        void aHiddenPlayerIsNothingAndAFloatedOneIsUncertain() {
+            assertThat(moon("<p>x<audio src=\"s.mp3\" style=\"display:none\"></audio>y</p>").text()).isEqualTo("xy");
+            MoonRendered floated = moon("<p>a</p><p>x<video src=\"s.mp4\" style=\"float:left\"></video>y</p>");
+            assertThat(floated.inexactReason()).hasValueSatisfying(reason -> assertThat(reason).contains("floated"));
+            assertThat(floated.exactLength()).isBetween("a\n".length(), "a\nx".length());
+        }
+
+        @Test
+        void referencesMoonsTagSoupDoesNotKnowStayAsWritten() {
+            MoonRendered rendered = moon("<p>ab&COPY;c &copy; &phi;</p>");
+            assertThat(rendered.text()).startsWith("ab&COPY;c \u00A9 ");
+            assertThat(rendered.exactLength()).isEqualTo(2);
+            assertThat(moon("<p>a &copy; &phi; b</p>").inexactReason()).isEmpty();
+        }
+
+        @Test
+        void textAfterTheBodysEndIsUncertainAndWhatIsBeforeItIsNot() {
+            for (String html : List.of("<p>a&amp;b</p></html>\n", "<p>a&amp;b</p></body><p>c</p>",
+                    "<p>a&amp;b</p></body>c", "<p>a&amp;b</p></body><table>&#13;x&amp;<tr><td>y</td></tr></table>")) {
+                MoonRendered rendered = moon(html);
+                assertThat(rendered.text()).as(html).startsWith("a&b");
+                assertThat(rendered.exactLength()).as(html).isGreaterThanOrEqualTo("a&b".length());
+                assertThat(rendered.toSource(2)).as(html).isEqualTo(2);
+            }
+            assertThat(moon("<p>a</p></body><p>c</p>").inexactReason()).isPresent();
+            assertThat(moon("w</html> y</html>").exactLength()).isEqualTo(1);
+        }
+
+        @Test
+        void aByteOrderMarkThatOpensTheChunkIsPlainTextOnly() {
+            MoonRendered rendered = moon("\uFEFFab");
+            assertThat(rendered.text()).isEqualTo("ab");
+            assertThat(rendered.toMoon(1)).isEqualTo(0);
+            assertThat(rendered.toMoon(2)).isEqualTo(1);
+            assertThat(moon("<p>\uFEFFab</p>").text()).isEqualTo("\uFEFFab");
+        }
+
+        @Test
+        void aScriptOrStyleThatEndsElsewhereForAnHtmlParserEndsWhatIsCertain() {
+            assertThat(moon("<p>a</p><STYLE>b</STYLE><p>d</p><script src=\"s.js\"/></script><p>e</p>").inexactReason()).isEmpty();
+            assertThat(moon("<script><style></script>a").text()).isEqualTo("<style>a");
+            for (String html : List.of("<p>a</p><textarea>b<style>c</style></textarea><p>d</p>",
+                    "<p>a</p><iframe><script>b</script></iframe><p>d</p>",
+                    "<p>a</p><math><style>b</style></math><p>d</p>",
+                    "<p>a</p><svg><script>b</script></svg><p>d</p>", "<p>a</p><svg><style/>b</svg><p>d</p>")) {
+                MoonRendered rendered = moon(html);
+                assertThat(rendered.text()).as(html).doesNotContain("moon-piece");
+                assertThat(rendered.inexactReason()).as(html).isPresent();
+                assertThat(rendered.exactLength()).as(html).isBetween(1, "a\nb".length());
+            }
+        }
+
+        @Test
         void longTextComesInPiecesOfTheScannersBuffer() {
             // A blank in a later piece is judged with what is already there: nothing changes and offsets stay exact.
             String text = "word ".repeat(200).strip();
@@ -581,6 +634,9 @@ class MoonRenderTest {
             assertThat(moonWithSmallImages("<p>a<a class=\"footnote\" href=\"#n\"><img src=\"i.png\"/></a>b</p>").exactLength())
                     .isEqualTo(0);
             assertThat(moonWithSmallImages("<p>a<a href=\"#n\"><img src=\"i.png\"/></a>b</p>").inexactReason()).isEmpty();
+            String own = "<img class=\"footnote-icon\" src=\"i.png\"/>";
+            assertThat(moonWithSmallImages("<p>a<a href=\"#n\">" + own + "</a>b</p>").exactLength()).isEqualTo(0);
+            assertThat(moonWithSmallImages("<p>a" + own + "b</p>").inexactReason()).isEmpty();
         }
 
         @Test

@@ -41,6 +41,10 @@ public final class MoonChapterText {
         }
     }
 
+    /** A position in the HTML of a chunk or of a spine file. */
+    private record Place(int owner, int position) {
+    }
+
     private final ChapterHtml chapter;
     private final MoonRenderMode mode;
     private final MoonRender.Resources resources;
@@ -49,7 +53,8 @@ public final class MoonChapterText {
     private final Map<Integer, MoonRendered> rendered = new HashMap<>();
     private final Map<Integer, List<Span>> spans = new HashMap<>();
     private final Map<Integer, String> files = new HashMap<>();
-    private final Map<Long, Integer> plainBefore = new HashMap<>();
+    private final Map<Place, Integer> chunkPlainBefore = new HashMap<>();
+    private final Map<Place, Integer> filePlainBefore = new HashMap<>();
 
     private MoonChapterText(ChapterHtml chapter, MoonRenderMode mode, MoonRender.Resources resources,
                             IntFunction<String> spineContent) {
@@ -94,6 +99,8 @@ public final class MoonChapterText {
                 if (!span.mapped()) {
                     return Optional.empty();
                 }
+                // Right where the uncertain text starts, everything before it is certain, and so is the plain offset.
+                // The other way round (toMoon), what Moon+ may have inserted there would move the character itself.
                 return Optional.of(new SpinePosition(span.spineIndex(), span.spineStart() + plain - span.chunkStart(),
                         offset <= text.exactLength() || text.inexactReason().isEmpty()));
             }
@@ -172,7 +179,7 @@ public final class MoonChapterText {
     }
 
     private int chunkPlainBefore(int split, String html, int position) {
-        return plainBefore.computeIfAbsent(key(-1 - split, position),
+        return chunkPlainBefore.computeIfAbsent(new Place(split, position),
                 k -> ChapterText.of(MoonChunkParser.BODY + html.substring(0, position)).length());
     }
 
@@ -180,11 +187,7 @@ public final class MoonChapterText {
         MoonChapterAssembly.BodyRange body = MoonChapterAssembly.htmlBody(file);
         // Moon+'s chapter holds the body only: text after </body> (which the HTML parser moves into it) isn't in it.
         int at = Math.min(position, body.end());
-        return plainBefore.computeIfAbsent(key(spineIndex, at), k -> plainLength(file, at));
-    }
-
-    private static long key(int owner, int position) {
-        return ((long) owner << 32) | (position & 0xFFFF_FFFFL);
+        return filePlainBefore.computeIfAbsent(new Place(spineIndex, at), k -> plainLength(file, at));
     }
 
     private static int plainLength(String html, int position) {
