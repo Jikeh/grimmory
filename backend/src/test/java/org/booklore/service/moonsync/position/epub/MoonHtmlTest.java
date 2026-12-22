@@ -84,6 +84,8 @@ class MoonHtmlTest {
         Document document = MoonHtml.parse("<body><xmp>a&#13;b</xmp><p class=\"a&#13;b\">x</p></body>");
         assertThat(document.selectFirst("xmp").wholeText()).isEqualTo("a&#13;b");
         assertThat(document.selectFirst("p").attr("class")).isEqualTo("a\rb");
+        assertThat(texts(MoonHtml.parse("<body><xmp>a&#x0D;b&#13;</xmp></body>").selectFirst("xmp")))
+                .containsExactly("\"a&#x0D;b&#13;\"");
     }
 
     @Test

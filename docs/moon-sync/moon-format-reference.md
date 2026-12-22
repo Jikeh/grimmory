@@ -162,19 +162,27 @@ bytes. [decompiled `MRTextView`; readsync; device]
 - **The renderer** (Moon+ 10.8 `A.cleanHtml`, TagSoup, `HtmlToSpannedConverter`), ported in `MoonRender` with
   `Rules.MOON` and checked against every probe and page start of the three EPUB fixtures
   (`MoonChapterTextDeviceTest`). [decompiled; device]
-  - Cleaning: soft hyphens removed; with "trim blank space", newline runs right after a `>` and right before a `<`
-    removed. Then TagSoup parses the chunk; whitespace-only text where the open element can't hold text (`ul`,
-    `ol`, `dl`, `table`, `tr`, …) never reaches the renderer, and a chunk that starts inside a table, list or
-    definition list gets the container TagSoup implies for its first row, cell or item.
+  - Cleaning: soft hyphens removed (a `&shy;` stays); with "trim blank space", newline runs right after a `>` and
+    right before a `<` removed. Then TagSoup parses the chunk. [decompiled]
+  - TagSoup's reading of the markup moves offsets, so `MoonChunkParser` uses the same parser (the public TagSoup
+    1.2.1, whose events are the same as those of Moon+'s copy on all 7,923 chunks of a 160-book library). What
+    differs from an HTML5 parser, and so from the browser's text:
+    - Text arrives in pieces: one ends at every tag and every `&`, and after some 180 characters.
+    - A reference to a control character (`&#13;`, `&#10;`, `&#9;`) gives nothing.
+    - `<a id="x"/>`, `<h2/>` and the like end at once.
+    - Whitespace where the open element can't hold text (`ul`, `ol`, `dl`, `table`, `tr`, …) is ignored; a chunk that
+      starts inside a table, list or definition list gets the missing container.
+    - A block inside a heading ends the heading; a stray `</p>` is nothing; `<pre>` keeps its first newline.
+    - An element TagSoup doesn't know (`section`, `figure`, `nav`, …) that opens the chunk ends with the chunk.
   - Text: runs of space, tab and newline collapse to one space (none at the start of a line); other characters,
-    no-break spaces included, are kept. With trimming, blank text shorter than 5 characters right after a line
-    break is dropped (a `&nbsp;` paragraph, pride `P0b`). The text of a `<script>` is shown; `<style>`, `<rp>` and an
+    no-break spaces included, are kept. With trimming, a piece of blank text shorter than 5 characters
+    right after a line break is dropped (a `&nbsp;` paragraph, pride `P0b`; also one with five `&nbsp;`, five pieces). The text of a `<script>` is shown; `<style>`, `<rp>` and an
     `epub:type="footnote"` `<aside>` are not.
   - Line breaks (with trimming, a break is added only where the text doesn't already end in one):
     `<p>` and `<div>` before and after (a `<p>` inside a table cell adds none); `<br>`; a heading before (an
     unconditional one with trimming, unless the text is at most one character long) and a blank line after;
-    `<li>`, `<dt>`, `<dd>`, `<blockquote>`, `<figure>`, `<figcaption>`, `<ul>`/`<ol>` before and after — even at the
-    very start of the text; `<table>`, `<tr>`, `<dl>`, `<pre>`, `<nav>`, `<hr2>`.
+    `<dt>`, `<dd>`, `<blockquote>`, `<figure>`, `<figcaption>`, `<ul>`/`<ol>` before and after, `<li>` before — even
+    at the very start of the text; `<table>`, `<tr>`, `<dl>`, `<pre>`, `<nav>`, `<hr2>`.
   - Characters Moon+ adds: `───` and a line break for `<hr>`; U+3000 and a space at the end of each table cell;
     one U+FFFC for each `<img>` (with a `src`), SVG `<image>`, `<audio>`/`<video>` with a source; the `[n/N]`
     marker after a line break. Trailing blanks at the end of a chunk are trimmed.
@@ -186,7 +194,9 @@ bytes. [decompiled `MRTextView`; readsync; device]
   - CSS: an element's `display: none` (or `visibility: hidden`) drops its text, `display: block` on a `<span>` and
     `display: inline` on a `<div>` change its breaks, `white-space: pre-wrap|pre-line` keeps spaces. Both the
     `style` attribute and the book's stylesheets count, for `blockquote`, `p`, `div`, `fieldset`, `code`, `span`,
-    `section` and headings. (`MoonCssStyle`)
+    `section`, `aside`, `figure`, `figcaption`, `dl` and headings. On `ul`, `ol`, `li` and `nav` only `display: none`
+    counts (as does a `hidden="hidden"` attribute); on images, `display`, `float` and the size, of which the last
+    `width` and `height` named in a rule win. (`MoonCssStyle`)
   - Stylesheets are matched **loosely** (`MoonStylesheet`): of a selector with ancestors only the parts next to the
     element are tested, so Ulysses' `section.copyright-page blockquote p span { display: block }` turns every
     `blockquote p span` of the book into a line. In chapter XII that is +1 before page 13, +3 in the letters and
@@ -198,7 +208,7 @@ bytes. [decompiled `MRTextView`; readsync; device]
   - Alignment: `<center>`, and an element with `text-align` or `align` (not an inline `<span>`, not in a table),
     ends its line. [decompiled]
   - An image wider than a third of the page gets a line of its own (a break before and after); a narrower one
-    stays in the text. Pride and Prejudice's cover reads "line break, U+FFFC, line break".
+    stays in the text. `<audio>` and `<video>` always get one. Pride and Prejudice's cover reads "line break, U+FFFC, line break".
     [device: pride `P0a`; decompiled]
   - Drop caps: one or two characters with `float: left|right` at the start of a line lose the blanks inside the
     floated element, and the breaks and blank text after it. [decompiled]

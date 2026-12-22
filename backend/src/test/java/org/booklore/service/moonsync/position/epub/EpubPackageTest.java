@@ -261,8 +261,6 @@ class EpubPackageTest {
         assertThat(EpubPackage.read(TestEpubs.zip(dir, "book.epub", entries)).hasMoonNavDocument()).isFalse();
     }
 
-    // --- Real fixtures (readsync's, not committed here) ---
-
     @Test
     void aBooksFileIsFoundByItsNameFirst() {
         Path book = TestEpubs.epub(dir, TestEpubs.opf(false, "a.xhtml"), null, Map.of("a.xhtml", "<html/>",
@@ -273,6 +271,8 @@ class EpubPackageTest {
         assertThat(epub.moonFile("../y/two.css")).hasValue("x".getBytes(StandardCharsets.UTF_8)); // by name: the first
         assertThat(epub.moonFile("none.css")).isEmpty();
     }
+
+    // --- Real fixtures (readsync's, not committed here) ---
 
     @Test
     void realDorianGrayHasATrustedNcxRicherThanItsSpine() {

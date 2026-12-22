@@ -13,6 +13,7 @@ import org.jspecify.annotations.Nullable;
 
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.Iterator;
 import java.util.List;
 import java.util.Locale;
 import java.util.Set;
@@ -67,26 +68,41 @@ public final class MoonHtml {
 
     private static final Pattern END_TAGS = Pattern.compile("</(?:body|html)[\\t\\n\\f ]*>", Pattern.CASE_INSENSITIVE);
 
+    private static final Set<String> SCRIPT_OR_STYLE = Set.of("script", "style");
     private static final Set<String> TABLE_CONTEXT = Set.of("table", "tbody", "thead", "tfoot", "tr");
 
     private MoonHtml() {
     }
 
-    public static Document parse(String html) {
-        String normalized = CARRIAGE_RETURN_REFERENCE.matcher(normalizeNewlines(html))
-                .replaceAll(String.valueOf(CARRIAGE_RETURN));
-        Document document = withTextAfterBody(parseRaw(normalized), normalized);
-        Element root = document.firstElementChild();
-        if (root != null && document.head() != null) {
-            dropWhitespaceBeforeHead(root, document.head());
-        }
-        fosterParentCharacterReferencesInTables(document, normalized);
-        restoreCarriageReturns(document);
-        for (Element element : document.getAllElements()) {
-            if (element.normalName().equals("template") && Parser.NamespaceHtml.equals(element.tag().namespace())) {
-                element.empty();
+    /** A carriage-return reference: where its stand-in is in the parsed text, and how it was written. */
+    private record CarriageReturn(int at, String written) {
+    }
+
+    /** jsoup's tree, normalized except that a run of text may still be several nodes, which know their source. */
+    private record Unmerged(Document document, List<CarriageReturn> carriageReturns) {
+
+        /** A position of the parsed text in the caller's (newline-normalized) HTML. */
+        int inSource(int position) {
+            int at = position;
+            for (CarriageReturn reference : carriageReturns) {
+                if (reference.at() >= position) {
+                    break;
+                }
+                at += reference.written().length() - 1;
             }
+            return at;
         }
+    }
+
+    /**
+     * A stretch of the plain text ({@link ChapterText}) and where it is written: {@code [start, end)} of the
+     * newline-normalized HTML, {@code -1} when jsoup doesn't say.
+     */
+    record TextRun(int start, int end, String text, boolean insideScriptOrStyle) {
+    }
+
+    public static Document parse(String html) {
+        Document document = parseUnmerged(html).document();
         for (Element element : document.getAllElements()) {
             if (!ChapterText.isScriptOrStyle(element)) {
                 for (Node child : new ArrayList<>(element.childNodes())) {
@@ -100,16 +116,65 @@ public final class MoonHtml {
         return document;
     }
 
+    /** The plain text of {@link #parse}'s tree, in order, piece by piece. */
+    static List<TextRun> textRuns(String html) {
+        Unmerged parsed = parseUnmerged(html);
+        List<TextRun> runs = new ArrayList<>();
+        NodeTraversor.traverse((node, depth) -> {
+            String text;
+            if (node instanceof TextNode textNode && ChapterText.counted(textNode)) {
+                text = textNode.getWholeText();
+            } else if (node instanceof DataNode data && !(data.parent() instanceof Element parent
+                    && ChapterText.isScriptOrStyle(parent))) {
+                text = data.getWholeData();
+            } else {
+                return;
+            }
+            if (!text.isEmpty()) {
+                Range range = node.sourceRange();
+                boolean tracked = range.isTracked();
+                runs.add(new TextRun(tracked ? parsed.inSource(range.startPos()) : -1,
+                        tracked ? parsed.inSource(range.endPos()) : -1, text,
+                        node.parent() instanceof Element parent && SCRIPT_OR_STYLE.contains(parent.normalName())));
+            }
+        }, parsed.document().body());
+        return runs;
+    }
+
+    private static Unmerged parseUnmerged(String html) {
+        List<CarriageReturn> carriageReturns = new ArrayList<>();
+        StringBuilder replaced = new StringBuilder();
+        Matcher reference = CARRIAGE_RETURN_REFERENCE.matcher(normalizeNewlines(html));
+        while (reference.find()) {
+            reference.appendReplacement(replaced, String.valueOf(CARRIAGE_RETURN));
+            carriageReturns.add(new CarriageReturn(replaced.length() - 1, reference.group()));
+        }
+        String normalized = reference.appendTail(replaced).toString();
+        Document document = withTextAfterBody(parseRaw(normalized), normalized);
+        Element root = document.firstElementChild();
+        if (root != null && document.head() != null) {
+            dropWhitespaceBeforeHead(root, document.head());
+        }
+        fosterParentCharacterReferencesInTables(document, normalized);
+        restoreCarriageReturns(document, carriageReturns);
+        for (Element element : document.getAllElements()) {
+            if (element.normalName().equals("template") && Parser.NamespaceHtml.equals(element.tag().namespace())) {
+                element.empty();
+            }
+        }
+        return new Unmerged(document, carriageReturns);
+    }
+
     private static Document parseRaw(String html) {
         return Parser.htmlParser().setTrackPosition(true).parseInput(html, "");
     }
 
-    private static void restoreCarriageReturns(Document document) {
+    private static void restoreCarriageReturns(Document document, List<CarriageReturn> references) {
         NodeTraversor.traverse((node, depth) -> {
             if (node instanceof TextNode text && text.getWholeText().indexOf(CARRIAGE_RETURN) >= 0) {
                 text.text(text.getWholeText().replace(CARRIAGE_RETURN, '\r'));
             } else if (node instanceof DataNode data && data.getWholeData().indexOf(CARRIAGE_RETURN) >= 0) {
-                data.setWholeData(data.getWholeData().replace(String.valueOf(CARRIAGE_RETURN), "&#13;"));
+                data.setWholeData(asWritten(data, references));
             } else if (node instanceof Element element) {
                 for (Attribute attribute : element.attributes()) {
                     if (attribute.getValue().indexOf(CARRIAGE_RETURN) >= 0) {
@@ -118,6 +183,21 @@ public final class MoonHtml {
                 }
             }
         }, document);
+    }
+
+    /** Raw text isn't decoded: its references read as they were written. */
+    private static String asWritten(DataNode data, List<CarriageReturn> references) {
+        Iterator<CarriageReturn> inside = references.stream()
+                .filter(r -> data.sourceRange().isTracked() && r.at() >= data.sourceRange().startPos()).iterator();
+        StringBuilder text = new StringBuilder();
+        for (char c : data.getWholeData().toCharArray()) {
+            if (c == CARRIAGE_RETURN) {
+                text.append(inside.hasNext() ? inside.next().written() : "&#13;");
+            } else {
+                text.append(c);
+            }
+        }
+        return text.toString();
     }
 
     /** The WHATWG input stream's newline normalization. */

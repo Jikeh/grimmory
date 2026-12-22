@@ -309,7 +309,7 @@ public final class EpubPackage {
             return null;
         }
         String href = tag.substring(hrefAt + 6, hrefEnd);
-        String name = moonFileLookup(names, href);
+        String name = navFileEntry(names, href);
         return name == null ? null : zip.getEntry(name);
     }
 
@@ -319,7 +319,7 @@ public final class EpubPackage {
      * entry, in Moon+'s file order (folder, then lower-cased name), whose path ends with the href as written; else,
      * for an href with a folder, the last entry with its base name.
      */
-    private static @Nullable String moonFileLookup(List<String> names, String href) {
+    private static @Nullable String navFileEntry(List<String> names, String href) {
         String base = baseName(href);
         List<String> sameBase = names.stream().filter(n -> baseName(n).equals(base)).toList();
         if (sameBase.size() == 1) {
@@ -454,9 +454,9 @@ public final class EpubPackage {
      * same with the file name alone.
      */
     Optional<byte[]> moonFile(String href) {
-        String name = moonEntry(percentDecode(href));
+        String name = singleFileEntry(percentDecode(href));
         if (name == null && href.contains("/")) {
-            name = moonEntry(baseName(percentDecode(href)));
+            name = singleFileEntry(baseName(percentDecode(href)));
         }
         if (name == null) {
             return Optional.empty();
@@ -468,7 +468,7 @@ public final class EpubPackage {
         }
     }
 
-    private @Nullable String moonEntry(String path) {
+    private @Nullable String singleFileEntry(String path) {
         List<String> sameName = entryNames.stream().filter(n -> !n.endsWith("/") && baseName(n).equals(baseName(path))).toList();
         if (sameName.size() == 1) {
             return sameName.getFirst();

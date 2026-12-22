@@ -3,9 +3,9 @@ package org.booklore.service.moonsync.position.epub;
 import org.jspecify.annotations.Nullable;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
-import java.util.regex.Pattern;
 
 /**
  * Where Moon+ cuts an oversized chapter into chunks (the {@code split} of a {@code .po}), two ways:
@@ -41,8 +41,8 @@ public final class MoonSplit {
     static final int PART_LABEL_LIMIT = 2_000_000;
     /** {@code A.deleteEndBreak} leaves longer text alone. */
     private static final int DELETE_END_BREAK_LIMIT = 100_000;
-    private static final Pattern NEWLINES_AFTER_TAG = Pattern.compile(">(\n|\r\n)*");
-    private static final Pattern NEWLINES_BEFORE_TAG = Pattern.compile("(\n|\r\n)*<");
+    private static final char SOFT_HYPHEN = '\u00AD';
+    private static final String BREAK = "<br>";
 
     /**
      * One chunk Moon+ renders: {@code [rawStart, rawEnd)} of the chapter's HTML, the {@code <div …>} tag carried into
@@ -81,7 +81,7 @@ public final class MoonSplit {
                 slice = slice.substring(0, OVERSIZED_CHUNK_KEPT);
             }
             String cleaned = cleanHtml(slice, mode);
-            if (cleaned.length() >= EMPTY_CHUNK || !isBlank(html2Text(cleaned))) {
+            if (cleaned.length() >= EMPTY_CHUNK || !MoonRender.isEmptyText(html2Text(cleaned))) {
                 kept.add(new Kept(start, cut, carry, slice));
                 String lower = cleaned.toLowerCase(Locale.ROOT);
                 if (lower.length() != cleaned.length()) {
@@ -132,7 +132,7 @@ public final class MoonSplit {
                 break;
             }
         }
-        if (cut < 0 || cut > SPLIT_TRIGGER / 5 + from) {
+        if (cut < 0 || cut > SPLIT_SEARCH_WINDOW + from) {
             int gt = html.indexOf('>', from);
             cut = gt >= 0 ? gt + 1 : html.length();
         }
@@ -141,28 +141,90 @@ public final class MoonSplit {
 
     /** {@code A.cleanHtml} for HTML content. */
     static String cleanHtml(String html, MoonRenderMode mode) {
-        String cleaned = html.replace("\u00AD", "");
-        if (mode.trimBlankSpace()) {
-            cleaned = NEWLINES_BEFORE_TAG.matcher(NEWLINES_AFTER_TAG.matcher(cleaned).replaceAll(">")).replaceAll("<");
+        int[] kept = keptByCleaning(html, mode);
+        StringBuilder cleaned = new StringBuilder(kept.length);
+        for (int position : kept) {
+            cleaned.append(html.charAt(position));
         }
-        return deleteEndBreak(cleaned);
+        return cleaned.toString();
+    }
+
+    /**
+     * The positions {@code A.cleanHtml} keeps: soft hyphens go; with trimming, so do the newlines right after a
+     * {@code >} and right before a {@code <}; and {@code deleteEndBreak}'s trailing breaks and blanks.
+     */
+    static int[] keptByCleaning(String html, MoonRenderMode mode) {
+        int[] kept = new int[html.length()];
+        int size = 0;
+        for (int i = 0; i < html.length(); i++) {
+            char c = html.charAt(i);
+            if (c == SOFT_HYPHEN) {
+                continue;
+            }
+            if (mode.trimBlankSpace()) {
+                if (c == '<') {
+                    size = withoutTrailingNewlines(html, kept, size);
+                } else if (isNewline(html, i) && size > 0 && html.charAt(kept[size - 1]) == '>') {
+                    i += c == '\r' ? 1 : 0;
+                    continue;
+                }
+            }
+            kept[size++] = i;
+        }
+        return deleteEndBreak(html, Arrays.copyOf(kept, size));
+    }
+
+    private static boolean isNewline(String html, int at) {
+        return html.startsWith("\n", at) || html.startsWith("\r\n", at);
+    }
+
+    private static int withoutTrailingNewlines(String html, int[] kept, int size) {
+        int end = size;
+        while (end > 0 && html.charAt(kept[end - 1]) == '\n') {
+            end--;
+            if (end > 0 && html.charAt(kept[end - 1]) == '\r') {
+                end--;
+            }
+        }
+        return end;
     }
 
     /** {@code A.deleteEndBreak}: trimmed, without trailing {@code <br>}, ideographic or no-break spaces. */
-    private static String deleteEndBreak(String text) {
-        if (text.length() > DELETE_END_BREAK_LIMIT) {
-            return text;
+    private static int[] deleteEndBreak(String html, int[] kept) {
+        if (kept.length > DELETE_END_BREAK_LIMIT) {
+            return kept;
         }
-        String trimmed = text.trim();
-        while (true) {
-            if (trimmed.endsWith("<br>")) {
-                trimmed = trimmed.substring(0, trimmed.length() - 4);
-            } else if (trimmed.endsWith("\u3000") || trimmed.endsWith("\u00A0")) {
-                trimmed = trimmed.substring(0, trimmed.length() - 1);
+        int from = 0;
+        int to = kept.length;
+        while (from < to && html.charAt(kept[from]) <= ' ') {
+            from++;
+        }
+        while (to > from && html.charAt(kept[to - 1]) <= ' ') {
+            to--;
+        }
+        while (to > from) {
+            char last = html.charAt(kept[to - 1]);
+            if (last == '\u3000' || last == '\u00A0') {
+                to--;
+            } else if (endsWithBreak(html, kept, from, to)) {
+                to -= BREAK.length();
             } else {
-                return trimmed;
+                break;
             }
         }
+        return Arrays.copyOfRange(kept, from, to);
+    }
+
+    private static boolean endsWithBreak(String html, int[] kept, int from, int to) {
+        if (to - from < BREAK.length()) {
+            return false;
+        }
+        for (int i = 0; i < BREAK.length(); i++) {
+            if (html.charAt(kept[to - BREAK.length() + i]) != BREAK.charAt(i)) {
+                return false;
+            }
+        }
+        return true;
     }
 
     /** {@code T.html2Text}: the trimmed text between each {@code >} and the next {@code <}, comments removed. */
@@ -210,15 +272,6 @@ public final class MoonSplit {
             }
             text = text.substring(0, from) + text.substring(end + 3);
         }
-    }
-
-    private static boolean isBlank(String text) {
-        for (int i = 0; i < text.length(); i++) {
-            if (!MoonRender.isEmptyChar(text.charAt(i))) {
-                return false;
-            }
-        }
-        return true;
     }
 
     /**

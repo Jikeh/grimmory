@@ -45,10 +45,6 @@ final class MoonStylesheet {
         this.bodyClass = bodyClass;
     }
 
-    boolean isEmpty() {
-        return styles.isEmpty();
-    }
-
     // --- scanTextForStyles ---
 
     void add(String css) {

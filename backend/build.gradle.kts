@@ -148,6 +148,7 @@ dependencies {
 
     // --- JSON & Web Scraping ---
     implementation("org.jsoup:jsoup:1.24.1")
+    implementation("org.ccil.cowan.tagsoup:tagsoup:1.2.1") // the HTML parser Moon+ Reader uses, for its text offsets
 
     // --- i18n / Language Normalization ---
     implementation("com.neovisionaries:nv-i18n:1.29")

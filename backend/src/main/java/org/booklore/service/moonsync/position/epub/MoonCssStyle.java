@@ -16,10 +16,9 @@ import java.util.Set;
  * @param indented   has a {@code text-indent}
  */
 record MoonCssStyle(@Nullable String cssText, @Nullable String display, boolean aligned, boolean floated,
-                    boolean boxed, boolean indented, @Nullable String width, @Nullable String height,
-                    @Nullable String maxWidth) {
+                    boolean boxed, boolean indented, @Nullable String width, @Nullable String height) {
 
-    static final MoonCssStyle EMPTY = new MoonCssStyle(null, null, false, false, false, false, null, null, null);
+    static final MoonCssStyle EMPTY = new MoonCssStyle(null, null, false, false, false, false, null, null);
 
     /** {@code combineStyle}: a long {@code css_text} takes only this much of the next one. */
     private static final int LONG_CSS_TEXT = 200;
@@ -45,7 +44,7 @@ record MoonCssStyle(@Nullable String cssText, @Nullable String display, boolean 
                 aligned || (align != null && ALIGNMENTS.contains(align)),
                 floated || "left".equals(floating) || "right".equals(floating),
                 boxed || hasBox(css), indented || value(css, "text-indent") != null,
-                or(value(css, "width"), width), or(value(css, "height"), height), or(value(css, "max-width"), maxWidth));
+                or(lastValue(css, "width"), width), or(lastValue(css, "height"), height));
     }
 
     /** {@code combineStyle}: {@code other}'s properties win. */
@@ -61,20 +60,19 @@ record MoonCssStyle(@Nullable String cssText, @Nullable String display, boolean 
             text += "\n\n" + (whole ? other.cssText : other.cssText.substring(0, SHORTENED_CSS_TEXT));
         }
         return new MoonCssStyle(text, or(other.display, display), aligned || other.aligned, floated || other.floated,
-                boxed || other.boxed, indented || other.indented, or(other.width, width), or(other.height, height),
-                or(other.maxWidth, maxWidth));
+                boxed || other.boxed, indented || other.indented, or(other.width, width), or(other.height, height));
     }
 
     MoonCssStyle withAlignment() {
-        return aligned ? this : new MoonCssStyle(cssText, display, true, floated, boxed, indented, width, height, maxWidth);
+        return aligned ? this : new MoonCssStyle(cssText, display, true, floated, boxed, indented, width, height);
     }
 
     MoonCssStyle withBox() {
-        return boxed ? this : new MoonCssStyle(cssText, display, aligned, floated, true, indented, width, height, maxWidth);
+        return boxed ? this : new MoonCssStyle(cssText, display, aligned, floated, true, indented, width, height);
     }
 
     MoonCssStyle named(String selectors) {
-        return new MoonCssStyle(selectors + "\n" + cssText, display, aligned, floated, boxed, indented, width, height, maxWidth);
+        return new MoonCssStyle(selectors + "\n" + cssText, display, aligned, floated, boxed, indented, width, height);
     }
 
     boolean displays(String value) {
@@ -118,14 +116,32 @@ record MoonCssStyle(@Nullable String cssText, @Nullable String display, boolean 
     /** {@code propertyTagIndex} + {@code propertyTagValue}: the first word after the property's first mention. */
     static @Nullable String value(String css, String property) {
         for (int at = css.indexOf(property); at != -1; at = css.indexOf(property, at + property.length())) {
-            int after = at + property.length();
-            if ((at == 0 || isSplit(css.charAt(at - 1))) && (after == css.length() || isSplit(css.charAt(after)))) {
-                int start = nextNotSplit(css, after + 1);
-                int end = nextSplit(css, start);
-                return end <= css.length() ? css.substring(start, end) : "";
+            if (isWhole(css, at, property)) {
+                return firstWord(css, at + property.length() + 1);
             }
         }
         return null;
+    }
+
+    /** The same after its last mention, which is what Moon+ takes for an image's size. */
+    private static @Nullable String lastValue(String css, String property) {
+        for (int at = css.lastIndexOf(property); at != -1; at = css.lastIndexOf(property, at - property.length())) {
+            if (isWhole(css, at, property)) {
+                return firstWord(css, at + property.length() + 1);
+            }
+        }
+        return null;
+    }
+
+    private static boolean isWhole(String css, int at, String property) {
+        int after = at + property.length();
+        return (at == 0 || isSplit(css.charAt(at - 1))) && (after == css.length() || isSplit(css.charAt(after)));
+    }
+
+    private static String firstWord(String css, int from) {
+        int start = nextNotSplit(css, from);
+        int end = nextSplit(css, start);
+        return end <= css.length() ? css.substring(start, end) : "";
     }
 
     /** {@code CSS.isSplitChar}, spaces included. */

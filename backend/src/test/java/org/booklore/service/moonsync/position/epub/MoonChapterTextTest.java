@@ -65,9 +65,18 @@ class MoonChapterTextTest {
     @Test
     void anOffsetPastTheTextClampsToItsEnd() {
         MoonChapterText text = partTwo();
-        SpinePosition end = new SpinePosition(0, 36, true);
-        assertThat(text.toSpine(0, 10_000)).hasValueSatisfying(p -> assertThat(p.offset()).isEqualTo(end.offset()));
-        assertThat(text.toSpine(0, 20_000)).hasValueSatisfying(p -> assertThat(p.offset()).isEqualTo(end.offset()));
+        assertThat(text.toSpine(0, 10_000)).contains(new SpinePosition(0, 36, true));
+        assertThat(text.toSpine(0, 20_000)).contains(new SpinePosition(0, 36, true));
+    }
+
+    @Test
+    void aCharacterAfterAPrintPageNumberIsNotExactInMoon() {
+        MoonChapterText text = chapter(0, Map.of("a.xhtml",
+                "<html><body><p>abc</p><p><a id=\"page12\"></a>def</p></body></html>"), "");
+        assertThat(text.rendered(0).exactLength()).isEqualTo(4);
+        assertThat(text.toMoon(0, 2)).contains(new ChunkPosition(0, 2, true));
+        assertThat(text.toMoon(0, 3)).contains(new ChunkPosition(0, 4, false)); // Moon+ inserts the number before it
+        assertThat(text.toSpine(0, 4)).contains(new SpinePosition(0, 3, true)); // the number stands before "def"
     }
 
     @Test

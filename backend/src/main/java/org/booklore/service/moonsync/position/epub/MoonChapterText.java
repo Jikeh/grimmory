@@ -67,16 +67,8 @@ public final class MoonChapterText {
         return new MoonChapterText(chapter, mode, MoonChapterResources.of(chapter, epub), epub::spineContent);
     }
 
-    public int chapter() {
-        return chapter.chapter();
-    }
-
     public int chunkCount() {
         return chunks.size();
-    }
-
-    public List<MoonSplit.Chunk> chunks() {
-        return chunks;
     }
 
     /** Chunk {@code split}'s rendered text. */
@@ -103,7 +95,7 @@ public final class MoonChapterText {
                     return Optional.empty();
                 }
                 return Optional.of(new SpinePosition(span.spineIndex(), span.spineStart() + plain - span.chunkStart(),
-                        offset <= text.exactLength()));
+                        offset <= text.exactLength() || text.inexactReason().isEmpty()));
             }
         }
         return Optional.empty();
@@ -120,7 +112,7 @@ public final class MoonChapterText {
                     }
                     MoonRendered text = rendered(split);
                     int moon = text.toMoon(span.chunkStart() + offset - span.spineStart());
-                    return Optional.of(new ChunkPosition(split, moon, moon <= text.exactLength()));
+                    return Optional.of(new ChunkPosition(split, moon, text.isExactCharacter(moon)));
                 }
             }
         }
@@ -181,7 +173,7 @@ public final class MoonChapterText {
 
     private int chunkPlainBefore(int split, String html, int position) {
         return plainBefore.computeIfAbsent(key(-1 - split, position),
-                k -> ChapterText.of(MoonRender.BODY + html.substring(0, position)).length());
+                k -> ChapterText.of(MoonChunkParser.BODY + html.substring(0, position)).length());
     }
 
     private int filePlainBefore(int spineIndex, String file, int position) {

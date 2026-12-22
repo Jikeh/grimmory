@@ -15,8 +15,8 @@ import java.util.Optional;
  * ({@code moon_render.js}): {@code table[s]} is the rendered length once {@code s} plain characters have been read,
  * so a paragraph's first character maps to the line break before it, and back to the plain offset after it.
  *
- * <p>Some markup makes Moon+'s text depend on things this library can't know (the screen's font metrics, a
- * setting, a stylesheet rule it doesn't evaluate). The text is then only exact up to {@link #exactLength()}, and
+ * <p>Some markup makes Moon+'s text depend on things this library can't know (the screen's font metrics or width, a
+ * setting, Moon+'s version). The text is then only exact up to {@link #exactLength()}, and
  * {@link #inexactReason()} says why.
  */
 public final class MoonRendered {
@@ -64,6 +64,11 @@ public final class MoonRendered {
 
     public Optional<String> inexactReason() {
         return inexactReason;
+    }
+
+    /** Whether the character at {@code moonOffset} is certainly there: Moon+ may insert text at the inexact end. */
+    boolean isExactCharacter(int moonOffset) {
+        return moonOffset < exactLength || inexactReason.isEmpty();
     }
 
     /**

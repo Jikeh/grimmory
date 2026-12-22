@@ -111,7 +111,7 @@ class MoonStylesheetTest {
         MoonStylesheet sheet = sheet("p { display: block } div { display: none");
         assertThat(display(sheet, "p")).isEqualTo("block");
         assertThat(display(sheet, "div")).isNull();
-        assertThat(sheet("").isEmpty()).isTrue();
+        assertThat(display(sheet(""), "p")).isNull();
     }
 
     private static List<@Nullable String> nothing(int count) {

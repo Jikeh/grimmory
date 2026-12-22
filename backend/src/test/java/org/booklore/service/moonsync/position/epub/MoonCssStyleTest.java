@@ -48,4 +48,11 @@ class MoonCssStyleTest {
         assertThat(MoonCssStyle.EMPTY.with("color: red").and(keeps).keepsWhiteSpace()).isTrue();
         assertThat(MoonCssStyle.EMPTY.with("color: red;".repeat(20)).and(keeps).keepsWhiteSpace()).isFalse();
     }
+
+    @Test
+    void anImagesSizeIsTheLastOneNamed() {
+        MoonCssStyle style = MoonCssStyle.EMPTY.with("width: 20%; height: 1em; width: 90%; max-width: 50%; height: auto");
+        assertThat(style.width()).isEqualTo("90%");
+        assertThat(style.height()).isEqualTo("auto");
+    }
 }

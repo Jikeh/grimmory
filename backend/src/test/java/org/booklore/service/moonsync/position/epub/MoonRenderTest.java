@@ -262,10 +262,6 @@ class MoonRenderTest {
 
         @Test
         void aChunkStartingInsideATableGetsTheTableTagSoupImplies() {
-            assertThat(MoonRender.withImpliedContainers("<p>x</p><tr><td>a</td></tr></table>"))
-                    .isEqualTo("<p>x</p><table><tr><td>a</td></tr></table>");
-            assertThat(MoonRender.withImpliedContainers("<table><tr><td>a</td></tr></table>"))
-                    .isEqualTo("<table><tr><td>a</td></tr></table>");
             assertThat(moon("<p>x</p><tr><td>a</td><td>b</td></tr></table><p>y</p>").text())
                     .isEqualTo("x\na\u3000 b\u3000 \ny");
         }
@@ -293,7 +289,7 @@ class MoonRenderTest {
         void blankTextShorterThanFiveCharactersAfterALineBreakIsDropped() {
             MoonRendered rendered = moon("<p>a</p><p>&nbsp;</p><p>b</p>");
             assertThat(rendered.text()).isEqualTo("a\nb");
-            assertThat(moon("<p>a</p><p>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;</p><p>b</p>").text())
+            assertThat(moon("<p>a</p><p>" + NBSP.repeat(5) + "</p><p>b</p>").text())
                     .isEqualTo("a\n" + NBSP.repeat(5) + "\nb");
             assertThat(moon("<p>a</p><p>&nbsp;</p><p>b</p>", NO_TRIM).text()).isEqualTo("a\n\n" + NBSP + "\n\nb");
         }
@@ -352,9 +348,11 @@ class MoonRenderTest {
 
         @Test
         void anAlignedSectionEndsItsLineButNotInATableAndAnAlignedSpanDoesNot() {
-            assertThat(moon("<section align=\"center\">a</section>b").text()).isEqualTo("a\nb");
-            assertThat(moon("<section style=\"text-align: right\">a</section>b").text()).isEqualTo("a\nb");
-            assertThat(moon("<section>a</section>b").text()).isEqualTo("ab");
+            assertThat(moon("<p>x</p><section align=\"center\">a</section>b").text()).isEqualTo("x\na\nb");
+            assertThat(moon("<p>x</p><section style=\"text-align: right\">a</section>b").text()).isEqualTo("x\na\nb");
+            assertThat(moon("<p>x</p><section>a</section>b").text()).isEqualTo("x\nab");
+            // TagSoup never closes an element it doesn't know that opens the chunk.
+            assertThat(moon("<section align=\"center\">a</section>b").text()).isEqualTo("ab");
             assertThat(moon("<p>x</p><span align=\"right\">a</span>b").text()).isEqualTo("x\nab");
             assertThat(moon("<table><tr><td><section align=\"center\">a</section>b</td></tr></table>").text())
                     .isEqualTo("ab");
@@ -393,6 +391,101 @@ class MoonRenderTest {
             MoonRendered rendered = moon("<p>\nab\u00ADc\n</p>\n<p>d</p>");
             assertThat(rendered.text()).isEqualTo("abc\nd");
             assertThat(rendered.sourceLength()).isEqualTo("\nab\u00ADc\n\nd".length());
+        }
+
+        @Test
+        void everyCharacterReferenceStartsAPieceOfItsOwn() {
+            // TagSoup reports five pieces of one blank each: each is shorter than five characters.
+            assertThat(moon("<p>a</p><p>" + "&nbsp;".repeat(5) + "</p><p>b</p>").text()).isEqualTo("a\nb");
+            MoonRendered rendered = moon("<p>a</p><p>&nbsp;&nbsp;&nbsp;Text</p><p>b</p>");
+            assertThat(rendered.text()).isEqualTo("a\n" + NBSP + "Text\nb");
+            assertThat(rendered.toSource(2)).isEqualTo(3); // the third of the blanks
+            assertThat(rendered.toMoon(4)).isEqualTo(3);
+            assertThat(rendered.exactLength()).isEqualTo(rendered.text().length());
+        }
+
+        @Test
+        void referencedControlCharactersAreDroppedButArePlainText() {
+            MoonRendered rendered = moon("<p>a</p>&#13;\n<p>b</p>");
+            assertThat(rendered.text()).isEqualTo("a\nb");
+            assertThat(rendered.sourceLength()).isEqualTo("a\r\nb".length());
+            assertThat(rendered.toMoon(3)).isEqualTo(2);
+            assertThat(moon("<p>a&#13;\nb&#10;c</p>").text()).isEqualTo("a bc");
+        }
+
+        @Test
+        void referencesKeepTheirPlainOffsets() {
+            MoonRendered rendered = moon("<p>a &amp; b &lt;c&gt; &#x1F600;d &unknown; e</p>");
+            assertThat(rendered.text()).isEqualTo("a & b <c> \uD83D\uDE00d &unknown; e");
+            assertThat(rendered.exactLength()).isEqualTo(rendered.text().length());
+            for (int i = 0; i < rendered.text().length(); i++) {
+                assertThat(rendered.toSource(i)).isEqualTo(i);
+                assertThat(rendered.toMoon(i)).isEqualTo(i);
+            }
+        }
+
+        @Test
+        void aReferenceOnlyAnHtmlParserKnowsMakesTheTextInexactFromThere() {
+            MoonRendered rendered = moon("<p>ab&NotEqualTilde;c</p>");
+            assertThat(rendered.exactLength()).isEqualTo(2);
+            assertThat(rendered.text()).isEqualTo("ab&NotEqualTilde;c");
+        }
+
+        @Test
+        void aSelfClosedElementEndsAtOnce() {
+            MoonRendered anchor = moon("<p>a</p><p><a id=\"page12\"/>Text</p>");
+            assertThat(anchor.text()).isEqualTo("a\nText");
+            assertThat(anchor.exactLength()).isEqualTo(2);
+            assertThat(moon("<p>a</p><p><a id=\"page12\">x</a>Text</p>").inexactReason()).isEmpty();
+            assertThat(moon("<h2/>a").text()).isEqualTo("\na");
+        }
+
+        @Test
+        void tagSoupsNestingDecidesWhereAHeadingEnds() {
+            assertThat(moon("<p>x</p><h6><blockquote>a</blockquote></h6><p>b</p>").text()).isEqualTo("x\n\n\na\nb");
+            assertThat(moon("<p>a<ol><li>i</li></ol>text</p>\n\n  <p>b</p>").text()).isEqualTo("a\ni\ntext \nb");
+        }
+
+        @Test
+        void aPreKeepsItsFirstNewlineWhichIsNoPlainText() {
+            MoonRendered rendered = moon("<pre>\n a</pre>", NO_TRIM);
+            assertThat(rendered.text()).isEqualTo("\n a");
+            assertThat(rendered.sourceLength()).isEqualTo(2);
+            assertThat(rendered.toMoon(1)).isEqualTo(2);
+        }
+
+        @Test
+        void cleaningOnlyKnowsNewlinesAndCarriageReturnsBeforeThem() {
+            assertThat(moon("<p>x<b>\r\n\r\ny</b></p>").text()).isEqualTo("xy");
+            MoonRendered rendered = moon("<p>x<b>\r\r\ny</b></p>");
+            assertThat(rendered.text()).isEqualTo("x y");
+            assertThat(rendered.sourceLength()).isEqualTo("x\n\ny".length());
+            assertThat(rendered.toMoon(3)).isEqualTo(2);
+        }
+
+        @Test
+        void audioAndVideoHaveALineOfTheirOwn() {
+            assertThat(moon("<p>x<audio src=\"s.mp3\"></audio>y</p>").text()).isEqualTo("x\n\uFFFC\ny");
+            assertThat(moon("<p>x<video><source src=\"s.mp4\"/>no player</video>y</p>").text())
+                    .isEqualTo("x\n\uFFFC\ny");
+            assertThat(moon("<p>x<audio></audio>y</p>").text()).isEqualTo("xy");
+        }
+
+        @Test
+        void longTextComesInPiecesOfTheScannersBuffer() {
+            // A blank in a later piece is judged with what is already there: nothing changes and offsets stay exact.
+            String text = "word ".repeat(200).strip();
+            MoonRendered rendered = moon("<p>" + text + "</p>");
+            assertThat(rendered.text()).isEqualTo(text);
+            assertThat(rendered.toMoon(777)).isEqualTo(777);
+            assertThat(rendered.inexactReason()).isEmpty();
+        }
+
+        @Test
+        void textTheHtmlParserMovesOutOfATableIsInexact() {
+            MoonRendered rendered = moon("<p>x</p><table><tr><td>a</td></tr><tr>stray<td>b</td></tr></table>");
+            assertThat(rendered.inexactReason()).isPresent();
+            assertThat(rendered.exactLength()).isGreaterThanOrEqualTo("x\n".length());
         }
     }
 }

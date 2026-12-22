@@ -1,12 +1,9 @@
 package org.booklore.service.moonsync.position.epub;
 
-import org.jsoup.nodes.DataNode;
-import org.jsoup.nodes.Document;
 import org.jsoup.nodes.Element;
 import org.jsoup.nodes.Node;
 import org.jsoup.nodes.TextNode;
 import org.jsoup.parser.Parser;
-import org.jsoup.select.NodeTraversor;
 import org.jspecify.annotations.Nullable;
 
 import java.util.ArrayList;
@@ -15,8 +12,6 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
 import java.util.Set;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
 
 /**
  * The text Moon+ renders for one chunk of a chapter (its {@code Spanned} buffer), whose character positions are the
@@ -24,9 +19,8 @@ import java.util.regex.Pattern;
  *
  * <p>Moon+ cleans the chunk ({@code A.cleanHtml}: soft hyphens removed; with "trim blank space", newline runs after a
  * {@code >} and before a {@code <} removed), parses it with TagSoup and builds its text in
- * {@code HtmlToSpannedConverter}. This walks the jsoup tree ({@link MoonHtml}) in document order and replays those
- * SAX events, so every rendered character keeps the plain offset it came from. The cleaning is applied per text node
- * (equivalent where text sits between tags, which a chunk always starts and ends at).
+ * {@code HtmlToSpannedConverter}. This receives the same events from the same parser ({@link MoonChunkParser}), with
+ * the plain offset of every character.
  *
  * <p>Two rule sets:
  * <ul>
@@ -36,9 +30,8 @@ import java.util.regex.Pattern;
  *       against the device fixtures. Block elements ({@code div}, headings, lists, tables, {@code blockquote},
  *       {@code pre}, {@code dt}/{@code dd}, {@code figure}, {@code nav}, {@code hr}) add line breaks, a table cell
  *       ends with {@code "\u3000 "}, an image is one U+FFFC, a {@code style}/{@code rp} element or an
- *       {@code epub:type="footnote"} {@code aside} is dropped, blank text of fewer than five characters after a
- *       line break is dropped with trimming on, TagSoup drops whitespace inside elements that can't hold text
- *       ({@code ul}, {@code table}, …), and trailing blanks are trimmed.</li>
+ *       {@code epub:type="footnote"} {@code aside} is dropped, a piece of blank text shorter than five characters
+ *       after a line break is dropped with trimming on, and trailing blanks are trimmed.</li>
  *   <li>{@link Rules#READSYNC}: readsync's {@code cfi_bridge/lib/moon_render.js}, which only knew {@code <p>},
  *       {@code <br>} and {@code <pre>}; kept so the differential harness can check the shared core against
  *       readsync. Never used for real positions.</li>
@@ -48,7 +41,8 @@ import java.util.regex.Pattern;
  * a table whose first-column cells Moon+ pads with no-break spaces to the widest one's measured width
  * ({@code dealTableContent}: depends on the screen's font metrics), print page numbers inserted for EPUB 3 page
  * breaks ({@code addEpub3PrintEditionNumbers}, a setting that is on by default), ruby annotations, an image that may
- * or may not get its own line (wider than a third of the page or not) where that changes the text, and floated images.
+ * or may not get its own line (wider than a third of the page or not) where that changes the text, floated images,
+ * and, without trimming, paragraphs and empty elements with margins.
  * Stylesheets and images are the book's, looked up through {@link Resources}.
  */
 public final class MoonRender {
@@ -104,8 +98,6 @@ public final class MoonRender {
         return "<br/><span align=\"right\"><font color=#6060EE>" + label + "</font></span>";
     }
 
-    /** Put before a chunk's HTML when parsing it: a chunk is {@code <body>} content. */
-    static final String BODY = "<body>";
     private static final char SOFT_HYPHEN = '\u00AD';
     private static final char IDEOGRAPHIC_SPACE = '\u3000';
     private static final char NO_BREAK_SPACE = '\u00A0';
@@ -114,14 +106,13 @@ public final class MoonRender {
     private static final int SHORT_BLANK_TEXT = 5;
     private static final String HR_TEXT = "\u2500\u2500\u2500\n";
     private static final String CELL_END = "\u3000 ";
+    private static final String PAGE_BREAK = "an EPUB 3 page break (Moon+ inserts its print page number)";
     private static final String UNKNOWN_IMAGE = "an image that has its own line on a narrow enough page only";
 
-    /** TagSoup content models without {@code M_PCDATA}: whitespace-only text inside these is ignorable. */
-    private static final Set<String> NO_TEXT_CONTENT = Set.of("html", "head", "table", "tbody", "thead", "tfoot",
-            "tr", "colgroup", "ul", "ol", "dl", "dir", "menu", "select", "optgroup", "frameset", "map");
     /** {@code cssUsedTag}: the elements {@code startCSS}/{@code endCSS} run for. */
     private static final Set<String> CSS_TAGS = Set.of("blockquote", "p", "div", "fieldset", "code", "span", "section",
             "h1", "h2", "h3", "h4", "h5", "h6");
+    private static final Set<String> RUBY_TAGS = Set.of("ruby", "rb", "rt");
     private static final Set<String> ALIGN_VALUES = Set.of("center", "right", "justify");
 
     private final MoonRenderMode mode;
@@ -133,6 +124,8 @@ public final class MoonRender {
     private int[] stamps = new int[256];
     private boolean[] fromSource = new boolean[256];
     private int cursor;
+    /** The furthest plain offset read: text TagSoup keeps in a table and an HTML parser moves out goes back. */
+    private int furthest;
 
     private int inexactAt = Integer.MAX_VALUE;
     private @Nullable String inexactReason;
@@ -156,6 +149,8 @@ public final class MoonRender {
     private final List<OpenSpan> hides = new ArrayList<>();
     private final List<OpenSpan> alignments = new ArrayList<>();
     private final List<OpenSpan> floats = new ArrayList<>();
+    /** {@code Href}: links without an {@code href}, which may be print page anchors. */
+    private final List<OpenSpan> anchors = new ArrayList<>();
     /** {@code MarginQuote}, followed only with trimming off. */
     private final List<OpenSpan> boxes = new ArrayList<>();
     /** {@code floatSpanType}: after a drop cap, line breaks and blanks are dropped until the next text. */
@@ -194,157 +189,45 @@ public final class MoonRender {
     // --- Moon+ ---
 
     private MoonRendered moon(String html, @Nullable String partLabel) {
-        // In a body, as Moon+'s chunk is: text before the first tag counts as plain text, as it does in its file.
-        String source = BODY + withImpliedContainers(html);
-        Document document = MoonHtml.parse(partLabel == null ? source : source + markerHtml(partLabel));
-        @Nullable TextNode marker = partLabel == null ? null : markerNode(document, partLabel);
-        if (partLabel != null && marker == null) {
-            markInexact(0, "the [n/N] marker isn't where Moon+ puts it");
-        }
-        if (hasRuby(document)) {
-            markInexact(0, "ruby annotations");
-        }
-        walkMoon(document.body(), marker);
+        int plainLength = MoonChunkParser.parse(html, partLabel == null ? null : markerHtml(partLabel), mode,
+                new MoonChunkParser.Handler() {
+                    @Override
+                    public void startElement(String tag, Element element) {
+                        MoonRender.this.startElement(tag, element);
+                    }
+
+                    @Override
+                    public void endElement(String tag, Element element) {
+                        MoonRender.this.endElement(tag, element);
+                    }
+
+                    @Override
+                    public void characters(String text, int[] stamps) {
+                        MoonRender.this.characters(text, stamps);
+                    }
+
+                    @Override
+                    public void plainOffset(int offset) {
+                        cursor = offset;
+                    }
+
+                    @Override
+                    public void uncertain(String reason) {
+                        markInexact(out.length(), reason);
+                    }
+                });
         // convert(): trailing blanks are deleted.
         int end = out.length();
         while (end > 0 && isEmptyChar(out.charAt(end - 1))) {
             end--;
         }
         delete(end, out.length());
+        cursor = plainLength;
         return result();
     }
 
-    /**
-     * A chunk can start inside a table, list or definition list (Moon+ cuts wherever its rule says). TagSoup opens
-     * the missing container for the first row, cell or item (its schema's parent chain); the HTML parser drops stray
-     * table tags and keeps stray items as they are. The container's opening tag is put back where TagSoup implies
-     * it, so cells, rows and items render as Moon+ renders them. It holds no text, so plain offsets don't move.
-     */
-    static String withImpliedContainers(String html) {
-        record Insert(int at, String tag) {
-        }
-        List<Insert> inserts = new ArrayList<>();
-        for (String[] rule : IMPLIED_CONTAINERS) {
-            Matcher child = Pattern.compile("<(?:" + rule[1] + ")[\\s/>]", Pattern.CASE_INSENSITIVE).matcher(html);
-            if (!child.find()) {
-                continue;
-            }
-            Matcher container = Pattern.compile("<(?:" + rule[0] + ")[\\s/>]", Pattern.CASE_INSENSITIVE).matcher(html);
-            if (!container.find() || container.start() > child.start()) {
-                inserts.add(new Insert(child.start(), "<" + rule[2] + ">"));
-            }
-        }
-        inserts.sort((a, b) -> Integer.compare(b.at(), a.at()));
-        StringBuilder out = new StringBuilder(html);
-        for (Insert insert : inserts) {
-            out.insert(insert.at(), insert.tag());
-        }
-        return out.toString();
-    }
-
-    /** {container start tags, orphan child tags, container TagSoup implies}. */
-    private static final String[][] IMPLIED_CONTAINERS = {
-            {"table", "tr|td|th|tbody|thead|tfoot|caption|colgroup|col", "table"},
-            {"ul|ol|menu|dir", "li", "ul"},
-            {"dl", "dt|dd", "dl"},
-    };
-
-    /** The marker's text: the last text node, inside the marker's {@code <font>}. */
-    private static @Nullable TextNode markerNode(Document document, String label) {
-        TextNode[] last = {null};
-        NodeTraversor.traverse((node, depth) -> {
-            if (node instanceof TextNode text) {
-                last[0] = text;
-            }
-        }, document.body());
-        TextNode text = last[0];
-        if (text != null && text.getWholeText().equals(label) && text.parent() instanceof Element font
-                && font.normalName().equals("font")) {
-            return text;
-        }
-        return null;
-    }
-
-    private static boolean hasRuby(Document document) {
-        return !document.body().select("ruby, rb, rt").isEmpty();
-    }
-
-    private void walkMoon(Element parent, @Nullable TextNode marker) {
-        for (Node child : parent.childNodes()) {
-            if (child instanceof TextNode text) {
-                moonText(text, ChapterText.counted(text) && text != marker);
-            } else if (child instanceof DataNode data) {
-                // A script's text reaches characters() too (TagSoup reads it as CDATA); a style's is ignored there.
-                moonCharacters(data.getWholeData(), parentOf(data));
-            } else if (child instanceof Element element) {
-                String tag = tagName(element);
-                startElement(tag, element);
-                walkMoon(element, marker);
-                endElement(tag, element);
-            }
-        }
-    }
-
-    /** TagSoup's element name: the local name, lower-cased. */
-    private static String tagName(Element element) {
-        String name = element.normalName();
-        int colon = name.indexOf(':');
-        return colon < 0 ? name : name.substring(colon + 1);
-    }
-
-    private void moonText(TextNode node, boolean source) {
-        String data = node.getWholeText();
-        if (data.isEmpty()) {
-            return;
-        }
-        if (!source) {
-            moonCharacters(data, parentOf(node));
-            return;
-        }
-        // cleanHtml, per text node: soft hyphens go; with trimming, so do newline runs at either end.
-        int n = data.length();
-        int first = 0;
-        int last = n;
-        if (mode.trimBlankSpace()) {
-            while (first < n && (data.charAt(first) == '\n' || data.charAt(first) == SOFT_HYPHEN)) {
-                first++;
-            }
-            while (last > first && (data.charAt(last - 1) == '\n' || data.charAt(last - 1) == SOFT_HYPHEN)) {
-                last--;
-            }
-        }
-        StringBuilder kept = new StringBuilder(n);
-        int[] keptStamp = new int[n];
-        int base = cursor;
-        for (int i = first; i < last; i++) {
-            if (data.charAt(i) != SOFT_HYPHEN) {
-                keptStamp[kept.length()] = base + i + 1;
-                kept.append(data.charAt(i));
-            }
-        }
-        cursor = base + n;
-        characters(kept.toString(), keptStamp, parentOf(node));
-    }
-
-    private static @Nullable Element parentOf(Node node) {
-        return node.parent() instanceof Element element ? element : null;
-    }
-
-    /** Text that is Moon+'s alone (a script's, the marker's): no plain offsets. */
-    private void moonCharacters(String data, @Nullable Element parent) {
-        int[] synthetic = new int[data.length()];
-        Arrays.fill(synthetic, -1 - cursor);
-        characters(data, synthetic, parent);
-    }
-
-    /**
-     * {@code HtmlToSpannedConverter.characters}. {@code stamps[i] > 0} is the plain offset just after a plain
-     * character; a negative one, {@code -1 - stamp}, marks Moon+'s own text.
-     */
-    private void characters(String data, int[] stamps, @Nullable Element parent) {
-        if (data.isEmpty() || isIgnorableWhitespace(data, parent)) {
-            return;
-        }
+    /** {@code HtmlToSpannedConverter.characters}; {@code stamps} as {@link MoonChunkParser.Handler#characters}. */
+    private void characters(String data, int[] stamps) {
         if (mediaTagStart != 0 || ignoreStart || displayNoneTag != null) {
             return;
         }
@@ -377,10 +260,14 @@ public final class MoonRender {
         afterDropCap = false;
         for (int i = 0; i < sb.length(); i++) {
             int stamp = sbStamps.get(i);
-            if (stamp >= 0) {
-                appendSource(sb.charAt(i), stamp);
+            if (stamp == MoonChunkParser.NO_PLAIN_TEXT) {
+                appendMoon(sb.charAt(i), cursor);
             } else {
-                appendMoon(sb.charAt(i), -1 - stamp);
+                if (stamp < furthest) {
+                    markInexact(out.length(), "text in a table outside its cells");
+                }
+                furthest = Math.max(furthest, stamp);
+                appendSource(sb.charAt(i), stamp);
             }
         }
         if (tableStart != -1 && tableShape != null) {
@@ -388,21 +275,10 @@ public final class MoonRender {
         }
     }
 
-    /** TagSoup: whitespace-only text where the open element can't hold text never reaches the handler. */
-    private static boolean isIgnorableWhitespace(String data, @Nullable Element parent) {
-        if (parent == null || !Parser.NamespaceHtml.equals(parent.tag().namespace())
-                || !NO_TEXT_CONTENT.contains(tagName(parent))) {
-            return false;
-        }
-        for (int i = 0; i < data.length(); i++) {
-            if (!Character.isWhitespace(data.charAt(i))) {
-                return false;
-            }
-        }
-        return true;
-    }
-
     private void startElement(String tag, Element element) {
+        if (RUBY_TAGS.contains(tag)) {
+            markInexact(0, "ruby annotations");
+        }
         handleStartTag(tag, element);
         if (tag.equals("table")) {
             if (tableLevel == 0) {
@@ -439,9 +315,14 @@ public final class MoonRender {
         }
         MoonCssStyle style = CSS_TAGS.contains(tag) ? startCss(tag, element) : null;
         if (mediaTagStart == -1 && tag.equals("source") && !element.attr("src").isEmpty() && mediaTag != null) {
-            appendMoonText(String.valueOf(OBJECT_REPLACEMENT));
+            appendMedia();
         }
         switch (tag) {
+            case "a" -> {
+                if (!element.hasAttr("href")) {
+                    anchors.add(new OpenSpan(element, out.length()));
+                }
+            }
             case "p" -> {
                 if (!(liStatement && !out.isEmpty() && lastChar() == '\n') && out.length() > tdStart) {
                     handleP(style, false);
@@ -508,7 +389,7 @@ public final class MoonRender {
                 mediaTag = tag;
                 if (!element.attr("src").isEmpty()) {
                     mediaTagStart = 1;
-                    appendMoonText(String.valueOf(OBJECT_REPLACEMENT));
+                    appendMedia();
                 } else {
                     mediaTagStart = -1;
                 }
@@ -623,7 +504,7 @@ public final class MoonRender {
     private MoonCssStyle startCss(String tag, Element element) {
         if ((tag.equals("span") || tag.equals("div")) && element.id().startsWith("page")
                 && element.attr("epub:type").toLowerCase(Locale.ROOT).contains("pagebreak")) {
-            markInexact(out.length(), "an EPUB 3 page break (Moon+ inserts its print page number)");
+            markInexact(out.length(), PAGE_BREAK);
         }
         openTags.add(tag);
         openClasses.add(attribute(element, "class"));
@@ -696,8 +577,8 @@ public final class MoonRender {
 
     /**
      * {@code setFloatQuote}: one or two floated characters at a line's start become a drop cap, which loses the blanks
-     * inside the floated element, and the line breaks and blank text after it. Longer text stays as it is. A floated image does the same when it
-     * has a size and room beside it, so what follows it isn't certain.
+     * inside the floated element, and the line breaks and blank text after it. Longer text stays as it is. A floated
+     * image does the same when it has a size and room beside it, so what follows it isn't certain.
      */
     private void endFloat(int start) {
         int first = start;
@@ -810,10 +691,18 @@ public final class MoonRender {
         return null;
     }
 
+    /** {@code startImg} for {@code <audio>} and {@code <video>}: always on a line of its own. */
+    private void appendMedia() {
+        handleBrSingle();
+        appendMoonText(String.valueOf(OBJECT_REPLACEMENT));
+        handleBr2();
+    }
+
     /** {@code endA}: an empty link without {@code href} whose id starts with "page" gets a print page number. */
     private void endA(Element element) {
-        if (!element.hasAttr("href") && element.id().startsWith("page") && element.text().isEmpty()) {
-            markInexact(out.length(), "an EPUB 3 page break (Moon+ inserts its print page number)");
+        if (!anchors.isEmpty() && anchors.getLast().element() == element
+                && anchors.removeLast().start() == out.length() && element.id().startsWith("page")) {
+            markInexact(out.length(), PAGE_BREAK);
         }
     }
 
@@ -1060,7 +949,8 @@ public final class MoonRender {
             // A plain character read as the s-th has stamp s; one Moon+ inserted after c plain characters, stamp c.
             int[] keys = new int[text.length()];
             for (int i = 0; i < keys.length; i++) {
-                keys[i] = fromSource[i] ? 2 * (stamps[i] - 1) : 2 * stamps[i] - 1;
+                int key = fromSource[i] ? 2 * (stamps[i] - 1) : 2 * stamps[i] - 1;
+                keys[i] = i == 0 ? key : Math.max(key, keys[i - 1]);
             }
             return MoonRendered.withKeys(text, cursor, keys, exact, reason);
         }
@@ -1082,7 +972,7 @@ public final class MoonRender {
         return c == ' ' || c == NO_BREAK_SPACE || c == IDEOGRAPHIC_SPACE || c == '\n';
     }
 
-    private static boolean isEmptyText(CharSequence text) {
+    static boolean isEmptyText(CharSequence text) {
         for (int i = 0; i < text.length(); i++) {
             if (!isEmptyChar(text.charAt(i))) {
                 return false;
