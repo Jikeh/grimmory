@@ -67,12 +67,19 @@ and so does a comparison with no cases (e.g. a samples override holding no match
 | `epub-chapter-map` | `EpubNcxCache` | `MoonChapterMap` | every chapter index, with and without the single-chunk guard; reverse lookups at 0 and around each anchor |
 | `epub-moon-render` | the bridge's `describeMoonSplitMap`, `renderMoonChunk`, `mapSourceOffsetToMoonOffset`, `mapMoonOffsetToSourceOffset` | `MoonSplit.readsyncSplitMap`, `MoonRender` with `Rules.READSYNC` | per spine file: the split map (raw and plain chunk bounds, part labels); per chunk, in four render modes (trimming on/off × indent on/off): the rendered text's length and digest, sampled plain → rendered and rendered → plain offsets |
 
+| `epub-cfi` | the bridge's `generatePointCfi`, `generateRangeCfi`, `resolveCfi` (`lib/cfi.js`), via `reference/harness/cfi_samples.js` | `ChapterCfi`, `EpubCfi` | per spine file, at sampled offsets: the CFI of each and of each range between two neighbours, and the offsets each side reads its own CFIs back as |
+
+`epub-cfi` compares both on the tree readsync uses, an HTML parser's. Grimmory's reader parses most files as XML, so
+production counts in that tree instead (`ReaderText`); it is checked against the reader's own CFIs
+(`ReaderCaptureTest`, captures from `tools/reader-cfi`), and the whole way from a Moon+ position to a CFI and back
+against the device fixtures (`MoonCfiConverterDeviceTest`).
+
 `epub-moon-render` checks the port of readsync's renderer, which shares only its line breaks and text buffer with the
 rules production uses: no differences here says little about real offsets. Production positions use Moon+'s own rules
 (`MoonRender.Rules.MOON`: block elements, tables, lists, images, Moon+'s chunking), where readsync is known to be
 off; those are proven against the device fixtures instead (`MoonChapterTextDeviceTest`), not against readsync.
 
-Tickets 06, 07 (foliate output), 08 (MOBI6 forward only), 13, 16, 19 and 20 each add one.
+Tickets 07 (foliate output), 08 (MOBI6 forward only), 13, 16, 19 and 20 each add one.
 
 **Diagnosing a parser-parity difference**: the digest only says *that* the trees differ. Print both event sequences for
 the spine file and diff them: on the Java side `EpubParserParityComparison.events(MoonHtml.parse(html))`, on the
@@ -93,6 +100,18 @@ device are never "fixed" to match readsync. The comparison declares them and the
 - **Header-less `.an` files** (only deleted-notes records) and **lone `#` columns**: Grimmory parses them,
   readsync can't. Whole case exempt.
 - **Negative `.po` scroll suffix**: Grimmory accepts it, readsync takes digits only. Whole case exempt.
+- **CFIs with an id several elements have**: readsync's CFI library goes to the first of them, whatever the step's
+  number, so it reads its own CFIs back as another place. Java takes the element at the step's number. It also
+  miscounts in a text that the tree has in two pieces (character references moved out of a table). Only offsets read
+  back are exempt: a point's in a file with such ids, a range's only where Java gives the offset the CFI was made for
+  and readsync doesn't.
+- **A point in the blank at the end of a file**: Java goes back to the last character shown. Grimmory's reader finds
+  nothing to scroll to in readsync's CFI and opens the file at its start. Exempt from the last character on, in files
+  that end in a blank.
+- **Not sampled, because readsync never makes them** (`ChapterCfiTest` covers them): a step to an element without an
+  offset, which Grimmory's reader writes, is the first text in or after it (readsync: the start or end of the file); an
+  offset past the end of a text, or a step to nothing, is unresolvable (readsync: some place before it, or an error); a
+  range with an empty part (`/4/2,,/2/1:16`) is read (readsync fails).
 - **MOBI chapter → `filepos`** (for ticket 08's comparison): readsync's `resolve_mobi_chapter_filepos` is off by
   one where front matter precedes the first NCX entry, and `mobi6_chapter_fileposes` uses INDX record order
   instead of the NCX tree in document order (`docs/moon-sync/moon-format-reference.md`, "Differences from

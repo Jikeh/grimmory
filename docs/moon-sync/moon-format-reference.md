@@ -401,6 +401,14 @@ The export also keeps only notes that match Moon+'s current annotation list by (
   `Pi7` (40@0#5578, three files into chapter 40) can't be reached the readsync way.
 - **Chapter 0 can span two files** and stops at a mid-file anchor (Pride and Prejudice). readsync has "content
   before the first navPoint is chapter 0"; this adds that it crosses files and that the anchor splits a file.
+- **CFIs count in the reader's tree**: readsync counts elements as an HTML parser sees a file, but Grimmory's reader
+  gives `application/xhtml+xml` files to an XML parser and only broken ones to the HTML parser. In 26 of 160 books
+  that makes some of readsync's CFIs lead to another paragraph, or nowhere. [checked against the reader's code,
+  `tools/reader-cfi`]
+- **The end of a chapter**: readsync's CFI for a position after a file's last character is in the blank after the last
+  paragraph, where the reader finds nothing to scroll to, so the book opens at the chapter's start. Grimmory uses the
+  end of the last paragraph. It still reads readsync's CFIs of that kind, which can count more blank characters than
+  the reader's tree has.
 - **The `.po` offset isn't always the page's first character** (line spacing 12). readsync treats it as the
   first visible character.
 - **MOBI chapter → `filepos` is off by one** where front matter precedes the first NCX entry: readsync's

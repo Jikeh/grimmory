@@ -1,0 +1,31 @@
+# reader-cfi
+
+Writes down **the CFIs Grimmory's own EPUB reader makes**, so that the Java code that makes and reads them
+(`backend/…/moonsync/position/epub/`: `ReaderText`, `ChapterCfi`) can be checked against the reader and not against
+a second parser. Test-only: nothing here ships in Grimmory's image.
+
+It runs the reader's code from this repo (`frontend/src/assets/foliate`) in headless Chromium, in Docker, on every
+`.epub` of a folder. For each spine file it records the media type the reader ends up with and, for every piece of
+visible text, the CFI of its first character and what is written there.
+
+```
+just reader-cfi fixtures                              # rewrite the committed captures
+just reader-cfi capture /path/to/books /path/to/books # your own books
+```
+
+Rewrite the committed captures (`backend/src/test/resources/moonsync/reader/`, of the EPUBs in `moonsync/books/`)
+when the reader's code or those books change; a difference in them means that the reader now counts differently.
+
+`ReaderCaptureTest` compares every text of every file with what Java makes. It always runs on the committed
+captures; for your own books, set `MOON_READER_CAPTURES` to a folder with the books and their captures side by side
+(as the second command writes them) and run the test. Don't commit captures of books that aren't free: they contain
+some of the text.
+
+## Output
+
+`<book>.json`, one line per spine file in reading order:
+
+- `type`: the media type the file is parsed as: `text/html` when it isn't well-formed XML.
+- `count` and `sha256`: how many texts there are, and a digest of all of them (`<CFI>\t<text>\n`).
+- `texts`: `[index, CFI, first 40 characters]`, all of them up to 40, every hundredth in a longer file, to find
+  where a difference starts.

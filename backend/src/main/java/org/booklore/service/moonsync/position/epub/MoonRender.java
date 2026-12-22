@@ -137,7 +137,7 @@ public final class MoonRender {
     private static final char SOFT_HYPHEN = '\u00AD';
     private static final char IDEOGRAPHIC_SPACE = '\u3000';
     private static final char NO_BREAK_SPACE = '\u00A0';
-    private static final char OBJECT_REPLACEMENT = '\uFFFC';
+    static final char OBJECT_REPLACEMENT = '\uFFFC';
     /** {@code characters}: blank text shorter than this right after a line break is dropped (trimming on). */
     private static final int SHORT_BLANK_TEXT = 5;
     private static final String HR_TEXT = "\u2500\u2500\u2500\n";

@@ -1,0 +1,191 @@
+package org.booklore.service.moonsync.position.epub;
+
+import org.booklore.service.moonsync.position.epub.MoonChapterAssembly.ChapterHtml;
+import org.booklore.service.moonsync.position.epub.MoonChapterText.ChunkPosition;
+import org.booklore.service.moonsync.position.epub.MoonChapterText.SpinePosition;
+
+import java.util.Comparator;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.OptionalInt;
+import java.util.function.Predicate;
+import java.util.stream.IntStream;
+
+/**
+ * Between Moon+'s positions in an EPUB (chapter, split, offset) and the CFIs of Grimmory's reader, both ways.
+ *
+ * <p>A Moon+ position goes through the chapter Moon+ assembled to the same character in a spine file, as Grimmory's
+ * reader has the file ({@link MoonChapterText} over {@link ReaderText}), and from there to its steps
+ * ({@link ChapterCfi}); a CFI goes the same way back. A picture has no character in the file: its place is the text
+ * after it.
+ *
+ * <p>What can't be converted is empty, whatever is wrong with it, and never throws: a caller falls back to the percent
+ * (into Grimmory) or leaves Moon+ alone.
+ *
+ * <p>Grimmory's other CFI code ({@code org.booklore.util.koreader}) stays KOReader's: it converts to KOReader's own
+ * pointers, element by element, and isn't exact to the character
+ * ({@code docs/adr/0001-separate-cfi-code-for-moon-sync.md}).
+ *
+ * <p>Not thread-safe: chapters and files are read on first use and kept.
+ */
+public final class MoonCfiConverter {
+
+    /**
+     * A place in Grimmory's reader: what its EPUB progress is stored as.
+     *
+     * @param href  the spine file's path from the zip root
+     * @param exact false where Moon+'s text isn't certain (see {@link MoonRendered}), so the place may be a bit off
+     */
+    public record ReaderPosition(String cfi, String href, boolean exact) {
+    }
+
+    /** A Moon+ position; {@code exact} as in {@link ReaderPosition}. */
+    public record MoonPoint(int chapter, int split, int offset, boolean exact) {
+    }
+
+    /**
+     * What a CFI covers. The reader's progress is the visible text, from its first character to the one after its last.
+     * For a CFI of one place, both are that place.
+     */
+    public record MoonRange(MoonPoint start, MoonPoint end) {
+    }
+
+    private static final int NO_CHAPTER = -1;
+
+    private final EpubPackage epub;
+    private final MoonRenderMode mode;
+    private final MoonChapterAssembly assembly;
+    private final Map<Integer, Optional<MoonChapterText>> chapters = new HashMap<>();
+    private final Map<Integer, Optional<ReaderText>> files = new HashMap<>();
+
+    public MoonCfiConverter(EpubPackage epub, MoonRenderMode mode) {
+        this.epub = epub;
+        this.mode = mode;
+        this.assembly = MoonChapterAssembly.of(epub);
+    }
+
+    /**
+     * The place in Grimmory's reader of a Moon+ position: the first character shown from there on. An offset past the
+     * chunk's text is the text's end, not exact.
+     */
+    public Optional<ReaderPosition> toCfi(int chapter, int split, int offset) {
+        return chapter(chapter).flatMap(text -> text.toSpine(split, offset)).flatMap(place ->
+                file(place.spineIndex()).flatMap(file -> new ChapterCfi(file.text()).point(place.offset()))
+                        .map(steps -> new ReaderPosition("epubcfi(" + epub.spineCfi(place.spineIndex()) + "!" + steps + ")",
+                                epub.spinePath(place.spineIndex()), place.exact())));
+    }
+
+    /**
+     * The Moon+ positions of a CFI's start and end, if both have one. Several chapters can hold the same text, as Moon+
+     * appends files that no chapter starts in to the last chapter in reading order: the one that starts closest before
+     * the place is meant.
+     */
+    public Optional<MoonRange> toMoon(String cfi) {
+        return toMoon(cfi, NO_CHAPTER);
+    }
+
+    /**
+     * As {@link #toMoon(String)}, but staying in {@code lastChapter} where that has the text too.
+     *
+     * @param lastChapter the chapter of the book's last known Moon+ position
+     */
+    public Optional<MoonRange> toMoon(String cfi, int lastChapter) {
+        return EpubCfi.parse(cfi).flatMap(parsed -> {
+            OptionalInt spineIndex = spineIndex(parsed.spine());
+            if (spineIndex.isEmpty()) {
+                return Optional.empty();
+            }
+            Optional<MoonPoint> start = moonPoint(spineIndex.getAsInt(), parsed.start(), lastChapter);
+            Optional<MoonPoint> end = parsed.range() ? moonPoint(spineIndex.getAsInt(), parsed.end(), lastChapter) : start;
+            return start.flatMap(from -> end.map(to -> new MoonRange(from, to)));
+        });
+    }
+
+    private OptionalInt spineIndex(List<EpubCfi.Step> steps) {
+        StringBuilder path = new StringBuilder();
+        steps.forEach(step -> path.append('/').append(step.index()));
+        return IntStream.range(0, epub.spineLength()).filter(i -> epub.spineCfi(i).contentEquals(path)).findFirst();
+    }
+
+    private Optional<MoonPoint> moonPoint(int spineIndex, List<EpubCfi.Step> steps, int lastChapter) {
+        return file(spineIndex)
+                .flatMap(file -> new ChapterCfi(file.text()).offset(steps))
+                .flatMap(offset -> moonPoint(new SpinePosition(spineIndex, offset, true), lastChapter));
+    }
+
+    private Optional<MoonPoint> moonPoint(SpinePosition place, int lastChapter) {
+        Predicate<Integer> holds = number -> chapter(number).orElseThrow().holds(place.spineIndex(), place.offset());
+        List<Integer> withFile = chaptersWith(place.spineIndex());
+        return Optional.of(lastChapter).filter(withFile::contains).filter(holds)
+                .or(() -> withFile.stream().filter(holds).findFirst())
+                .flatMap(number -> moonPoint(number, place))
+                // The end of a chapter's text, with nothing after it in the file.
+                .or(() -> withFile.stream().flatMap(number -> moonPoint(number, place).stream()).findFirst());
+    }
+
+    private Optional<MoonPoint> moonPoint(int number, SpinePosition place) {
+        MoonChapterText chapter = chapter(number).orElseThrow();
+        return chapter.toMoon(place.spineIndex(), place.offset())
+                .map(at -> new MoonPoint(number, at.split(), pictureBefore(chapter, at, place), at.exact()));
+    }
+
+    /**
+     * A place in the blank text after a picture (a cover page has no other) means the picture, not the text after it,
+     * which can be another page's.
+     */
+    private static int pictureBefore(MoonChapterText chapter, ChunkPosition at, SpinePosition place) {
+        String text = chapter.rendered(at.split()).text();
+        for (int i = at.offset(); i >= 0; i--) {
+            // Of a picture, or of a line break Moon+ added: that of the text after it.
+            int from = chapter.toSpine(at.split(), i).filter(there -> there.spineIndex() == place.spineIndex())
+                    .map(SpinePosition::offset).orElse(Integer.MAX_VALUE);
+            boolean picture = i < text.length() && text.charAt(i) == MoonRender.OBJECT_REPLACEMENT;
+            if (picture && from <= place.offset()) {
+                return i;
+            }
+            if (i < at.offset() && !picture && !Character.isWhitespace(text.charAt(i)) || i == at.offset() && from == place.offset()) {
+                break;
+            }
+        }
+        return at.offset();
+    }
+
+    /** The chapters with text of a spine file, the one that starts last first. */
+    private List<Integer> chaptersWith(int spineIndex) {
+        int count = Math.max(epub.navPoints().map(List::size).orElse(0), epub.spineLength()) + 1;
+        Map<Integer, MappedHtml.Piece> starts = new LinkedHashMap<>();
+        for (int number = 0; number < count; number++) {
+            List<MappedHtml.Piece> pieces = assembly.chapter(number).map(ChapterHtml::pieces).orElse(List.of())
+                    .stream().filter(piece -> !piece.synthetic()).toList();
+            if (pieces.stream().anyMatch(piece -> piece.spineIndex() == spineIndex) && chapter(number).isPresent()) {
+                starts.put(number, pieces.getFirst());
+            }
+        }
+        Comparator<MappedHtml.Piece> readingOrder = Comparator.comparingInt(MappedHtml.Piece::spineIndex)
+                .thenComparingInt(MappedHtml.Piece::sourceStart);
+        return starts.entrySet().stream().sorted(Map.Entry.comparingByValue(readingOrder.reversed())).map(Map.Entry::getKey).toList();
+    }
+
+    private Optional<MoonChapterText> chapter(int number) {
+        return chapters.computeIfAbsent(number, n -> assembly.chapter(n).flatMap(chapter -> {
+            try {
+                return Optional.of(MoonChapterText.of(chapter, epub, mode, i -> file(i).orElseThrow().written()));
+            } catch (IllegalArgumentException | EpubContentException e) {
+                return Optional.empty(); // Moon+ would fail to split it
+            }
+        }));
+    }
+
+    private Optional<ReaderText> file(int spineIndex) {
+        return files.computeIfAbsent(spineIndex, i -> {
+            try {
+                return Optional.of(ReaderText.of(epub.spineContent(i), epub.spineMediaType(i).orElse(null)));
+            } catch (EpubContentException e) {
+                return Optional.empty();
+            }
+        });
+    }
+}

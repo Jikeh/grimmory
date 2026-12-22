@@ -121,6 +121,34 @@ class EpubComparisonsTest {
     }
 
     @Test
+    void cfisAreMadeAndResolvedAtEverySampleOfEveryFile() {
+        JsonNode files = new EpubCfiComparison().run(edgeCases()).get("files");
+        assertThat(files).hasSize(17);
+        JsonNode file = files.get(9); // two paragraphs
+        int length = file.get("length").asInt();
+        assertThat(file.get("points")).hasSize(EpubMoonRenderComparison.samples(length).size());
+        assertThat(file.get("ranges")).hasSize(file.get("points").size() - 1);
+        for (JsonNode range : file.get("ranges")) {
+            assertThat(range.get(2).asString()).startsWith("epubcfi(/6/20!/4").contains(",");
+            assertThat(range.get(3).asInt()).isEqualTo(range.get(0).asInt());
+            assertThat(range.get(4).asInt()).isEqualTo(Math.min(range.get(1).asInt(), length));
+        }
+        assertThat(new EpubCfiComparison().run(notABook()).has(JsonDiff.ERROR)).isTrue();
+    }
+
+    @Test
+    void ofTheCfisOnlyWhatReadsyncHasWrongIsLeftOut() {
+        JsonNode reference = JSON.readTree("""
+                {"files": [{"length": 9, "shownLength": 7, "duplicateIds": ["a"],
+                  "points": [[1, "epubcfi(/6/2!/4[a]/1:1)", 0], [6, "epubcfi(/6/2!/4/1:6)", 6], [7, "epubcfi(/6/2!/4/3:0)", 7]],
+                  "ranges": [[1, 6, "x", 0, 6], [6, 14, "x", 5, 8]]}]}""");
+        JsonNode java = JSON.readTree("""
+                {"files": [{"ranges": [[1, 6, "x", 1, 5], [6, 14, "x", 4, 9]]}]}""");
+        assertThat(new EpubCfiComparison().ignoredFields(edgeCases(), reference, java)).containsOnlyKeys(
+                "/files/0/points/0/2", "/files/0/points/2/1", "/files/0/points/2/2", "/files/0/ranges/0/3", "/files/0/ranges/1/4");
+    }
+
+    @Test
     void moonRenderCoversEveryChunkInEveryMode() {
         JsonNode out = new EpubMoonRenderComparison().run(edgeCases());
         assertThat(out.get("files")).hasSize(17);

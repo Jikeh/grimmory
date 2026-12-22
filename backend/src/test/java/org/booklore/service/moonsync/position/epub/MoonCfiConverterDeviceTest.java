@@ -1,0 +1,137 @@
+package org.booklore.service.moonsync.position.epub;
+
+import org.booklore.service.moonsync.position.epub.MoonCfiConverter.MoonPoint;
+import org.booklore.service.moonsync.position.epub.MoonCfiConverter.ReaderPosition;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
+import tools.jackson.databind.JsonNode;
+
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.stream.IntStream;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assumptions.assumeThat;
+
+/**
+ * Every position captured on a real phone (ticket 00b's fixtures) as a CFI of Grimmory's reader: it leads to the text
+ * Moon+ showed there, in the tree the reader has ({@link ReaderCaptureTest} checks that tree against the reader), and
+ * back to the same Moon+ position. Books that aren't committed run when {@code MOON_LOCAL_BOOKS} holds them.
+ */
+class MoonCfiConverterDeviceTest {
+
+    private record Position(String id, int chapter, int split, int offset, String text) {
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"pride-and-prejudice", "ulysses", "pinocchio"})
+    void everyCapturedPositionConvertsToItsTextAndBack(String fixtureName) {
+        Device device = Device.open(fixtureName);
+        List<String> failures = new ArrayList<>();
+        List<Position> positions = positions(device.fixture);
+        for (Position position : positions) {
+            String problem = device.problemWith(position);
+            if (problem != null) {
+                failures.add(position.id() + ": " + problem);
+            }
+        }
+        assertThat(failures).as("%d positions", positions.size()).isEmpty();
+        assertThat(positions).isNotEmpty();
+    }
+
+    /** The spec's "Device findings": found on the same phone before the fixtures were captured. */
+    @Test
+    void theSpecsDevicePositionsConvertToTheirPassagesAndBack() {
+        Device device = Device.open("pride-and-prejudice");
+        assertThat(List.of(
+                new Position("ch. 2, 396", 2, 0, 396, "I hope Mr. Bingley will like it, Lizzy."),
+                new Position("ch. 2, 1346", 2, 0, 1346, "To-morrow fortnight."),
+                new Position("ch. 1, 1919", 1, 0, 1919, "any of them, Mr. Bingle"),
+                new Position("ch. 1, 1762", 1, 0, 1762, "\"I see no occasion for that")))
+                .allSatisfy(position -> assertThat(device.problemWith(position)).as(position.id()).isNull());
+    }
+
+    private static List<Position> positions(JsonNode fixture) {
+        List<Position> positions = new ArrayList<>();
+        for (JsonNode capture : fixture.get("captures")) {
+            JsonNode parsed = capture.get("parsed");
+            String kind = capture.get("kind").asString();
+            if (kind.equals("po") || kind.equals("probe")) {
+                positions.add(new Position(capture.get("id").asString(), parsed.get("chapter").asInt(), parsed.get("split").asInt(),
+                        parsed.get(kind.equals("po") ? "offset" : "position").asInt(),
+                        kind.equals("po") ? "" : capture.get("text").asString().replace("<BR>", " ")));
+            }
+        }
+        return positions;
+    }
+
+    private static final class Device {
+
+        private final JsonNode fixture;
+        private final EpubPackage epub;
+        private final MoonCfiConverter converter;
+
+        private Device(JsonNode fixture, EpubPackage epub) {
+            this.fixture = fixture;
+            this.epub = epub;
+            this.converter = new MoonCfiConverter(epub, MoonRenderMode.DEFAULT);
+        }
+
+        static Device open(String name) {
+            JsonNode fixture = TestEpubs.deviceFixture(name);
+            Path book = TestEpubs.deviceBook(fixture).orElse(null);
+            assumeThat(book).as("%s (not committed; set MOON_LOCAL_BOOKS to a folder holding it)",
+                    fixture.at("/book/moonFileName").asString()).isNotNull();
+            return new Device(fixture, EpubPackage.read(book));
+        }
+
+        String problemWith(Position position) {
+            ReaderPosition reader = converter.toCfi(position.chapter(), position.split(), position.offset()).orElse(null);
+            if (reader == null) {
+                return "unresolvable";
+            }
+            MoonRendered moon = MoonChapterText.of(MoonChapterAssembly.of(epub).chapter(position.chapter()).orElseThrow(), epub,
+                    MoonRenderMode.DEFAULT).rendered(position.split());
+            boolean exact = position.offset() <= moon.exactLength();
+            if (reader.exact() != exact) {
+                return reader + ", but exact is " + exact;
+            }
+            if (!exact) {
+                return null; // past a table Moon+ pads to its font's widths: the place is only near
+            }
+            String text = textAt(reader);
+            // Moon+'s own text from there on: what the probe or the page starts with.
+            String shown = moon.text().substring(Math.min(position.offset(), moon.text().length()));
+            String expected = visible(position.text().isEmpty() ? shown.substring(0, Math.min(30, shown.length())) : position.text());
+            boolean picture = shown.startsWith("\uFFFC"); // a CFI has no character for it: the place is right behind it
+            if (!picture && !visible(text).startsWith(expected)) {
+                return reader.cfi() + " holds '" + text.substring(0, Math.min(40, text.length())) + "', not '" + expected + "'";
+            }
+            MoonPoint back = converter.toMoon(reader.cfi(), position.chapter()).map(MoonCfiConverter.MoonRange::start).orElse(null);
+            // A CFI starts on a character a reader shows, so a line break or blank at the position is passed over.
+            int offset = position.offset() + (int) IntStream.range(0, shown.length()).takeWhile(i -> isBlank(shown.charAt(i))).count();
+            MoonPoint there = new MoonPoint(position.chapter(), position.split(), offset, true);
+            return there.equals(back) ? null : reader.cfi() + " is " + back + ", not " + there;
+        }
+
+        private String textAt(ReaderPosition reader) {
+            int spine = IntStream.range(0, epub.spineLength()).filter(i -> epub.spinePath(i).equals(reader.href())).findFirst().orElseThrow();
+            ChapterText text = ReaderText.of(epub.spineContent(spine), epub.spineMediaType(spine).orElse(null)).text();
+            int offset = new ChapterCfi(text).offset(EpubCfi.parse(reader.cfi()).orElseThrow().start()).orElseThrow();
+            StringBuilder all = new StringBuilder();
+            text.segments().forEach(segment -> all.append(segment.node().getWholeText()));
+            return all.substring(offset);
+        }
+
+        private static boolean isBlank(char c) {
+            return Character.isWhitespace(c) || c == '\u00A0';
+        }
+
+        /** Without blanks (Moon+ breaks lines where the file has none) and characters neither shows. */
+        private static String visible(String text) {
+            return text.replaceAll("[\\s\u00A0\uFEFF\u200A\u200B\u00AD\uFFFC]", "");
+        }
+    }
+}

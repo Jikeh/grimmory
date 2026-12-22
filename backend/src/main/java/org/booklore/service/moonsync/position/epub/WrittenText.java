@@ -41,11 +41,17 @@ final class WrittenText {
     /** By start, without the text jsoup gives no place (it can't be found again in another HTML). */
     private final NavigableMap<Integer, Stretch> stretches = new TreeMap<>();
 
+    /** The plain text of the tree {@link MoonHtml} makes of {@code raw}. */
     WrittenText(String raw) {
+        this(raw, MoonHtml.textRuns(raw));
+    }
+
+    /** @param runs another parser's text of {@code raw}, in its order */
+    WrittenText(String raw, List<MoonHtml.TextRun> runs) {
         this.windowsLineEnds = IntStream.range(0, raw.length() - 1).filter(i -> raw.startsWith("\r\n", i)).toArray();
         this.html = MoonHtml.normalizeNewlines(raw);
         StringBuilder plain = new StringBuilder();
-        for (MoonHtml.TextRun run : MoonHtml.textRuns(raw)) {
+        for (MoonHtml.TextRun run : runs) {
             if (run.start() >= 0) {
                 stretches.putIfAbsent(run.start(), new Stretch(run, plain.length()));
             }

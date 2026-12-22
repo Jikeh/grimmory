@@ -1,0 +1,252 @@
+package org.booklore.service.moonsync.position.epub;
+
+import org.booklore.service.moonsync.position.epub.MoonCfiConverter.MoonPoint;
+import org.booklore.service.moonsync.position.epub.MoonCfiConverter.MoonRange;
+import org.booklore.service.moonsync.position.epub.MoonCfiConverter.ReaderPosition;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.NullAndEmptySource;
+import org.junit.jupiter.params.provider.ValueSource;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
+
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.stream.Collectors;
+import java.util.stream.IntStream;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assumptions.assumeThat;
+
+/**
+ * Moon+ positions ↔ the reader's CFIs on small books. Ports the CFI cases of readsync's
+ * {@code test_grimmory_epub_cfi.py}, {@code test_moon_grimmory_progress_interop.py},
+ * {@code test_moon_grimmory_grimmory_write_interop.py} and {@code test_grimmory_moon_forward_resolution_fixture.py};
+ * what those test besides (the HTTP calls, PDF pages, device ids, the percent) isn't this library's.
+ */
+class MoonCfiConverterTest {
+
+    @TempDir
+    Path dir;
+
+    private static String page(String body) {
+        return "<html xmlns=\"http://www.w3.org/1999/xhtml\"><head><title>t</title></head><body>" + body + "</body></html>";
+    }
+
+    private MoonCfiConverter book(Map<String, String> files) {
+        return new MoonCfiConverter(EpubPackage.read(TestEpubs.epub(dir, TestEpubs.opf(false, files.keySet().toArray(String[]::new)),
+                null, files)), MoonRenderMode.DEFAULT);
+    }
+
+    private MoonCfiConverter book(Map<String, String> files, String navPoints) {
+        return new MoonCfiConverter(EpubPackage.read(TestEpubs.epub(dir, TestEpubs.opf(true, files.keySet().toArray(String[]::new)),
+                TestEpubs.ncx(navPoints), files)), MoonRenderMode.DEFAULT);
+    }
+
+    private MoonCfiConverter helloWorld() {
+        return book(Map.of("text/chapter1.xhtml", page("<p>Hello world.</p>")));
+    }
+
+    private static MoonRange at(int chapter, int split, int offset) {
+        MoonPoint point = new MoonPoint(chapter, split, offset, true);
+        return new MoonRange(point, point);
+    }
+
+    // ---- test_grimmory_epub_cfi.py ----
+
+    @Test
+    void aPositionBecomesACfiAndThePathOfItsFileInTheZip() {
+        assertThat(helloWorld().toCfi(0, 0, 6)).contains(new ReaderPosition("epubcfi(/6/2!/4/2/1:6)", "OEBPS/text/chapter1.xhtml", true));
+        assertThat(helloWorld().toMoon("epubcfi(/6/2!/4/2/1:6)")).contains(at(0, 0, 6));
+    }
+
+    @Test
+    void aChunkOrChapterTheBookDoesNotHaveIsUnresolvable() {
+        assertThat(helloWorld().toCfi(0, 1, 6)).isEmpty();
+        assertThat(helloWorld().toCfi(1, 0, 6)).isEmpty();
+        assertThat(helloWorld().toCfi(-1, 0, 6)).isEmpty();
+        assertThat(helloWorld().toCfi(0, -1, 6)).isEmpty();
+        assertThat(helloWorld().toCfi(0, 0, -1)).isEmpty();
+    }
+
+    /** In readsync, a book that can't be downloaded; here, a file its zip doesn't have. */
+    @Test
+    void aFileThatCannotBeReadIsUnresolvable() {
+        EpubPackage epub = EpubPackage.read(TestEpubs.epub(dir, TestEpubs.opf(false, "a.xhtml", "gone.xhtml"), null,
+                Map.of("a.xhtml", page("<p>one</p>"))));
+        MoonCfiConverter converter = new MoonCfiConverter(epub, MoonRenderMode.DEFAULT);
+        assertThat(converter.toCfi(1, 0, 0)).isEmpty();
+        assertThat(converter.toMoon("epubcfi(/6/4!/4/2/1:0)")).isEmpty();
+    }
+
+    /** Adapted, as in {@link MoonChapterTextTest}: Moon+ renders the chapter on its own, so its offset 5 is the file's 19. */
+    @Test
+    void aMergedChaptersOffsetCountsFromItsOwnStart() {
+        MoonCfiConverter converter = book(Map.of("text/chapter1.xhtml",
+                        page("<p>Part one text.</p><h2 id=\"part2\">Part two</h2><p>Part two text.</p>")),
+                TestEpubs.navPoint("1", "One", "text/chapter1.xhtml") + TestEpubs.navPoint("2", "Two", "text/chapter1.xhtml#part2"));
+        ReaderPosition position = converter.toCfi(1, 0, 5).orElseThrow();
+        assertThat(position).isEqualTo(new ReaderPosition("epubcfi(/6/2!/4/4[part2]/1:5)", "OEBPS/text/chapter1.xhtml", true));
+        assertThat(converter.toMoon(position.cfi())).contains(at(1, 0, 5));
+        assertThat(converter.toMoon("epubcfi(/6/2!/4/2/1:5)")).contains(at(0, 0, 5));
+        assertThat(converter.toMoon("epubcfi(/6/2!/4/4[part2])")).as("where one ends and the next starts").contains(at(1, 0, 0));
+    }
+
+    /** The reader opens a CFI in the blank after the last paragraph at the start of the file. */
+    @Test
+    void theEndOfAChapterIsAfterItsLastCharacter() {
+        MoonCfiConverter converter = book(Map.of("a.xhtml", page("<p>one</p>\n<p>two</p>\n\n")));
+        for (int offset : new int[]{7, 8, 99}) {
+            assertThat(converter.toCfi(0, 0, offset).orElseThrow().cfi()).isEqualTo("epubcfi(/6/2!/4/4/1:3)");
+        }
+        assertThat(converter.toMoon("epubcfi(/6/2!/4/4/1:3)")).contains(at(0, 0, 7));
+        assertThat(converter.toMoon("epubcfi(/6/2!/4/5:4)")).as("as readsync wrote it").contains(at(0, 0, 7));
+    }
+
+    // ---- test_moon_grimmory_progress_interop.py, test_moon_grimmory_grimmory_write_interop.py ----
+
+    private static String longPage() {
+        return page(IntStream.range(0, 2500).mapToObj("<p>Paragraph %d of a file Moon+ cuts in chunks.</p>"::formatted)
+                .collect(Collectors.joining()));
+    }
+
+    @Test
+    void aPositionInALaterChunkCountsFromTheChunksStart() {
+        MoonCfiConverter converter = book(Map.of("a.xhtml", longPage()));
+        ReaderPosition start = converter.toCfi(0, 1, 0).orElseThrow();
+        assertThat(start.cfi()).matches("epubcfi\\(/6/2!/4/\\d{4}/1:0\\)");
+        assertThat(converter.toMoon(start.cfi())).as("the first chunk's end is the second one's start").contains(at(0, 1, 0));
+        assertThat(converter.toMoon(converter.toCfi(0, 1, 123).orElseThrow().cfi())).contains(at(0, 1, 123));
+    }
+
+    @Test
+    void aRangeGivesBothItsEndsAlsoAcrossChunks() {
+        MoonCfiConverter converter = book(Map.of("a.xhtml", longPage()));
+        String second = converter.toCfi(0, 1, 7).orElseThrow().cfi().replaceAll("epubcfi\\(/6/2!/4(.*)\\)", "$1");
+        assertThat(converter.toMoon("epubcfi(/6/2!/4,/2/1:3," + second + ")"))
+                .contains(new MoonRange(new MoonPoint(0, 0, 3, true), new MoonPoint(0, 1, 7, true)));
+        assertThat(converter.toMoon("epubcfi(/6/2!/4,/2/1:3,/9998/1:0)")).as("one end leads nowhere").isEmpty();
+    }
+
+    /**
+     * Nine real highlights whose Moon+ position and Grimmory CFI are both known. Without trimming, a heading's margin
+     * makes Moon+'s offsets uncertain in general, so they aren't called exact.
+     */
+    @Test
+    void theNineRealPairsConvertToEachOther() throws IOException {
+        Path pairs = TestEpubs.readsyncFixture("1984_annotation_pairs.json").orElse(null);
+        assumeThat(pairs).as("readsync's fixtures (set MOON_READSYNC_FIXTURES)").isNotNull();
+        MoonCfiConverter converter = new MoonCfiConverter(EpubPackage.read(TestEpubs.readsyncFixture("1984.epub").orElseThrow()),
+                new MoonRenderMode(false, false));
+        int checked = 0;
+        for (JsonNode pair : JsonMapper.builder().build().readTree(Files.readString(pairs)).get("pairs")) {
+            String cfi = pair.get("grimmory_cfi").asString();
+            int split = pair.get("sub_index").asInt();
+            int chapter = pair.get("chapter_index").asInt();
+            int start = pair.get("start_offset").asInt();
+            // A line break Moon+ inserted has no place in the file: the next character is the nearest one.
+            int shown = start;
+            for (String text = pair.get("moon_text").asString(); text.startsWith("<BR>"); text = text.substring(4)) {
+                shown++;
+            }
+            MoonRange range = converter.toMoon(cfi).orElseThrow();
+            assertThat(range.start()).as(cfi).isEqualTo(new MoonPoint(chapter, split, shown, false));
+            assertThat(converter.toMoon(converter.toCfi(chapter, split, start).orElseThrow().cfi()).orElseThrow().start())
+                    .as(cfi).isEqualTo(range.start());
+            checked++;
+        }
+        assertThat(checked).isEqualTo(9);
+    }
+
+    // ---- Beyond readsync ----
+
+    @Test
+    void cfisCountInTheReadersTree() {
+        MoonCfiConverter converter = book(Map.of("a.xhtml", page("<p>one <a id=\"x\"/>two</p><table><tr><td>cell</td></tr></table>")));
+        assertThat(converter.toCfi(0, 0, 4).orElseThrow().cfi()).isEqualTo("epubcfi(/6/2!/4/2/3:0)");
+        assertThat(converter.toMoon("epubcfi(/6/2!/4/2/3:0)")).contains(at(0, 0, 4));
+        assertThat(converter.toMoon("epubcfi(/6/2!/4/4/2/2/1:0)").orElseThrow().start().offset()).isGreaterThan(7);
+    }
+
+    @Test
+    void anElementsPlaceIsItsFirstText() {
+        MoonCfiConverter converter = book(Map.of("a.xhtml", page("<p>one</p><p>two</p><p>three</p>")));
+        MoonRange range = converter.toMoon("epubcfi(/6/2!/4,/4,/6)").orElseThrow();
+        assertThat(range).isEqualTo(new MoonRange(at(0, 0, 4).start(), at(0, 0, 8).start())); // "one\ntwo\nthree"
+    }
+
+    @Test
+    void aPictureWithoutTextAroundItKeepsItsPlace() {
+        Map<String, String> files = new LinkedHashMap<>();
+        files.put("cover.xhtml", page("\n<div>\n<img src=\"cover.png\"/>\n</div>\n"));
+        files.put("one.xhtml", page("<p>" + "Contents, long enough to be front matter. ".repeat(4) + "</p>"));
+        files.put("two.xhtml", page("<p>Chapter one.</p>"));
+        MoonCfiConverter converter = book(files, TestEpubs.navPoint("1", "One", "two.xhtml") + TestEpubs.navPoint("2", "Again", "two.xhtml"));
+        ReaderPosition cover = converter.toCfi(0, 0, 0).orElseThrow();
+        assertThat(cover.href()).isEqualTo("OEBPS/cover.xhtml");
+        MoonPoint back = converter.toMoon(cover.cfi()).orElseThrow().start();
+        assertThat(back).isEqualTo(new MoonPoint(0, 0, 0, false)); // the picture's size, so its line, isn't known
+        assertThat(converter.toMoon("epubcfi(/6/4!/4/2/1:0)").orElseThrow().start().offset()).isGreaterThan(0);
+    }
+
+    @Test
+    void frontMatterIsChapterZeroAndAFileNoChapterStartsInBelongsToTheOneBefore() {
+        Map<String, String> files = new LinkedHashMap<>();
+        files.put("cover.xhtml", page("<p>" + "Front matter that is long enough to be shown. ".repeat(4) + "</p>"));
+        files.put("one.xhtml", page("<p>Chapter one.</p>"));
+        files.put("more.xhtml", page("<p>" + "More of chapter one. ".repeat(10) + "</p>"));
+        files.put("two.xhtml", page("<p>Chapter two.</p>"));
+        MoonCfiConverter converter = book(files, TestEpubs.navPoint("1", "One", "one.xhtml") + TestEpubs.navPoint("2", "Two", "two.xhtml"));
+        assertThat(converter.toMoon("epubcfi(/6/2!/4/2/1:6)")).contains(at(0, 0, 6));
+        MoonPoint more = converter.toMoon("epubcfi(/6/6!/4/2/1:5)").orElseThrow().start();
+        assertThat(more.chapter()).isEqualTo(1);
+        assertThat(converter.toCfi(1, 0, more.offset())).contains(new ReaderPosition("epubcfi(/6/6!/4/2/1:5)", "OEBPS/more.xhtml", true));
+        assertThat(converter.toMoon("epubcfi(/6/8!/4/2/1:0)")).contains(at(2, 0, 0));
+    }
+
+    @Test
+    void anOffsetPastTheTextIsItsEndButNotExact() {
+        assertThat(helloWorld().toCfi(0, 0, 500)).contains(new ReaderPosition("epubcfi(/6/2!/4/2/1:12)", "OEBPS/text/chapter1.xhtml", false));
+    }
+
+    /** The reader counts every element of the package document and of its spine, and writes their ids. */
+    @Test
+    void theStepsToTheFileAreThePackageDocumentsOwn() {
+        String opf = """
+                <package xmlns="http://www.idpf.org/2007/opf" version="3.0"><metadata/><manifest>
+                <item id="f0" href="a.xhtml" media-type="application/xhtml+xml"/><item id="f1" href="b.xhtml" media-type="application/xhtml+xml"/>
+                </manifest><collection/><spine id="s"><itemref idref="f0"/><itemref/><itemref id="second" idref="f1"/></spine></package>
+                """;
+        EpubPackage epub = EpubPackage.read(TestEpubs.epub(dir, opf, null, Map.of("a.xhtml", page("<p>one</p>"), "b.xhtml", page("<p>two</p>"))));
+        MoonCfiConverter converter = new MoonCfiConverter(epub, MoonRenderMode.DEFAULT);
+        assertThat(converter.toCfi(1, 0, 0).orElseThrow().cfi()).isEqualTo("epubcfi(/8/6!/4/2/1:0)");
+        assertThat(converter.toMoon("epubcfi(/8[s]/6[second]!/4/2/1:1)")).contains(at(1, 0, 1));
+        assertThat(converter.toMoon("epubcfi(/6/4!/4/2/1:1)")).isEmpty();
+    }
+
+    @ParameterizedTest
+    @NullAndEmptySource
+    @ValueSource(strings = {"1738611943423*0@0#6:50%", "epubcfi(/6/2!/4/2/1:13)", "epubcfi(/6/4!/4/2/1:0)", "epubcfi(/6/3!/4/2/1:0)",
+            "epubcfi(!/4/2/1:0)", "epubcfi(/6/2!/4/40/1:0)", "epubcfi(/6/2)"})
+    void aCfiThatIsNotOfThisBookIsUnresolvable(String cfi) {
+        assertThat(helloWorld().toMoon(cfi)).isEmpty();
+    }
+
+    /** Moon+ shows the book's text another way than this library knows: nothing is guessed. */
+    @ParameterizedTest
+    @CsvSource({"0", "1"})
+    void aFileWithoutTextIsUnresolvable(int chapter) {
+        MoonCfiConverter converter = book(new LinkedHashMap<>(Map.of("a.xhtml", page("<img src=\"a.png\"/>"))));
+        assertThat(converter.toCfi(chapter, 0, 0)).isEmpty();
+        List<MoonRange> found = new ArrayList<>();
+        converter.toMoon("epubcfi(/6/2!/4/2)").ifPresent(found::add);
+        assertThat(found).allMatch(range -> range.start().chapter() == 0);
+    }
+}

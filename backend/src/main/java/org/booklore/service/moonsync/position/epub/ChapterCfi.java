@@ -1,0 +1,233 @@
+package org.booklore.service.moonsync.position.epub;
+
+import org.booklore.service.moonsync.position.epub.ChapterText.Segment;
+import org.booklore.service.moonsync.position.epub.EpubCfi.Step;
+import org.jsoup.nodes.Document;
+import org.jsoup.nodes.Element;
+import org.jsoup.nodes.Node;
+import org.jsoup.nodes.TextNode;
+import org.jspecify.annotations.Nullable;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Optional;
+
+/**
+ * EPUB CFIs of one spine file: between an offset in its text ({@link ChapterText}) and the steps to that character in
+ * the same tree. A port of readsync's {@code cfi_bridge/lib/cfi.js}, which the differential harness compares it
+ * against ({@code epub-cfi}).
+ *
+ * <p>The steps depend on the tree, so for Grimmory's reader it has to be the reader's ({@link ReaderText}).
+ *
+ * <p>Three things differ from readsync, which is wrong there:
+ * <ul>
+ *   <li>A point in the blank after a file's last paragraph is the end of that paragraph. Grimmory's reader finds
+ *       nothing to scroll to in readsync's CFI and opens the file at its start.</li>
+ *   <li>A step to an element ({@code /4/20}, as Grimmory's reader ends a range when the page ends between two
+ *       paragraphs) is the first text in it or after it. readsync gives the start of the file, or its end for a file's
+ *       first element.</li>
+ *   <li>An offset past the end of the text it is in, or a step to nothing, addresses nothing. readsync gives some place
+ *       before it, or fails, depending on what follows. A blank text has no such end: the CFIs readsync wrote for the end
+ *       of a file count the blank after {@code </body>} too, which only an HTML parser moves into the body.</li>
+ * </ul>
+ */
+public final class ChapterCfi {
+
+    private final ChapterText text;
+
+    public ChapterCfi(ChapterText text) {
+        this.text = text;
+    }
+
+    /**
+     * The steps to the first character at or after {@code offset} that a reader shows: the whitespace between two
+     * paragraphs is text too, and Grimmory's reader opens a CFI in there at the start of the file. A blank inside a
+     * paragraph stays. Where nothing is shown from there on, it is the end of the last text shown. Empty for a file
+     * without text.
+     */
+    public Optional<String> point(int offset) {
+        return Optional.ofNullable(shownFrom(offset)).map(Place::path);
+    }
+
+    /**
+     * The steps of a range: those both ends share, then each end's own ({@code /4/2,/1:0,/3:12}). Its end is the offset
+     * after its last character. Empty for a file without text, or an end before the start.
+     */
+    public Optional<String> range(int start, int end) {
+        Place from = place(start);
+        Place to = place(end);
+        if (from == null || to == null || end < start) {
+            return Optional.empty();
+        }
+        String shared = path(commonParent(from.node(), to.node()));
+        return Optional.of(shared + "," + from.path().substring(shared.length()) + "," + to.path().substring(shared.length()));
+    }
+
+    /** The offset of the place {@code steps} lead to; empty when they lead nowhere. */
+    public Optional<Integer> offset(List<Step> steps) {
+        Element root = text.document().firstElementChild();
+        if (root == null || steps.isEmpty()) {
+            return Optional.empty();
+        }
+        Element parent = root;
+        for (Step step : steps.subList(0, steps.size() - 1)) {
+            parent = step.element() ? element(parent, step) : null;
+            if (parent == null) {
+                return Optional.empty();
+            }
+        }
+        Step last = steps.getLast();
+        return last.element() ? elementOffset(parent, last) : characterOffset(parent, last);
+    }
+
+    // ---- Offset to steps ----
+
+    private record Place(TextNode node, int offset) {
+
+        String path() {
+            int before = offset;
+            for (Node sibling = node.previousSibling(); sibling != null && !(sibling instanceof Element); sibling = sibling.previousSibling()) {
+                before += sibling instanceof TextNode earlier ? earlier.getWholeText().length() : 0;
+            }
+            return ChapterCfi.path((Element) node.parent()) + "/" + (2 * elementsBefore(node) + 1) + ":" + before;
+        }
+    }
+
+    private static String path(Element element) {
+        StringBuilder path = new StringBuilder();
+        for (Element step = element; !(step.parent() instanceof Document); step = step.parent()) {
+            String id = step.id().isEmpty() ? "" : "[" + EpubCfi.escape(step.id()) + "]";
+            path.insert(0, "/" + 2 * (elementsBefore(step) + 1) + id);
+        }
+        return path.toString();
+    }
+
+    private static int elementsBefore(Node node) {
+        int count = 0;
+        for (Node sibling = node.previousSibling(); sibling != null; sibling = sibling.previousSibling()) {
+            count += sibling instanceof Element ? 1 : 0;
+        }
+        return count;
+    }
+
+    private static Element commonParent(TextNode a, TextNode b) {
+        List<Element> ofA = new ArrayList<>(((Element) a.parent()).parents());
+        ofA.addFirst((Element) a.parent());
+        Element common = (Element) b.parent();
+        while (!ofA.contains(common)) { // Element.equals is identity
+            common = common.parent();
+        }
+        return common;
+    }
+
+    private @Nullable Place shownFrom(int offset) {
+        int from = offset;
+        for (Segment segment : text.segments()) {
+            if (from < segment.end() && from >= 0) {
+                int local = Math.max(0, from - segment.start());
+                int shown = firstNonBlank(segment.node().getWholeText(), local);
+                if (shown >= 0) {
+                    return new Place(segment.node(), from == offset ? local : shown);
+                }
+                from = segment.end();
+            }
+        }
+        return offset < 0 ? null : lastShown().orElseGet(() -> place(offset));
+    }
+
+    /** After the last character a reader shows; empty when it shows none. */
+    private Optional<Place> lastShown() {
+        for (Segment segment : text.segments().reversed()) {
+            String written = segment.node().getWholeText();
+            for (int end = written.length(); end > 0; end--) {
+                if (!isJavaScriptSpace(written.charAt(end - 1))) {
+                    return Optional.of(new Place(segment.node(), end));
+                }
+            }
+        }
+        return Optional.empty();
+    }
+
+    private static int firstNonBlank(String text, int from) {
+        for (int i = from; i < text.length(); i++) {
+            if (!isJavaScriptSpace(text.charAt(i))) {
+                return i;
+            }
+        }
+        return -1;
+    }
+
+    /** JavaScript's {@code \s}: a no-break space is one. */
+    private static boolean isJavaScriptSpace(char c) {
+        return c >= '\t' && c <= '\r' || c == '\u00A0' || c == '\uFEFF' || c == '\u2028' || c == '\u2029'
+                || Character.getType(c) == Character.SPACE_SEPARATOR;
+    }
+
+    /** The character at an offset, between two texts the later one's first; the text's end from there on. */
+    private @Nullable Place place(int offset) {
+        List<Segment> segments = text.segments();
+        if (offset < 0 || segments.isEmpty()) {
+            return null;
+        }
+        Segment last = segments.getLast();
+        return segments.stream().filter(segment -> offset < segment.end()).findFirst()
+                .map(segment -> new Place(segment.node(), offset - segment.start()))
+                .orElseGet(() -> new Place(last.node(), last.length()));
+    }
+
+    // ---- Steps to offset ----
+
+    /**
+     * The element a step names. When the element at its number has another id than the step, the file changed since: the
+     * id says which element was meant.
+     */
+    private @Nullable Element element(Element parent, Step step) {
+        Element there = step.index() >= 2 && step.index() / 2 <= parent.childrenSize() ? parent.child(step.index() / 2 - 1) : null;
+        if (step.id() == null || there != null && there.id().equals(step.id())) {
+            return there;
+        }
+        Element meant = text.document().getElementById(step.id());
+        return meant == null ? there : meant;
+    }
+
+    private Optional<Integer> elementOffset(Element parent, Step step) {
+        Element element = element(parent, step);
+        if (element != null) {
+            return Optional.of(text.offsetFrom(element));
+        }
+        // The CFI standard's places before the first child and after the last one.
+        if (step.index() == 0) {
+            return Optional.of(text.offsetFrom(parent));
+        }
+        return step.index() == 2 * (parent.childrenSize() + 1) ? Optional.of(text.offsetAfter(parent)) : Optional.empty();
+    }
+
+    private Optional<Integer> characterOffset(Element parent, Step step) {
+        int elementsBefore = step.index() / 2;
+        if (elementsBefore > parent.childrenSize()) {
+            return Optional.empty();
+        }
+        Node node = elementsBefore == 0 ? parent.firstChild() : parent.child(elementsBefore - 1).nextSibling();
+        int left = step.offset() == null ? 0 : step.offset();
+        boolean blank = true;
+        for (; node != null && !(node instanceof Element); node = node.nextSibling()) {
+            if (node instanceof TextNode chunk) {
+                int length = chunk.getWholeText().length();
+                Segment segment = segment(chunk);
+                if (segment != null && left <= length) {
+                    return Optional.of(segment.start() + left);
+                }
+                left = Math.max(0, left - length);
+                blank &= firstNonBlank(chunk.getWholeText(), 0) < 0;
+            }
+        }
+        if (left > 0 && !blank) {
+            return Optional.empty();
+        }
+        return Optional.of(node == null ? text.offsetAfter(parent) : text.offsetFrom(node));
+    }
+
+    private @Nullable Segment segment(TextNode node) {
+        return text.segments().stream().filter(segment -> segment.node() == node).findFirst().orElse(null);
+    }
+}

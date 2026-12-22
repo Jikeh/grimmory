@@ -61,18 +61,18 @@ public final class MoonChapterText {
     private final ChapterHtml chapter;
     private final MoonRenderMode mode;
     private final MoonRender.Resources resources;
-    private final IntFunction<String> spineContent;
+    private final IntFunction<WrittenText> spineText;
     private final List<MoonSplit.Chunk> chunks;
     private final Map<Integer, MoonRendered> rendered = new HashMap<>();
     private final Map<Integer, Origin> origins = new HashMap<>();
     private final Map<Integer, WrittenText> files = new HashMap<>();
 
     private MoonChapterText(ChapterHtml chapter, MoonRenderMode mode, MoonRender.Resources resources,
-                            IntFunction<String> spineContent) {
+                            IntFunction<WrittenText> spineText) {
         this.chapter = chapter;
         this.mode = mode;
         this.resources = resources;
-        this.spineContent = spineContent;
+        this.spineText = spineText;
         this.chunks = MoonSplit.moonChunks(chapter.html(), mode);
     }
 
@@ -80,11 +80,24 @@ public final class MoonChapterText {
      * @throws IllegalArgumentException when Moon+ itself would fail to split the chapter
      */
     public static MoonChapterText of(ChapterHtml chapter, EpubPackage epub, MoonRenderMode mode) {
-        return new MoonChapterText(chapter, mode, MoonChapterResources.of(chapter, epub), epub::spineContent);
+        return of(chapter, epub, mode, spineIndex -> new WrittenText(epub.spineContent(spineIndex)));
+    }
+
+    /**
+     * As {@link #of(ChapterHtml, EpubPackage, MoonRenderMode)}, with another text of the spine files: the offsets in them
+     * are those of the text {@code spineText} gives.
+     */
+    static MoonChapterText of(ChapterHtml chapter, EpubPackage epub, MoonRenderMode mode, IntFunction<WrittenText> spineText) {
+        return new MoonChapterText(chapter, mode, MoonChapterResources.of(chapter, epub), spineText);
     }
 
     public int chunkCount() {
         return chunks.size();
+    }
+
+    /** Whether the chapter has the character at a spine file's plain offset, not only the end of the text before it. */
+    boolean holds(int spineIndex, int offset) {
+        return find(spineIndex, offset, span -> offset < span.spineEnd()).isPresent();
     }
 
     /** Chunk {@code split}'s rendered text. */
@@ -179,7 +192,7 @@ public final class MoonChapterText {
             int from = Math.max(piece.at(), chunk.rawStart());
             int to = Math.min(Math.min(piece.end(), chunk.rawEnd()), chunk.rawStart() + sliceEnd - sliceStart);
             if (from < to && !piece.synthetic()) {
-                WrittenText file = files.computeIfAbsent(piece.spineIndex(), i -> new WrittenText(spineContent.apply(i)));
+                WrittenText file = files.computeIfAbsent(piece.spineIndex(), spineText::apply);
                 int fileFrom = piece.sourceStart() + from - piece.at();
                 int chunkFrom = chunkText.position(sliceStart + from - chunk.rawStart());
                 int chunkTo = chunkText.position(sliceStart + to - chunk.rawStart());

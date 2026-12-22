@@ -1,0 +1,19 @@
+set shell := ["bash", "-eu", "-o", "pipefail", "-c"]
+set working-directory := '.'
+
+image := 'grimmory-reader-cfi'
+foliate_dir := source_directory() + '/../../frontend/src/assets/foliate'
+fixtures_dir := source_directory() + '/../../backend/src/test/resources/moonsync'
+
+# Absolute host path in the form Docker accepts (C:/… under Git Bash on Windows).
+_abs := 'abs() { (cd "$1" && (pwd -W 2>/dev/null || pwd)); }'
+
+# Rewrite the committed captures (moonsync/reader/) of the committed EPUBs.
+fixtures: (capture (fixtures_dir + '/books') (fixtures_dir + '/reader'))
+
+# Capture every EPUB of a folder into another one (the same one for `MOON_READER_CAPTURES`), e.g. `just reader-cfi capture /path/to/books /path/to/books`.
+capture books out:
+    docker build -q -t "{{ image }}" . >/dev/null
+    {{ _abs }}; mkdir -p "{{ out }}"; \
+    MSYS_NO_PATHCONV=1 docker run --rm --init --ipc=host \
+      -v "$(abs "{{ foliate_dir }}"):/foliate:ro" -v "$(abs "{{ books }}"):/books:ro" -v "$(abs "{{ out }}"):/out" "{{ image }}"

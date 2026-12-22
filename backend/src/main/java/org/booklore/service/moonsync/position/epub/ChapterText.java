@@ -32,7 +32,7 @@ public final class ChapterText {
 
     private final Document document;
     private final List<Segment> segments;
-    /** Every node's position in document order, built on the first anchor lookup. */
+    /** Every node's position in document order, built when first asked for. */
     private @Nullable Map<Node, Integer> order;
 
     private ChapterText(Document document, List<Segment> segments) {
@@ -89,22 +89,34 @@ public final class ChapterText {
      * Empty when no element has that id. This is an NCX navPoint's anchor for its {@code #fragment}.
      */
     public Optional<Integer> anchorOffset(String id) {
-        Element target = document.getElementById(id);
-        if (target == null) {
-            return Optional.empty();
+        return Optional.ofNullable(document.getElementById(id)).map(this::offsetFrom);
+    }
+
+    /** Where the first text in {@code node} or after it starts; the end of the text when none follows. */
+    int offsetFrom(Node node) {
+        return offsetFrom(order(node));
+    }
+
+    /** Where the first text after {@code element}, and not in it, starts; the end of the text when none follows. */
+    int offsetAfter(Element element) {
+        Node last = element;
+        while (last.childNodeSize() > 0) {
+            last = last.childNode(last.childNodeSize() - 1);
         }
+        return offsetFrom(order(last) + 1);
+    }
+
+    private int offsetFrom(int place) {
+        return segments.stream().filter(segment -> order(segment.node()) >= place).findFirst()
+                .map(Segment::start).orElse(length());
+    }
+
+    private int order(Node node) {
         if (order == null) {
             Map<Node, Integer> positions = new IdentityHashMap<>();
-            int[] next = {0};
-            NodeTraversor.traverse((node, depth) -> positions.put(node, next[0]++), document);
+            NodeTraversor.traverse((each, depth) -> positions.put(each, positions.size()), document);
             order = positions;
         }
-        int targetOrder = order.get(target);
-        for (Segment segment : segments) {
-            if (order.get(segment.node()) > targetOrder) {
-                return Optional.of(segment.start());
-            }
-        }
-        return Optional.of(length());
+        return order.get(node);
     }
 }

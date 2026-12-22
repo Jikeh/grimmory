@@ -1,0 +1,105 @@
+package org.booklore.service.moonsync.position.epub;
+
+import org.jspecify.annotations.Nullable;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Optional;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+import java.util.stream.Stream;
+
+/**
+ * An EPUB CFI taken apart: the steps to the spine's {@code itemref} in the package document, and the steps in the
+ * file it names, to one place (then {@code start} and {@code end} are the same) or to both ends of a range.
+ * It says nothing about whether those places exist ({@link ChapterCfi} finds them).
+ *
+ * <p>Temporal and spatial offsets, text assertions and side bias are read over: they don't say where in a text
+ * something is.
+ */
+public record EpubCfi(List<Step> spine, List<Step> start, List<Step> end, boolean range) {
+
+    /**
+     * One step: {@code /4[body]} or {@code /3:128}.
+     *
+     * @param index  even for an element, odd for the text between two
+     * @param offset the characters into that text, {@code null} when the step has none
+     */
+    public record Step(int index, @Nullable String id, @Nullable Integer offset) {
+
+        boolean element() {
+            return index % 2 == 0;
+        }
+    }
+
+    private static final Pattern WHOLE = Pattern.compile("epubcfi\\((.*)\\)", Pattern.DOTALL);
+    /** An assertion's content: any character but {@code ]}, or an escaped one. */
+    private static final String ASSERTION = "\\[((?:\\^.|[^]^])*)]";
+    /** A step: its number, id, and what follows the slash's part (offsets and their assertion). */
+    private static final Pattern STEP = Pattern.compile(
+            "/(\\d{1,9})(?:" + ASSERTION + ")?(?::(\\d{1,9}))?(?:~[\\d.]+)?(?:@[\\d.]+:[\\d.]+)?(?:" + ASSERTION + ")?",
+            Pattern.DOTALL);
+    /** The end of an id assertion's id: a parameter such as {@code ;s=b}. */
+    private static final Pattern PARAMETER = Pattern.compile("(?<!\\^);");
+
+    /** Empty for anything that isn't a CFI into one spine file. */
+    public static Optional<EpubCfi> parse(@Nullable String cfi) {
+        Matcher whole = WHOLE.matcher(cfi == null ? "" : cfi.strip());
+        if (!whole.matches()) {
+            return Optional.empty();
+        }
+        // The path, then a range's start and end; each split where the CFI enters the spine file.
+        List<List<List<Step>>> parts = new ArrayList<>(List.of(newPart()));
+        String text = whole.group(1);
+        Matcher step = STEP.matcher(text);
+        int at = 0;
+        while (at < text.length()) {
+            char c = text.charAt(at);
+            if (c == ',') {
+                parts.add(newPart());
+                at++;
+            } else if (c == '!') {
+                parts.getLast().add(new ArrayList<>());
+                at++;
+            } else if (step.region(at, text.length()).lookingAt()) {
+                parts.getLast().getLast().add(step(step));
+                at = step.end();
+            } else {
+                return Optional.empty();
+            }
+        }
+        boolean range = parts.size() == 3;
+        if (parts.size() != 1 && !range || parts.getFirst().size() != 2 || parts.stream().skip(1).anyMatch(p -> p.size() != 1)) {
+            return Optional.empty();
+        }
+        List<Step> spine = parts.getFirst().get(0);
+        List<Step> path = parts.getFirst().get(1);
+        List<Step> start = range ? join(path, parts.get(1).getFirst()) : List.copyOf(path);
+        List<Step> end = range ? join(path, parts.get(2).getFirst()) : start;
+        return start.isEmpty() || end.isEmpty() ? Optional.empty()
+                : Optional.of(new EpubCfi(List.copyOf(spine), start, end, range));
+    }
+
+    private static List<List<Step>> newPart() {
+        return new ArrayList<>(List.of(new ArrayList<>()));
+    }
+
+    private static List<Step> join(List<Step> path, List<Step> rest) {
+        return Stream.concat(path.stream(), rest.stream()).toList();
+    }
+
+    private static Step step(Matcher step) {
+        String id = step.group(2) == null ? null : unescape(PARAMETER.split(step.group(2), 2)[0]);
+        return new Step(Integer.parseInt(step.group(1)), id == null || id.isEmpty() ? null : id,
+                step.group(3) == null ? null : Integer.valueOf(step.group(3)));
+    }
+
+    private static String unescape(String text) {
+        return text.replaceAll("(?s)\\^(.)", "$1");
+    }
+
+    /** An id as an assertion writes it. */
+    public static String escape(String id) {
+        return id.replaceAll("[\\[\\]^,();]", "^$0");
+    }
+}

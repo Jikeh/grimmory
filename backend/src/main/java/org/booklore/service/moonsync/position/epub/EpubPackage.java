@@ -82,6 +82,7 @@ public final class EpubPackage {
 
     private final Path file;
     private final String opfDir;
+    private final List<SpineItem> spine;
     private final List<String> spineHrefs;
     private final @Nullable List<NavPoint> navPoints;
     private final boolean moonNavDocument;
@@ -94,13 +95,14 @@ public final class EpubPackage {
     private final boolean navUnreadable;
     private final boolean navTruncated;
 
-    private EpubPackage(Path file, String opfDir, List<String> spineHrefs, @Nullable List<NavPoint> navPoints,
+    private EpubPackage(Path file, String opfDir, List<SpineItem> spine, @Nullable List<NavPoint> navPoints,
                         boolean moonNavDocument, List<String> entryNames, @Nullable String ncxEntry,
                         @Nullable String moonNcx, int moonNavPoints, boolean irregularNcx,
                         NavRead nav) {
         this.file = file;
         this.opfDir = opfDir;
-        this.spineHrefs = spineHrefs;
+        this.spine = spine;
+        this.spineHrefs = spine.stream().map(SpineItem::href).toList();
         this.navPoints = navPoints;
         this.moonNavDocument = moonNavDocument;
         this.entryNames = entryNames;
@@ -124,7 +126,7 @@ public final class EpubPackage {
             String opfDir = dirname(opfPath);
             byte[] opfBytes = readEntry(zip, opfPath);
             Document opf = parseXml(opfBytes);
-            List<String> spine = parseSpineHrefs(opf);
+            List<SpineItem> spine = parseSpine(opf);
             String ncxHref = findNcxHref(opf);
             ZipEntry ncx = ncxHref == null ? null : findEntry(zip, resolveRelative(opfDir, ncxHref));
             NcxRead read = ncx == null ? new NcxRead(null, false) : readNcx(zip, ncx);
@@ -171,6 +173,21 @@ public final class EpubPackage {
      */
     public String spinePath(int spineIndex) {
         return resolveRelative(opfDir, spineHref(spineIndex));
+    }
+
+    /** The spine item's media type as the manifest gives it, if it does. */
+    Optional<String> spineMediaType(int spineIndex) {
+        spineHref(spineIndex);
+        return Optional.ofNullable(spine.get(spineIndex).mediaType());
+    }
+
+    /**
+     * An EPUB CFI's steps from the package document to the spine item ({@code /6/8}), counted in the package document as
+     * it is: {@code <spine>} is its third element in a regular one.
+     */
+    public String spineCfi(int spineIndex) {
+        spineHref(spineIndex);
+        return spine.get(spineIndex).cfi();
     }
 
     /**
@@ -555,34 +572,45 @@ public final class EpubPackage {
         return fullPath;
     }
 
-    private static List<String> parseSpineHrefs(Document opf) {
+    private record SpineItem(String href, @Nullable String mediaType, String cfi) {
+    }
+
+    private static List<SpineItem> parseSpine(Document opf) {
         Element root = opf.getDocumentElement();
         Element manifest = firstChild(root, OPF_NS, "manifest");
         Element spine = firstChild(root, OPF_NS, "spine");
         if (manifest == null || spine == null) {
             throw new EpubContentException("OPF package document is missing <manifest> or <spine>");
         }
-        Map<String, String> idToHref = new LinkedHashMap<>();
+        Map<String, Element> idToItem = new LinkedHashMap<>();
         for (Element item : children(manifest, OPF_NS, "item")) {
             String id = attribute(item, "id");
             String href = attribute(item, "href");
             if (id != null && !id.isEmpty() && href != null && !href.isEmpty()) {
-                idToHref.put(id, href);
+                idToItem.put(id, item);
             }
         }
-        List<String> hrefs = new ArrayList<>();
+        List<SpineItem> items = new ArrayList<>();
         for (Element itemref : children(spine, OPF_NS, "itemref")) {
             String idref = attribute(itemref, "idref");
             if (idref == null || idref.isEmpty()) {
                 continue;
             }
-            String href = idToHref.get(idref);
-            if (href == null) {
+            Element item = idToItem.get(idref);
+            if (item == null) {
                 throw new EpubContentException("spine itemref idref='" + idref + "' has no matching manifest item");
             }
-            hrefs.add(href);
+            items.add(new SpineItem(item.getAttribute("href"), attribute(item, "media-type"), cfiStep(spine) + cfiStep(itemref)));
         }
-        return List.copyOf(hrefs);
+        return List.copyOf(items);
+    }
+
+    private static String cfiStep(Element element) {
+        int elementsBefore = 0;
+        for (Node n = element.getPreviousSibling(); n != null; n = n.getPreviousSibling()) {
+            elementsBefore += n instanceof Element ? 1 : 0;
+        }
+        return "/" + 2 * (elementsBefore + 1);
     }
 
     private static @Nullable String findNcxHref(Document opf) {

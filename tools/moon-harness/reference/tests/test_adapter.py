@@ -14,6 +14,7 @@ from harness import (
     COMPARISONS,
     an_roundtrip,
     epub_books,
+    epub_cfi,
     epub_chapter_map,
     epub_moon_render,
     epub_parser_parity,
@@ -203,7 +204,7 @@ def epub_roots(tmp_path: Path) -> Roots:
 
 
 def test_epub_cases_are_corpus_books(epub_roots: Roots) -> None:
-    for module in (epub_structure, epub_parser_parity, epub_chapter_map, epub_moon_render):
+    for module in (epub_structure, epub_parser_parity, epub_chapter_map, epub_moon_render, epub_cfi):
         assert [c.id for c in module.cases(epub_roots)] == ["corpus/Broken.epub", "corpus/Small.epub"]
     with pytest.raises(ValueError):
         epub_books.book_id({"file": "samples/x.epub"})
@@ -261,3 +262,15 @@ def test_epub_moon_render_slices_and_labels_the_chunks_of_a_long_file(epub_roots
     first, second = (chunk["modes"]["trim"] for chunk in file["chunks"])
     assert first["sha256"] == epub_moon_render.digest(f"{long}\n[1/2]")
     assert second["sha256"] == epub_moon_render.digest("second\n")
+
+
+@IN_IMAGE
+def test_epub_cfi_makes_and_resolves_cfis_at_every_sample(epub_roots: Roots) -> None:
+    first, second = epub_cfi.run({"file": "corpus/Small.epub"}, epub_roots)["files"]
+    assert first["length"] == first["shownLength"] == len("onetwo")
+    assert [p[0] for p in first["points"]] == epub_moon_render.samples(6)
+    assert [3, "epubcfi(/6/2!/4/4[two]/1:0)", 3] in first["points"]
+    assert first["points"][-1] == [11, "epubcfi(/6/2!/4/4[two]/1:3)", 6]
+    assert [2, 3, "epubcfi(/6/2!/4,/2/1:2,/4[two]/1:0)", 2, 3] in first["ranges"]
+    assert second["points"][0] == [0, "epubcfi(/6/4!/4/2/1:0)", 0]
+    assert "error" in epub_cfi.run({"file": "corpus/Broken.epub"}, epub_roots)
