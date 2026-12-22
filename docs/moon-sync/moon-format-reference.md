@@ -276,6 +276,9 @@ bytes. [decompiled `MRTextView`; readsync; device]
     label in the phone's language. [decompiled]
     - Not reported: on some phones held sideways (a page over 1,500 pixels wide), an image of 500 to 545 pixels stays in
       its line. It is taken to have its own, as it does upright (pride's cover, 501 pixels). [decompiled; device: `P0a`]
+    - Not reported: an image whose size Moon+ reads differently or not at all: a GIF whose first frame is smaller than
+      its canvas (Android is thought to use the canvas; not checked on a device), a TIFF, and a bitmap in a file named
+      `.svg` (Moon+ shows an icon for both). None in a 160-book library.
   - Text that Moon+ and an HTML5 parser read differently, since the plain offsets come from the latter: named
     references only one of them knows, a `<` that is text to one and a tag to the other, a `<script>` or `<style>` that
     ends elsewhere, text after `</body>`, text only Moon+'s parser reads (a CDATA section's: a comment to an HTML
