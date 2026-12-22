@@ -12,7 +12,8 @@ import java.util.List;
  * current ones that only match with it on, in the same book. The mode is therefore inferred from an existing
  * highlight ({@link MoonRenderModeInference}); {@link #DEFAULT} is the calibrated assumption for current Moon+ when
  * there is none (readsync {@code interops/moon_render_mode.py}). Only trimming is inferred: "indent paragraph" is
- * taken to be off, which matters only where a piece of text opens with an ideographic space (Moon+ drops it when on).
+ * taken to be off. When on, Moon+ drops an ideographic space that opens a piece of text, and without trimming an
+ * indented paragraph no longer makes the text uncertain.
  */
 public record MoonRenderMode(boolean trimBlankSpace, boolean indentParagraph) {
 

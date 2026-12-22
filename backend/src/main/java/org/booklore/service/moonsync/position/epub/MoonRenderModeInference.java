@@ -109,12 +109,12 @@ public final class MoonRenderModeInference {
         } catch (RuntimeException e) {
             return false; // try the next highlight or mode
         }
-        if (text.isEmpty() || record.offset() > Integer.MAX_VALUE) {
+        if (text.isEmpty() || record.offset() < 0) {
             return false;
         }
         String rendered = text.get();
         int start = (int) Math.min(record.offset(), rendered.length());
-        int end = Math.min(start + Math.max(record.length(), 0), rendered.length());
+        int end = (int) Math.min((long) start + Math.max(record.length(), 0), rendered.length());
         return rendered.substring(start, end).equals(record.text().replace("<BR>", "\n"));
     }
 }

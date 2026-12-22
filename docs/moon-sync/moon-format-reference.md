@@ -78,7 +78,7 @@ changed; the `.po` only when the position changed, except on a forced "Sync to c
     anchor when longer than 100 characters (P&P: title page, `<hr2>`, the table of contents). The head of a file
     before a later chapter's anchor goes to the chapter before it when long enough.
   - Every chapter but the front matter has its HTML comments removed (`ifContentEmpty`), and becomes
-    `<center><h2>title</h2></center>` when no text is left.
+    `<center><h2>title</h2></center>` when fewer than 200 characters, no text and no image are left.
   - `<hr2>` adds no character itself: it is a paragraph break plus a zero-width page-break span
     (`HtmlToSpannedConverter`).
   - Pinocchio's chapter 40, chunk 2: the device's end-of-book offset (65,889, at the last page's start) is ~1,300
@@ -169,11 +169,12 @@ bytes. [decompiled `MRTextView`; readsync; device]
   - headings are part of the text: "Chapter 2" / "Capitolo uno" are at position 0 [pride `P2`, pinocchio `Pi1`];
   - a line holding only `&nbsp;` is not in the text (`.an` header `trim:true`) [pride `P0b`].
 - **The renderer** (Moon+ 10.8 `A.cleanHtml`, TagSoup, `HtmlToSpannedConverter`), ported in `MoonRender` with
-  `Rules.MOON` and checked against every probe and page start of the three EPUB fixtures
+  `Rules.MOON` and checked against every probe of the three EPUB fixtures and every page start whose first words were noted
   (`MoonChapterTextDeviceTest`). [decompiled; device]
   - Cleaning: soft hyphens removed (a `&shy;` stays); with "trim blank space", newline runs right after a `>` and
     right before a `<` removed; trailing `<br>`s and blanks, no-break and ideographic spaces included, removed
-    (`A.deleteEndBreak`). Then TagSoup parses the chunk. [decompiled]
+    (`A.deleteEndBreak`; not from a text over 100,000 characters). A chunk is cleaned before the carried `<div>` is put
+    in front of it, and again after. Then TagSoup parses the chunk. [decompiled]
   - TagSoup's reading of the markup moves offsets, so `MoonChunkParser` uses the same parser: the public TagSoup
     1.2.1, corrected where Moon+'s copy differs (30 entities it doesn't know, such as `&COPY;` and `&LT;`, stay as
     written; `<noscript>` is a plain block). Its events are the same as those of Moon+'s copy on all 7,923 chunks of a
@@ -203,9 +204,10 @@ bytes. [decompiled `MRTextView`; readsync; device]
     `<nav>` and `<pre>` are unconditional and paragraphs are a blank line apart; those of lists, `<dt>`, `<blockquote>`,
     block `<span>`s and media, and the one before a `<dd>`, `<figure>` or `<figcaption>`, are still added only where
     the text doesn't end in one. All nine land exactly under these rules too (`MoonRenderRealFixtureTest`). In 10.8 a
-    paragraph with margins, padding, a border or a background would get one break instead of two
+    paragraph with margins, padding, a border, a background or (with "indent paragraph" off) a `text-indent` would get
+    one break instead of two
     (`CSS.hasParagraphProperty`), which contradicts those highlights, whose paragraphs all have margins; the text
-    follows the highlights and is reported as inexact from the first such paragraph.
+    follows the highlights and is reported as inexact from the first such paragraph, or from an empty element of that kind.
   - CSS: an element's `display: none` (or `visibility: hidden`) drops its text, `display: block` on a `<span>` and
     `display: inline` on a `<div>` change its breaks, `white-space: pre-wrap|pre-line` keeps spaces. Both the
     `style` attribute and the book's stylesheets count, for `blockquote`, `p`, `div`, `fieldset`, `code`, `span`,

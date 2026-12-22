@@ -37,7 +37,8 @@ import java.util.stream.IntStream;
  *       chapter's anchor is appended to the chapter before it ({@code getMoreContentFromNextID_Tag}).</li>
  *   <li>A chapter with a sub-chapter starting in the same file has no text of its own; one whose id isn't found, after
  *       a chapter in the same file, is just its title. Every chapter but the front matter has its HTML comments removed
- *       and, when that leaves no text, becomes its title ({@code ifContentEmpty}).</li>
+ *       and, when that leaves fewer than 200 characters without text or an image, becomes its title
+ *       ({@code ifContentEmpty}).</li>
  *   <li>Untrusted NCX ({@link EpubPackage#ncxTrusted()} false): chapter <i>n</i> is spine file <i>n</i>.</li>
  * </ul>
  * Each spine file contributes its {@code <body>} content ({@code T.getHtmlBody}).

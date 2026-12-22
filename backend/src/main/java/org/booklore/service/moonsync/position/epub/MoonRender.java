@@ -44,7 +44,8 @@ import java.util.function.IntUnaryOperator;
  * ({@code dealTableContent}: depends on the screen's font metrics), print page numbers inserted for EPUB 3 page
  * breaks ({@code addEpub3PrintEditionNumbers}, a setting that is on by default), ruby annotations, an image that may
  * or may not get its own line (wider than a third of the page or not) where that changes the text, floated images,
- * the label Moon+ puts after an image on the web, and, without trimming, paragraphs and empty elements with margins.
+ * the label Moon+ puts after an image on the web, and, without trimming, paragraphs and empty elements with a margin,
+ * padding, border, background or (with "indent paragraph" off) an indent.
  * The same goes for markup that TagSoup and the HTML parser behind the plain offsets read differently, and for text in
  * a table outside its cells.
  * The one line break Moon+ may leave at the very end of a chunk (after a drop cap, a border or a background) is not
@@ -1082,7 +1083,7 @@ public final class MoonRender {
         if (!mode.trimBlankSpace() && hasParagraphProperty(style)) {
             // 10.8 adds no blank line here; the Moon+ of the only highlights recorded without trimming (2016) did.
             markInexact(redrawnFrom != -1 ? redrawnFrom : out.length(),
-                    "a paragraph with margins (without trimming, Moon+'s versions differ)");
+                    "a paragraph with margins, a border, a background or an indent (without trimming, Moon+'s versions differ)");
         }
         handleBr();
     }

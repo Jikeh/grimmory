@@ -19,13 +19,18 @@ class MoonCssStyleTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"margin: 0", "margin-top: 1em", "padding-left: 5px", "border: 1px solid", "background: red"})
+    @ValueSource(strings = {"margin: 0", "margin-top: 1em", "padding-left: 5px", "border: 1px solid", "background: red",
+            "border-style: solid", "border-top-style:solid", "border-style: none solid", "border-style: 0", "border-top: 1px 0", "border-width: 0 1px", "border: inherit",
+            "border-bottom-width:2px", "background-image: none", "background-image: url(a b.png)",
+            "background: none repeat scroll 0 0 #fff", "background:url(a.png)"})
     void marginsPaddingBordersAndBackgroundsMakeABox(String css) {
         assertThat(MoonCssStyle.EMPTY.with(css).boxed()).isTrue();
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"border: none", "border: 0", "background: transparent", "text-indent: 1em", "color: red"})
+    @ValueSource(strings = {"border: none", "border: 0", "border: 0 solid red", "border-style: none; border-width: 0 0px",
+            "border-radius: 3px", "background: transparent", "background: none repeat transparent", "background-color: inherit",
+            "text-indent: 1em", "color: red"})
     void otherwiseThereIsNoBox(String css) {
         assertThat(MoonCssStyle.EMPTY.with(css).boxed()).isFalse();
     }

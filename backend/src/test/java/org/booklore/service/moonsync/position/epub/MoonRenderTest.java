@@ -560,6 +560,21 @@ class MoonRenderTest {
         }
 
         @Test
+        void aBorderFromSeveralPropertiesMakesParagraphsUncertainWithoutTrimming() {
+            for (String css : List.of("border-style:solid;border-width:1px", "border-top-style:solid", "background-image:none")) {
+                String html = "<p style=\"" + css + "\">one</p><p>two</p>";
+                assertThat(moon(html, NO_TRIM).exactLength()).as(css).isEqualTo("one\n".length());
+                assertThat(moon(html, TRIM).inexactReason()).as(css).isEmpty();
+            }
+        }
+
+        @Test
+        void onlyMoonKnowsTheEntityRace() {
+            assertThat(moon("<p>a&race b</p>").text()).isEqualTo("a\u29DA b");
+            assertThat(moon("<p>a&race b</p>").exactLength()).isLessThanOrEqualTo(1);
+        }
+
+        @Test
         void aByteOrderMarkThatOpensTheChunkIsPlainTextOnly() {
             MoonRendered rendered = moon("\uFEFFab");
             assertThat(rendered.text()).isEqualTo("ab");

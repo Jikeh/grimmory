@@ -63,6 +63,7 @@ final class MoonChunkParser {
     /** The entities and the one element that Moon+'s copy of TagSoup reads differently from the public one. */
     private static final class MoonSchema extends HTMLSchema {
 
+        private static final int RACE = 0x29DA;
         private static final Set<String> UNKNOWN_ENTITIES = Set.of("AMP", "Because", "Breve", "COPY", "CenterDot",
                 "Diamond", "DownArrow", "ExponentialE", "ForAll", "GT", "LT", "LeftArrow", "LeftRightArrow",
                 "LongLeftArrow", "LongLeftRightArrow", "LongRightArrow", "Lsh", "QUOT", "REG", "RightArrow", "Rsh",
@@ -73,9 +74,15 @@ final class MoonChunkParser {
             parent("noscript", "body");
         }
 
-        /** Some others give Moon+ another character ({@code &phi;}), but one all the same: offsets don't change. */
+        /**
+         * Only Moon+ knows {@code &race;}. Some others give it another character ({@code &phi;}), but one all the same:
+         * offsets don't change.
+         */
         @Override
         public int getEntity(String name) {
+            if (name.equals("race")) {
+                return RACE;
+            }
             return UNKNOWN_ENTITIES.contains(name) ? 0 : super.getEntity(name);
         }
     }

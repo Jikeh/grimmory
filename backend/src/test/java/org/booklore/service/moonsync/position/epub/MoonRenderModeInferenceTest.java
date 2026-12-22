@@ -115,6 +115,34 @@ class MoonRenderModeInferenceTest {
         assertThat(MoonRenderModeInference.infer(List.of(record), twoLines, NOW)).isEqualTo(new Result(TRIM, true));
     }
 
+    @Test
+    void aHighlightIsComparedAtItsOffset() {
+        MoonRenderModeInference.ChunkText padded = (chapter, split, mode) -> Optional.of(
+                (mode.trimBlankSpace() ? "x".repeat(9) : "x".repeat(10)) + "text" + "y".repeat(5));
+        assertThat(MoonRenderModeInference.infer(List.of(at(10, 4, "text")), padded, NOW)).isEqualTo(new Result(NO_TRIM, true));
+        assertThat(MoonRenderModeInference.infer(List.of(at(9, 4, "text")), padded, NOW)).isEqualTo(new Result(TRIM, true));
+    }
+
+    @Test
+    void freshHighlightsThatMatchNoModeGiveTheUncalibratedDefault() {
+        assertThat(infer(List.of(highlight(1, "nope", RECENT, 0), highlight(2, "nope", OLDER_BUT_FRESH, 0))))
+                .isEqualTo(new Result(MoonRenderMode.DEFAULT, false));
+    }
+
+    @Test
+    void aDamagedHighlightIsSkipped() {
+        MoonAnnotationRecord good = highlight(1, "A", OLDER_BUT_FRESH, 0);
+        for (MoonAnnotationRecord damaged : List.of(at(-1, 1, "A"), at(Long.MIN_VALUE, 1, "A"), at(Long.MAX_VALUE, 1, "A"),
+                at(1, Integer.MAX_VALUE, "A"), at(0, Integer.MIN_VALUE, "A"))) {
+            assertThat(infer(List.of(damaged, good))).as(damaged.toString()).isEqualTo(new Result(NO_TRIM, true));
+        }
+    }
+
+    private static MoonAnnotationRecord at(long offset, int length, String text) {
+        return new MoonAnnotationRecord("1", "b.epub", "/b.epub", "/b.epub", 1, 0, offset, length, 0,
+                RECENT.toEpochMilli(), "", "", text, "0", "0", "0");
+    }
+
     private static Result infer(List<MoonAnnotationRecord> records) {
         return MoonRenderModeInference.infer(records, FAKE, NOW);
     }

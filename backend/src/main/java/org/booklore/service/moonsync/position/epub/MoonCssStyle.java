@@ -12,7 +12,8 @@ import java.util.Set;
  * @param cssText    the declarations as Moon+ accumulates them, which it searches for {@code white-space}
  * @param aligned    has a {@code text-align} (or {@code align}) Moon+ knows
  * @param floated    {@code float: left|right}
- * @param boxed      has a margin, padding, border or background ({@code CSS.hasParagraphProperty}, without the indent)
+ * @param boxed      may have a margin, padding, border or background ({@code CSS.hasParagraphProperty}, without the
+ *                   indent): true for a border that lacks a width or a style, which another rule may add
  * @param indented   has a {@code text-indent}
  */
 record MoonCssStyle(@Nullable String cssText, @Nullable String display, boolean aligned, boolean floated,
@@ -24,11 +25,12 @@ record MoonCssStyle(@Nullable String cssText, @Nullable String display, boolean 
     private static final int LONG_CSS_TEXT = 200;
     private static final int SHORTENED_CSS_TEXT = 100;
     private static final Set<String> ALIGNMENTS = Set.of("center", "right", "end", "left", "start", "justify");
-    private static final Set<String> NOTHING = Set.of("none", "0", "0px", "transparent", "inherit", "initial");
+    private static final Set<String> NO_BACKGROUND = Set.of("none", "0", "0px", "transparent", "inherit", "initial");
+    private static final Set<String> NO_WIDTH = Set.of("0", "0px");
     private static final List<String> BOX = List.of("margin", "margin-top", "margin-bottom", "margin-left",
             "margin-right", "padding", "padding-top", "padding-bottom", "padding-left", "padding-right");
-    private static final List<String> BORDER_OR_BACKGROUND = List.of("border", "border-top", "border-bottom",
-            "border-left", "border-right", "background", "background-color", "background-image");
+    private static final List<String> BORDER = List.of("border", "border-top", "border-bottom", "border-left",
+            "border-right");
 
     /** {@code scanPropertyForStyle} on top of this style. Case-sensitive, as Moon+ is with a {@code style} attribute. */
     MoonCssStyle with(String declarations) {
@@ -95,13 +97,18 @@ record MoonCssStyle(@Nullable String cssText, @Nullable String display, boolean 
                 return true;
             }
         }
-        for (String property : BORDER_OR_BACKGROUND) {
-            String value = value(css, property);
-            if (value != null && !NOTHING.contains(value)) {
+        for (String property : BORDER) {
+            List<String> border = words(css, property);
+            if (!border.isEmpty() && !border.contains("none") && !NO_WIDTH.contains(border.getFirst())
+                    || !Set.of("none").containsAll(words(css, property + "-style")) // any other word is a style to Moon+
+                    || !NO_WIDTH.containsAll(words(css, property + "-width"))) {
                 return true;
             }
         }
-        return false;
+        List<String> background = words(css, "background");
+        return !background.contains("transparent") && !NO_BACKGROUND.containsAll(background)
+                || !NO_BACKGROUND.containsAll(words(css, "background-color"))
+                || value(css, "background-image") != null; // even "none" is an image to Moon+
     }
 
     private static String withoutLineComments(String css) {
@@ -121,6 +128,21 @@ record MoonCssStyle(@Nullable String cssText, @Nullable String display, boolean 
             }
         }
         return null;
+    }
+
+    /** All words of the value {@link #value} starts with; none without the property. */
+    private static List<String> words(String css, String property) {
+        for (int at = css.indexOf(property); at != -1; at = css.indexOf(property, at + property.length())) {
+            if (isWhole(css, at, property)) {
+                int start = nextNotSplit(css, at + property.length() + 1);
+                int end = start;
+                while (end < css.length() && (css.charAt(end) == ' ' || !isSplit(css.charAt(end)))) {
+                    end = nextSplit(css, end);
+                }
+                return List.of(css.substring(Math.min(start, css.length()), Math.min(end, css.length())).strip().split(" +"));
+            }
+        }
+        return List.of();
     }
 
     /** The same after its last mention, which is what Moon+ takes for an image's size. */

@@ -1,5 +1,6 @@
 package org.booklore.service.moonsync.position.epub;
 
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import tools.jackson.databind.JsonNode;
@@ -18,7 +19,7 @@ import static org.assertj.core.api.Assumptions.assumeThat;
 /**
  * Moon+'s rendered text against the device fixtures (Moon+ 10.8 on a real phone, ticket 00b): every probe's
  * highlighted text sits at exactly its captured (chapter, split, position, length), and every {@code .po} page start
- * is where the page began. Books that aren't committed run when {@code MOON_LOCAL_BOOKS} holds them and are reported
+ * whose first words were noted is where the page began (the others only have to lie in their chunk). Books that aren't committed run when {@code MOON_LOCAL_BOOKS} holds them and are reported
  * as skipped otherwise.
  */
 class MoonChapterTextDeviceTest {
@@ -107,6 +108,22 @@ class MoonChapterTextDeviceTest {
             }
         }
         assertThat(failures).isEmpty();
+    }
+
+    /** The offsets of the spec's "Device findings", found on the same phone before the fixtures were captured. */
+    @Test
+    void theSpecsDeviceOffsetsHold() {
+        Device device = Device.open("pride-and-prejudice");
+        assertStartsAt(device.chunk(1, 0), 1919, "any of them, Mr. Bingle");
+        assertStartsAt(device.chunk(1, 0), 1762, "\"I see no occasion for that");
+        assertStartsAt(device.chunk(2, 0), 396, "I hope Mr. Bingley will like it, Lizzy.");
+        assertStartsAt(device.chunk(2, 0), 1346, "To-morrow fortnight.");
+    }
+
+    private static void assertStartsAt(MoonRendered text, int offset, String expected) {
+        String found = slice(text.text(), offset, offset + expected.length());
+        assertThat(screenText(found).replace('\u2019', '\'')).isEqualTo(expected);
+        assertThat(text.exactLength()).isGreaterThanOrEqualTo(offset + expected.length());
     }
 
     private static String collapsed(String text) {

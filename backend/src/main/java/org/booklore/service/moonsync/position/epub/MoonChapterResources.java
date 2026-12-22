@@ -56,6 +56,10 @@ final class MoonChapterResources implements MoonRender.Resources {
         this.imageOnlyChapter = imageOnlyChapter;
     }
 
+    /**
+     * The stylesheets of the files the chapter's text comes from. Moon+ also reads those of the chapter's own file when
+     * its title stands in for its text ({@code getCSS}); only one that hides or floats a heading would matter there.
+     */
     static MoonChapterResources of(ChapterHtml chapter, EpubPackage epub) {
         List<String> links = new ArrayList<>();
         StringBuilder styleBlocks = new StringBuilder();
