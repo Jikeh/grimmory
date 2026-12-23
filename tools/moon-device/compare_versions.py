@@ -9,9 +9,10 @@ its methods one to one the same way, and for each method the strings, numbers an
 Classes go by their names in 10.8, the last version that has them. Those of an obfuscated old version, and the names of
 its methods, are found through the `10.8` folder next to it; a "?" follows a name that is not certain.
 
-A method under "same" has the same strings, numbers and calls in both versions. That doesn't prove it unchanged (a
-turned-around condition doesn't show). Find by hand what is marked "no clear match" (it may have been compared with
-another), has "no match", or is "not compared" (it has too little to recognise it by).
+A method under "same" has the same strings, numbers and calls in both versions. That doesn't prove it unchanged: a
+turned-around condition, a 0, 1 or 2 and how often a number occurs don't show. Find by hand what is marked "no clear
+match" (it may have been compared with another), has "no match", or is "not compared" (it has too little to recognise
+it by).
 """
 
 import math
@@ -31,6 +32,7 @@ org/ccil/cowan/tagsoup/Parser org/ccil/cowan/tagsoup/HTMLScanner org/ccil/cowan/
 PACKAGE = "com/flyersoft/"
 NAMED_VERSION = "10.8"
 CLEAR_MATCH = 0.7
+CLEAR_LEAD = 0.05  # over the next best
 ENOUGH_FEATURES = 3
 SHORT_METHOD = 10  # lines
 LIBRARIES = ("android", "androidx", "kotlin", "kotlinx", "okhttp3", "okio", "com/google", "io", "javax")
@@ -118,8 +120,9 @@ def pair(old_methods, new_methods):
     best_of_old = [sorted(row)[-2:] for row in scores]
     best_of_new = [sorted(column)[-2:] for column in zip(*scores)]
 
-    def is_tied(best, score):
-        return len(best) == 2 and math.isclose(best[0], score)
+    def leads(best, score):
+        """Whether the next best, taken by another method or not, is well behind."""
+        return len(best) < 2 or score == best[1] and score - best[0] >= CLEAR_LEAD
 
     ranked = sorted((-score, abs(old[i][0][1] - new[j][0][1]), i, j)
                     for i, row in enumerate(scores) for j, score in enumerate(row) if score)
@@ -129,7 +132,7 @@ def pair(old_methods, new_methods):
             paired_old.add(i)
             paired_new.add(j)
             score = -negative
-            clear = score >= CLEAR_MATCH and not is_tied(best_of_old[i], score) and not is_tied(best_of_new[j], score)
+            clear = score >= CLEAR_MATCH and leads(best_of_old[i], score) and leads(best_of_new[j], score)
             yield old[i][0], new[j][0], score, clear
 
 
@@ -139,12 +142,23 @@ def names_from(named_methods, old_methods):
             for named, method, _, clear in pair(named_methods, old_methods) if named[0] != method[0]}
 
 
+def print_not_compared(title, method_list):
+    """The methods with too little to recognise them by; the shortest that say nothing at all are only counted."""
+    small = [method for method in method_list if sum(method[2].values()) < ENOUGH_FEATURES]
+    named = Counter(method[0] for method in small if method[2] or method[1] >= SHORT_METHOD)
+    listed = [name if count == 1 else f"{name} ×{count}" for name, count in sorted(named.items())]
+    if short := len(small) - sum(named.values()):
+        listed.append(f"{short} shorter than {SHORT_METHOD} lines with nothing to compare")
+    if listed:
+        print(f"  {title}: " + ", ".join(listed))
+
+
 def print_methods(old_methods, new_methods, names, new_version):
     def label(method):
         return f"{names.get(id(method), method[0])} ({method[1]} lines)"
 
     pairs = {id(old): (new, score, clear) for old, new, score, clear in pair(old_methods, new_methods)}
-    same, left, short = [], [], 0
+    same = []
     for method in old_methods:
         if id(method) in pairs:
             new, score, clear = pairs[id(method)]
@@ -159,16 +173,10 @@ def print_methods(old_methods, new_methods, names, new_version):
                 same.append(f"{names.get(id(method), method[0])} -> {new[0]}")
         elif sum(method[2].values()) >= ENOUGH_FEATURES:
             print(f"  {label(method)}: no match")
-        elif method[2] or method[1] >= SHORT_METHOD:
-            left.append(names.get(id(method), method[0]))
-        else:
-            short += 1
     if same:
         print("  same: " + ", ".join(same))
-    if short:
-        left = sorted(set(left)) + [f"{short} shorter than {SHORT_METHOD} lines with nothing to compare"]
-    if left:
-        print("  not compared: " + ", ".join(left))
+    print_not_compared("not compared", old_methods)
+    print_not_compared(f"not compared in {new_version}", new_methods)
     paired = {id(new) for new, _, _ in pairs.values()}
     only_new = [f"{method[0]} ({method[1]} lines)" for method in new_methods
                 if id(method) not in paired and sum(method[2].values()) >= ENOUGH_FEATURES]

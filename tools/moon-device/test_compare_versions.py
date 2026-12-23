@@ -82,7 +82,10 @@ class TestCompareVersions(unittest.TestCase):
         self.assertIn("same: startCSS -> m0", self.compare(METHOD.format(name="m0", extra=LOOP)))
 
     def test_names_the_methods_with_too_little_to_compare(self):
-        self.assertIn("not compared: <init>, small, 1 shorter than", self.compare("", old=SMALL))
+        long = ".method public long()V\n" + "    nop\n" * 10 + ".end method\n"
+        self.assertIn("not compared: <init>, long, small, 1 shorter than", self.compare("", old=SMALL + long))
+        printed = self.compare(METHOD.format(name="m0", extra="") + SMALL * 2 + long)
+        self.assertIn("not compared in 2: <init> ×2, long, small ×2, 2 shorter than", printed)
 
     def test_a_changed_method_is_listed_though_its_twin_did_not_change(self):
         new = METHOD.format(name="m0", extra="") + METHOD.format(name="m1", extra=EXTRA)
@@ -90,6 +93,14 @@ class TestCompareVersions(unittest.TestCase):
         self.assertRegex(printed, r"(start|end)CSS \(5 lines\) -> m1 \(6 lines\)")
         self.assertIn('only new: string "titlepage"', printed)
         self.assertEqual(2, printed.count("no clear match"))  # either could be the one that changed
+
+    def test_a_close_runner_up_makes_a_match_unclear(self):
+        new = METHOD.format(name="m0", extra=EXTRA) + METHOD.format(name="m1", extra=EXTRA.replace("titlepage", "cover"))
+        self.assertRegex(self.compare(new), r"startCSS .*, 8\d% alike, no clear match")
+
+    def test_a_weak_match_is_unclear(self):
+        changed = METHOD.format(name="m0", extra="".join(EXTRA.replace("titlepage", word) for word in "abcdefgh"))
+        self.assertRegex(self.compare(changed), r"startCSS .* -> m0 .*, [2-6]\d% alike, no clear match")
 
     def test_names_the_methods_only_the_new_version_has(self):
         added = OTHER.format(name="z9").replace("position", "speech").replace("chapter", "voice")
@@ -101,6 +112,12 @@ class TestCompareVersions(unittest.TestCase):
         self.write("11.0", {"a/b": OTHER.format(name="a")})
         self.write("12.0", {"c/d": OTHER.format(name="a")})
         self.assertIn("## books/Epub (a/b, 0% alike, no clear match) -> c/d", self.run_comparison("11.0", "12.0"))
+
+    def test_a_name_that_is_not_certain_gets_a_question_mark(self):
+        self.write("10.8", {"com/flyersoft/books/Epub": METHOD.format(name="startCSS", extra="")})
+        self.write("11.0", {"F2/e": METHOD.format(name="m0", extra="") + METHOD.format(name="m1", extra="")})
+        self.write("12.0", {"G3/f": METHOD.format(name="n1", extra=EXTRA)})
+        self.assertIn("startCSS? = m0", self.run_comparison("11.0", "12.0"))
 
     def test_finds_the_classes_of_an_obfuscated_old_version_through_the_last_readable_one(self):
         self.write("10.8", {"com/flyersoft/books/Epub":

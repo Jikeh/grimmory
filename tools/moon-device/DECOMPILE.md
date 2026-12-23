@@ -22,12 +22,13 @@ download in step 1.
    the new version and lists the methods whose strings, numbers or Android calls differ. Add class names (`books/Epub`)
    to compare only those. Classes go by their 10.8 names, whatever the old version is: the script finds them through
    `<folder>/10.8`, so **keep that folder**. The methods of an obfuscated old version show both names
-   (`startCSS = m0`; `?` after a name that isn't certain).
+   (`startCSS = m0`; `?` after a name that isn't certain), except those with too little to recognise them by.
 5. Read each listed method in both versions if it is one that `docs/moon-sync/moon-format-reference.md`,
    `EmulatedMoonReaderTest` or `MoonRender` names. Most of the list is noise: other features, and calls such as
-   `getString` that only look new because the compiler names another class. Also read the methods that matter most even
-   when they are under "same" (a turned-around condition doesn't show): `Sync`, `BookDb.importNotesFromText`,
-   `A.createSplitHtmls`, `ActivityTxt.saveLastPostion` and `showHintForCloudPositionSync`.
+   `getString` that only look new because the compiler names another class. Also read the methods that matter most
+   even when they are under "same" (a turned-around condition or a 0 that became a 1 doesn't show): `Sync`,
+   `BookDb.importNotesFromText`, `A.createSplitHtmls`, `ActivityTxt.saveLastPostion` and
+   `showHintForCloudPositionSync`.
 6. For a real change: a test first, then the code, then the format reference. Say which version does what.
 
 ## Traps
@@ -38,9 +39,10 @@ download in step 1.
   names; the rest is renamed, differently in each version, so step 4 prints the names.
 - **"No clear match"** in step 4 means that the method was compared with one that may be another: the compiler has
   changed its shape or put it into its caller, or two methods look the same. **"Not compared"** lists the methods with
-  too few strings, numbers and Android calls to recognise, **"only in"** the new version's methods that none of the old
-  ones matches: new code, or code moved out of an old method. Find those that matter by hand, from their callers
-  (`BookDb.confirmNoteNotExistAgain`, which `importNotesFromText` calls, is `T2.j.m` in 11.0).
+  too few strings, numbers and Android calls to recognise, **"only in"** the new version's methods that none of the
+  old ones matches: new code, code moved out of an old method, or one whose old counterpart is "not compared". Find
+  those that matter by hand, from their callers (`BookDb.confirmNoteNotExistAgain`, which `importNotesFromText` calls,
+  is `T2.j.m` in 11.0).
 - **Names that differ only in case** (`k$p`, `k$P`) overwrite each other on Windows. The recipe lets apktool write to
   the Windows folder itself, which then calls the second one `k$P.1`. Don't copy its output there from Linux.
 
