@@ -199,10 +199,13 @@ public class LibraryProcessingService {
                 return false;
             }
 
-            String newHash = bookFile.isFolderBased()
-                    ? FileFingerprint.generateFolderHash(fullPath)
-                    : FileFingerprint.generateHash(fullPath);
+            String newHash = generateHash(bookFile, fullPath);
             String storedHash = bookFile.getCurrentHash();
+            if (storedHash != null && !storedHash.equals(newHash)) {
+                // Grimmory writes metadata into many files in one transaction, and the hashes show only at its end.
+                storedHash = bookAdditionalFileRepository.findCurrentHashForUpdate(bookFile.getId()).orElse(storedHash);
+                newHash = generateHash(bookFile, fullPath);
+            }
             bookFile.setFileSizeKb(actualSizeKb);
             bookFile.setCurrentHash(newHash);
             bookAdditionalFileRepository.save(bookFile);
@@ -217,6 +220,12 @@ public class LibraryProcessingService {
             log.error("Failed to refresh metadata for modified file '{}': {}", bookFile.getFileName(), e.getMessage());
             return false;
         }
+    }
+
+    private static String generateHash(BookFileEntity bookFile, Path fullPath) {
+        return bookFile.isFolderBased()
+                ? FileFingerprint.generateFolderHash(fullPath)
+                : FileFingerprint.generateHash(fullPath);
     }
 
     private void validateLibraryPathsAccessible(LibraryEntity libraryEntity) {

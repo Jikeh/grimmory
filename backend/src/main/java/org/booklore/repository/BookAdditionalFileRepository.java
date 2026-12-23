@@ -1,7 +1,9 @@
 package org.booklore.repository;
 
+import jakarta.persistence.LockModeType;
 import org.booklore.model.entity.BookFileEntity;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
@@ -17,6 +19,14 @@ public interface BookAdditionalFileRepository extends JpaRepository<BookFileEnti
     List<BookFileEntity> findByBookId(Long bookId);
 
     List<BookFileEntity> findByBookIdAndIsBookFormat(Long bookId, boolean isBookFormat);
+
+    /**
+     * The hash as last committed, whatever this transaction has read before. Waits for a transaction that is changing
+     * the file's row, such as one that writes metadata into many files.
+     */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("SELECT bf.currentHash FROM BookFileEntity bf WHERE bf.id = :id")
+    Optional<String> findCurrentHashForUpdate(@Param("id") Long id);
 
     Optional<BookFileEntity> findByAltFormatCurrentHash(String altFormatCurrentHash);
 

@@ -74,6 +74,11 @@ public class BookFileTransactionalHandler {
             boolean wasDeleted = Boolean.TRUE.equals(existingBook.getDeleted());
             String existingHash = existing.getCurrentHash();
             String currentHash = FileFingerprint.generateHash(path);
+            if (existingHash != null && !currentHash.equals(existingHash)) {
+                // Grimmory writes metadata into many files in one transaction, and the hashes show only at its end.
+                existingHash = bookAdditionalFileRepository.findCurrentHashForUpdate(existing.getId()).orElse(existingHash);
+                currentHash = FileFingerprint.generateHash(path);
+            }
 
             if (wasDeleted) {
                 pendingDeletionPool.matchByHash(existingHash);
