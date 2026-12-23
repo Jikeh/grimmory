@@ -56,8 +56,10 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.locks.ReentrantLock;
 import java.util.function.BooleanSupplier;
+import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 /** Which of Moon+'s books is which book file, for the linked user. Nothing is linked while Moon+ sync is off. */
 @Slf4j
@@ -100,7 +102,7 @@ public class MoonBookLinkService {
 
     /**
      * Looks through Moon+'s folder for books that aren't linked yet and links those it recognizes. Links there are stay,
-     * except those of deleted books, and those that ignored a number when Grimmory has the file with that number by now.
+     * except those of deleted books, and those that ignored a number and turn out to be another volume.
      *
      * @throws MoonStoreException when Moon+'s folder can't be read
      */
@@ -164,68 +166,72 @@ public class MoonBookLinkService {
             log.warn("Moon+ sync: the linked user {} no longer exists", userId);
             return new MoonMatches(List.of(), Map.of(), List.of());
         }
-        // One by one: a single statement for all would also lock the files it looks at.
         Map<Boolean, List<MoonBookMatchEntity>> byDeleted = matchRepository.findByUserIdOrderByMoonFileName(userId).stream()
                 .collect(Collectors.partitioningBy(match -> Boolean.TRUE.equals(match.getBookFile().getBook().getDeleted())));
-        matchRepository.deleteAll(byDeleted.get(true));
         List<MoonMatch> known = byDeleted.get(false).stream().map(MoonBookLinkService::toMatch).toList();
         List<GrimmoryBookFile> matchable = new ArrayList<>();
         for (BookEntity book : bookRepository.findAllWithMetadata()) {
             boolean accessible = bookAccessService.isAccessible(user.get(), book);
             syncableFiles(book).forEach(file -> matchable.add(toMatchable(file, accessible)));
         }
+        // Not to be linked, but volume 2 isn't a copy of volume 1 because it is in the trash.
+        bookFileRepository.findAllBooksInTrash().stream().filter(file -> SYNCABLE.contains(file.getBookType()))
+                .forEach(file -> matchable.add(new GrimmoryBookFile(file.getId(), file.getBook().getId(), false, false, file.getFileName())));
 
         MoonMatches matches = MoonBookMatcher.match(moonBooks, matchable, known);
         matches.unmatched().forEach((name, reason) -> log.debug("Moon+ sync: '{}' stays without a match: {}", name, reason));
-        return matches;
+        Stream<MoonMatch> inTrash = byDeleted.get(true).stream().map(MoonBookLinkService::toMatch);
+        return new MoonMatches(matches.found(), matches.unmatched(), Stream.concat(inTrash, matches.undone().stream()).toList());
     }
 
-    /** In a transaction of its own as in {@link #store}. If it fails, the book's right link can't be stored either and says so. */
+    /** If it fails, the old link stays, and the next run tries again. */
     private void unlink(long userId, MoonMatch undone) {
-        try {
-            transactionTemplate.executeWithoutResult(_ ->
-                    matchRepository.findByUserIdAndBookFileId(userId, undone.bookFileId()).ifPresent(matchRepository::delete));
-            log.info("Moon+ sync: unlinked '{}' from book file {}: there is a file of that name now", undone.moonFileName(), undone.bookFileId());
-        } catch (ConcurrencyFailureException | DataIntegrityViolationException e) {
-            log.warn("Moon+ sync: couldn't unlink '{}' from book file {}, which is being changed", undone.moonFileName(), undone.bookFileId());
-            log.debug("Moon+ sync: deleting the link failed", e);
+        Optional<MoonMatches.Reason> failure = change(undone, _ ->
+                matchRepository.findByUserIdAndBookFileId(userId, undone.bookFileId()).ifPresent(matchRepository::delete));
+        if (failure.isEmpty()) {
+            log.info("Moon+ sync: unlinked '{}' from book file {}", undone.moonFileName(), undone.bookFileId());
         }
+    }
+
+    /** @return why it couldn't be stored */
+    private Optional<MoonMatches.Reason> store(long userId, MoonMatch found) {
+        Optional<MoonMatches.Reason> failure = change(found, bookFile -> {
+            // The same row for a book file that had another Moon+ file: a new one would break the unique key.
+            MoonBookMatchEntity match = matchRepository.findByUserIdAndBookFileId(userId, found.bookFileId()).orElseGet(MoonBookMatchEntity::new);
+            match.setUserId(userId);
+            match.setBookFile(bookFile);
+            match.setMoonFileName(found.moonFileName());
+            match.setNumberIgnored(found.numberIgnored());
+            match.setMatchedAt(Instant.now());
+            match.setContentHash(BookFileContentTracker.hashOnDisk(bookFile).orElse(null));
+            matchRepository.saveAndFlush(match);
+        });
+        if (failure.isEmpty()) {
+            log.debug("Moon+ sync: linked '{}' to book file {}", found.moonFileName(), found.bookFileId());
+        }
+        return failure;
     }
 
     /**
      * Each link in a transaction of its own, so that a book file someone else is changing or has deleted only costs its
      * own link. Doesn't wait for it: merging authors or scanning a library keeps files locked until all are done.
      *
-     * @return why it couldn't be stored
+     * @param change given the book file, locked
+     * @return why it couldn't be done
      */
-    private Optional<MoonMatches.Reason> store(long userId, MoonMatch found) {
+    private Optional<MoonMatches.Reason> change(MoonMatch match, Consumer<BookFileEntity> change) {
         try {
-            boolean stored = Boolean.TRUE.equals(transactionTemplate.execute(_ -> {
-                Optional<BookFileEntity> bookFile = bookFileRepository.findAndLockWithoutWaiting(found.bookFileId());
-                if (bookFile.isEmpty()) {
-                    return false;
-                }
-                // The same row for a book file that had another Moon+ file: a new one would break the unique key.
-                MoonBookMatchEntity match = matchRepository.findByUserIdAndBookFileId(userId, found.bookFileId()).orElseGet(MoonBookMatchEntity::new);
-                match.setUserId(userId);
-                match.setBookFile(bookFile.get());
-                match.setMoonFileName(found.moonFileName());
-                match.setNumberIgnored(found.numberIgnored());
-                match.setMatchedAt(Instant.now());
-                match.setContentHash(BookFileContentTracker.hashOnDisk(bookFile.get()).orElse(null));
-                matchRepository.saveAndFlush(match);
-                return true;
+            boolean exists = Boolean.TRUE.equals(transactionTemplate.execute(_ -> {
+                Optional<BookFileEntity> bookFile = bookFileRepository.findAndLockWithoutWaiting(match.bookFileId());
+                bookFile.ifPresent(change);
+                return bookFile.isPresent();
             }));
-            if (!stored) {
-                return Optional.of(MoonMatches.Reason.NO_CANDIDATE);
-            }
+            return exists ? Optional.empty() : Optional.of(MoonMatches.Reason.NO_CANDIDATE);
         } catch (ConcurrencyFailureException | DataIntegrityViolationException e) {
-            log.warn("Moon+ sync: couldn't link '{}' to book file {}, which is being changed", found.moonFileName(), found.bookFileId());
-            log.debug("Moon+ sync: storing the link failed", e);
+            log.warn("Moon+ sync: couldn't change the link of '{}' to book file {}, which is being changed", match.moonFileName(), match.bookFileId());
+            log.debug("Moon+ sync: changing the link failed", e);
             return Optional.of(MoonMatches.Reason.BUSY);
         }
-        log.debug("Moon+ sync: linked '{}' to book file {}", found.moonFileName(), found.bookFileId());
-        return Optional.empty();
     }
 
     /**

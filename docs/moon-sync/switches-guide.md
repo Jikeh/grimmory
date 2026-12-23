@@ -94,22 +94,21 @@ A Moon+ book is linked to the **file** in Grimmory that has **exactly the same n
 authors are never compared, and letter case, spaces and accents count: a book that isn't linked is better than one linked
 to the wrong file. Only EPUB, MOBI, AZW3 and PDF files are linked.
 
-One thing is ignored: a number at the end of the name on the phone, as in `Dune_230.epub` for Grimmory's `Dune.epub`. A
-file that has the number too comes first.
+One thing is ignored: a number at the end of the name on the phone, as in `Dune_230.epub` for Grimmory's `Dune.epub`. But
+only while nothing says that it is another volume: not when Grimmory has a `Dune_230.epub` itself (also one in the trash,
+or that the linked user can't open), and not when the phone has a `Dune.epub` too, whichever was read last.
 
-**Mind books that are numbered like that themselves.** When Grimmory has `Naruto.epub` but no `Naruto_2.epub`, the
-phone's `Naruto_2.epub` is taken for a copy of `Naruto.epub`, unless the phone has a `Naruto.epub` too. Once Grimmory has
-a `Naruto_2.epub`, or the phone a `Naruto.epub`, that is put right the next time books are linked.
+**Mind books that are numbered like that themselves.** When Grimmory only has `Naruto.epub` and the phone only
+`Naruto_2.epub`, volume 2 is taken for a copy of volume 1. Once Grimmory has a `Naruto_2.epub` or the phone a
+`Naruto.epub`, that link is undone the next time books are linked.
 
 - When several books that the linked user can open have a file of that name, none is linked. When one book has several,
   in different folders, its primary file is taken, or else the oldest.
-- When several Moon+ files belong to one file, the one with exactly its name is linked (`Dune.epub`, not `Dune_230.epub`),
-  whichever was read last. Among numbered copies only, it is the one read last. Either takes over the link of a numbered
-  copy; a link by the exact name stays while Moon+ has the file.
+- When the phone has several numbered copies of one file, the one read last is linked, also when another was linked before.
+  A link by the exact name stays while Moon+ has the file.
 - When the linked user can't open any book with a file of that name, nothing is linked.
 - A link stays when the title changes, when Grimmory renames the file, and when a watched library sees it being renamed.
   Renamed while Grimmory isn't watching, the file comes back as a new book with the next scan, without its link.
-- A link that ignored a number goes when Grimmory gets the file with that number, as said above.
 - A link goes when the file in Grimmory is deleted or its content is replaced from outside Grimmory. Metadata that
   Grimmory writes into the file doesn't count. A file that is overwritten in place is noticed at the next scan of the library, and only if its size changed by a kilobyte or more, or when Grimmory
   writes into it. A book in the trash keeps its link, unseen, until books are linked the next time: restored before, it

@@ -226,11 +226,58 @@ class MoonBookMatcherTest {
     @Test
     void aLinkedBookStillCountsWhenANameIsAmbiguous() {
         MoonMatches matches = MoonBookMatcher.match(
-                List.of(moon("Dune.epub", MONDAY), moon("Dune_230.epub", TUESDAY)),
-                List.of(file(1, "Dune.epub"), file(2, "Dune.epub")), List.of(new MoonMatch("Dune.epub", 1, false)));
+                List.of(moon("Dune_12.epub", MONDAY), moon("Dune_230.epub", TUESDAY)),
+                List.of(file(1, "Dune.epub"), file(2, "Dune.epub")), List.of(new MoonMatch("Dune_12.epub", 1, true)));
 
         assertThat(matches.found()).isEmpty();
         assertThat(matches.unmatched()).containsExactly(Map.entry("Dune_230.epub", Reason.AMBIGUOUS));
+    }
+
+    @Test
+    void theExactNameTakesOverTheKnownMatchOfACopyWhoseFileWasRenamed() {
+        MoonMatches matches = MoonBookMatcher.match(
+                List.of(moon("Renamed.epub", MONDAY), moon("Dune_230.epub", TUESDAY)),
+                List.of(file(1, "Renamed.epub")), List.of(new MoonMatch("Dune_230.epub", 1, true)));
+
+        assertThat(matches.found()).containsExactly(new MoonMatch("Renamed.epub", 1, false));
+        assertThat(matches.unmatched()).containsExactly(Map.entry("Dune_230.epub", Reason.OTHER_COPY));
+    }
+
+    @Test
+    void aNewerCopyDoesNotTakeOverAMatchWhoseFileHasExactlyThatNameByNow() {
+        MoonMatches matches = MoonBookMatcher.match(
+                List.of(moon("Dune_2.epub", MONDAY), moon("Dune_2_3.epub", TUESDAY)),
+                List.of(file(1, "Dune_2.epub")), List.of(new MoonMatch("Dune_2.epub", 1, true)));
+
+        assertThat(matches.found()).isEmpty();
+        assertThat(matches.undone()).isEmpty();
+        assertThat(matches.unmatched()).containsExactly(Map.entry("Dune_2_3.epub", Reason.OTHER_COPY));
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+            // Its file, another file of the same name, and one that Grimmory renamed.
+            "Naruto.epub, Emma.epub",
+            "Naruto.epub, Naruto.epub",
+            "Naruto v1.epub, Emma.epub",
+    })
+    void aMatchThatIgnoredTheNumberIsUndoneOnceThePhoneHasTheFileWithoutIt(String linkedFile, String otherFile) {
+        MoonMatch wrong = new MoonMatch("Naruto_2.epub", 1, true);
+
+        MoonMatches matches = MoonBookMatcher.match(List.of(moon("Naruto.epub", MONDAY), moon("Naruto_2.epub", TUESDAY)),
+                List.of(file(1, linkedFile), file(2, otherFile)), List.of(wrong));
+
+        assertThat(matches.undone()).containsExactly(wrong);
+        assertThat(matches.found()).extracting(MoonMatch::moonFileName).doesNotContain("Naruto_2.epub");
+    }
+
+    @Test
+    void aNumberedFileIsNoCopyWhenThePhoneHasTheOtherOneLinkedElsewhere() {
+        MoonMatches matches = MoonBookMatcher.match(List.of(moon("Naruto.epub", MONDAY), moon("Naruto_2.epub", TUESDAY)),
+                List.of(file(1, "Renamed.epub"), file(2, "Naruto.epub")), List.of(new MoonMatch("Naruto.epub", 1, false)));
+
+        assertThat(matches.found()).isEmpty();
+        assertThat(matches.unmatched()).containsExactly(Map.entry("Naruto_2.epub", Reason.OTHER_COPY));
     }
 
     @Test

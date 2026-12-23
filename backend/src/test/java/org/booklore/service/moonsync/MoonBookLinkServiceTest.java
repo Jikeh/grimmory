@@ -124,7 +124,7 @@ class MoonBookLinkServiceTest {
                 .moonFileName("Naruto_2.epub").numberIgnored(true).build();
         lenient().when(matchRepository.findByUserIdOrderByMoonFileName(USER)).thenReturn(List.of(wrong));
         lenient().when(matchRepository.findByUserIdAndBookFileId(USER, 1L)).thenReturn(Optional.of(wrong));
-        lenient().doThrow(new CannotAcquireLockException("locked")).when(matchRepository).delete(wrong);
+        lenient().when(bookFileRepository.findAndLockWithoutWaiting(1L)).thenThrow(new CannotAcquireLockException("locked"));
         store.write("Naruto_2.epub.po", "1".getBytes(UTF_8));
         store.write("Emma.epub.po", "1".getBytes(UTF_8));
         List<String> stored = new ArrayList<>();
@@ -136,7 +136,8 @@ class MoonBookLinkServiceTest {
 
         service.linkNewBooks(settings);
 
-        verify(matchRepository).delete(wrong);
+        verify(bookFileRepository).findAndLockWithoutWaiting(1L);
+        verify(matchRepository, never()).delete(any());
         assertThat(stored).contains("Emma.epub");
     }
 

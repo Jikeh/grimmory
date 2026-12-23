@@ -203,6 +203,8 @@ class MoonBookLinkDatabaseTest {
         copy.getBookFiles().iterator().next().setFileName("Naruto 1.epub");
         persistBook(library, "Dune, another edition", null, "Dune_1.epub");
         BookEntity second = persistBook(library, "Naruto 2", null, "Naruto_2.epub");
+        em.flush();
+        em.clear();
 
         link();
 
@@ -285,7 +287,22 @@ class MoonBookLinkDatabaseTest {
         link();
 
         assertThat(matchRepository.findAll()).isEmpty();
-        assertThat(overview().unlinked()).extracting(UnlinkedMoonBook::reason).containsExactly(Reason.NO_CANDIDATE);
+        assertThat(overview().unlinked()).extracting(UnlinkedMoonBook::reason).containsExactly(Reason.NO_ACCESS);
+    }
+
+    @Test
+    void aVolumeInTheTrashIsNotTakenForACopyOfAnother() {
+        BookEntity first = persistBook(library, "Naruto 1", null, "Naruto.epub");
+        BookEntity second = persistBook(library, "Naruto 2", null, "Naruto_2.epub");
+        moonHas("Naruto_2.epub.po");
+        link();
+        assertThat(linksOf(second)).extracting(MoonBookLink::state).containsExactly(MoonLinkState.LINKED);
+
+        em.find(BookEntity.class, second.getId()).setDeleted(true);
+        link();
+
+        assertThat(linksOf(first)).extracting(MoonBookLink::state).containsExactly(MoonLinkState.NOT_LINKED);
+        assertThat(matchRepository.findAll()).isEmpty();
     }
 
     @Test

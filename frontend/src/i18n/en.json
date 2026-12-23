@@ -4982,7 +4982,7 @@
     },
     "links": {
       "title": "Linked books",
-      "description": "Books are linked when sync is turned on or the connection changes. A link stays until its file is deleted or replaced.",
+      "description": "Books are linked when sync is turned on or the connection changes. A link stays until its file is deleted or replaced. One that ignored a number at the end of the phone's file name also goes when the file with exactly that name turns up, or the phone has the one without the number.",
       "loading": "Loading linked books…",
       "linking": "Linking Moon+'s books…",
       "loadError": "Couldn't load the linked books.",
@@ -5000,8 +5000,8 @@
       "reason": {
         "NO_CANDIDATE": "No book file in Grimmory has this name. It has to be exactly the same; only a number at the end of the phone's name, like _2, is ignored. Only EPUB, MOBI, AZW3 and PDF files are linked.",
         "AMBIGUOUS": "Several books have a file with this name.",
-        "OTHER_COPY": "Another file on the phone is linked to this book: the one with exactly its name, or else the copy read last.",
-        "NO_ACCESS": "The linked user can't open the book with this file name.",
+        "OTHER_COPY": "Another file on the phone comes first: the one without the number, the one already linked, or the copy read last.",
+        "NO_ACCESS": "The linked user can't open the book with this file name, or it is in the trash.",
         "BUSY": "Grimmory was changing its book. To try again, turn Moon+ sync off and on.",
         "NOT_CHECKED": "Not checked. To check it, turn Moon+ sync off and on. If that doesn't help, the server's log says why."
       }
