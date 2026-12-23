@@ -68,8 +68,8 @@ public final class MoonCfiConverter {
     }
 
     /**
-     * The place in Grimmory's reader of a Moon+ position: the first character shown from there on. An offset past the
-     * chunk's text is the text's end, not exact.
+     * The place in Grimmory's reader of a Moon+ position: the first character shown from there on in the same file, or
+     * else the end of the file's text. An offset past the chunk's text is the text's end, not exact.
      */
     public Optional<ReaderPosition> toCfi(int chapter, int split, int offset) {
         return ifReadable(() -> chapter(chapter).flatMap(text -> text.toSpine(split, offset)).flatMap(this::readerPosition));
@@ -131,19 +131,18 @@ public final class MoonCfiConverter {
     }
 
     private Optional<MoonPoint> moonPoint(SpinePosition place, int lastChapter) {
-        List<Integer> withFile = assembly.chaptersWith(place.spineIndex()).stream()
-                .filter(number -> chapter(number).isPresent()).toList();
+        // One chapter after the other: preparing all of a file with hundreds takes seconds.
+        List<Integer> withFile = assembly.chaptersWith(place.spineIndex());
         return Optional.of(lastChapter).filter(withFile::contains)
-                .filter(number -> chapter(number).orElseThrow().holds(place.spineIndex(), place.offset()))
+                .filter(number -> chapter(number).filter(text -> text.holds(place.spineIndex(), place.offset())).isPresent())
                 .flatMap(number -> moonPoint(number, place))
                 .or(() -> withFile.stream().flatMap(number -> moonPoint(number, place).stream()).findFirst());
     }
 
     private Optional<MoonPoint> moonPoint(int number, SpinePosition place) {
-        MoonChapterText chapter = chapter(number).orElseThrow();
-        return chapter.toMoon(place.spineIndex(), place.offset())
+        return chapter(number).flatMap(chapter -> chapter.toMoon(place.spineIndex(), place.offset())
                 .map(at -> new MoonPoint(number, at.split(), pictureBefore(chapter, at, place).orElse(at.offset()),
-                        at.exact() && place.exact()));
+                        at.exact() && place.exact())));
     }
 
     /**

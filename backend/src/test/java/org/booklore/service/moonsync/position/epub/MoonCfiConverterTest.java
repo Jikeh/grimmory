@@ -222,7 +222,7 @@ class MoonCfiConverterTest {
         MoonCfiConverter converter = book(Map.of("a.xhtml", page("<p>one <a id=\"x\"/>two</p><table><tr><td>cell</td></tr></table>")));
         assertThat(converter.toCfi(0, 0, 4).orElseThrow().cfi()).isEqualTo("epubcfi(/6/2!/4/2/3:0)");
         assertThat(converter.toMoon("epubcfi(/6/2!/4/2/3:0)")).contains(at(0, 0, 4));
-        assertThat(converter.toMoon("epubcfi(/6/2!/4/4/2/2/1:0)").orElseThrow().start().offset()).isGreaterThan(7);
+        assertThat(converter.toMoon("epubcfi(/6/2!/4/4/2/2/1:0)").orElseThrow().start().offset()).isEqualTo("one two\n".length());
     }
 
     @Test
@@ -243,7 +243,7 @@ class MoonCfiConverterTest {
         assertThat(cover.href()).isEqualTo("OEBPS/cover.xhtml");
         MoonPoint back = converter.toMoon(cover.cfi()).orElseThrow().start();
         assertThat(back).isEqualTo(new MoonPoint(0, 0, 0, false)); // the picture's size, so its line, isn't known
-        assertThat(converter.toMoon("epubcfi(/6/4!/4/2/1:0)").orElseThrow().start().offset()).isGreaterThan(0);
+        assertThat(converter.toMoon("epubcfi(/6/4!/4/2/1:0)").orElseThrow().start().offset()).isEqualTo(2); // the picture and a line break
     }
 
     @Test

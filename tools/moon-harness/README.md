@@ -104,11 +104,14 @@ device are never "fixed" to match readsync. The comparison declares them and the
 - **CFIs with an id several elements have**: readsync's CFI library goes to the first of them, whatever the step's
   number, so it reads its own CFIs back as another place. Java takes the element at the step's number. It also
   miscounts in a text that the tree has in two pieces (character references moved out of a table). Only offsets read
-  back are exempt, and only where Java's is right: for a range, the one the CFI was made for; for a point, not before it.
+  back are exempt, and only where Java's is right: for a range, the one the CFI was made for; for a point (duplicate ids
+  only), neither before it nor after the next sample's.
+- **CFIs with a `=` in an id**: Java escapes it, as Grimmory's reader does; readsync doesn't. Not exempt, as no book has
+  one: it would be reported.
 - **A point in the blank at the end of a file**: Java goes back to the last character shown. Grimmory's reader finds
   nothing to scroll to in readsync's CFI and opens the file at its start. Exempt from the last character on, in files
   that end in a blank, if Java's CFI leads right behind that character.
-- **Not sampled, because readsync never makes them** (`ChapterCfiTest` covers them): a step to an element without an
+- **Not sampled, because readsync never makes them** (`ChapterCfiTest` and `EpubCfiTest` cover them): a step to an element without an
   offset, which Grimmory's reader writes, is the first text in or after it (readsync: the start or end of the file); an
   offset past the end of a text, or a step to nothing, is unresolvable (readsync: some place before it, or an error); a
   range with an empty part (`/4/2,,/2/1:16`) is read (readsync fails).
@@ -125,7 +128,7 @@ device are never "fixed" to match readsync. The comparison declares them and the
    and `run(input, roots)` (readsync's output as JSON; failures as `{"error": "…"}`). Use `ReadsyncEnv` for book
    content and the bridge. List it in `COMPARISONS` in `reference/harness/__init__.py` and add a test in
    `reference/tests/`.
-2. **Java side**: a `HarnessComparison` in `backend/src/test/java/org/booklore/service/moonsync/harness/` with
+2. **Java side**: a `HarnessComparison` (for whole EPUBs, an `EpubHarnessComparison`) in `backend/src/test/java/org/booklore/service/moonsync/harness/` with
    the same name, whose `run` gives the same JSON shape from the Java library. Declare known differences with
    `exemption` (whole case) or `ignoredFields` (JSON pointers), each with its reason. List it in
    `MoonDifferentialHarness.COMPARISONS` and add a unit test.
