@@ -35,7 +35,7 @@ public record EpubCfi(List<Step> spine, List<Step> start, List<Step> end, boolea
     private static final Pattern WHOLE = Pattern.compile("epubcfi\\((.*)\\)", Pattern.DOTALL);
     /** An assertion's content: any character but {@code ]}, or an escaped one. Possessive, or a long one overflows the stack. */
     private static final String ASSERTION = "\\[((?:\\^.|[^]^])*+)]";
-    /** A step: its number, id, and what follows the slash's part (offsets and their assertion). */
+    /** A step: its number and id, and the offsets that can follow them (in text, time or a picture) with an assertion. */
     private static final Pattern STEP = Pattern.compile(
             "/(\\d{1,9})(?:" + ASSERTION + ")?(?::(\\d{1,9}))?(?:~[\\d.]+)?(?:@[\\d.]+:[\\d.]+)?(?:" + ASSERTION + ")?",
             Pattern.DOTALL);

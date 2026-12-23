@@ -56,6 +56,9 @@ public final class ChapterCfi {
     /**
      * The steps of a range: those both ends share, then each end's own ({@code /4/2,/1:0,/3:12}). Its end is the offset
      * after its last character. Empty for a file without text, or an end before the start.
+     *
+     * <p>As in readsync, an end after a paragraph's last character is in the blank text after the paragraph. The reader's
+     * own selection ends in the paragraph: the same place, but another string.
      */
     public Optional<String> range(int start, int end) {
         Place from = place(start);

@@ -111,6 +111,15 @@ class ReaderTextTest {
         assertThat(steps(titled("<pre>\ncode</pre>"), "text/html", "code")).isEqualTo("/4/2/1:0");
     }
 
+    /** What a {@code <template>} holds isn't in the tree, for either parser. */
+    @Test
+    void aTemplatesContentIsNoText() {
+        String html = titled("<p>one</p><template><p>two</p></template><p>three</p>");
+        assertThat(ReaderText.of(html, XHTML).text().length()).isEqualTo("onethree".length());
+        assertThat(new ChapterCfi(ReaderText.of(html, XHTML).text()).point(3)).contains("/4/6/1:0");
+        assertThat(new ChapterCfi(ReaderText.of(html, "text/html").text()).point(3)).contains("/4/6/1:0");
+    }
+
     @Test
     void textAfterACdataSectionKeepsItsPlace() {
         assertThat(steps(titled("<p>one<![CDATA[ & two]]> three</p>"), XHTML, "three")).isEqualTo("/4/2/1:10");
@@ -132,6 +141,7 @@ class ReaderTextTest {
         assertThat(WellFormedXhtml.read(titled("<div>".repeat(3000) + "a" + "</div>".repeat(3000)))).isEqualTo(WellFormedXhtml.Reading.XML);
         assertThat(WellFormedXhtml.read("<!DOCTYPE html [<!ENTITY nbsp \"&#160;\">]>" + titled("a&nbsp;".repeat(150_000))))
                 .isEqualTo(WellFormedXhtml.Reading.XML);
+        assertThat(WellFormedXhtml.read(titled("&quot;a&quot; ".repeat(150_000)))).isEqualTo(WellFormedXhtml.Reading.XML);
         String attributes = IntStream.range(0, 300).mapToObj(" a%d=\"\""::formatted).collect(Collectors.joining());
         assertThat(WellFormedXhtml.read(titled("<p" + attributes + ">a</p>"))).isEqualTo(WellFormedXhtml.Reading.XML);
     }

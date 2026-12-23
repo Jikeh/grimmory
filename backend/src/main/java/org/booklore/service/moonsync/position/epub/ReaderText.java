@@ -1,5 +1,6 @@
 package org.booklore.service.moonsync.position.epub;
 
+import org.jsoup.nodes.Document;
 import org.jsoup.nodes.Range;
 import org.jsoup.parser.Parser;
 import org.jspecify.annotations.Nullable;
@@ -31,6 +32,13 @@ record ReaderText(ChapterText text, WrittenText written, boolean xml, boolean ex
     private static final String BYTE_ORDER_MARK = "\uFEFF";
 
     /**
+     * @throws EpubContentException when the file can't be read
+     */
+    static ReaderText of(EpubPackage epub, int spineIndex) {
+        return of(epub.spineContent(spineIndex), epub.spineMediaType(spineIndex).orElse(null));
+    }
+
+    /**
      * @param mediaType the manifest's
      */
     static ReaderText of(String content, @Nullable String mediaType) {
@@ -42,8 +50,10 @@ record ReaderText(ChapterText text, WrittenText written, boolean xml, boolean ex
         WellFormedXhtml.Reading reading = XHTML.equals(mediaType) ? WellFormedXhtml.read(html) : WellFormedXhtml.Reading.HTML;
         boolean xml = reading != WellFormedXhtml.Reading.HTML;
         if (xml) {
-            text = ChapterText.of(Parser.xmlParser().setTrackPosition(true).setMaxDepth(Integer.MAX_VALUE)
-                    .parseInput(MoonHtml.normalizeNewlines(html), ""));
+            Document document = Parser.xmlParser().setTrackPosition(true).setMaxDepth(Integer.MAX_VALUE)
+                    .parseInput(MoonHtml.normalizeNewlines(html), "");
+            MoonHtml.emptyTemplates(document);
+            text = ChapterText.of(document);
             runs = text.segments().stream().map(ReaderText::run).toList();
         } else {
             text = ChapterText.of(html);

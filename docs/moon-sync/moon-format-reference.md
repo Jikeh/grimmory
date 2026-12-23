@@ -10,6 +10,7 @@ Every fact carries its source:
   (`backend/src/test/resources/moonsync/device/<book>.json`, capture id in brackets).
 - **[decompiled]**: read in the decompiled Moon+ 10.8 source (kept outside the repo); class and method named.
 - **[readsync]**: from readsync's notes (`docs/connectors/moon*.md` in the readsync repo), not re-checked here.
+- **[reader]**: seen in Grimmory's own EPUB reader, run in Chromium (`tools/reader-cfi/`).
 - **[unknown]**: not settled; says what is missing.
 
 Fixtures: `ulysses.json`, `pride-and-prejudice.json`, `pinocchio.json` (EPUB), `alice-mobi.json` (MOBI6),
@@ -281,7 +282,7 @@ bytes. [decompiled `MRTextView`; readsync; device]
       `.svg` (Moon+ shows an icon for both). None in a 160-book library.
   - Text that Moon+ and an HTML5 parser read differently, since the plain offsets come from the latter: named
     references only one of them knows, a `<` that is text to one and a tag to the other, a `<script>` or `<style>` that
-    ends elsewhere, text after `</body>`, text only Moon+'s parser reads (a CDATA section's: a comment to an HTML
+    ends elsewhere, text right after `</body>`, text only Moon+'s parser reads (a CDATA section's: a comment to an HTML
     parser), and text in a table outside its cells (an HTML parser puts it in
     front of the table, so this starts at the table's first text). [decompiled]
   - Text a file has at a place where its chapter, parsed alone as Moon+ does, has a script or nothing: a chapter that
@@ -403,12 +404,11 @@ The export also keeps only notes that match Moon+'s current annotation list by (
   before the first navPoint is chapter 0"; this adds that it crosses files and that the anchor splits a file.
 - **CFIs count in the reader's tree**: readsync counts elements as an HTML parser sees a file, but Grimmory's reader
   gives `application/xhtml+xml` files to an XML parser and only broken ones to the HTML parser. In 26 of 160 books
-  that makes some of readsync's CFIs lead to another paragraph, or nowhere. [checked against the reader's code,
-  `tools/reader-cfi`]
+  that makes some of readsync's CFIs lead to another paragraph, or nowhere. [reader]
 - **The end of a chapter**: readsync's CFI for a position after a file's last character is in the blank after the last
   paragraph, where the reader finds nothing to scroll to, so the book opens at the chapter's start. Grimmory uses the
   end of the last paragraph. It still reads readsync's CFIs of that kind, which can count more blank characters than
-  the reader's tree has.
+  the reader's tree has. [reader]
 - **The `.po` offset isn't always the page's first character** (line spacing 12). readsync treats it as the
   first visible character.
 - **MOBI chapter → `filepos` is off by one** where front matter precedes the first NCX entry: readsync's

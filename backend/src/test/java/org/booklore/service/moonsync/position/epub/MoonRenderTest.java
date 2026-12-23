@@ -516,8 +516,16 @@ class MoonRenderTest {
                 assertThat(rendered.exactLength()).as(html).isGreaterThanOrEqualTo("a&b".length());
                 assertThat(rendered.toSource(2)).as(html).isEqualTo(2);
             }
-            assertThat(moon("<p>a</p></body><p>c</p>").inexactReason()).isPresent();
+            assertThat(moon("<p>a</p></body>c").inexactReason()).isPresent();
             assertThat(moon("w</html> y</html>").exactLength()).isEqualTo(1);
+        }
+
+        @Test
+        void anElementAfterTheBodysEndIsReadAsAnyOther() {
+            MoonRendered rendered = moon("<p>a</p></body></html><p>c<b>d</b></p>");
+            assertThat(rendered.text()).isEqualTo(moon("<p>a</p><p>c<b>d</b></p>").text());
+            assertThat(rendered.inexactReason()).isEmpty();
+            assertThat(rendered.toSource(rendered.text().indexOf("d"))).isEqualTo("ac".length());
         }
 
         @Test

@@ -36,7 +36,8 @@ import java.util.regex.Pattern;
  *   <li>Text after {@code </body>} and {@code </html>}: the "after body" modes insert it "in body" (the body is still
  *       open), at the current node and after reconstructing the active formatting elements (so an unclosed
  *       {@code <a/>}, which HTML doesn't self-close, gets a copy around it); jsoup puts text after {@code </body>}
- *       into {@code <html>} and drops whitespace after {@code </html>}. See {@link #withTextAfterBody}.</li>
+ *       into {@code <html>} and drops whitespace after {@code </html>}. See {@link #withTextAfterBody}. With elements
+ *       after them (two documents joined), the end tags mean nothing: see {@link #withoutEndTags}.</li>
  *   <li>Adjacent text: inserting a character appends to an adjacent text node, so parse5 never leaves two text
  *       nodes side by side; jsoup does (after misnested formatting tags, around text foster-parented out of a table,
  *       and for {@code <![CDATA[…]]>} in SVG/MathML, which jsoup keeps as a CDATA node and parse5 reads as text).
@@ -54,9 +55,6 @@ import java.util.regex.Pattern;
  */
 public final class MoonHtml {
 
-    /** The end of a document: the last {@code </html>} end tag, then only comments and whitespace. */
-    private static final Pattern DOCUMENT_TAIL = Pattern.compile(
-            "</html[\\t\\n\\f ]*>((?:[\\t\\n\\f ]|<!--.*?-->)*)\\z", Pattern.CASE_INSENSITIVE | Pattern.DOTALL);
     private static final Pattern COMMENT = Pattern.compile("<!--.*?-->", Pattern.DOTALL);
 
     /** Stands in for the text after {@code </body>} while jsoup parses; private-use characters, never in a book. */
@@ -67,6 +65,12 @@ public final class MoonHtml {
     private static final char PRIVATE_USE = '\uE001';
 
     private static final Pattern END_TAGS = Pattern.compile("</(?:body|html)[\\t\\n\\f ]*>", Pattern.CASE_INSENSITIVE);
+    /** The end of a document that isn't the end of the file: its end tags, with text and comments between and after them. */
+    private static final Pattern INNER_END = Pattern.compile(
+            "(?:</(?:body|html)\\b[^>]*>|<!--.*?-->|[^<]++)*+", Pattern.CASE_INSENSITIVE | Pattern.DOTALL);
+    private static final Pattern END_TAG_NAME = Pattern.compile("(?<=</)(?:body|html)\\b", Pattern.CASE_INSENSITIVE);
+    /** The name of no element, as long as the two it replaces. */
+    private static final String NO_ELEMENT = "xxxx";
 
     private static final Set<String> TABLE_CONTEXT = Set.of("table", "tbody", "thead", "tfoot", "tr");
 
@@ -191,12 +195,16 @@ public final class MoonHtml {
         if (!carriageReturns.isEmpty()) {
             restoreCarriageReturns(document, carriageReturn, carriageReturns);
         }
+        emptyTemplates(document);
+        return new Unmerged(parsed, carriageReturns);
+    }
+
+    static void emptyTemplates(Document document) {
         for (Element element : document.getAllElements()) {
             if (element.normalName().equals("template") && Parser.NamespaceHtml.equals(element.tag().namespace())) {
                 element.empty();
             }
         }
-        return new Unmerged(parsed, carriageReturns);
     }
 
     private static Document parseRaw(String html) {
@@ -271,10 +279,9 @@ public final class MoonHtml {
         }
         String after = textAfter(source, end);
         if (after == null) {
-            // Markup after </body>: take the text from jsoup's nodes there, then what jsoup dropped after </html>.
-            StringBuilder text = new StringBuilder();
-            textFrom(document, end).forEach(t -> text.append(t.getWholeText()));
-            after = text.append(trailingWhitespace(source)).toString();
+            String joined = withoutEndTags(source, end);
+            return joined.equals(source) ? WithMovedText.nothingMoved(document, source)
+                    : withTextAfterBody(parseRaw(joined), joined);
         }
         if (after.isEmpty()) {
             return WithMovedText.nothingMoved(document, source);
@@ -300,13 +307,25 @@ public final class MoonHtml {
     }
 
     /**
+     * {@code source} without the end tags of the document that ends at {@code end}: when an element follows them, both
+     * only take the parser back "in body". An end tag of no element is ignored there, and one as long as they are keeps
+     * every position.
+     */
+    private static String withoutEndTags(String source, int end) {
+        Matcher innerEnd = INNER_END.matcher(source).region(end, source.length());
+        int markup = innerEnd.lookingAt() ? innerEnd.end() : end;
+        return source.substring(0, end) + END_TAG_NAME.matcher(source.substring(end, markup)).replaceAll(NO_ELEMENT)
+                + source.substring(markup);
+    }
+
+    /**
      * The text after the end tag at {@code end} when nothing but text, comments and {@code </body>}/{@code </html>} end
      * tags follow it (character references decoded), or {@code null} when other markup does.
      */
     private static @Nullable String textAfter(String source, int end) {
         int gt = source.indexOf('>', end);
         if (gt < 0) {
-            return null;
+            return "";
         }
         String rest = END_TAGS.matcher(COMMENT.matcher(source.substring(gt + 1)).replaceAll("")).replaceAll("");
         return rest.indexOf('<') >= 0 ? null : Parser.unescapeEntities(rest, false);
@@ -364,16 +383,6 @@ public final class MoonHtml {
     private static boolean closedInSource(Element element) {
         Range end = element.endSourceRange();
         return end.isTracked() && !end.isImplicit();
-    }
-
-    /** Whitespace after the closing {@code </html>} (comments there go to the document, not the text). */
-    private static String trailingWhitespace(String html) {
-        int close = html.toLowerCase(Locale.ROOT).lastIndexOf("</html");
-        if (close < 0) {
-            return "";
-        }
-        Matcher tail = DOCUMENT_TAIL.matcher(html).region(close, html.length());
-        return tail.lookingAt() ? COMMENT.matcher(tail.group(1)).replaceAll("") : "";
     }
 
     private static void mergeAdjacentText(Element element) {

@@ -52,13 +52,15 @@ final class WellFormedXhtml {
     private static final Pattern STANDALONE = Pattern.compile("^(<\\?xml[^>]*\\bstandalone\\s*=\\s*[\"'])yes");
 
     /**
-     * The JDK's parser fails on more than 100 nested elements, 200 attributes or 2,500 references to entities, which a
-     * browser doesn't mind. What entities can expand to stays limited: a few lines of them can stand for gigabytes.
+     * The JDK's parser fails on more than 100 nested elements, 200 attributes, 2,500 references to declared entities or
+     * 100,000 to {@code &amp;} and the like, which a browser doesn't mind. What entities can expand to stays
+     * limited: a few lines of them can stand for gigabytes.
      */
     private static final Map<String, String> LIMITS = Map.of(
             "jdk.xml.maxElementDepth", "0",
             "jdk.xml.elementAttributeLimit", "0",
             "jdk.xml.entityExpansionLimit", "1000000",
+            "jdk.xml.maxGeneralEntitySizeLimit", "10000000",
             "jdk.xml.totalEntitySizeLimit", "10000000");
 
     private static final SAXParserFactory PARSERS = parsers();

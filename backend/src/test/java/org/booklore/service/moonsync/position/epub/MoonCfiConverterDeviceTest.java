@@ -141,7 +141,7 @@ class MoonCfiConverterDeviceTest {
 
         private String textAt(ReaderPosition reader) {
             int spine = IntStream.range(0, epub.spineLength()).filter(i -> epub.spinePath(i).equals(reader.href())).findFirst().orElseThrow();
-            ChapterText text = ReaderText.of(epub.spineContent(spine), epub.spineMediaType(spine).orElse(null)).text();
+            ChapterText text = ReaderText.of(epub, spine).text();
             int offset = new ChapterCfi(text).offset(EpubCfi.parse(reader.cfi()).orElseThrow().start()).orElseThrow();
             StringBuilder all = new StringBuilder();
             text.segments().forEach(segment -> all.append(segment.node().getWholeText()));

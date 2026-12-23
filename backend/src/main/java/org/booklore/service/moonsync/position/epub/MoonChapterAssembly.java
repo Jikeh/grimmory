@@ -3,7 +3,9 @@ package org.booklore.service.moonsync.position.epub;
 import org.jspecify.annotations.Nullable;
 
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
@@ -127,6 +129,21 @@ public final class MoonChapterAssembly {
             return Optional.empty();
         }
         return built.computeIfAbsent(number, this::build);
+    }
+
+    /** The numbers of the chapters with something of a spine file, the one that starts last in reading order first. */
+    List<Integer> chaptersWith(int spineIndex) {
+        Map<Integer, MappedHtml.Piece> starts = new LinkedHashMap<>();
+        for (int number = 0; number < chapters.size(); number++) { // a chapter's number is its index, see build
+            List<MappedHtml.Piece> pieces = chapter(number).map(ChapterHtml::pieces).orElse(List.of())
+                    .stream().filter(piece -> !piece.synthetic()).toList();
+            if (pieces.stream().anyMatch(piece -> piece.spineIndex() == spineIndex)) {
+                starts.put(number, pieces.getFirst());
+            }
+        }
+        Comparator<MappedHtml.Piece> readingOrder = Comparator.comparingInt(MappedHtml.Piece::spineIndex)
+                .thenComparingInt(MappedHtml.Piece::sourceStart);
+        return starts.entrySet().stream().sorted(Map.Entry.comparingByValue(readingOrder.reversed())).map(Map.Entry::getKey).toList();
     }
 
     private Optional<ChapterHtml> build(int number) {

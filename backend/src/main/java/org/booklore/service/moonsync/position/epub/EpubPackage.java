@@ -45,7 +45,8 @@ import java.util.zip.ZipFile;
  * An EPUB's package structure as Moon+ sync needs it: the spine (in reading order, as manifest hrefs), the NCX
  * navPoints, and each spine item's content. A port of readsync's {@code EpubContentCache}
  * ({@code connectors/grimmory/epub_content.py}), which the differential harness compares it against
- * ({@code epub-structure}); its rules are kept as they are, including where they are lenient:
+ * ({@code epub-structure}); its rules are kept as they are, including where they are lenient, except how a spine file is
+ * found (the last one):
  * <ul>
  *   <li>{@code META-INF/container.xml}'s first {@code rootfile} names the package document; paths in the zip are
  *       matched exactly, then case-insensitively.</li>
@@ -56,8 +57,10 @@ import java.util.zip.ZipFile;
  *       document order; one without {@code content/@src} is skipped, one without a usable {@code playOrder} kept.</li>
  *   <li>The NCX is <em>trusted</em> (Moon+'s chapter index is an ordinal into it, not a spine index) when it has more
  *       than one navPoint: every single-navPoint NCX in readsync's 26-book corpus was a generator stub.</li>
- *   <li>Hrefs resolve by joining them to the package document's folder (no {@code ../} handling, like readsync);
- *       an NCX href matches a spine href when both are equal after percent-decoding.</li>
+ *   <li>Hrefs resolve by joining them to the package document's folder. Where the zip has no such file, a spine href
+ *       is percent-decoded and its {@code ../} followed, as Grimmory's reader does; readsync doesn't find it, and the
+ *       NCX's own href isn't resolved that way here either. An NCX href matches a spine href when both are equal after
+ *       percent-decoding.</li>
  * </ul>
  * Zip entry names without the UTF-8 flag are read as CP437, as Python's {@code zipfile} does. Spine content must be
  * UTF-8.

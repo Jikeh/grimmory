@@ -46,7 +46,7 @@ class EpubComparisonsTest {
     @Test
     void structureListsSpineNavPointsAndTheirSpineIndexes() {
         JsonNode out = new EpubStructureComparison().run(edgeCases());
-        assertThat(out.get("spineHrefs")).hasSize(17);
+        assertThat(out.get("spineHrefs")).hasSize(19);
         assertThat(out.get("spinePaths").get(0).asString()).isEqualTo("OEBPS/Text/self-closing.xhtml");
         assertThat(out.get("ncxTrusted").asBoolean()).isTrue();
         JsonNode navPoints = out.get("navPoints");
@@ -67,7 +67,7 @@ class EpubComparisonsTest {
     @Test
     void paritySignatureCoversEverySpineFile() {
         JsonNode files = new EpubParserParityComparison().run(edgeCases()).get("files");
-        assertThat(files).hasSize(17);
+        assertThat(files).hasSize(19);
         assertThat(files.get(0).get("digest").asString()).hasSize(64);
     }
 
@@ -111,7 +111,7 @@ class EpubComparisonsTest {
     @Test
     void chapterMapCoversEveryChapterIndexAndReverseProbe() {
         JsonNode out = new EpubChapterMapComparison().run(edgeCases());
-        assertThat(out.get("chapters")).hasSize(19); // max(16 navPoints, 17 spine items) + 2
+        assertThat(out.get("chapters")).hasSize(21); // max(16 navPoints, 19 spine items) + 2
         assertThat(out.get("chapters").get(0).get("strict").toString()).isEqualTo("[0,0]");
         assertThat(out.get("chapters").get(1).get("relaxed").isNull()).isTrue(); // #nowhere doesn't resolve
         assertThat(out.get("reverse").get(0).get("result").toString()).isEqualTo("[0,0]");
@@ -130,7 +130,7 @@ class EpubComparisonsTest {
     @Test
     void cfisAreMadeAndResolvedAtEverySampleOfEveryFile() {
         JsonNode files = new EpubCfiComparison().run(edgeCases()).get("files");
-        assertThat(files).hasSize(17);
+        assertThat(files).hasSize(19);
         JsonNode file = files.get(9); // two paragraphs
         int length = file.get("length").asInt();
         assertThat(file.get("points")).hasSize(EpubMoonRenderComparison.samples(length).size());
@@ -178,7 +178,7 @@ class EpubComparisonsTest {
     @Test
     void moonRenderCoversEveryChunkInEveryMode() {
         JsonNode out = new EpubMoonRenderComparison().run(edgeCases());
-        assertThat(out.get("files")).hasSize(17);
+        assertThat(out.get("files")).hasSize(19);
         int most = 0;
         for (JsonNode file : out.get("files")) {
             assertThat(file.get("split").get("chunks")).hasSize(file.get("chunks").size());

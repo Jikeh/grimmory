@@ -47,6 +47,24 @@ class MoonHtmlTest {
         assertThat(texts(document.selectFirst("div"))).containsExactly("\"open\n\nafter body\n\n\"");
     }
 
+    /** Two documents joined into one file: after the first one's end, elements go on in the body. */
+    @Test
+    void elementsAfterBodyKeepTheirText() {
+        Document document = MoonHtml.parse("<html><body><p>one</p>\n</body>\n</html>\nbetween\n"
+                + "<html><body class=\"b\"><p>two <i>words</i></p>\n</body></html>\n<div>three</div>\n</html>\n");
+        assertThat(texts(document.body())).containsExactly("<p>", "\"\n\n\nbetween\n\"", "<p>", "\"\n\n\"", "<div>", "\"\n\n\"");
+        assertThat(document.select("p, div").eachText()).containsExactly("one", "two words", "three");
+        assertThat(texts(document.firstElementChild())).containsExactly("<head>", "<body>");
+    }
+
+    @Test
+    void textAfterBodyIsWrittenWhereItIs() {
+        String html = "<html><body><p>one</p></body></html><p>two</p>\n<p>three</p></body></html>\n";
+        assertThat(MoonHtml.textRuns(html)).filteredOn(run -> run.end() > run.start())
+                .allSatisfy(run -> assertThat(html.substring(run.start(), run.end())).isEqualTo(run.text()));
+        assertThat(MoonHtml.textRuns(html)).extracting(MoonHtml.TextRun::text).containsExactly("one", "two", "\n", "three", "\n");
+    }
+
     @Test
     void adjacentTextNodesAreMerged() {
         assertThat(texts(MoonHtml.parse("<body><i>a <b>b</i> c</b> d</body>").selectFirst("b")))

@@ -1,17 +1,13 @@
 package org.booklore.service.moonsync.position.epub;
 
-import org.booklore.service.moonsync.position.epub.MoonChapterAssembly.ChapterHtml;
 import org.booklore.service.moonsync.position.epub.MoonChapterText.ChunkPosition;
 import org.booklore.service.moonsync.position.epub.MoonChapterText.SpinePosition;
 
-import java.util.Comparator;
 import java.util.HashMap;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.OptionalInt;
-import java.util.function.Predicate;
 import java.util.function.Supplier;
 import java.util.stream.IntStream;
 
@@ -135,12 +131,11 @@ public final class MoonCfiConverter {
     }
 
     private Optional<MoonPoint> moonPoint(SpinePosition place, int lastChapter) {
-        Predicate<Integer> holds = number -> chapter(number).orElseThrow().holds(place.spineIndex(), place.offset());
-        List<Integer> withFile = chaptersWith(place.spineIndex());
-        return Optional.of(lastChapter).filter(withFile::contains).filter(holds)
-                .or(() -> withFile.stream().filter(holds).findFirst())
+        List<Integer> withFile = assembly.chaptersWith(place.spineIndex()).stream()
+                .filter(number -> chapter(number).isPresent()).toList();
+        return Optional.of(lastChapter).filter(withFile::contains)
+                .filter(number -> chapter(number).orElseThrow().holds(place.spineIndex(), place.offset()))
                 .flatMap(number -> moonPoint(number, place))
-                // The end of a chapter's text, with nothing after it in the file.
                 .or(() -> withFile.stream().flatMap(number -> moonPoint(number, place).stream()).findFirst());
     }
 
@@ -174,22 +169,6 @@ public final class MoonCfiConverter {
         return OptionalInt.empty();
     }
 
-    /** The chapters with text of a spine file, the one that starts last first. */
-    private List<Integer> chaptersWith(int spineIndex) {
-        int count = Math.max(epub.navPoints().map(List::size).orElse(0), epub.spineLength()) + 1;
-        Map<Integer, MappedHtml.Piece> starts = new LinkedHashMap<>();
-        for (int number = 0; number < count; number++) {
-            List<MappedHtml.Piece> pieces = assembly.chapter(number).map(ChapterHtml::pieces).orElse(List.of())
-                    .stream().filter(piece -> !piece.synthetic()).toList();
-            if (pieces.stream().anyMatch(piece -> piece.spineIndex() == spineIndex) && chapter(number).isPresent()) {
-                starts.put(number, pieces.getFirst());
-            }
-        }
-        Comparator<MappedHtml.Piece> readingOrder = Comparator.comparingInt(MappedHtml.Piece::spineIndex)
-                .thenComparingInt(MappedHtml.Piece::sourceStart);
-        return starts.entrySet().stream().sorted(Map.Entry.comparingByValue(readingOrder.reversed())).map(Map.Entry::getKey).toList();
-    }
-
     private Optional<MoonChapterText> chapter(int number) {
         return chapters.computeIfAbsent(number, n -> assembly.chapter(n).flatMap(chapter -> {
             try {
@@ -209,7 +188,7 @@ public final class MoonCfiConverter {
     private Optional<ReaderText> file(int spineIndex) {
         return files.computeIfAbsent(spineIndex, i -> {
             try {
-                return Optional.of(ReaderText.of(epub.spineContent(i), epub.spineMediaType(i).orElse(null)));
+                return Optional.of(ReaderText.of(epub, i));
             } catch (EpubContentException e) {
                 return Optional.empty();
             }

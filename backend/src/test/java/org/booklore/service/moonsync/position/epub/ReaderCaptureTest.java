@@ -107,7 +107,7 @@ class ReaderCaptureTest {
     }
 
     private static ReaderText readerText(EpubPackage epub, int spineIndex) {
-        return ReaderText.of(epub.spineContent(spineIndex), epub.spineMediaType(spineIndex).orElse(null));
+        return ReaderText.of(epub, spineIndex);
     }
 
     /** The capture's {@code texts}: every text with anything to see, as the CFI of its first such character and what follows. */

@@ -8,6 +8,10 @@ fixtures_dir := source_directory() + '/../../backend/src/test/resources/moonsync
 # Absolute host path in the form Docker accepts (C:/… under Git Bash on Windows).
 _abs := 'abs() { (cd "$1" && (pwd -W 2>/dev/null || pwd)); }'
 
+# Show the recipes available in this directory.
+help:
+    @just --list
+
 # Rewrite the committed captures (moonsync/reader/) of the committed EPUBs.
 fixtures: (capture (fixtures_dir + '/books') (fixtures_dir + '/reader'))
 

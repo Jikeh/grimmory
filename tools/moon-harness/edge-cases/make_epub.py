@@ -160,6 +160,13 @@ listing too</listing>
         + '<link rel="stylesheet" href="core.css" type="text/css"/></head><body><p>All of this is the title.</p>'
         + '</body></html>' + chr(10)
     ),
+    # Two documents joined: after the first one's end, elements go on in the body.
+    "Text/joined.xhtml": page("Joined documents", "  <p>The first <i>document</i>.</p>")
+    + "<p>Loose paragraph.</p>\nloose text\n" + page("Its second part", "  <p>The <b>second</b> one.</p>") + "<div>And a tail.</div>\n",
+    "Text/template.xhtml": page("A template in well-formed XHTML", """
+  <p>Before.</p>
+  <template><p>Not in the tree.</p></template>
+  <p>After.</p>"""),
 }
 
 SPINE = list(FILES)
