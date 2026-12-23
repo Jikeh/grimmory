@@ -86,6 +86,17 @@ class BookFileContentTrackerTest {
         assertThat(file.getCurrentHash()).isEqualTo(FileFingerprint.generateHash(directory.resolve("Dune.epub")));
     }
 
+    @Test
+    void aFileThatCannotBeReadIsNeitherReplacedNorAnError() {
+        BookFileEntity file = file(1, "old");
+
+        assertThat(BookFileContentTracker.hashOnDisk(file)).as("it has no path").isEmpty();
+        tracker.write(file, () -> { });
+
+        assertThat(file.getCurrentHash()).isEqualTo("old");
+        verify(eventPublisher, never()).publishEvent(any());
+    }
+
     private static BookFileEntity file(long id, String storedHash) {
         return BookFileEntity.builder().id(id).currentHash(storedHash).build();
     }

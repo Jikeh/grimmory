@@ -41,7 +41,7 @@ should have been changed just now.
 
 | Setting | Default | What it does | How to check it |
 |---|---|---|---|
-| Enable Moon+ sync | off | The switch over all others. Off, Grimmory never contacts Google Drive (except for **Test connection**) and nothing is linked, read or written. Turning it on links Moon+'s books. | **Linked books** appears below the settings. |
+| Enable Moon+ sync | off | The switch over all others. Off, Grimmory never contacts Google Drive (except for **Test connection**, and to finish a request under way when it is turned off) and nothing is linked, read or written. Turning it on links Moon+'s books. | **Linked books** appears below the settings. |
 | Linked user | none | Whose books, progress and highlights are synced. Only books this user can open are linked: a library they aren't assigned to, or a content restriction, keeps a book out. Another user gets links of their own. | A book this user can't open is under *In Moon+ but not linked*, or shows *No access for the linked user* if it was linked before. |
 | Drive folder | none | The folder Moon+ syncs to. | **Test connection** shows its name and how many files Moon+ has in it. |
 | Service account key file | empty | Path of the key file on the server. Empty uses `MOON_SYNC_SERVICE_ACCOUNT_FILE`. | **Test connection** shows the account's address. |
@@ -97,9 +97,10 @@ the PDF of *Dune*. The first of these that finds a file decides:
   when the other was linked before. A file that is only similar never takes the place of a linked one, and isn't linked
   to the next most similar book either.
 - When the most similar book is one the linked user can't open, nothing is linked.
-- A link stays, whatever is renamed afterwards. It goes when the file in Grimmory is deleted or its content is replaced
-  from outside Grimmory. Metadata that Grimmory writes into the file doesn't count. A file that is overwritten in place
-  is noticed at the next scan of the library, and only if its size changed by a kilobyte or more, or when Grimmory
+- A link stays when the title changes, when Grimmory renames the file, and when a watched library sees it being renamed.
+  Renamed while Grimmory isn't watching, the file comes back as a new book with the next scan, without its link.
+- A link goes when the file in Grimmory is deleted or its content is replaced from outside Grimmory. Metadata that
+  Grimmory writes into the file doesn't count. A file that is overwritten in place is noticed at the next scan of the library, and only if its size changed by a kilobyte or more, or when Grimmory
   writes into it. A book in the trash keeps its link, unseen, until books are linked the next time: restored before, it
   is linked as it was.
 - A link rests, and nothing is synced, while Moon+'s file is missing or the linked user can't open the book.

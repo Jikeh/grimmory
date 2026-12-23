@@ -70,6 +70,17 @@ class MoonSyncServiceTest {
     }
 
     @Test
+    void turningOffEndsTheLinkingUnderWay() {
+        stored = connected();
+        MoonSyncSettings settings = connected();
+        settings.getConnection().setEnabled(false);
+
+        service.saveSettings(settings);
+
+        verify(linkService).linkNewBooksInBackground(settings);
+    }
+
+    @Test
     void doesNotLookThroughTheFolderForOtherSwitches() {
         stored = connected();
         MoonSyncSettings settings = connected();

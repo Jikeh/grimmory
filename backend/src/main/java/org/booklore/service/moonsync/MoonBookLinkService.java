@@ -55,7 +55,9 @@ import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.locks.ReentrantLock;
+import java.util.function.BooleanSupplier;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
@@ -82,6 +84,7 @@ public class MoonBookLinkService {
 
     private final ReentrantLock linking = new ReentrantLock();
     private final ExecutorService inOrder = Executors.newSingleThreadExecutor(Thread.ofVirtual().name("moon-link").factory());
+    private final AtomicInteger runs = new AtomicInteger();
     private volatile CompletableFuture<Void> lastRun = CompletableFuture.completedFuture(null);
     /** Why the last run left Moon+'s books without a match, by name. Only ever shown, so a restart may lose it. */
     private volatile Map<String, MoonMatches.Reason> unmatched = Map.of();
@@ -104,7 +107,12 @@ public class MoonBookLinkService {
      * @throws MoonStoreException when Moon+'s folder can't be read
      */
     public void linkNewBooks(MoonSyncSettings settings) {
-        if (!isActive(settings)) {
+        linkNewBooks(settings, () -> false);
+    }
+
+    /** @param outdated whether the settings were changed since; what is left to do is dropped then */
+    private void linkNewBooks(MoonSyncSettings settings, BooleanSupplier outdated) {
+        if (!isActive(settings) || outdated.getAsBoolean()) {
             return;
         }
         linking.lock();
@@ -115,9 +123,17 @@ public class MoonBookLinkService {
                     .filter(book -> book.name().length() <= LONGEST_NAME)
                     .toList();
             long userId = settings.getConnection().getLinkedUserId();
+            if (outdated.getAsBoolean()) {
+                return;
+            }
             MoonMatches matches = transactionTemplate.execute(_ -> match(userId, moonBooks));
             Map<String, MoonMatches.Reason> reasons = new HashMap<>(matches.unmatched());
-            matches.found().forEach(found -> store(userId, found).ifPresent(reason -> reasons.put(found.moonFileName(), reason)));
+            for (MoonMatch found : matches.found()) {
+                if (outdated.getAsBoolean()) {
+                    return;
+                }
+                store(userId, found).ifPresent(reason -> reasons.put(found.moonFileName(), reason));
+            }
             unmatched = Map.copyOf(reasons);
             log.info("Moon+ sync: {} books in the folder, {} newly linked, {} without a match",
                     moonBooks.size(), matches.found().size() + matches.unmatched().size() - reasons.size(), reasons.size());
@@ -128,12 +144,13 @@ public class MoonBookLinkService {
 
     /**
      * {@link #linkNewBooks} without waiting for it: Google may be slow, or not answer at all. What goes wrong is logged,
-     * and {@link #overview} says it.
+     * and {@link #overview} says it. A run for earlier settings ends, also when these turn sync off.
      */
-    public void linkNewBooksInBackground(MoonSyncSettings settings) {
+    public synchronized void linkNewBooksInBackground(MoonSyncSettings settings) {
+        int run = runs.incrementAndGet();
         lastRun = CompletableFuture.runAsync(() -> {
             try {
-                linkNewBooks(settings);
+                linkNewBooks(settings, () -> runs.get() != run);
             } catch (MoonStoreException e) {
                 log.warn("Moon+ sync: can't read the folder to link its books ({}): {}", e.getProblem(), e.getMessage());
             } catch (RuntimeException e) {

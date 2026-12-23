@@ -18,6 +18,7 @@ import org.booklore.repository.BookRepository;
 import org.booklore.repository.MoonBookMatchRepository;
 import org.booklore.repository.UserRepository;
 import org.booklore.service.book.BookAccessService;
+import org.booklore.service.file.FileFingerprint;
 import org.booklore.service.moonsync.matching.MoonMatches.Reason;
 import org.booklore.service.moonsync.store.FakeMoonStoreFactory;
 import org.booklore.service.moonsync.store.InMemoryMoonStore;
@@ -26,6 +27,7 @@ import org.booklore.service.moonsync.store.MoonStoreException.Problem;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.api.io.TempDir;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.dao.CannotAcquireLockException;
@@ -33,6 +35,9 @@ import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.time.Clock;
 import java.util.ArrayList;
 import java.util.List;
@@ -43,10 +48,13 @@ import java.util.concurrent.TimeUnit;
 
 import static java.nio.charset.StandardCharsets.UTF_8;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.tuple;
 import static org.awaitility.Awaitility.await;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.lenient;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 
 /** What can't be shown against the database: things that happen while books are being linked. */
 @ExtendWith(MockitoExtension.class)
@@ -125,6 +133,50 @@ class MoonBookLinkServiceTest {
         goOn.countDown();
 
         assertThat(overviewWhenLinked().unlinked()).containsExactly(new UnlinkedMoonBook("Dune.epub", Reason.NO_CANDIDATE));
+    }
+
+    @Test
+    void aBookFileThatCannotBeReadIsLinkedAllTheSameAndStopsNobodyElse(@TempDir Path directory) throws IOException {
+        BookEntity unreadable = book(1, "Dune");
+        unreadable.setLibraryPath(null);
+        lenient().when(bookFileRepository.findAndLockWithoutWaiting(1L)).thenReturn(Optional.of(unreadable.getBookFiles().iterator().next()));
+        BookEntity emma = book(2, "Emma");
+        emma.getLibraryPath().setPath(directory.toString());
+        Files.writeString(directory.resolve("Emma.epub"), "Emma");
+        lenient().when(bookFileRepository.findAndLockWithoutWaiting(2L)).thenReturn(Optional.of(emma.getBookFiles().iterator().next()));
+        lenient().when(bookRepository.findAllWithMetadata()).thenReturn(List.of(unreadable, emma));
+        store.write("Dune.epub.po", "1".getBytes(UTF_8));
+        store.write("Emma.epub.po", "1".getBytes(UTF_8));
+        List<MoonBookMatchEntity> stored = new ArrayList<>();
+        lenient().when(matchRepository.saveAndFlush(any())).thenAnswer(call -> {
+            stored.add(call.getArgument(0));
+            return call.getArgument(0);
+        });
+
+        service.linkNewBooks(settings);
+
+        assertThat(stored).extracting(MoonBookMatchEntity::getMoonFileName, MoonBookMatchEntity::getContentHash).containsExactlyInAnyOrder(
+                tuple("Dune.epub", null), tuple("Emma.epub", FileFingerprint.generateHash(directory.resolve("Emma.epub"))));
+    }
+
+    @Test
+    void turningSyncOffEndsTheLinkingUnderWay() throws Exception {
+        CountDownLatch matching = new CountDownLatch(1);
+        CountDownLatch goOn = new CountDownLatch(1);
+        lenient().when(bookRepository.findAllWithMetadata()).thenAnswer(_ -> {
+            matching.countDown();
+            assertThat(goOn.await(10, TimeUnit.SECONDS)).isTrue();
+            return List.of(book(1, "Dune"));
+        });
+        store.write("Dune.epub.po", "1".getBytes(UTF_8));
+        service.linkNewBooksInBackground(settings);
+        assertThat(matching.await(10, TimeUnit.SECONDS)).isTrue();
+
+        service.linkNewBooksInBackground(new MoonSyncSettings());
+        goOn.countDown();
+        overviewWhenLinked();
+
+        verify(matchRepository, never()).saveAndFlush(any());
     }
 
     @Test

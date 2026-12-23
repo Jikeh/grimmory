@@ -29,6 +29,7 @@ import org.springframework.core.io.ClassPathResource;
 import org.springframework.core.io.FileSystemResource;
 import org.springframework.core.io.Resource;
 import org.springframework.core.io.UrlResource;
+import org.springframework.dao.ConcurrencyFailureException;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.http.*;
@@ -359,9 +360,18 @@ public class BookService {
             contentTracker.aboutToWrite(bookFile);
             contentTracker.writtenByGrimmory(bookFile, hash);
             Files.move(upload, filePath, StandardCopyOption.REPLACE_EXISTING);
-            bookFileRepository.updateCurrentHash(bookFile.getId(), hash);
+            storeHash(bookFile.getId(), hash);
         } finally {
             Files.deleteIfExists(upload);
+        }
+    }
+
+    /** The book is saved by now. Another job can keep it locked for long, and the next scan of the library makes up for it. */
+    private void storeHash(Long bookFileId, String hash) {
+        try {
+            bookFileRepository.updateCurrentHashWithoutWaiting(bookFileId, hash);
+        } catch (ConcurrencyFailureException e) {
+            log.info("Book file {} is being changed; its new hash is left to the next scan", bookFileId);
         }
     }
 

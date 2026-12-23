@@ -5011,7 +5011,7 @@
         "ALREADY_LINKED": "The most similar book is linked to another Moon+ file.",
         "NO_ACCESS": "The linked user can't open the most similar book.",
         "BUSY": "Grimmory was changing its book. To try again, turn Moon+ sync off and on.",
-        "NOT_CHECKED": "Not checked. To check it, turn Moon+ sync off and on."
+        "NOT_CHECKED": "Not checked. To check it, turn Moon+ sync off and on. If that doesn't help, the server's log says why."
       }
     }
   }

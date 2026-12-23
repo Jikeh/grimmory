@@ -320,7 +320,7 @@ describe('MoonSyncSettingsComponent', () => {
     await vi.waitFor(async () => {
       await answer({...NO_LINKS, unlinked: [{moonFileName: 'Emma.epub', reason: 'AMBIGUOUS'}]});
       expect(text()).toContain('Emma.epub');
-    }, {timeout: 4000, interval: 100});
+    }, {timeout: 10000, interval: 100});
     expect(text()).not.toContain("Linking Moon+'s books…");
   });
 

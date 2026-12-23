@@ -60,6 +60,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Clock;
@@ -315,6 +316,28 @@ class BookFileReplacedDatabaseTest {
 
         assertThat(file).hasContent("with my annotations");
         assertThat(matchRepository.findByUserIdOrderByMoonFileName(userId)).hasSize(1);
+    }
+
+    /** Merging authors or publishers can keep it locked for minutes. The book is saved all the same. */
+    @Test
+    void savingInTheViewerDoesNotWaitForAJobThatIsChangingTheBook() {
+        long bookId = transactionTemplate.execute(_ -> em.find(BookFileEntity.class, bookFileId).getBook().getId());
+
+        transactionTemplate.executeWithoutResult(_ -> {
+            em.createQuery("UPDATE BookFileEntity f SET f.fileSizeKb = 1 WHERE f.id = :id").setParameter("id", bookFileId).executeUpdate();
+            assertThat(CompletableFuture.runAsync(() -> {
+                try {
+                    bookService.replaceBookContent(bookId, null, new ByteArrayInputStream("with my annotations".getBytes(UTF_8)));
+                } catch (IOException e) {
+                    throw new UncheckedIOException(e);
+                }
+            })).succeedsWithin(20, TimeUnit.SECONDS);
+        });
+
+        assertThat(file).hasContent("with my annotations");
+        watcher.handleNewBookFile(libraryId, file);
+        assertThat(storedHash()).isEqualTo(FileFingerprint.generateHash(file));
+        assertThat(linkedFiles()).containsExactly(bookFileId);
     }
 
     @Test

@@ -96,10 +96,15 @@ class GoogleDriveMoonStoreTest extends MoonStoreContract {
         assertThat(drive.requests).noneMatch(request -> request.method().equals("DELETE"));
     }
 
-    @Test
-    void ofFilesWithOneNameTheOneWrittenLastCounts() {
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void ofFilesWithOneNameTheOneWrittenLastCountsWhereverItIsListed(boolean first) {
+        Instant longAgo = Instant.parse("2019-04-05T00:13:54Z");
+        FakeDrive.File leftover = first ? null : drive.add(PO, longAgo, "leftover");
         FakeDrive.File current = drive.add(PO, START, "current");
-        FakeDrive.File leftover = drive.add(PO, Instant.parse("2019-04-05T00:13:54Z"), "leftover");
+        if (first) {
+            leftover = drive.add(PO, longAgo, "leftover");
+        }
 
         assertThat(store.list()).extracting(MoonFile::modifiedAt).containsExactly(START);
         assertThat(content(PO)).isEqualTo("current");

@@ -3,6 +3,7 @@ package org.booklore.service.file;
 import com.github.benmanes.caffeine.cache.Cache;
 import com.github.benmanes.caffeine.cache.Caffeine;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.booklore.model.entity.BookFileEntity;
 import org.booklore.service.event.BookFileReplacedEvent;
 import org.springframework.context.ApplicationEventPublisher;
@@ -21,6 +22,7 @@ import java.util.Optional;
  * the others see the old hashes. So what Grimmory writes is remembered here too. Only in memory: a job that a restart
  * ends is rolled back, and its files then count as replaced.
  */
+@Slf4j
 @Component
 @RequiredArgsConstructor
 public class BookFileContentTracker {
@@ -35,13 +37,18 @@ public class BookFileContentTracker {
     private record Content(Long bookFileId, String hash) {
     }
 
-    /** What the file, or the folder of an audiobook, holds on disk now; empty when it isn't there. */
+    /** What the file, or the folder of an audiobook, holds on disk now; empty when it isn't there or can't be read. */
     public static Optional<String> hashOnDisk(BookFileEntity file) {
-        Path path = file.getFullFilePath();
-        if (Files.isDirectory(path)) {
-            return Optional.of(FileFingerprint.generateFolderHash(path));
+        try {
+            Path path = file.getFullFilePath();
+            if (Files.isDirectory(path)) {
+                return Optional.of(FileFingerprint.generateFolderHash(path));
+            }
+            return Files.exists(path) ? Optional.of(FileFingerprint.generateHash(path)) : Optional.empty();
+        } catch (RuntimeException e) {
+            log.warn("Can't read book file {} to see what it holds: {}", file.getId(), e.getMessage());
+            return Optional.empty();
         }
-        return Files.exists(path) ? Optional.of(FileFingerprint.generateHash(path)) : Optional.empty();
     }
 
     /** Lets Grimmory change the file. The change may rename it, if the entity says so afterwards; the caller saves that. */

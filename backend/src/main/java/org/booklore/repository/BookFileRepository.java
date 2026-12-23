@@ -41,6 +41,14 @@ public interface BookFileRepository extends JpaRepository<BookFileEntity, Long> 
     @Query("UPDATE BookFileEntity bf SET bf.currentHash = :hash WHERE bf.id = :id")
     void updateCurrentHash(@Param("id") Long id, @Param("hash") String hash);
 
+    /** Fails at once when another transaction is changing the file. */
+    @Transactional
+    default void updateCurrentHashWithoutWaiting(Long id, String hash) {
+        if (findAndLockWithoutWaiting(id).isPresent()) {
+            updateCurrentHash(id, hash);
+        }
+    }
+
     @Query("SELECT COUNT(bf) FROM BookFileEntity bf WHERE bf.book.id = :bookId")
     long countByBookId(@Param("bookId") Long bookId);
 
