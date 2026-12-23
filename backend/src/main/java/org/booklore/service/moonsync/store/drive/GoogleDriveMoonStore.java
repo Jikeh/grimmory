@@ -126,10 +126,15 @@ public final class GoogleDriveMoonStore implements MoonStore {
         }
         BooleanSupplier unchanged = () -> lookUp(name).equals(current);
         if (current.isPresent()) {
-            // It changed, but maybe by this write, whose answer got lost.
-            return replaceContent(current.get(), content, unchanged).or(() -> lookUp(name)
-                    .filter(found -> found.id().equals(current.get().id()) && found.file().md5().equals(DigestUtils.md5DigestAsHex(content)))
-                    .map(DriveFile::file));
+            try {
+                // It changed, but maybe by this write, whose answer got lost.
+                return replaceContent(current.get(), content, unchanged).or(() -> lookUp(name)
+                        .filter(found -> found.id().equals(current.get().id()) && found.file().md5().equals(DigestUtils.md5DigestAsHex(content)))
+                        .map(DriveFile::file));
+            } catch (DriveNotFoundException _) {
+                // Deleted since the look.
+                return Optional.empty();
+            }
         }
         return create(newId, name, content, unchanged).or(() -> lookUp(name)
                 .filter(found -> found.id().equals(newId))

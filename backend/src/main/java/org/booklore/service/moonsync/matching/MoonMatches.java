@@ -19,6 +19,8 @@ public record MoonMatches(List<MoonMatch> found, Map<String, Reason> unmatched) 
         /** Another Moon+ file is the same book file and has the newer position. */
         OLDER_COPY,
         /** The book file most like it belongs to another Moon+ file, by its name or from an earlier run. */
-        ALREADY_LINKED
+        ALREADY_LINKED,
+        /** The linked user can't open the book file most like it. */
+        NO_ACCESS
     }
 }

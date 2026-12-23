@@ -5008,6 +5008,7 @@
         "AMBIGUOUS": "Several books are equally similar.",
         "OLDER_COPY": "Another copy of this book was read more recently.",
         "ALREADY_LINKED": "The most similar book is linked to another Moon+ file.",
+        "NO_ACCESS": "The linked user can't open the most similar book.",
         "NOT_CHECKED": "Not checked yet."
       }
     }

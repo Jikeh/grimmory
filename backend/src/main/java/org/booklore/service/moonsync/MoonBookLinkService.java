@@ -35,9 +35,11 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
 
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Comparator;
 import java.util.EnumSet;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -77,8 +79,8 @@ public class MoonBookLinkService {
                 && connection.getDriveFolderId() != null && !connection.getDriveFolderId().isBlank();
     }
 
-    static MoonConnection connection(MoonSyncSettings settings) {
-        return new MoonConnection(settings.getConnection().getDriveFolderId(), settings.getConnection().getServiceAccountFile());
+    static MoonConnection connection(MoonSyncSettings.Connection settings) {
+        return new MoonConnection(settings.getDriveFolderId(), settings.getServiceAccountFile());
     }
 
     /**
@@ -93,7 +95,9 @@ public class MoonBookLinkService {
         }
         linking.lock();
         try {
-            List<MoonBookFile> moonBooks = MoonBookFile.of(folderListing.refresh(connection(settings))).stream()
+            // Those of another folder or user, if this run fails.
+            unmatched = Map.of();
+            List<MoonBookFile> moonBooks = MoonBookFile.of(folderListing.refresh(connection(settings.getConnection()))).stream()
                     .filter(book -> book.name().length() <= LONGEST_NAME)
                     .toList();
             long userId = settings.getConnection().getLinkedUserId();
@@ -115,12 +119,17 @@ public class MoonBookLinkService {
         matchRepository.deleteForDeletedBooks();
         Map<Long, MoonBookMatchEntity> known = matchRepository.findByUserIdOrderByMoonFileName(userId).stream()
                 .collect(Collectors.toMap(match -> match.getBookFile().getId(), Function.identity()));
-        Map<Long, BookFileEntity> bookFiles = bookRepository.findAllWithMetadata().stream()
-                .filter(book -> bookAccessService.isAccessible(user.get(), book))
-                .flatMap(book -> syncableFiles(book).stream())
-                .collect(Collectors.toMap(BookFileEntity::getId, Function.identity()));
+        Map<Long, BookFileEntity> bookFiles = new HashMap<>();
+        List<GrimmoryBookFile> matchable = new ArrayList<>();
+        for (BookEntity book : bookRepository.findAllWithMetadata()) {
+            boolean accessible = bookAccessService.isAccessible(user.get(), book);
+            for (BookFileEntity file : syncableFiles(book)) {
+                bookFiles.put(file.getId(), file);
+                matchable.add(toMatchable(file, accessible));
+            }
+        }
 
-        MoonMatches matches = MoonBookMatcher.match(moonBooks, bookFiles.values().stream().map(MoonBookLinkService::toMatchable).toList(),
+        MoonMatches matches = MoonBookMatcher.match(moonBooks, matchable,
                 known.values().stream().map(MoonBookLinkService::toMatch).toList());
         Instant now = Instant.now();
         for (MoonMatch found : matches.found()) {
@@ -203,7 +212,7 @@ public class MoonBookLinkService {
 
     private Folder readFolder(MoonSyncSettings settings) {
         try {
-            return new Folder(MoonBookFile.of(folderListing.recent(connection(settings))).stream()
+            return new Folder(MoonBookFile.of(folderListing.recent(connection(settings.getConnection()))).stream()
                     .map(MoonBookFile::name).collect(Collectors.toSet()), null);
         } catch (MoonStoreException e) {
             log.debug("Moon+ sync: can't read the folder", e);
@@ -245,7 +254,7 @@ public class MoonBookLinkService {
                 .toList();
     }
 
-    private static GrimmoryBookFile toMatchable(BookFileEntity file) {
+    private static GrimmoryBookFile toMatchable(BookFileEntity file, boolean accessible) {
         BookEntity book = file.getBook();
         BookMetadataEntity metadata = book.getMetadata();
         String author = null;
@@ -257,7 +266,7 @@ public class MoonBookLinkService {
             }
         }
         BookFileEntity primary = book.getPrimaryBookFile();
-        return new GrimmoryBookFile(file.getId(), book.getId(), primary != null && file.getId().equals(primary.getId()),
+        return new GrimmoryBookFile(file.getId(), book.getId(), primary != null && file.getId().equals(primary.getId()), accessible,
                 new BookIdentity(file.getFileName(), title(book).orElse(null), author, isbn));
     }
 

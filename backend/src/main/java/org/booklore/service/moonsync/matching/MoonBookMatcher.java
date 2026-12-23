@@ -24,6 +24,8 @@ import java.util.stream.Collectors;
  *   <li>A strategy is tried for every Moon+ book before the next one, so a book found by its title can't take the
  *       file of one found by its name. It isn't given the next best file either: another copy of <i>Dune</i> must not
  *       end up as <i>Dune Messiah</i>.</li>
+ *   <li>A file the linked user can't open is never matched, but it keeps the Moon+ book that is most like it: volume 2
+ *       isn't volume 1 because it is in another library.</li>
  *   <li>Of two Moon+ books that are the same file, the one with the newer {@code .po} wins.</li>
  * </ul>
  */
@@ -59,7 +61,7 @@ public final class MoonBookMatcher {
     }
 
     /**
-     * @param bookFiles the book files the linked user can access
+     * @param bookFiles every book file, also those the linked user can't open
      * @param known     the matches of earlier runs
      */
     public static MoonMatches match(Collection<MoonBookFile> moonBooks, Collection<GrimmoryBookFile> bookFiles, Collection<MoonMatch> known) {
@@ -85,9 +87,15 @@ public final class MoonBookMatcher {
      * @return whether this strategy settled the book, with a match or without
      */
     private boolean decide(MoonBookFile book, MoonMatchStrategy strategy, Set<Long> taken) {
-        List<Scored> candidates = candidates(book, strategy);
-        if (candidates.isEmpty()) {
+        List<Scored> all = candidates(book, strategy);
+        if (all.isEmpty()) {
             return false;
+        }
+        List<Scored> candidates = all.stream().filter(candidate -> candidate.file().accessible()).toList();
+        // Of two that are as good, one in a library of theirs is the user's.
+        if (candidates.isEmpty() || candidates.getFirst().score() < all.getFirst().score()) {
+            unmatched.put(book.name(), Reason.NO_ACCESS);
+            return true;
         }
         Scored best = candidates.getFirst();
         if (candidates.size() > 1 && best.score() - candidates.get(1).score() < AMBIGUITY_MARGIN) {

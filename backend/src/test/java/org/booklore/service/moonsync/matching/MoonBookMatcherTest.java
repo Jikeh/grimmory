@@ -105,8 +105,8 @@ class MoonBookMatcherTest {
 
     @Test
     void theExtensionPicksTheFileWithinTheBook() {
-        GrimmoryBookFile pdf = new GrimmoryBookFile(1, 7, true, new BookIdentity("Dune.pdf", "Dune", "Frank Herbert", null));
-        GrimmoryBookFile epub = new GrimmoryBookFile(2, 7, false, new BookIdentity("Dune.epub", "Dune", "Frank Herbert", null));
+        GrimmoryBookFile pdf = new GrimmoryBookFile(1, 7, true, true, new BookIdentity("Dune.pdf", "Dune", "Frank Herbert", null));
+        GrimmoryBookFile epub = new GrimmoryBookFile(2, 7, false, true, new BookIdentity("Dune.epub", "Dune", "Frank Herbert", null));
 
         MoonMatches matches = MoonBookMatcher.match(
                 List.of(moon("Dune - Frank Herbert.epub"), moon("Dune - Frank Herbert.pdf")), List.of(pdf, epub), List.of());
@@ -136,8 +136,8 @@ class MoonBookMatcherTest {
 
     @Test
     void ofTwoFilesOfOneFormatThePrimaryOneStandsForTheBook() {
-        GrimmoryBookFile first = new GrimmoryBookFile(1, 7, false, new BookIdentity("dune-old.epub", "Dune", null, null));
-        GrimmoryBookFile primary = new GrimmoryBookFile(2, 7, true, new BookIdentity("dune-new.epub", "Dune", null, null));
+        GrimmoryBookFile first = new GrimmoryBookFile(1, 7, false, true, new BookIdentity("dune-old.epub", "Dune", null, null));
+        GrimmoryBookFile primary = new GrimmoryBookFile(2, 7, true, true, new BookIdentity("dune-new.epub", "Dune", null, null));
 
         assertThat(MoonBookMatcher.match(List.of(moon("Dune.epub")), List.of(first, primary), List.of()).found())
                 .containsExactly(new MoonMatch("Dune.epub", 2, TITLE_AUTHOR, 1.0));
@@ -239,6 +239,41 @@ class MoonBookMatcherTest {
         assertThat(matches.found()).containsExactly(new MoonMatch("Dune - Frank Herbert.epub", 1, TITLE_AUTHOR, 1.0));
     }
 
+    // --- books the linked user can't open
+
+    @Test
+    void aVolumeTheUserCannotOpenIsNotTakenForACopyOfAnother() {
+        List<GrimmoryBookFile> files = List.of(file(1, "Naruto.epub", null, null), hidden(file(2, "Naruto_2.epub", null, null)));
+        List<MoonBookFile> moonBooks = List.of(moon("Naruto.epub", MONDAY), moon("Naruto_2.epub", TUESDAY));
+        MoonMatch first = new MoonMatch("Naruto.epub", 1, FILE_NAME, 1.0);
+
+        MoonMatches firstRun = MoonBookMatcher.match(moonBooks, files, List.of());
+        MoonMatches laterRun = MoonBookMatcher.match(moonBooks, files, List.of(first));
+
+        assertThat(firstRun.found()).containsExactly(first);
+        assertThat(laterRun.found()).isEmpty();
+        assertThat(firstRun.unmatched()).containsExactly(Map.entry("Naruto_2.epub", Reason.NO_ACCESS));
+        assertThat(laterRun.unmatched()).containsExactly(Map.entry("Naruto_2.epub", Reason.NO_ACCESS));
+    }
+
+    @Test
+    void aBookTheUserCannotOpenDoesNotGoToTheNextBestOne() {
+        MoonMatches matches = match(List.of(moon("Dune - Frank Herbert.epub")),
+                hidden(file(1, "herbert-1.epub", "Dune", "Frank Herbert")),
+                file(2, "herbert-2.epub", "Dune Messiah", "Frank Herbert"));
+
+        assertThat(matches.found()).isEmpty();
+        assertThat(matches.unmatched()).containsExactly(Map.entry("Dune - Frank Herbert.epub", Reason.NO_ACCESS));
+    }
+
+    @Test
+    void ofTheSameBookInTwoLibrariesTheUsersOwnIsMatched() {
+        MoonMatches matches = match(List.of(moon("Dune.epub")),
+                hidden(file(1, "Dune.epub", "Dune", null)), file(2, "Dune.epub", "Dune", null));
+
+        assertThat(matches.found()).containsExactly(new MoonMatch("Dune.epub", 2, FILE_NAME, 1.0));
+    }
+
     // --- Moon+'s folder
 
     @Test
@@ -268,6 +303,10 @@ class MoonBookMatcherTest {
 
     /** Each file in a book of its own. */
     private static GrimmoryBookFile file(long id, String fileName, String title, String author) {
-        return new GrimmoryBookFile(id, id, true, new BookIdentity(fileName, title, author, null));
+        return new GrimmoryBookFile(id, id, true, true, new BookIdentity(fileName, title, author, null));
+    }
+
+    private static GrimmoryBookFile hidden(GrimmoryBookFile file) {
+        return new GrimmoryBookFile(file.bookFileId(), file.bookId(), file.primary(), false, file.identity());
     }
 }

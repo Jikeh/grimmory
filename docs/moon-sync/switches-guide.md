@@ -77,15 +77,17 @@ should have been changed just now.
 |---|---|---|---|
 | Dry run | off | Everything is worked out and recorded, but nothing in Grimmory or on Drive changes. Books are still linked. | The history has entries marked as dry run, and the files on Drive keep their modified times. |
 | Background sync | off | Syncs every linked book at an interval, not only when a book is opened or closed. | The history has entries for books nobody opened. |
-| Background sync interval | 60 minutes | From 5 minutes to 7 days. | |
-| Wait before opening a book | 3 seconds | How long Grimmory's reader waits for Moon+'s position before it opens anyway. From 1 to 30 seconds. | |
+| Background sync interval | 60 minutes | From 5 minutes to 7 days. | The times of those entries. |
+| Wait before opening a book | 3 seconds | How long Grimmory's reader waits for Moon+'s position before it opens anyway. From 1 to 30 seconds. | With the server cut off from the internet, a book opens after this long. |
 
 ## Which books are linked
 
 A Moon+ book is linked to one **file** in Grimmory, always of the same format: Moon+'s `Dune.epub` is never linked to
 the PDF of *Dune*. The first of these that finds a file decides:
 
-1. **File name.** Case, repeated spaces and the number some of Moon+'s copies end in (`Dune_230.epub`) don't matter.
+1. **File name.** Case, repeated spaces and the number some of Moon+'s copies end in (`Dune_230.epub`) don't matter. A
+   file with the same number comes first: `Naruto_2.epub` is a copy of `Naruto.epub` only when Grimmory has no
+   `Naruto_2.epub`.
 2. **Title and author**, from a Moon+ file name like `Title - Author.epub`, without case, accents and punctuation. A
    Moon+ file name without an author only needs the title.
 3. **Similar title and author**, at 90% or more.
@@ -94,13 +96,15 @@ the PDF of *Dune*. The first of these that finds a file decides:
 - When two Moon+ files have the book's file name (`Dune.epub` and `Dune_230.epub`), the one read last is linked, also
   when the other was linked before. A file that is only similar never takes the place of a linked one, and isn't linked
   to the next most similar book either.
+- When the most similar book is one the linked user can't open, nothing is linked.
 - A link stays, whatever is renamed afterwards. It goes when the file in Grimmory is deleted or its content is replaced
   from outside Grimmory. Metadata that Grimmory writes into the file doesn't count. A file that is overwritten in place
   is noticed at the next scan of the library, and only if its size changed by a kilobyte or more.
 - A link rests, and nothing is synced, while Moon+'s file is missing or the linked user can't open the book.
 
 Books are linked when sync is turned on and when the connection changes. The book's page shows its link and how it was
-found. To link a book that wasn't, give its file in Grimmory the name it has on the phone, then turn sync off and on.
+found. To link a book that wasn't, give its file in Grimmory the name it has on the phone, then turn sync off and on. Do
+the same after fixing a connection that didn't work when sync was turned on, and for books added since.
 
 ## When it doesn't work
 

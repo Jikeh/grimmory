@@ -150,6 +150,20 @@ class GoogleDriveMoonStoreTest extends MoonStoreContract {
     }
 
     @Test
+    void aFileDeletedRightBeforeTheWriteStaysDeleted() {
+        drive.add(PO, START, "old");
+        Optional<MoonFile> seen = store.find(PO);
+        drive.failures.add(FakeDrive.none()); // the look before the write
+        drive.failures.add((next, request) -> {
+            drive.files.clear();
+            return next.apply(request);
+        });
+
+        assertThat(store.writeIfUnchanged(PO, bytes("new"), seen)).isEmpty();
+        assertThat(store.list()).isEmpty();
+    }
+
+    @Test
     void moonsNewFileWhileWaitingToWriteAgainIsKept() {
         drive.failures.addAll(List.of(FakeDrive.none(), FakeDrive.none())); // the id and the look
         drive.failures.add(FakeDrive.errorWhile(429, () -> drive.add(PO, clock.instant(), "by Moon+")));

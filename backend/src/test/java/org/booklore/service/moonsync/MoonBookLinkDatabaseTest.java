@@ -181,7 +181,7 @@ class MoonBookLinkDatabaseTest {
 
         assertThat(matchRepository.findAll()).isEmpty();
         assertThat(overview().unlinked()).containsExactly(
-                new UnlinkedMoonBook("Dune.epub", Reason.NO_CANDIDATE), new UnlinkedMoonBook("Emma.epub", Reason.NO_CANDIDATE));
+                new UnlinkedMoonBook("Dune.epub", Reason.NO_ACCESS), new UnlinkedMoonBook("Emma.epub", Reason.NO_ACCESS));
     }
 
     @Test

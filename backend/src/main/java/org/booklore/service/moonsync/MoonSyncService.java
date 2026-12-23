@@ -66,9 +66,7 @@ public class MoonSyncService {
     /** Tries a connection that needn't be saved yet. */
     public MoonConnectionTest testConnection(MoonSyncSettings.Connection connection) {
         normalize(connection);
-        MoonSyncSettings settings = new MoonSyncSettings();
-        settings.setConnection(connection);
-        MoonConnection tested = MoonBookLinkService.connection(settings);
+        MoonConnection tested = MoonBookLinkService.connection(connection);
         String account = null;
         try {
             account = storeFactory.account(tested);
