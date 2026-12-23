@@ -189,8 +189,9 @@ bytes. [decompiled `MRTextView`; readsync; device]
   - headings are part of the text: "Chapter 2" / "Capitolo uno" are at position 0 [pride `P2`, pinocchio `Pi1`];
   - a line holding only `&nbsp;` is not in the text (`.an` header `trim:true`) [pride `P0b`].
 - **The renderer** (Moon+ `A.cleanHtml`, TagSoup, `HtmlToSpannedConverter`), ported in `MoonRender` with
-  `Rules.MOON` as 11.0 has it, and checked against every probe of the three EPUB fixtures and every page start whose first words were noted
-  (`MoonChapterTextDeviceTest`). [decompiled; device]
+  `Rules.MOON` and checked against every probe of the three EPUB fixtures and every page start whose first words were noted
+  (`MoonChapterTextDeviceTest`). Those are from 10.8; what is said of 11.0 below is from its code only, no
+  phone has confirmed them. [decompiled; device]
   - Cleaning: soft hyphens removed (a `&shy;` stays); with "trim blank space", newline runs right after a `>` and
     right before a `<` removed; blanks at the start, and trailing `<br>`s and blanks, no-break and ideographic spaces included, removed
     (`A.deleteEndBreak`; not from a text over 100,000 characters). A chunk is cleaned before the carried `<div>` is put

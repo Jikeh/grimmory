@@ -24,6 +24,11 @@ OTHER = """.method public static {name}()V
 .end method
 """
 EXTRA = '    const-string v1, "titlepage"\n'
+LOOP = "".join(f"    invoke-interface {{v2}}, Ljava/util/Iterator;->{call}()V\n" for call in ("iterator", "hasNext", "next")) * 3
+SMALL = """.method public static small()V
+    const-string v0, "one"
+.end method
+"""
 
 
 class TestCompareVersions(unittest.TestCase):
@@ -38,12 +43,16 @@ class TestCompareVersions(unittest.TestCase):
             file.parent.mkdir(parents=True, exist_ok=True)
             file.write_text(text, encoding="utf-8")
 
-    def compare(self, new_method):
-        self.write("1", {"com/flyersoft/books/Epub": METHOD.format(name="startCSS", extra="") + OTHER.format(name="turn")})
+    def compare(self, new_method, old=""):
+        self.write("1", {"com/flyersoft/books/Epub":
+                         METHOD.format(name="startCSS", extra="") + OTHER.format(name="turn") + old})
         self.write("2", {"a/b": OTHER.format(name="a"), "F2/e": OTHER.format(name="b") + new_method})
+        return self.run_comparison("1", "2")
+
+    def run_comparison(self, old, new, name="books/Epub"):
         printed = io.StringIO()
         with contextlib.redirect_stdout(printed):
-            compare_versions.main(self.folder / "1", self.folder / "2", "books/Epub")
+            compare_versions.main(self.folder / old, self.folder / new, name)
         return printed.getvalue()
 
     def test_finds_a_renamed_class_and_what_changed_in_it(self):
@@ -56,6 +65,26 @@ class TestCompareVersions(unittest.TestCase):
     def test_a_method_that_is_gone_has_no_clear_match(self):
         self.assertRegex(self.compare(""), r"startCSS \(5 lines\) -> .*, no clear match")
         self.assertNotIn("no clear match", self.compare(METHOD.format(name="m0", extra=EXTRA)))
+
+    def test_a_method_without_a_clear_match_is_listed_without_a_difference_too(self):
+        # Two methods are as much alike as each other.
+        twice = METHOD.format(name="m0", extra="") + METHOD.format(name="m1", extra="")
+        self.assertRegex(self.compare(twice), r"startCSS \(5 lines\) -> .*, no clear match")
+
+    def test_a_loop_the_compiler_wrote_otherwise_says_nothing(self):
+        self.assertNotIn("startCSS", self.compare(METHOD.format(name="m0", extra=LOOP)))
+
+    def test_names_the_methods_with_too_little_to_compare(self):
+        self.assertIn("not compared: small", self.compare("", old=SMALL))
+
+    def test_finds_the_classes_of_an_obfuscated_old_version_through_the_last_readable_one(self):
+        self.write("10.8", {"com/flyersoft/books/Epub": METHOD.format(name="startCSS", extra="") + OTHER.format(name="turn")})
+        self.write("11.0", {"a/b": OTHER.format(name="a"), "F2/e": METHOD.format(name="m0", extra="") + OTHER.format(name="b")})
+        self.write("12.0", {"G3/f": METHOD.format(name="n1", extra=EXTRA) + OTHER.format(name="c")})
+        for name in ("books/Epub", "com/flyersoft/books/Epub"):
+            printed = self.run_comparison("11.0", "12.0", name)
+            self.assertIn(f"## {name} (F2/e) -> G3/f", printed)
+            self.assertIn("m0 (5 lines) -> n1 (6 lines)", printed)
 
     def test_a_method_that_is_only_renamed_is_not_listed(self):
         self.assertNotIn("startCSS", self.compare(METHOD.format(name="m0", extra="")))

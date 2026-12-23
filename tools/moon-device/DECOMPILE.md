@@ -20,7 +20,9 @@ download in step 1.
    - `resources/`: layouts and texts.
 4. `just device compare-versions <folder> <old> <new>` (under a minute) finds each class the sync relies on in
    the new version and lists the methods whose strings, numbers or Android calls differ. Add class names (`books/Epub`)
-   to compare only those.
+   to compare only those. Classes go by their 10.8 names, whatever the old version is: the script finds them through
+   `<folder>/10.8`, so **keep that folder**. The methods of an obfuscated old version show their short names; to know
+   which is which, compare 10.8 with that version too.
 5. Read each listed method in both versions if it is one that `docs/moon-sync/moon-format-reference.md`,
    `EmulatedMoonReaderTest` or `MoonRender` names. Most of the list is noise: other features, and calls such as
    `getString` that only look new because the compiler names another class. Also read the methods that matter most even
@@ -34,9 +36,10 @@ download in step 1.
   looks odd or matters, read the smali.
 - **From 11.0 on the code is obfuscated** (R8). `Sync`, `ActivityTxt`, `PDFReader` and `MRTextView` keep their class
   names; the rest is renamed, differently in each version, so step 4 prints the names.
-- **"No clear match"** in step 4 means that the method was compared with one that is probably another: the compiler has
-  put it into its caller or changed its shape (`BookDb.confirmNoteNotExistAgain` in 11.0). Find it by hand, from its
-  caller.
+- **"No clear match"** in step 4 means that the method was compared with one that may be another: the compiler has
+  changed its shape or put it into its caller, or two methods look the same. **"Not compared"** lists the methods with
+  too few strings, numbers and Android calls to recognise. Find those that matter by hand, from their callers
+  (`BookDb.confirmNoteNotExistAgain`, which `importNotesFromText` calls, is `T2.j.m` in 11.0).
 - **Names that differ only in case** (`k$p`, `k$P`) overwrite each other on Windows. The recipe lets apktool write to
   the Windows folder itself, which then calls the second one `k$P.1`. Don't copy its output there from Linux.
 

@@ -86,7 +86,7 @@ setup-decompiler folder:
 
 # Decompile the one APK in `<folder>/<version>` in Docker, without network (a minute or two, see DECOMPILE.md), e.g. `just device decompile 'C:/Users/Eddy/Downloads/moonreadersource' 11.0`.
 decompile folder version:
-    @test ! -e "{{ folder }}/{{ version }}/moon_apktool" || { echo "{{ version }} is decompiled already: {{ folder }}/{{ version }}/moon_apktool exists"; exit 1; }
+    @test ! -e "{{ folder }}/{{ version }}/moon_apktool" || { echo "{{ version }} is decompiled already: {{ folder }}/{{ version }}/moon_apktool exists. If that run failed, delete the folder first."; exit 1; }
     MSYS_NO_PATHCONV=1 docker run --rm --network none --memory 14g --cpus 8 -u root --entrypoint sh \
       -v "{{ folder }}/{{ version }}:/work" -v "{{ folder }}/tools:/tools:ro" {{ decompile_image }} -euc ' \
         cp /work/*.apk /tmp/moon.apk; \
