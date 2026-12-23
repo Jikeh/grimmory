@@ -710,6 +710,15 @@ class MoonRenderTest {
                     .isEqualTo("x\na\nb");
         }
 
+        /** {@code startCSS}: since Moon+ 11.0; 10.8 took a title page for a title. */
+        @Test
+        void aTitlePageIsNotATitle() {
+            for (String type : List.of("titlepage", "halftitlepage", "frontmatter titlepage")) {
+                assertThat(moon("<p>x</p><section epub:type=\"" + type + "\" style=\"color:red\">a</section>b").text())
+                        .as(type).isEqualTo("x\nab");
+            }
+        }
+
         @Test
         void anAlignedListItemEndsItsLine() {
             String html = "<p>x</p><section><li style=\"text-align:%s\">a</li></section>b";

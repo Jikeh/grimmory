@@ -29,7 +29,7 @@ import java.util.function.IntUnaryOperator;
  *
  * <p>Two rule sets:
  * <ul>
- *   <li>{@link Rules#MOON}: decompiled Moon+ 10.8 ({@code HtmlToSpannedConverter.handleStartTag},
+ *   <li>{@link Rules#MOON}: decompiled Moon+ 10.8 and 11.0 ({@code HtmlToSpannedConverter.handleStartTag},
  *       {@code handleEndTag}, {@code characters}, {@code convert}, {@code handleP}/{@code handleBr*},
  *       {@code appendHR}, {@code endHeader}, {@code startImg}, {@code endElement}/{@code dealTableContent}), checked
  *       against the device fixtures. Block elements ({@code div}, headings, lists, tables, {@code blockquote},
@@ -61,7 +61,7 @@ public final class MoonRender {
 
     /** Which converter to reproduce. */
     enum Rules {
-        /** Moon+ 10.8, the rules real positions use. */
+        /** Moon+'s own, the rules real positions use: 11.0's where it differs from 10.8. */
         MOON,
         /** readsync's {@code moon_render.js}, for the differential harness only. */
         READSYNC
@@ -660,7 +660,8 @@ public final class MoonRender {
         if (mode.indentParagraph() && isHeader(tag)) {
             style = orEmpty(style).withBox();
         }
-        boolean title = !tag.startsWith("h") && element.attr("epub:type").contains("title");
+        String type = element.attr("epub:type");
+        boolean title = !tag.startsWith("h") && type.contains("title") && !type.contains("titlepage");
         boolean unstyledTitle = title && style == null;
         if (title) {
             style = orEmpty(style).withBox().withAlignment();
@@ -945,7 +946,9 @@ public final class MoonRender {
         if (source == null) {
             return;
         }
-        MoonCssStyle style = orEmpty(resources.style(tag, element, openTags, openClasses));
+        MoonCssStyle resolved = resources.style(tag, element, openTags, openClasses);
+        MoonCssStyle style = resolved == null ? MoonCssStyle.EMPTY
+                : resolved.withSizeAttributes(element.attr("width"), element.attr("height"));
         if (style.displays("none")) {
             return;
         }
@@ -1194,7 +1197,7 @@ public final class MoonRender {
             return;
         }
         if (!mode.trimBlankSpace() && hasParagraphProperty(style)) {
-            // 10.8 adds no blank line here; the Moon+ of the only highlights recorded without trimming (2016) did.
+            // 10.8 and 11.0 add no blank line here; the Moon+ of the only highlights recorded without trimming (2016) did.
             markInexact(redrawnFrom != -1 ? redrawnFrom : out.length(),
                     "a paragraph with margins, a border, a background or an indent (without trimming, Moon+'s versions differ)");
         }

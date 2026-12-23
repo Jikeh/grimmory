@@ -175,7 +175,8 @@ final class MoonChapterResources implements MoonRender.Resources {
                 ? MoonRender.ImageLine.SHARED : MoonRender.ImageLine.UNKNOWN;
     }
 
-    private static int wholeNumber(String size) {
+    /** {@code T.string2Int}. */
+    static int wholeNumber(String size) {
         Matcher number = WHOLE_NUMBER.matcher(size);
         try {
             return number.find() ? Integer.parseInt(number.group()) : 0;
@@ -292,7 +293,14 @@ final class MoonChapterResources implements MoonRender.Resources {
         char quote = text.charAt(0);
         boolean quoted = quote == '"' || quote == '\'';
         int end = text.indexOf(quoted ? quote : ';', 1);
-        return end == -1 ? null : text.substring(quoted ? 1 : 0, end).trim();
+        if (end == -1) {
+            return null;
+        }
+        String name = text.substring(quoted ? 1 : 0, end).trim();
+        while (name.endsWith(")") || name.endsWith(";")) {
+            name = name.substring(0, name.length() - 1);
+        }
+        return name;
     }
 
     /** {@code fileInList}. */

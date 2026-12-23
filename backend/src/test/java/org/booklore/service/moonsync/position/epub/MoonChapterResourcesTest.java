@@ -7,6 +7,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import javax.imageio.ImageIO;
 import java.awt.image.BufferedImage;
@@ -137,6 +138,15 @@ class MoonChapterResourcesTest {
                 .isEqualTo("a\nb\nce");
     }
 
+    /** {@code Epub.getCssText}: Moon+ 11.0 drops the closing bracket, which 10.8 took for part of the name. */
+    @ParameterizedTest
+    @ValueSource(strings = {"url(base.css)", "url(\"base.css\")", "base.css"})
+    void anImportIsFoundWithOrWithoutQuotes(String target) {
+        files.put("OEBPS/css/main.css", bytes("@import " + target + ";\ncode { display: none }"));
+        files.put("OEBPS/css/base.css", bytes("span { display: block }"));
+        assertThat(render(LINK.formatted("../css/main.css"), LINES).text()).isEqualTo("a\nb\nc");
+    }
+
     @Test
     void onlyAFilesFirstStyleBlockCounts() {
         String head = "<style>span { display: block }</style><style>span { display: none }</style>";
@@ -194,6 +204,39 @@ class MoonChapterResourcesTest {
         assertThat(narrow.text()).isEqualTo("a\uFFFCb");
         assertThat(narrow.exactLength()).isEqualTo(3);
         assertThat(render("", "<p>a<img style=\"width:9em\" src=\"x.png\"/>b</p>").inexactReason()).isPresent();
+    }
+
+    /** {@code startImg}: Moon+ 11.0 reads the attributes of an image that has a style, 10.8 only the style. */
+    @ParameterizedTest
+    @CsvSource({
+            "250, width='80%', OWN",
+            "1200, width='10%', SHARED",
+            "250, width='30%', UNKNOWN",
+            // Not a size that changes anything: the file's own counts.
+            "1200, width='100%', OWN",
+            "20, width='100%', SHARED",
+            "1200, width='20', OWN",
+            "20, height='900', SHARED",
+            "1200, height='10%', OWN",
+            "1200, width='3em', UNKNOWN",
+            "1200, height='40pt', UNKNOWN",
+            // The style's own size wins.
+            "1200, width='10%' style='width:80%', OWN",
+            "1200, width='10%' style='width:auto', OWN",
+    })
+    void aStyledImagesSizeAttributesCount(int pixels, String attributes, ImageLine expected) {
+        files.put("OEBPS/text/x.png", png(pixels, pixels));
+        MoonRendered rendered = render("<style>span { color: red }</style>", "<p>a<img src=\"x.png\" " + attributes + "/>b</p>");
+        assertThat(rendered.inexactReason().isPresent()).isEqualTo(expected == ImageLine.UNKNOWN);
+        if (expected != ImageLine.UNKNOWN) {
+            assertThat(rendered.text()).isEqualTo(expected == ImageLine.OWN ? "a\n\uFFFC\nb" : "a\uFFFCb");
+        }
+    }
+
+    @Test
+    void anUnstyledImagesSizeAttributesDoNot() {
+        files.put("OEBPS/text/x.png", png(1200, 1200));
+        assertThat(render("", "<p>a<img src=\"x.png\" width=\"10%\"/>b</p>").text()).isEqualTo("a\n\uFFFC\nb");
     }
 
     @Test

@@ -28,7 +28,7 @@ import static org.assertj.core.api.Assertions.tuple;
 
 /**
  * One test per rule of the emulated Moon+. Each names where the rule comes from: a class and method of the decompiled
- * Moon+ 10.8, or a device run ("device": the spec's "Device findings" and
+ * Moon+ 10.8 (11.0 is the same but renamed), or a device run ("device": the spec's "Device findings" and
  * {@code docs/moon-sync/moon-format-reference.md}).
  */
 class EmulatedMoonReaderTest {

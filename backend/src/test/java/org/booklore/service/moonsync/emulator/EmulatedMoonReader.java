@@ -28,7 +28,7 @@ import static java.nio.charset.StandardCharsets.UTF_8;
 
 /**
  * A test double of Moon+ Reader's cloud sync. Each rule names the class and method of the decompiled Moon+ 10.8 it
- * comes from (10.6 is the same), or the device run that showed it; {@code EmulatedMoonReaderTest} has a test per rule.
+ * comes from (10.6 and 11.0 are the same), or the device run that showed it; {@code EmulatedMoonReaderTest} has a test per rule.
  * None of Moon+'s code is here.
  *
  * <p>Simplifications:

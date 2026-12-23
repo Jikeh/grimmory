@@ -14,7 +14,7 @@ package org.booklore.service.moonsync.emulator;
  */
 public record MoonSettings(boolean syncManually, boolean ignoreOwnDeviceId, boolean webView, boolean largeLineSpacing) {
 
-    /** Moon+ 10.8 set up like the phone the device findings come from. */
+    /** Moon+ set up like the phone the device findings come from. */
     public static MoonSettings likeThePhone() {
         return new MoonSettings(false, true, false, false);
     }

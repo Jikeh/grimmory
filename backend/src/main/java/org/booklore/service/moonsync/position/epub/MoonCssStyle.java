@@ -74,6 +74,25 @@ record MoonCssStyle(@Nullable String cssText, @Nullable String display, boolean 
         return aligned ? this : new MoonCssStyle(cssText, display, true, floated, boxed, indented, width, height);
     }
 
+    /**
+     * {@code startImg}: the size attributes of an image that has a style, where the style itself sets none. Only a width
+     * of less than 100 percent and sizes in {@code em} or {@code pt} change the image.
+     */
+    MoonCssStyle withSizeAttributes(String widthAttribute, String heightAttribute) {
+        int percent = widthAttribute.endsWith("%") ? MoonChapterResources.wholeNumber(widthAttribute) : 0;
+        boolean widthCounts = width == null && (isFontSized(widthAttribute) || percent > 0 && percent < 100);
+        boolean heightCounts = height == null && isFontSized(heightAttribute);
+        if (!widthCounts && !heightCounts) {
+            return this;
+        }
+        return new MoonCssStyle(cssText, display, aligned, floated, boxed, indented,
+                widthCounts ? widthAttribute : width, heightCounts ? heightAttribute : height);
+    }
+
+    private static boolean isFontSized(String size) {
+        return size.endsWith("em") || size.endsWith("pt");
+    }
+
     MoonCssStyle withBox() {
         return boxed ? this : new MoonCssStyle(cssText, display, aligned, floated, true, indented, width, height);
     }

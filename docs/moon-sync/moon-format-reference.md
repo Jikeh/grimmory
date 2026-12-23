@@ -2,13 +2,15 @@
 
 What Moon+ Reader Pro writes to its Google Drive sync folder, and what its positions mean, for the formats
 Grimmory syncs. Written for whoever implements the Moon+ position and highlight code (tickets 04–08, 16, 17,
-19–21). Moon+ version: **10.8** on an Android phone (Samsung Galaxy S25, Android 17).
+19–21). Moon+ on an Android phone (Samsung Galaxy S25, Android 17): version **10.8**, and **11.0** for the device runs of
+2026-12-23. The code of the two behaves the same except where this says so.
 
 Every fact carries its source:
 
 - **[device]**: seen on the phone with `tools/moon-device/`, with the fixture that shows it
   (`backend/src/test/resources/moonsync/device/<book>.json`, capture id in brackets).
-- **[decompiled]**: read in the decompiled Moon+ 10.8 source (kept outside the repo); class and method named.
+- **[decompiled]**: read in the decompiled Moon+ 10.8 source (kept outside the repo); class and method named. 11.0 was
+  compared with it on 2026-12-23; its classes are renamed (`tools/moon-device/DECOMPILE.md` has both names).
 - **[readsync]**: from readsync's notes (`docs/connectors/moon*.md` in the readsync repo), not re-checked here.
 - **[reader]**: seen in Grimmory's own EPUB reader, run in Chromium (`tools/reader-cfi/`).
 - **[unknown]**: not settled; says what is missing.
@@ -186,8 +188,8 @@ bytes. [decompiled `MRTextView`; readsync; device]
   - a paragraph break is **one** character [ulysses `U4`, pride `P3`];
   - headings are part of the text: "Chapter 2" / "Capitolo uno" are at position 0 [pride `P2`, pinocchio `Pi1`];
   - a line holding only `&nbsp;` is not in the text (`.an` header `trim:true`) [pride `P0b`].
-- **The renderer** (Moon+ 10.8 `A.cleanHtml`, TagSoup, `HtmlToSpannedConverter`), ported in `MoonRender` with
-  `Rules.MOON` and checked against every probe of the three EPUB fixtures and every page start whose first words were noted
+- **The renderer** (Moon+ `A.cleanHtml`, TagSoup, `HtmlToSpannedConverter`), ported in `MoonRender` with
+  `Rules.MOON` as 11.0 has it, and checked against every probe of the three EPUB fixtures and every page start whose first words were noted
   (`MoonChapterTextDeviceTest`). [decompiled; device]
   - Cleaning: soft hyphens removed (a `&shy;` stays); with "trim blank space", newline runs right after a `>` and
     right before a `<` removed; blanks at the start, and trailing `<br>`s and blanks, no-break and ideographic spaces included, removed
@@ -243,7 +245,8 @@ bytes. [decompiled `MRTextView`; readsync; device]
     −8 in the poem. [device: ulysses `po-xii-p13` 24,956, `po-xii-p18` 35,533, `po-xii-p34` 68,204] Several
     classes match one by one and all together in the attribute's order; `:` selectors are ignored; the conditions
     of `@media`/`@supports` are ignored and the first rule inside such a block is lost. A chapter gets the
-    stylesheets its files link, the files they `@import`, and each file's first `<style>` block. Its files
+    stylesheets its files link, the files they `@import` (10.8 didn't find one written `url(name.css)` without quotes, 11.0
+    does), and each file's first `<style>` block. Its files
     (`Chapter.usedFiles`) are not always all it shows: of several spine files appended when it is read, those another
     chapter counts as its own bring their text but not their styles. A chapter whose title replaces its empty text
     (`ifContentEmpty`) gets none.
@@ -253,11 +256,14 @@ bytes. [decompiled `MRTextView`; readsync; device]
       that of its parent `<dd id="x">`. No line of 160 real books changes; in random documents it is very rare.
   - Alignment: `<center>`, and an element with `text-align` or `align` (not an inline `<span>`, not in a table),
     ends its line; so does a `<li>` with `text-align`. [decompiled]
+  - An element whose `epub:type` contains "title" is centred and so ends its line, headings excepted. Since 11.0 not when it
+    contains "titlepage"; 10.8 centred title pages too. [decompiled `HtmlToSpannedConverter.startCSS`]
   - An `<ol>` is never taken off Moon+'s stack of open elements, so an element of the same name around it can end with
     the wrong style: `<div style="display:none"><div><ol>…</ol></div>…</div>` stays visible. [decompiled]
   - An image wider than a third of the page gets a line of its own (a break before and after); a narrower one
     stays in the text. `width: 100%` counts as the parent's width when that is a percentage; other percentages count
-    from 1 to 99 only, by their whole number. Images with `display: block`
+    from 1 to 99 only, by their whole number. Since 11.0 the `width` and `height` attributes count too, for an image that
+    has a style and where that sets no size: a percentage from 1 to 99 (`width` only), `em` or `pt`. Images with `display: block`
     always get one, and so do `<audio>` and `<video>`, unless they have `alt="nobreak"` and no `display: block`. In a
     chapter that is nothing but one image (under 600 characters of HTML, at most one character of text), neither the image nor a player beside
     it gets breaks. Pride and
