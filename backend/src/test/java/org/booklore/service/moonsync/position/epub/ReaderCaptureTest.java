@@ -14,6 +14,7 @@ import java.security.NoSuchAlgorithmException;
 import java.util.ArrayList;
 import java.util.HexFormat;
 import java.util.List;
+import java.util.stream.IntStream;
 import java.util.stream.Stream;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -39,7 +40,10 @@ class ReaderCaptureTest {
     Stream<DynamicTest> cfisAreTheReadersOwn() throws IOException {
         List<DynamicTest> tests = new ArrayList<>();
         for (String name : List.of("edge-cases", "ulysses")) {
-            add(tests, TestEpubs.resource("moonsync/reader/" + name + ".json"), TestEpubs.resource("moonsync/books/" + name + ".epub"));
+            Path book = TestEpubs.resource("moonsync/books/" + name + ".epub");
+            add(tests, TestEpubs.resource("moonsync/reader/" + name + ".json"), book);
+            tests.add(DynamicTest.dynamicTest(book.getFileName() + " is checked whole", () -> assertThat(EpubPackage.read(book))
+                    .satisfies(epub -> assertThat(IntStream.range(0, epub.spineLength())).allMatch(i -> readerText(epub, i).exact()))));
         }
         String folder = System.getenv("MOON_READER_CAPTURES");
         if (folder != null && !folder.isBlank()) {
@@ -62,19 +66,28 @@ class ReaderCaptureTest {
         List<String> failures = new ArrayList<>();
         for (int i = 0; i < epub.spineLength(); i++) {
             JsonNode file = capture.get(i);
-            String content;
-            try {
-                content = epub.spineContent(i);
-            } catch (EpubContentException e) {
-                continue; // the reader shows nothing either, or a file in another encoding than UTF-8
+            String type = file.get("type").asString("none");
+            String at = book.getFileName() + " " + epub.spineHref(i) + " (" + type + "): ";
+            if (type.equals("image/svg+xml")) {
+                continue; // its places are unresolvable
             }
-            ReaderText reader = ReaderText.of(content, epub.spineMediaType(i).orElse(null));
+            ReaderText reader;
+            try {
+                reader = readerText(epub, i);
+            } catch (EpubContentException e) {
+                if (file.get("count").asInt() > 0) {
+                    failures.add(at + "has texts in the reader, but " + e.getMessage());
+                }
+                continue;
+            }
+            if (!type.equals(reader.xml() ? "application/xhtml+xml" : "text/html")) {
+                failures.add(at + (reader.xml() ? "XML" : "HTML") + " here");
+                continue;
+            }
             if (!reader.exact()) {
-                assertThat(file.get("type").asString()).isEqualTo("application/xhtml+xml");
                 continue; // says itself that the reader has other text
             }
             List<String[]> texts = texts(reader.text(), epub.spineCfi(i));
-            String at = book.getFileName() + " " + epub.spineHref(i) + " (" + file.get("type").asString() + "): ";
             boolean escaped = at.startsWith(WITH_ESCAPED_RAW_TEXT);
             for (JsonNode sample : file.get("texts")) {
                 int number = sample.get(0).asInt();
@@ -84,11 +97,17 @@ class ReaderCaptureTest {
                     break;
                 }
             }
-            if (texts.size() != file.get("count").asInt() || !escaped && !digest(texts).equals(file.get("sha256").asString())) {
+            if (texts.size() != file.get("count").asInt()) {
                 failures.add(at + texts.size() + " texts, " + file.get("count").asInt() + " in the reader");
+            } else if (!escaped && !digest(texts).equals(file.get("sha256").asString())) {
+                failures.add(at + "another digest than in the reader");
             }
         }
         assertThat(failures).isEmpty();
+    }
+
+    private static ReaderText readerText(EpubPackage epub, int spineIndex) {
+        return ReaderText.of(epub.spineContent(spineIndex), epub.spineMediaType(spineIndex).orElse(null));
     }
 
     /** The capture's {@code texts}: every text with anything to see, as the CFI of its first such character and what follows. */

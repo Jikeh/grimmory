@@ -22,9 +22,11 @@ import java.nio.charset.CodingErrorAction;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
+import java.util.Deque;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -32,6 +34,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.OptionalInt;
+import java.util.function.UnaryOperator;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.zip.ZipEntry;
@@ -124,12 +127,12 @@ public final class EpubPackage {
             String opfDir = dirname(opfPath);
             byte[] opfBytes = readEntry(zip, opfPath);
             Document opf = parseXml(opfBytes);
-            List<SpineItem> spine = parseSpine(opf);
+            List<String> names = Collections.list(zip.entries()).stream().map(ZipEntry::getName).toList();
+            List<SpineItem> spine = parseSpine(opf, href -> entryPath(zip, opfDir, href));
             String ncxHref = findNcxHref(opf);
             ZipEntry ncx = ncxHref == null ? null : findEntry(zip, resolveRelative(opfDir, ncxHref));
             NcxRead read = ncx == null ? new NcxRead(null, false) : readNcx(zip, ncx);
             List<NavPoint> navPoints = read.navPoints();
-            List<String> names = Collections.list(zip.entries()).stream().map(ZipEntry::getName).toList();
             ZipEntry navEntry = moonNavEntry(zip, new String(opfBytes, StandardCharsets.UTF_8), names);
             String moonNcx = moonNcxEntry(names);
             int moonNavPoints = moonNcx == null ? 0 : countNavPointTags(zip, moonNcx);
@@ -171,10 +174,11 @@ public final class EpubPackage {
 
     /**
      * The spine item's path from the zip root, the form Grimmory stores in its EPUB progress ({@code OEBPS/Text/021.html}
-     * where the manifest says {@code Text/021.html}).
+     * where the manifest says {@code Text/021.html}). A percent-encoded href or one with {@code ../} is resolved, as in
+     * Grimmory's reader, unless the zip has a file by the name as it is written; readsync only knows that one.
      */
     public String spinePath(int spineIndex) {
-        return resolveRelative(opfDir, spineHref(spineIndex));
+        return spineItem(spineIndex).path();
     }
 
     /** The spine item's media type as the manifest gives it, if it does. */
@@ -572,10 +576,10 @@ public final class EpubPackage {
         return fullPath;
     }
 
-    private record SpineItem(String href, @Nullable String mediaType, String cfi) {
+    private record SpineItem(String href, String path, @Nullable String mediaType, String cfi) {
     }
 
-    private static List<SpineItem> parseSpine(Document opf) {
+    private static List<SpineItem> parseSpine(Document opf, UnaryOperator<String> pathOf) {
         Element root = opf.getDocumentElement();
         Element manifest = firstChild(root, OPF_NS, "manifest");
         Element spine = firstChild(root, OPF_NS, "spine");
@@ -600,7 +604,8 @@ public final class EpubPackage {
             if (item == null) {
                 throw new EpubContentException("spine itemref idref='" + idref + "' has no matching manifest item");
             }
-            items.add(new SpineItem(item.getAttribute("href"), attribute(item, "media-type"), cfiStep(spine) + cfiStep(itemref)));
+            String href = item.getAttribute("href");
+            items.add(new SpineItem(href, pathOf.apply(href), attribute(item, "media-type"), cfiStep(spine) + cfiStep(itemref)));
         }
         return List.copyOf(items);
     }
@@ -778,6 +783,23 @@ public final class EpubPackage {
 
     private static String resolveRelative(String baseDir, String href) {
         return baseDir.isEmpty() ? href : baseDir + "/" + href;
+    }
+
+    private static String entryPath(ZipFile zip, String baseDir, String href) {
+        String written = resolveRelative(baseDir, href);
+        if (findEntry(zip, written) != null) {
+            return written;
+        }
+        Deque<String> folders = new ArrayDeque<>();
+        for (String name : percentDecode(written).split("/")) {
+            if (name.equals("..")) {
+                folders.pollLast();
+            } else if (!name.equals(".")) {
+                folders.addLast(name);
+            }
+        }
+        String resolved = String.join("/", folders);
+        return findEntry(zip, resolved) != null ? resolved : written;
     }
 
     /** Exact name first, then the first entry (in central-directory order) whose name matches ignoring case. */

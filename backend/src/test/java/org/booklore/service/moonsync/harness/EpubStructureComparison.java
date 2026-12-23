@@ -15,7 +15,7 @@ import java.util.OptionalInt;
  * {@code reference/harness/epub_structure.py}. Per corpus EPUB: spine hrefs and paths, which spine items are
  * readable, the NCX navPoints, the trust gate and each navPoint's spine index.
  */
-final class EpubStructureComparison implements HarnessComparison {
+final class EpubStructureComparison implements EpubHarnessComparison {
 
     @Override
     public String name() {

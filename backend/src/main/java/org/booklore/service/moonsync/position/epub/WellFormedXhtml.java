@@ -28,6 +28,9 @@ import java.util.regex.Pattern;
  * is one of XHTML's ({@link #WITH_NAMES}) or declares them itself. With another document type that points to a file, it
  * leaves the reference out, as it doesn't fetch that file; without one, it gives up. (Seen in Chromium, with
  * {@code tools/reader-cfi}.)
+ *
+ * <p>The JDK's parser and the browser's still disagree on oddities no book has been seen with: an XML version or
+ * encoding name that doesn't exist, two byte-order marks, an attribute name of more than 1,000 characters.
  */
 final class WellFormedXhtml {
 

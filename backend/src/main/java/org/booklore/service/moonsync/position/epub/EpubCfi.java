@@ -39,8 +39,8 @@ public record EpubCfi(List<Step> spine, List<Step> start, List<Step> end, boolea
     private static final Pattern STEP = Pattern.compile(
             "/(\\d{1,9})(?:" + ASSERTION + ")?(?::(\\d{1,9}))?(?:~[\\d.]+)?(?:@[\\d.]+:[\\d.]+)?(?:" + ASSERTION + ")?",
             Pattern.DOTALL);
-    /** The end of an id assertion's id: a parameter such as {@code ;s=b}. */
-    private static final Pattern PARAMETER = Pattern.compile("(?<!\\^);");
+    /** The id at the start of an id assertion, before a parameter such as {@code ;s=b}. */
+    private static final Pattern ID = Pattern.compile("(?:\\^.|[^^;])*+", Pattern.DOTALL);
 
     /** Empty for anything that isn't a CFI into one spine file. */
     public static Optional<EpubCfi> parse(@Nullable String cfi) {
@@ -89,8 +89,8 @@ public record EpubCfi(List<Step> spine, List<Step> start, List<Step> end, boolea
     }
 
     private static Step step(Matcher step) {
-        String id = step.group(2) == null ? null : unescape(PARAMETER.split(step.group(2), 2)[0]);
-        return new Step(Integer.parseInt(step.group(1)), id == null || id.isEmpty() ? null : id,
+        Matcher id = ID.matcher(step.group(2) == null ? "" : step.group(2));
+        return new Step(Integer.parseInt(step.group(1)), id.lookingAt() && id.end() > 0 ? unescape(id.group()) : null,
                 step.group(3) == null ? null : Integer.valueOf(step.group(3)));
     }
 

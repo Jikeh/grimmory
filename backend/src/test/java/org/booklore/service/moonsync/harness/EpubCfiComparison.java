@@ -24,7 +24,7 @@ import java.util.stream.Collectors;
  * <p>Both count in the tree of an HTML parser here. For the CFIs it gives Grimmory's reader, the library counts in the
  * reader's own tree, which {@code ReaderCaptureTest} checks against the reader.
  */
-final class EpubCfiComparison implements HarnessComparison {
+final class EpubCfiComparison implements EpubHarnessComparison {
 
     @Override
     public String name() {

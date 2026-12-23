@@ -21,10 +21,11 @@ import java.util.List;
  *
  * @param text    that tree and its text
  * @param written the same text and where it is written in the file
+ * @param xml     whether that is the XML parser's tree
  * @param exact   false when the reader has other text somewhere in the file ({@link WellFormedXhtml}), so that a place
  *                can be some characters off
  */
-record ReaderText(ChapterText text, WrittenText written, boolean exact) {
+record ReaderText(ChapterText text, WrittenText written, boolean xml, boolean exact) {
 
     private static final String XHTML = "application/xhtml+xml";
     private static final String BYTE_ORDER_MARK = "\uFEFF";
@@ -39,7 +40,8 @@ record ReaderText(ChapterText text, WrittenText written, boolean exact) {
         ChapterText text;
         List<MoonHtml.TextRun> runs;
         WellFormedXhtml.Reading reading = XHTML.equals(mediaType) ? WellFormedXhtml.read(html) : WellFormedXhtml.Reading.HTML;
-        if (reading != WellFormedXhtml.Reading.HTML) {
+        boolean xml = reading != WellFormedXhtml.Reading.HTML;
+        if (xml) {
             text = ChapterText.of(Parser.xmlParser().setTrackPosition(true).setMaxDepth(Integer.MAX_VALUE)
                     .parseInput(MoonHtml.normalizeNewlines(html), ""));
             runs = text.segments().stream().map(ReaderText::run).toList();
@@ -49,7 +51,7 @@ record ReaderText(ChapterText text, WrittenText written, boolean exact) {
         }
         return new ReaderText(text, new WrittenText(content, runs.stream()
                 .map(run -> run.start() < 0 ? run : new MoonHtml.TextRun(run.start() + dropped, run.end() + dropped, run.text())).toList()),
-                reading != WellFormedXhtml.Reading.XML_WITH_OTHER_TEXT);
+                xml, reading != WellFormedXhtml.Reading.XML_WITH_OTHER_TEXT);
     }
 
     private static MoonHtml.TextRun run(ChapterText.Segment segment) {

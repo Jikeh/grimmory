@@ -28,7 +28,7 @@ import java.util.TreeSet;
  * soft hyphens, {@code <pre>}, the offset maps) against readsync. Where Moon+'s own rules differ from readsync's
  * ({@code MoonRender.Rules.MOON}), the device fixtures are the reference, not readsync.
  */
-final class EpubMoonRenderComparison implements HarnessComparison {
+final class EpubMoonRenderComparison implements EpubHarnessComparison {
 
     /** The reference's {@code MODES}, in its order. */
     static final Map<String, MoonRenderMode> MODES = modes();

@@ -83,6 +83,47 @@ class MoonCfiConverterTest {
         assertThat(converter.toMoon("epubcfi(/6/4!/4/2/1:0)")).isEmpty();
     }
 
+    @Test
+    void aBookWithAMissingFrontPageOrFirstChapterIsUnresolvable() {
+        Map<String, String> files = Map.of("one.xhtml", page("<p>one</p>"), "two.xhtml", page("<p>two</p>"));
+        String navPoints = TestEpubs.navPoint("1", "One", "one.xhtml") + TestEpubs.navPoint("2", "Two", "two.xhtml");
+        MoonCfiConverter noCover = new MoonCfiConverter(EpubPackage.read(TestEpubs.epub(dir,
+                TestEpubs.opf(true, "cover.xhtml", "one.xhtml", "two.xhtml"), TestEpubs.ncx(navPoints), files)), MoonRenderMode.DEFAULT);
+        assertThat(noCover.toCfi(1, 0, 0)).isEmpty();
+        assertThat(noCover.toMoon("epubcfi(/6/4!/4/2/1:0)")).isEmpty();
+        MoonCfiConverter noFirst = new MoonCfiConverter(EpubPackage.read(TestEpubs.epub(dir,
+                TestEpubs.opf(true, "gone.xhtml", "two.xhtml"),
+                TestEpubs.ncx(TestEpubs.navPoint("1", "One", "gone.xhtml#x") + TestEpubs.navPoint("2", "Two", "two.xhtml")), files)),
+                MoonRenderMode.DEFAULT);
+        assertThat(noFirst.toCfi(1, 0, 0)).isEmpty();
+        assertThat(noFirst.toMoon("epubcfi(/6/4!/4/2/1:0)")).isEmpty();
+    }
+
+    @Test
+    void aBookThatIsGoneByTheTimeItIsReadIsUnresolvable() throws IOException {
+        Map<String, String> files = new LinkedHashMap<>();
+        files.put("one.xhtml", longPage());
+        files.put("more.xhtml", longPage());
+        files.put("two.xhtml", page("<p>two</p>"));
+        MoonCfiConverter converter = book(files, TestEpubs.navPoint("1", "One", "one.xhtml") + TestEpubs.navPoint("2", "Two", "two.xhtml"));
+        assertThat(converter.toCfi(0, 0, 0)).isPresent();
+        Files.delete(dir.resolve("book.epub"));
+        assertThat(converter.toCfi(0, 3, 0)).isEmpty();
+        assertThat(converter.toMoon("epubcfi(/6/6!/4/2/1:0)")).isEmpty();
+    }
+
+    /** As the reader does: an href is a URL, so a space in it is encoded. */
+    @Test
+    void anEncodedOrDottedHrefIsFound() {
+        EpubPackage epub = EpubPackage.read(TestEpubs.epub(dir, TestEpubs.opf(false, "ch%201.xhtml", "../OEBPS/./b.xhtml", "50%25.xhtml"), null,
+                Map.of("ch 1.xhtml", page("<p>one</p>"), "b.xhtml", page("<p>two</p>"), "50%25.xhtml", page("<p>as written</p>"))));
+        MoonCfiConverter converter = new MoonCfiConverter(epub, MoonRenderMode.DEFAULT);
+        assertThat(converter.toCfi(0, 0, 1)).contains(new ReaderPosition("epubcfi(/6/2!/4/2/1:1)", "OEBPS/ch 1.xhtml", true));
+        assertThat(converter.toMoon("epubcfi(/6/2!/4/2/1:1)")).contains(at(0, 0, 1));
+        assertThat(converter.toCfi(1, 0, 1)).contains(new ReaderPosition("epubcfi(/6/4!/4/2/1:1)", "OEBPS/b.xhtml", true));
+        assertThat(converter.toCfi(2, 0, 1)).contains(new ReaderPosition("epubcfi(/6/6!/4/2/1:1)", "OEBPS/50%25.xhtml", true));
+    }
+
     /** Adapted, as in {@link MoonChapterTextTest}: Moon+ renders the chapter on its own, so its offset 5 is the file's 19. */
     @Test
     void aMergedChaptersOffsetCountsFromItsOwnStart() {

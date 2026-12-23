@@ -3,13 +3,20 @@ package org.booklore.service.moonsync.harness;
 import org.booklore.service.moonsync.position.epub.MoonChapterMap;
 import org.booklore.service.moonsync.position.epub.MoonHtml;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
+import java.io.IOException;
 import java.net.URISyntaxException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipOutputStream;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -134,6 +141,23 @@ class EpubComparisonsTest {
             assertThat(range.get(4).asInt()).isEqualTo(Math.min(range.get(1).asInt(), length));
         }
         assertThat(new EpubCfiComparison().run(notABook()).has(JsonDiff.ERROR)).isTrue();
+    }
+
+    @Test
+    void aBookWhoseHrefsReadsyncCannotFollowIsExempt(@TempDir Path dir) throws IOException {
+        assertThat(new EpubStructureComparison().exemption(edgeCases(), null, null)).isEmpty();
+        assertThat(new EpubStructureComparison().exemption(notABook(), null, null)).isEmpty();
+        Path book = dir.resolve("book.epub");
+        try (ZipOutputStream zip = new ZipOutputStream(Files.newOutputStream(book))) {
+            for (Map.Entry<String, String> entry : Map.of(
+                    "META-INF/container.xml", "<container xmlns=\"urn:oasis:names:tc:opendocument:xmlns:container\"><rootfiles><rootfile full-path=\"a.opf\"/></rootfiles></container>",
+                    "a.opf", "<package xmlns=\"http://www.idpf.org/2007/opf\"><manifest><item id=\"a\" href=\"a%20b.xhtml\"/></manifest><spine><itemref idref=\"a\"/></spine></package>",
+                    "a b.xhtml", "<p>one</p>").entrySet()) {
+                zip.putNextEntry(new ZipEntry(entry.getKey()));
+                zip.write(entry.getValue().getBytes(StandardCharsets.UTF_8));
+            }
+        }
+        assertThat(new EpubStructureComparison().exemption(new HarnessInput(JSON.createObjectNode().put("file", "corpus/book.epub"), ref -> book), null, null)).isPresent();
     }
 
     @Test

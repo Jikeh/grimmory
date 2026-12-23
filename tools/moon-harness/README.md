@@ -99,6 +99,8 @@ device are never "fixed" to match readsync. The comparison declares them and the
 - **Header-less `.an` files** (only deleted-notes records) and **lone `#` columns**: Grimmory parses them,
   readsync can't. Whole case exempt.
 - **Negative `.po` scroll suffix**: Grimmory accepts it, readsync takes digits only. Whole case exempt.
+- **Spine files with a percent-encoded or `../` href**: readsync looks for the href as it is written and can't read
+  them; Java resolves it, as Grimmory's reader does. A book with one is exempt from the EPUB comparisons.
 - **CFIs with an id several elements have**: readsync's CFI library goes to the first of them, whatever the step's
   number, so it reads its own CFIs back as another place. Java takes the element at the step's number. It also
   miscounts in a text that the tree has in two pieces (character references moved out of a table). Only offsets read

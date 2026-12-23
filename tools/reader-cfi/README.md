@@ -18,14 +18,15 @@ when the reader's code or those books change; a difference in them means that th
 
 `ReaderCaptureTest` compares every text of every file with what Java makes. It always runs on the committed
 captures; for your own books, set `MOON_READER_CAPTURES` to a folder with the books and their captures side by side
-(as the second command writes them) and run the test. Don't commit captures of books that aren't free: they contain
+(as the second command writes them) and run the test (`just api test-moon-position` passes the folder on). Don't commit captures of books that aren't free: they contain
 some of the text.
 
 ## Output
 
 `<book>.json`, one line per spine file in reading order:
 
-- `type`: the media type the file is parsed as: `text/html` when it isn't well-formed XML.
+- `type`: the media type the file is parsed as: `text/html` when it isn't well-formed XML, `null` when the zip doesn't
+  have the file. An SVG file has no texts here: its places are unresolvable in Java.
 - `count` and `sha256`: how many texts there are, and a digest of all of them (`<CFI>\t<text>\n`).
 - `texts`: `[index, CFI, first 40 characters]`, all of them up to 40, every hundredth in a longer file, to find
   where a difference starts.

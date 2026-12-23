@@ -19,13 +19,15 @@ import java.util.Optional;
  *
  * <p>The steps depend on the tree, so for Grimmory's reader it has to be the reader's ({@link ReaderText}).
  *
- * <p>Three things differ from readsync, which is wrong there:
+ * <p>Four things differ from readsync, which is wrong there:
  * <ul>
  *   <li>A point in the blank after a file's last paragraph is the end of that paragraph. Grimmory's reader finds
  *       nothing to scroll to in readsync's CFI and opens the file at its start.</li>
  *   <li>A step to an element ({@code /4/20}, as Grimmory's reader ends a range when the page ends between two
  *       paragraphs) is the first text in it or after it. readsync gives the start of the file, or its end for a file's
  *       first element.</li>
+ *   <li>A step with an id that several elements have is the element at the step's number. readsync goes to the first
+ *       with the id.</li>
  *   <li>An offset past the end of the text it is in, or a step to nothing, addresses nothing. readsync gives some place
  *       before it, or fails, depending on what follows. A blank text has no such end: the CFIs readsync wrote for the end
  *       of a file count the blank after {@code </body>} too, which only an HTML parser moves into the body.</li>

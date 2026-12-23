@@ -12,6 +12,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.OptionalInt;
 import java.util.function.Predicate;
+import java.util.function.Supplier;
 import java.util.stream.IntStream;
 
 /**
@@ -74,7 +75,16 @@ public final class MoonCfiConverter {
      * chunk's text is the text's end, not exact.
      */
     public Optional<ReaderPosition> toCfi(int chapter, int split, int offset) {
-        return chapter(chapter).flatMap(text -> text.toSpine(split, offset)).flatMap(this::readerPosition);
+        return ifReadable(() -> chapter(chapter).flatMap(text -> text.toSpine(split, offset)).flatMap(this::readerPosition));
+    }
+
+    /** Chapters read their files when a place in them is asked for: by then the book may be gone from where it was. */
+    private static <T> Optional<T> ifReadable(Supplier<Optional<T>> conversion) {
+        try {
+            return conversion.get();
+        } catch (EpubContentException e) {
+            return Optional.empty();
+        }
     }
 
     private Optional<ReaderPosition> readerPosition(SpinePosition place) {
@@ -99,15 +109,17 @@ public final class MoonCfiConverter {
      * @param lastChapter the chapter of the book's last known Moon+ position
      */
     public Optional<MoonRange> toMoon(String cfi, int lastChapter) {
-        return EpubCfi.parse(cfi).flatMap(parsed -> {
-            OptionalInt spineIndex = spineIndex(parsed.spine());
-            if (spineIndex.isEmpty()) {
-                return Optional.empty();
-            }
-            Optional<MoonPoint> start = moonPoint(spineIndex.getAsInt(), parsed.start(), lastChapter);
-            Optional<MoonPoint> end = parsed.range() ? moonPoint(spineIndex.getAsInt(), parsed.end(), lastChapter) : start;
-            return start.flatMap(from -> end.map(to -> new MoonRange(from, to)));
-        });
+        return ifReadable(() -> EpubCfi.parse(cfi).flatMap(parsed -> moonRange(parsed, lastChapter)));
+    }
+
+    private Optional<MoonRange> moonRange(EpubCfi cfi, int lastChapter) {
+        OptionalInt spineIndex = spineIndex(cfi.spine());
+        if (spineIndex.isEmpty()) {
+            return Optional.empty();
+        }
+        Optional<MoonPoint> start = moonPoint(spineIndex.getAsInt(), cfi.start(), lastChapter);
+        Optional<MoonPoint> end = cfi.range() ? moonPoint(spineIndex.getAsInt(), cfi.end(), lastChapter) : start;
+        return start.flatMap(from -> end.map(to -> new MoonRange(from, to)));
     }
 
     private OptionalInt spineIndex(List<EpubCfi.Step> steps) {
@@ -180,7 +192,7 @@ public final class MoonCfiConverter {
     private Optional<MoonChapterText> chapter(int number) {
         return chapters.computeIfAbsent(number, n -> assembly.chapter(n).flatMap(chapter -> {
             try {
-                return Optional.of(MoonChapterText.of(chapter, epub, mode, i -> file(i).orElseThrow().written()));
+                return Optional.of(MoonChapterText.of(chapter, epub, mode, i -> file(i).orElseThrow(() -> new EpubContentException("can't read spine item " + i)).written()));
             } catch (IllegalArgumentException | EpubContentException e) {
                 return Optional.empty(); // Moon+ would fail to split it
             }

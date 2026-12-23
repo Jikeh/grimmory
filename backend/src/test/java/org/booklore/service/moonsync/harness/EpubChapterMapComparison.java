@@ -17,7 +17,7 @@ import java.util.TreeSet;
  * {@code reference/harness/epub_chapter_map.py}, which defines the queries (every chapter index, strict and relaxed;
  * reverse lookups at 0 and around each relaxed anchor).
  */
-final class EpubChapterMapComparison implements HarnessComparison {
+final class EpubChapterMapComparison implements EpubHarnessComparison {
 
     @Override
     public String name() {

@@ -30,7 +30,7 @@ import java.util.Map;
  * defines the signature. Offsets and CFIs computed on a different tree can't be trusted, so this has to show zero
  * differences across the corpus before the offset and CFI comparisons mean anything.
  */
-final class EpubParserParityComparison implements HarnessComparison {
+final class EpubParserParityComparison implements EpubHarnessComparison {
 
     private static final Map<String, String> NAMESPACES = Map.of(
             Parser.NamespaceHtml, "",

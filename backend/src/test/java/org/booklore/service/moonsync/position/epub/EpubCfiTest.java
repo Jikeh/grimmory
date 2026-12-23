@@ -48,6 +48,7 @@ class EpubCfiTest {
                 .containsExactly(new Step(4, null, null), new Step(2, "a,b^c", null), new Step(1, null, 0));
         assertThat(parse("epubcfi(/6/8[chap^]1]!/4)").spine().getLast()).isEqualTo(new Step(8, "chap]1", null));
         assertThat(parse("epubcfi(/6/8!/4/2[;s=b]/1:0)").start().get(1).id()).isNull();
+        assertThat(parse("epubcfi(/6/8!/4/2[a^^;s=b]/1:0)").start().get(1).id()).isEqualTo("a^");
         String id = "a[b](c),d;e^f=g";
         assertThat(EpubCfi.escape(id)).as("as the reader does").isEqualTo("a^[b^]^(c^)^,d^;e^^f^=g");
         assertThat(parse("epubcfi(/6/2!/4[" + EpubCfi.escape(id) + "]/1:0)").start().getFirst().id()).isEqualTo(id);

@@ -17,6 +17,25 @@ class ChapterCfiTest {
     private static final String BISPENSIERO = "<body><p class=\"calibre1\"> <i class=\"calibre5\">Bispensiero</i> sta a "
             + "significare la capacità di condividere simultaneamente due opinioni palesemente contraddittorie e di "
             + "accettarle entrambe.</p></body>";
+    private static final String SE_SI_AMAVA = "<body><p class=\"calibre1\">Dal ritmo del suo respiro, capi che Julia si stava addormentando di nuovo. "
+            + "Avrebbe preferito continuare a parlar di sua madre. Non credeva, a quanto poteva ricordare, che fosse stata "
+            + "una donna straordinaria, fuori del comune, insomma; e nemmeno che fosse stata particolarmente intelligente: "
+            + "eppure aveva dovuto possedere una certa nobiltà, una certa purezza, perché le convenzioni cui obbediva erano "
+            + "convenzioni <i class=\"calibre5\">private</i>. I suoi sentimenti erano di lei, e basta. Non potevano essere "
+            + "alterati dall'esterno. Non le sarebbe passato per la testa che un'azione che rimane senza effetto rimane, "
+            + "solo per questo, senza significato. Se si amava qualcuno, lo si amava, e quando non c'era rimasto più niente "
+            + "da dargli, gli si continuava a dare l'amore. Quando l'ultimo pezzo di cioccolata era andato, sua madre aveva "
+            + "stretto la bambina fra le braccia. Non serviva a niente, non cambiava niente, non è che facesse comparire più "
+            + "cioccolato, non riusciva a rimandare o ad allontanare la morte della bambina, o anche la morte di lei stessa: "
+            + "ma le sembrava, comunque, naturale fare quel gesto. La donna sfollata, nella scialuppa, aveva anch'essa "
+            + "coperto il suo bambino con le braccia, che non avrebbero servito, contro le pallottole, più d'un pezzo di "
+            + "carta. La cosa più terribile che aveva fatto il Partito era stata quella di persuadere la gente che i primi "
+            + "impulsi, i puri sentimenti, non avevano valore, proprio mentre toglieva qualsiasi valore al mondo materiale. "
+            + "Una volta negli artigli del Partito, quel che si sentiva o che non si sentiva, quel che si compiva o che si "
+            + "evitava di compiere, non aveva più nessun valore. Qualsiasi cosa succedesse contraria ad esso, la gente "
+            + "scompariva, e non si udiva più parlare né della persona né delle sue azioni. Si era sollevati, di peso, al "
+            + "disopra del flusso della storia.</p></body>";
+
     private static final String TWO_PARAGRAPHS = "<body><p>alpha</p><p id=\"b\">beta<i>x</i>gamma</p>\n<p>delta</p></body>";
 
     private static ChapterCfi cfi(String html) {
@@ -54,14 +73,14 @@ class ChapterCfiTest {
 
     @Test
     void generateRangeCfiAndResolveCfiRoundTripInASingleTextNode() {
-        String html = "<body><p>Dal ritmo <i>private</i>. I suoi sentimenti. Se si amava qualcuno, un pezzo di carta. La cosa</p></body>";
-        String text = TestEpubs.plainText(html);
-        int start = text.indexOf("Se si amava");
+        String text = TestEpubs.plainText(SE_SI_AMAVA);
+        int start = text.indexOf("Se si amava qualcuno");
         int end = text.indexOf("pezzo di carta.") + "pezzo di carta.".length();
-        String range = cfi(html).range(start, end).orElseThrow();
-        assertThat(range).isEqualTo("/4/2,/3:21,/3:61");
-        assertThat(resolve(html, range)).isEqualTo(start);
-        assertThat(resolveEnd(html, range)).isEqualTo(end);
+        assertThat(end - start).as("the real highlight's length").isEqualTo(618);
+        String range = cfi(SE_SI_AMAVA).range(start, end).orElseThrow();
+        assertThat(range).isEqualTo("/4/2,/3:205,/3:823"); // the CFI Grimmory has for it
+        assertThat(resolve(SE_SI_AMAVA, range)).isEqualTo(start);
+        assertThat(resolveEnd(SE_SI_AMAVA, range)).isEqualTo(end);
     }
 
     @Test

@@ -106,7 +106,7 @@ public final class MoonChapterAssembly {
         this.epub = epub;
         List<Chapter> list = new ArrayList<>();
         this.chapters = list;
-        this.unsupported = buildChapters(list);
+        this.unsupported = unsupportedReason(list);
     }
 
     public static MoonChapterAssembly of(EpubPackage epub) {
@@ -186,6 +186,15 @@ public final class MoonChapterAssembly {
         }
     }
 
+    private @Nullable String unsupportedReason(List<Chapter> list) {
+        try {
+            return buildChapters(list);
+        } catch (MissingFileException e) {
+            return e.getMessage(); // what Moon+ makes of the chapters around a missing file isn't known
+        }
+    }
+
+    /** Fills {@code list}, or says why the book is unsupported. */
     private @Nullable String buildChapters(List<Chapter> list) {
         String unsupported = bookLevelDifference();
         if (unsupported != null) {
@@ -280,19 +289,15 @@ public final class MoonChapterAssembly {
                     ? "Moon+ makes the front matter chapter 0, readsync doesn't: every chapter number differs by one"
                     : "readsync counts front matter as chapter 0, Moon+ doesn't: every chapter number differs by one";
         }
-        try {
-            assignFoundIds(list);
-            // recheckChapters preloads and drops broken chapters before it prepends the head chapter.
-            List<Chapter> preloaded = list.subList(headChapter, list.size());
-            if (hasIdStr && preloaded.size() < PRELOAD_MAX_CHAPTERS && epub.fileSize() < PRELOAD_MAX_BOOK_SIZE) {
-                long broken = IntStream.range(0, preloaded.size()).filter(i -> isBroken(preloaded, i)).count();
-                if (broken > 2 && broken < preloaded.size()) {
-                    return "Moon+ drops " + broken + " chapters whose anchors it can't find (deleteBrokenChapters), "
-                            + "renumbering the rest";
-                }
+        assignFoundIds(list);
+        // recheckChapters preloads and drops broken chapters before it prepends the head chapter.
+        List<Chapter> preloaded = list.subList(headChapter, list.size());
+        if (hasIdStr && preloaded.size() < PRELOAD_MAX_CHAPTERS && epub.fileSize() < PRELOAD_MAX_BOOK_SIZE) {
+            long broken = IntStream.range(0, preloaded.size()).filter(i -> isBroken(preloaded, i)).count();
+            if (broken > 2 && broken < preloaded.size()) {
+                return "Moon+ drops " + broken + " chapters whose anchors it can't find (deleteBrokenChapters), "
+                        + "renumbering the rest";
             }
-        } catch (MissingFileException e) {
-            return e.getMessage();
         }
         return null;
     }

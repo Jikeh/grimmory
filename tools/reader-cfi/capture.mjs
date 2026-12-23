@@ -41,9 +41,18 @@ async function readerTexts(name) {
   const book = await makeBook(new File([blob], 'book.epub'));
   const files = [];
   for (const section of book.sections) {
-    const loaded = await (await fetch(await section.load())).blob();
+    const url = await section.load();
+    if (!url) { // not in the zip
+      files.push({ type: null, texts: [] });
+      continue;
+    }
+    const loaded = await (await fetch(url)).blob();
     const document = new DOMParser().parseFromString(await loaded.text(), loaded.type);
     const texts = [];
+    if (!document.body) { // SVG
+      files.push({ type: loaded.type, texts });
+      continue;
+    }
     const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT | NodeFilter.SHOW_CDATA_SECTION);
     while (walker.nextNode()) {
       const { currentNode: node } = walker;
