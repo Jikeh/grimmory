@@ -1,0 +1,143 @@
+import {ChangeDetectionStrategy, Component, computed, inject, linkedSignal} from '@angular/core';
+import {toSignal} from '@angular/core/rxjs-interop';
+import {TranslocoDirective, TranslocoService} from '@jsverse/transloco';
+import {injectMutation, injectQuery} from '@tanstack/angular-query';
+
+import {AppButtonComponent} from '../../../../../shared/ui/button/app-button.component';
+import {AppFieldComponent} from '../../../../../shared/ui/field/app-field.component';
+import {AppInputComponent} from '../../../../../shared/ui/input/app-input.component';
+import {AppMessageComponent} from '../../../../../shared/ui/message/app-message.component';
+import {AppNumberInputComponent} from '../../../../../shared/ui/number-input/app-number-input.component';
+import {AppSelectComponent} from '../../../../../shared/ui/select/app-select.component';
+import {type SelectOption} from '../../../../../shared/ui/select/app-select.options';
+import {AppSwitchComponent} from '../../../../../shared/ui/switch/app-switch.component';
+import type {MoonConnection, MoonDeviceId, MoonFormats, MoonSyncSettings} from '../../../../moon-sync/data/moon-sync.models';
+import {MoonSyncCommandService} from '../../../../moon-sync/data/moon-sync-command.service';
+import {MoonSyncQueryService} from '../../../../moon-sync/data/moon-sync-query.service';
+import {MoonLinksComponent} from './moon-links.component';
+
+type Group = 'progress' | 'highlights' | 'running';
+type FormatGroup = 'exactToGrimmory' | 'exactToMoon';
+
+const HIGHLIGHT_SWITCHES: readonly (keyof MoonSyncSettings['highlights'])[] =
+  ['toGrimmory', 'toMoon', 'deleteInGrimmory', 'deleteInMoon', 'createMoonFiles'];
+const FORMAT_GROUPS: readonly FormatGroup[] = ['exactToGrimmory', 'exactToMoon'];
+const FORMATS: readonly (keyof MoonFormats)[] = ['epub', 'mobi', 'pdf'];
+
+/** Admin-only. Switches save as they are flipped; the connection is typed first, tried out and then saved. */
+@Component({
+  selector: 'app-moon-sync-settings',
+  imports: [
+    TranslocoDirective,
+    AppButtonComponent,
+    AppFieldComponent,
+    AppInputComponent,
+    AppMessageComponent,
+    AppNumberInputComponent,
+    AppSelectComponent,
+    AppSwitchComponent,
+    MoonLinksComponent,
+  ],
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  templateUrl: './moon-sync-settings.component.html',
+  styleUrl: './moon-sync-settings.component.scss',
+})
+export class MoonSyncSettingsComponent {
+  private readonly queries = inject(MoonSyncQueryService);
+  private readonly commands = inject(MoonSyncCommandService);
+  private readonly t = inject(TranslocoService);
+  private readonly activeLang = toSignal(this.t.langChanges$, {initialValue: this.t.getActiveLang()});
+
+  protected readonly query = injectQuery(() => this.queries.settings());
+  private readonly users = injectQuery(() => this.queries.users());
+  protected readonly save = injectMutation(() => this.commands.saveSettings());
+  protected readonly test = injectMutation(() => this.commands.testConnection());
+
+  protected readonly highlightSwitches = HIGHLIGHT_SWITCHES;
+  protected readonly formatGroups = FORMAT_GROUPS;
+  protected readonly formats = FORMATS;
+
+  protected readonly settings = computed(() => this.query.data()?.settings);
+  private readonly saved = computed(() => this.settings()?.connection, {equal: sameConnection});
+
+  protected readonly userId = linkedSignal(() => this.saved()?.linkedUserId ?? null);
+  protected readonly folder = linkedSignal(() => this.saved()?.driveFolderId ?? '');
+  protected readonly keyFile = linkedSignal(() => this.saved()?.serviceAccountFile ?? '');
+
+  protected readonly userOptions = computed<SelectOption<number>[]>(() =>
+    (this.users.data() ?? []).map(user => ({label: user.name || user.username, value: user.id})));
+  protected readonly deviceIdOptions = computed<SelectOption<MoonDeviceId>[]>(() => {
+    this.activeLang();
+    return (['GRIMMORY', 'BORROWED'] as const)
+      .map(value => ({value, label: this.t.translate(`moonSync.settings.deviceId.${value}`)}));
+  });
+
+  protected readonly connectionChanged = computed(() => {
+    const saved = this.saved();
+    return !!saved && !sameConnection(saved, this.draft(saved.enabled));
+  });
+  /** Turned on already, it can always be turned off. */
+  protected readonly canEnable = computed(() => {
+    const saved = this.saved();
+    return !!saved && (saved.enabled || (saved.linkedUserId !== null && !!saved.driveFolderId));
+  });
+
+  protected saveConnection(): void {
+    this.update(settings => ({...settings, connection: this.draft(settings.connection.enabled)}));
+  }
+
+  protected testConnection(): void {
+    this.test.mutate(this.draft(false));
+  }
+
+  protected setEnabled(enabled: boolean): void {
+    this.update(settings => ({...settings, connection: {...settings.connection, enabled}}));
+  }
+
+  protected set<G extends Group>(group: G, change: Partial<MoonSyncSettings[G]>): void {
+    this.update(settings => ({...settings, [group]: {...settings[group], ...change}}));
+  }
+
+  protected setHighlight(key: keyof MoonSyncSettings['highlights'], on: boolean): void {
+    this.set('highlights', {[key]: on});
+  }
+
+  protected setFormat(group: FormatGroup, format: keyof MoonFormats, on: boolean): void {
+    this.update(settings => ({
+      ...settings,
+      progress: {...settings.progress, [group]: {...settings.progress[group], [format]: on}},
+    }));
+  }
+
+  /** Saved when the field is left, so not every digit typed is. Anything out of range goes back to what it was. */
+  protected setNumber(key: 'sweepIntervalMinutes' | 'pullWaitSeconds', input: AppNumberInputComponent, min: number, max: number): void {
+    const saved = this.settings()?.running[key];
+    const value = input.value();
+    if (value === null || !Number.isInteger(value) || value < min || value > max) {
+      input.value.set(saved ?? null);
+    } else if (value !== saved) {
+      this.set('running', {[key]: value});
+    }
+  }
+
+  private draft(enabled: boolean): MoonConnection {
+    return {
+      enabled,
+      linkedUserId: this.userId(),
+      driveFolderId: this.folder().trim() || null,
+      serviceAccountFile: this.keyFile().trim() || null,
+    };
+  }
+
+  private update(change: (settings: MoonSyncSettings) => MoonSyncSettings): void {
+    const settings = this.settings();
+    if (settings) {
+      this.save.mutate(change(settings));
+    }
+  }
+}
+
+function sameConnection(a: MoonConnection | undefined, b: MoonConnection | undefined): boolean {
+  return a?.enabled === b?.enabled && a?.linkedUserId === b?.linkedUserId
+    && a?.driveFolderId === b?.driveFolderId && a?.serviceAccountFile === b?.serviceAccountFile;
+}

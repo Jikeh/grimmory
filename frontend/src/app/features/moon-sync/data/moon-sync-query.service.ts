@@ -1,0 +1,60 @@
+import {HttpClient} from '@angular/common/http';
+import {effect, inject, Service} from '@angular/core';
+import {queryOptions, QueryClient} from '@tanstack/angular-query';
+
+import {API_CONFIG} from '../../../core/config/api-config';
+import {httpGet, QUERY_DEFAULTS, toAbortablePromise} from '../../../core/data/query-transport';
+import {AuthService} from '../../../shared/service/auth.service';
+import {UserService} from '../../settings/user-management/user.service';
+import {moonSyncQueryKeys} from './moon-sync-query-keys';
+import type {MoonBookLink, MoonLinkOverview, MoonSyncSettingsResponse} from './moon-sync.models';
+
+@Service()
+export class MoonSyncQueryService {
+  private readonly http = inject(HttpClient);
+  private readonly authService = inject(AuthService);
+  private readonly queryClient = inject(QueryClient);
+  private readonly userService = inject(UserService);
+  private readonly url = `${API_CONFIG.BASE_URL}/api/v1/moon-sync`;
+
+  constructor() {
+    effect(() => {
+      if (this.authService.token() === null) {
+        this.queryClient.removeQueries({queryKey: moonSyncQueryKeys.all()});
+      }
+    });
+  }
+
+  settings() {
+    return queryOptions({
+      queryKey: moonSyncQueryKeys.settings(),
+      queryFn: ({signal}) => httpGet<MoonSyncSettingsResponse>(this.http, `${this.url}/settings`, signal),
+      ...QUERY_DEFAULTS,
+    });
+  }
+
+  /** The users Moon+ can be linked to. */
+  users() {
+    return queryOptions({
+      queryKey: moonSyncQueryKeys.users(),
+      queryFn: ({signal}) => toAbortablePromise(this.userService.getUsers(), signal),
+      ...QUERY_DEFAULTS,
+    });
+  }
+
+  overview() {
+    return queryOptions({
+      queryKey: moonSyncQueryKeys.overview(),
+      queryFn: ({signal}) => httpGet<MoonLinkOverview>(this.http, `${this.url}/links`, signal),
+      ...QUERY_DEFAULTS,
+    });
+  }
+
+  bookLinks(bookId: number) {
+    return queryOptions({
+      queryKey: moonSyncQueryKeys.bookLinks(bookId),
+      queryFn: ({signal}) => httpGet<readonly MoonBookLink[]>(this.http, `${this.url}/books/${bookId}/links`, signal),
+      ...QUERY_DEFAULTS,
+    });
+  }
+}

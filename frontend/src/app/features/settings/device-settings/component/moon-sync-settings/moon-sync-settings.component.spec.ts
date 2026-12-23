@@ -1,0 +1,238 @@
+import {HttpTestingController, type TestRequest} from '@angular/common/http/testing';
+import {type ComponentFixture, TestBed} from '@angular/core/testing';
+import {provideRouter} from '@angular/router';
+import {of} from 'rxjs';
+import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
+
+import {API_CONFIG} from '../../../../../core/config/api-config';
+import {createAuthServiceStub, createQueryClientHarness, flushQueryAsync} from '../../../../../core/testing/query-testing';
+import {getTranslocoModule} from '../../../../../core/testing/transloco-testing';
+import {AuthService} from '../../../../../shared/service/auth.service';
+import type {MoonConnectionTest, MoonLinkOverview, MoonSyncSettings, MoonSyncSettingsResponse} from '../../../../moon-sync/data/moon-sync.models';
+import {UserService} from '../../../user-management/user.service';
+import {MoonSyncSettingsComponent} from './moon-sync-settings.component';
+
+const URL = `${API_CONFIG.BASE_URL}/api/v1/moon-sync`;
+const NO_FORMATS = {epub: false, mobi: false, pdf: false};
+const DEFAULTS: MoonSyncSettings = {
+  connection: {enabled: false, linkedUserId: null, driveFolderId: null, serviceAccountFile: null},
+  progress: {enabled: false, exactToGrimmory: NO_FORMATS, exactToMoon: NO_FORMATS, deviceId: 'GRIMMORY'},
+  highlights: {toGrimmory: false, toMoon: false, deleteInGrimmory: false, deleteInMoon: false, createMoonFiles: false},
+  running: {dryRun: false, sweepEnabled: false, sweepIntervalMinutes: 60, pullWaitSeconds: 3},
+};
+const CONNECTED: MoonSyncSettings = {
+  ...DEFAULTS,
+  connection: {enabled: false, linkedUserId: 7, driveFolderId: 'folder1', serviceAccountFile: null},
+};
+const NO_LINKS: MoonLinkOverview = {linked: [], unlinked: [], problem: null};
+
+describe('MoonSyncSettingsComponent', () => {
+  let fixture: ComponentFixture<MoonSyncSettingsComponent>;
+  let http: HttpTestingController;
+  let stored: MoonSyncSettings;
+
+  beforeEach(() => {
+    const harness = createQueryClientHarness();
+    TestBed.configureTestingModule({
+      imports: [MoonSyncSettingsComponent, getTranslocoModule()],
+      providers: [
+        ...harness.providers,
+        provideRouter([]),
+        {provide: AuthService, useValue: createAuthServiceStub()},
+        {provide: UserService, useValue: {getUsers: vi.fn(() => of([{id: 7, username: 'reader', name: 'Reader'}]))}},
+      ],
+    });
+    http = TestBed.inject(HttpTestingController);
+  });
+
+  afterEach(() => {
+    http.verify();
+    TestBed.resetTestingModule();
+  });
+
+  async function show(settings: MoonSyncSettings): Promise<void> {
+    stored = settings;
+    fixture = TestBed.createComponent(MoonSyncSettingsComponent);
+    await answer();
+  }
+
+  /** Lets the page run, answering its reads from what is stored. */
+  async function answer(links: MoonLinkOverview = NO_LINKS): Promise<void> {
+    for (let round = 0; round < 3; round++) {
+      await flushQueryAsync(2);
+      const response: MoonSyncSettingsResponse = {settings: stored, defaultServiceAccountFile: '/run/secrets/moon.json'};
+      http.match({method: 'GET', url: `${URL}/settings`}).filter(open).forEach(request => request.flush(response));
+      http.match({method: 'GET', url: `${URL}/links`}).filter(open).forEach(request => request.flush(links));
+    }
+    await flushQueryAsync(2);
+  }
+
+  /** The settings the page wants stored; they are, before the page goes on. */
+  async function save(): Promise<MoonSyncSettings> {
+    await flushQueryAsync(2);
+    const request = http.expectOne({method: 'PUT', url: `${URL}/settings`});
+    stored = request.request.body as MoonSyncSettings;
+    request.flush({settings: stored, defaultServiceAccountFile: null});
+    await answer();
+    return stored;
+  }
+
+  const element = () => fixture.nativeElement as HTMLElement;
+  const text = () => element().textContent ?? '';
+  const switches = () => [...element().querySelectorAll<HTMLInputElement>('input[role=switch]')];
+
+  function control(label: string): HTMLInputElement {
+    const found = [...element().querySelectorAll('label')].find(candidate => candidate.textContent?.trim() === label);
+    return element().querySelector<HTMLInputElement>(`#${found?.htmlFor}`)!;
+  }
+
+  function button(label: string): HTMLButtonElement {
+    return [...element().querySelectorAll('button')].find(candidate => candidate.textContent?.trim() === label)!;
+  }
+
+  function type(label: string, value: string): void {
+    const input = control(label);
+    input.value = value;
+    input.dispatchEvent(new Event('input'));
+  }
+
+  it('shows every switch off at first, and none that can turn sync on before it is connected', async () => {
+    await show(DEFAULTS);
+
+    expect(switches()).toHaveLength(15);
+    expect(switches().filter(input => input.checked)).toEqual([]);
+    expect(control('Enable Moon+ sync').disabled).toBe(true);
+    expect(text()).toContain('Choose the linked user and the Drive folder and save them first.');
+    expect(control('Service account key file').placeholder).toBe('/run/secrets/moon.json');
+    expect(text()).not.toContain('Linked books');
+  });
+
+  it('saves the connection only when asked', async () => {
+    await show({...DEFAULTS, connection: {...DEFAULTS.connection, linkedUserId: 7}});
+    expect(button('Save connection').disabled).toBe(true);
+
+    type('Drive folder', ' folder1 ');
+    await flushQueryAsync();
+    http.expectNone({method: 'PUT', url: `${URL}/settings`});
+    button('Save connection').click();
+
+    expect((await save()).connection).toEqual({enabled: false, linkedUserId: 7, driveFolderId: 'folder1', serviceAccountFile: null});
+    expect(button('Save connection').disabled).toBe(true);
+    expect(control('Enable Moon+ sync').disabled).toBe(false);
+  });
+
+  it('saves a switch when it is flipped, on top of one that is still being saved', async () => {
+    await show(CONNECTED);
+
+    control('Sync progress').click();
+    await flushQueryAsync(2);
+    control('Moon+ to Grimmory').click();
+    const first = await save();
+    const second = await save();
+
+    expect(first).toEqual({...CONNECTED, progress: {...CONNECTED.progress, enabled: true}});
+    expect(second).toEqual({...first, highlights: {...first.highlights, toGrimmory: true}});
+  });
+
+  it('keeps what is typed in the connection while a switch is saved', async () => {
+    await show(CONNECTED);
+    type('Drive folder', 'folder2');
+
+    control('Dry run').click();
+
+    expect((await save()).connection.driveFolderId).toBe('folder1');
+    expect(control('Drive folder').value).toBe('folder2');
+  });
+
+  it('switches one format of one direction', async () => {
+    await show(CONNECTED);
+
+    element().querySelector<HTMLInputElement>('#moon-exactToMoon-mobi')!.click();
+
+    expect((await save()).progress).toEqual({...CONNECTED.progress, exactToMoon: {...NO_FORMATS, mobi: true}});
+  });
+
+  it('saves a number once the field is left, and only one in range', async () => {
+    await show(CONNECTED);
+
+    type('Wait before opening a book', '99');
+    await flushQueryAsync();
+    control('Wait before opening a book').dispatchEvent(new Event('blur'));
+    await flushQueryAsync();
+    http.expectNone({method: 'PUT', url: `${URL}/settings`});
+    expect(control('Wait before opening a book').value).toBe('3');
+
+    type('Wait before opening a book', '5');
+    control('Wait before opening a book').dispatchEvent(new Event('blur'));
+    expect((await save()).running.pullWaitSeconds).toBe(5);
+  });
+
+  it('puts a switch back when saving fails', async () => {
+    await show(CONNECTED);
+
+    control('Sync progress').click();
+    await flushQueryAsync(2);
+    expect(control('Sync progress').checked).toBe(true);
+    http.expectOne({method: 'PUT', url: `${URL}/settings`}).flush({message: 'no'}, {status: 400, statusText: 'Bad Request'});
+    await answer();
+
+    expect(control('Sync progress').checked).toBe(false);
+  });
+
+  it('tests what is typed without saving it', async () => {
+    await show(CONNECTED);
+    type('Drive folder', 'folder2');
+
+    const request = await test();
+    expect(request.request.body).toEqual({enabled: false, linkedUserId: 7, driveFolderId: 'folder2', serviceAccountFile: null});
+    request.flush({
+      folder: {account: 'sync@example.com', folderName: 'Books', writable: false, positionFiles: 12, notesFiles: 4},
+      problem: null,
+    } satisfies MoonConnectionTest);
+    await answer();
+
+    expect(text()).toContain('Connected to "Books" as sync@example.com: 12 position files, 4 highlight files.');
+    expect(text()).toContain('sync@example.com can only view this folder.');
+  });
+
+  it.each([
+    ['CREDENTIALS_NOT_FOUND', "The server can't read the key file."],
+    ['CREDENTIALS_INVALID', "The file isn't the key of a Google service account."],
+    ['FOLDER_NOT_SHARED', "The service account can't see this folder."],
+  ] as const)('says what is wrong when the test finds %s', async (problem, message) => {
+    await show(CONNECTED);
+
+    (await test()).flush({folder: null, problem} satisfies MoonConnectionTest);
+    await answer();
+
+    expect(text()).toContain(message);
+  });
+
+  it('lists the linked books and those of Moon+ that are not', async () => {
+    stored = {...CONNECTED, connection: {...CONNECTED.connection, enabled: true}};
+    fixture = TestBed.createComponent(MoonSyncSettingsComponent);
+    await answer({
+      linked: [{
+        bookId: 3, bookTitle: 'Dune', bookFileId: 30, fileName: 'Dune.epub', state: 'LINKED', moonFileName: 'Dune_1.epub',
+        strategy: 'FILE_NAME', confidence: 1, matchedAt: '2026-12-23T10:00:00Z',
+      }],
+      unlinked: [{moonFileName: 'Emma.epub', reason: 'AMBIGUOUS'}, {moonFileName: 'New.epub', reason: null}],
+      problem: null,
+    });
+
+    expect(element().querySelector('a[href="/book/3"]')?.textContent).toBe('Dune');
+    expect(text()).toContain('Dune_1.epub, matched by file name');
+    expect(text()).toContain('Several books are equally similar.');
+    expect(text()).toContain('Not checked yet.');
+  });
+
+  async function test(): Promise<TestRequest> {
+    button('Test connection').click();
+    await flushQueryAsync(2);
+    return http.expectOne({method: 'POST', url: `${URL}/connection-test`});
+  }
+});
+
+function open(request: TestRequest): boolean {
+  return !request.cancelled;
+}

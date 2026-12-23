@@ -510,6 +510,7 @@
           </div>
 
           @if (hasDigitalFile(book)) {
+            <app-moon-book-links [bookId]="book.id" />
             <div class="file-path-section">
               <span class="metadata-key">{{ t('filePathLabel') }}</span>
               <i class="pi eye-icon" role="button" tabindex="0" [class]="showFilePath ? 'pi-eye-slash' : 'pi-eye'" (click)="showFilePath = !showFilePath" (keydown.enter)="showFilePath = !showFilePath"></i>

@@ -2,6 +2,7 @@ import {Component, inject} from '@angular/core';
 import {KoreaderSettingsComponent} from './component/koreader-settings/koreader-settings-component';
 import {KoboSyncSettingsComponent} from './component/kobo-sync-settings/kobo-sync-settings-component';
 import {HardcoverSettingsComponent} from './component/hardcover-settings/hardcover-settings-component';
+import {MoonSyncSettingsComponent} from './component/moon-sync-settings/moon-sync-settings.component';
 import {UserService} from '../user-management/user.service';
 
 @Component({
@@ -9,7 +10,8 @@ import {UserService} from '../user-management/user.service';
   imports: [
     KoreaderSettingsComponent,
     KoboSyncSettingsComponent,
-    HardcoverSettingsComponent
+    HardcoverSettingsComponent,
+    MoonSyncSettingsComponent
   ],
   templateUrl: './device-settings-component.html',
   styleUrl: './device-settings-component.scss'

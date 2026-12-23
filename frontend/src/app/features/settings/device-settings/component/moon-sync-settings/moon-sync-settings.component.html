@@ -1,0 +1,216 @@
+<div class="main-container" *transloco="let t; prefix: 'moonSync'">
+  <div class="settings-header">
+    <h2 class="settings-title">
+      <i class="pi pi-moon" aria-hidden="true"></i>
+      {{ t('settings.title') }}
+    </h2>
+    <p class="settings-description">{{ t('settings.description') }}</p>
+  </div>
+
+  @if (settings(); as settings) {
+    <div class="settings-content">
+      <section>
+        <div class="section-header">
+          <h3 class="section-title">{{ t('settings.connection.title') }}</h3>
+          <p class="section-description">{{ t('settings.connection.description') }}</p>
+        </div>
+        <div class="settings-card">
+          <div class="setting">
+            <div>
+              <label class="setting-label" for="moon-enabled">{{ t('settings.enabled.label') }}</label>
+              <p class="setting-description" id="moon-enabled-description">
+                {{ canEnable() ? t('settings.enabled.description') : t('settings.enabled.incomplete') }}
+              </p>
+            </div>
+            <app-switch
+              inputId="moon-enabled"
+              ariaDescribedBy="moon-enabled-description"
+              [checked]="settings.connection.enabled"
+              [disabled]="!canEnable()"
+              (checkedChange)="setEnabled($event)" />
+          </div>
+
+          <app-field class="short-field" [label]="t('settings.user.label')" [hint]="t('settings.user.description')">
+            <app-select [options]="userOptions()" [(value)]="userId" [placeholder]="t('settings.user.placeholder')" />
+          </app-field>
+          <app-field [label]="t('settings.folder.label')" [hint]="t('settings.folder.description')">
+            <app-input name="moonDriveFolder" autocomplete="off" [(value)]="folder" />
+          </app-field>
+          <app-field [label]="t('settings.keyFile.label')" [hint]="t('settings.keyFile.description')">
+            <app-input
+              name="moonServiceAccountFile"
+              autocomplete="off"
+              [placeholder]="query.data()?.defaultServiceAccountFile ?? ''"
+              [(value)]="keyFile" />
+          </app-field>
+
+          <div class="actions">
+            <app-button
+              tone="primary"
+              variant="solid"
+              [label]="t('settings.saveConnection')"
+              [disabled]="!connectionChanged()"
+              [loading]="save.isPending()"
+              (clicked)="saveConnection()" />
+            <app-button
+              [label]="t('test.action')"
+              [loading]="test.isPending()"
+              (clicked)="testConnection()" />
+          </div>
+
+          @if (test.data(); as result) {
+            @if (result.folder; as folder) {
+              <app-message color="green">
+                {{ t('test.success', {account: folder.account, folder: folder.folderName, positions: folder.positionFiles, notes: folder.notesFiles}) }}
+              </app-message>
+              @if (!folder.writable) {
+                <app-message color="amber">{{ t('test.readOnly', {account: folder.account}) }}</app-message>
+              }
+              @if (folder.positionFiles + folder.notesFiles === 0) {
+                <app-message color="amber">{{ t('test.empty') }}</app-message>
+              }
+            } @else if (result.problem; as problem) {
+              <app-message color="red">{{ t('problem.' + problem) }}</app-message>
+            }
+          }
+        </div>
+      </section>
+
+      <section>
+        <div class="section-header">
+          <h3 class="section-title">{{ t('settings.progress.title') }}</h3>
+          <p class="section-description">{{ t('settings.progress.description') }}</p>
+        </div>
+        <div class="settings-card">
+          <div class="setting">
+            <div>
+              <label class="setting-label" for="moon-progress">{{ t('settings.progress.enabled.label') }}</label>
+              <p class="setting-description" id="moon-progress-description">{{ t('settings.progress.enabled.description') }}</p>
+            </div>
+            <app-switch
+              inputId="moon-progress"
+              ariaDescribedBy="moon-progress-description"
+              [checked]="settings.progress.enabled"
+              (checkedChange)="set('progress', {enabled: $event})" />
+          </div>
+          @for (group of formatGroups; track group) {
+            <div role="group" [attr.aria-labelledby]="'moon-' + group" [attr.aria-describedby]="'moon-' + group + '-description'">
+              <span class="setting-label" [id]="'moon-' + group">{{ t('settings.progress.' + group + '.label') }}</span>
+              <p class="setting-description" [id]="'moon-' + group + '-description'">{{ t('settings.progress.' + group + '.description') }}</p>
+              <div class="formats">
+                @for (format of formats; track format) {
+                  <span class="format">
+                    <app-switch
+                      size="sm"
+                      [inputId]="'moon-' + group + '-' + format"
+                      [checked]="settings.progress[group][format]"
+                      (checkedChange)="setFormat(group, format, $event)" />
+                    <label [for]="'moon-' + group + '-' + format">{{ t('settings.progress.format.' + format) }}</label>
+                  </span>
+                }
+              </div>
+            </div>
+          }
+          <app-field class="short-field" [label]="t('settings.deviceId.label')" [hint]="t('settings.deviceId.description')">
+            <app-select
+              [options]="deviceIdOptions()"
+              [value]="settings.progress.deviceId"
+              (valueChange)="$event && set('progress', {deviceId: $event})" />
+          </app-field>
+        </div>
+      </section>
+
+      <section>
+        <div class="section-header">
+          <h3 class="section-title">{{ t('settings.highlights.title') }}</h3>
+          <p class="section-description">{{ t('settings.highlights.description') }}</p>
+        </div>
+        <div class="settings-card">
+          @for (key of highlightSwitches; track key) {
+            <div class="setting">
+              <div>
+                <label class="setting-label" [for]="'moon-highlights-' + key">{{ t('settings.highlights.' + key + '.label') }}</label>
+                <p class="setting-description" [id]="'moon-highlights-' + key + '-description'">{{ t('settings.highlights.' + key + '.description') }}</p>
+              </div>
+              <app-switch
+                [inputId]="'moon-highlights-' + key"
+                [ariaDescribedBy]="'moon-highlights-' + key + '-description'"
+                [checked]="settings.highlights[key]"
+                (checkedChange)="setHighlight(key, $event)" />
+            </div>
+          }
+        </div>
+      </section>
+
+      <section>
+        <div class="section-header">
+          <h3 class="section-title">{{ t('settings.running.title') }}</h3>
+          <p class="section-description">{{ t('settings.running.description') }}</p>
+        </div>
+        <div class="settings-card">
+          <div class="setting">
+            <div>
+              <label class="setting-label" for="moon-dry-run">{{ t('settings.running.dryRun.label') }}</label>
+              <p class="setting-description" id="moon-dry-run-description">{{ t('settings.running.dryRun.description') }}</p>
+            </div>
+            <app-switch
+              inputId="moon-dry-run"
+              ariaDescribedBy="moon-dry-run-description"
+              [checked]="settings.running.dryRun"
+              (checkedChange)="set('running', {dryRun: $event})" />
+          </div>
+          <div class="setting">
+            <div>
+              <label class="setting-label" for="moon-sweep">{{ t('settings.running.sweepEnabled.label') }}</label>
+              <p class="setting-description" id="moon-sweep-description">{{ t('settings.running.sweepEnabled.description') }}</p>
+            </div>
+            <app-switch
+              inputId="moon-sweep"
+              ariaDescribedBy="moon-sweep-description"
+              [checked]="settings.running.sweepEnabled"
+              (checkedChange)="set('running', {sweepEnabled: $event})" />
+          </div>
+          <app-field class="short-field" [label]="t('settings.running.sweepIntervalMinutes.label')" [hint]="t('settings.running.sweepIntervalMinutes.description')">
+            <app-number-input
+              #interval
+              name="moonSweepInterval"
+              [steppers]="false"
+              [min]="5"
+              [max]="10080"
+              [unit]="t('settings.running.minutes')"
+              [value]="settings.running.sweepIntervalMinutes"
+              (touch)="setNumber('sweepIntervalMinutes', interval, 5, 10080)" />
+          </app-field>
+          <app-field class="short-field" [label]="t('settings.running.pullWaitSeconds.label')" [hint]="t('settings.running.pullWaitSeconds.description')">
+            <app-number-input
+              #wait
+              name="moonPullWait"
+              [steppers]="false"
+              [min]="1"
+              [max]="30"
+              [unit]="t('settings.running.seconds')"
+              [value]="settings.running.pullWaitSeconds"
+              (touch)="setNumber('pullWaitSeconds', wait, 1, 30)" />
+          </app-field>
+        </div>
+      </section>
+
+      @if (settings.connection.enabled) {
+        <section>
+          <div class="section-header">
+            <h3 class="section-title">{{ t('links.title') }}</h3>
+            <p class="section-description">{{ t('links.description') }}</p>
+          </div>
+          <div class="settings-card">
+            <app-moon-links />
+          </div>
+        </section>
+      }
+    </div>
+  } @else if (query.isError()) {
+    <div class="settings-content">
+      <app-message color="red">{{ t('settings.loadError') }}</app-message>
+      <div class="actions"><app-button [label]="t('retry')" (clicked)="query.refetch()" /></div>
+    </div>
+  }
+</div>

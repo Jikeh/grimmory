@@ -1,0 +1,8 @@
+export const moonSyncQueryKeys = {
+  all: () => ['moon-sync', 'query'] as const,
+  settings: () => [...moonSyncQueryKeys.all(), 'settings'] as const,
+  users: () => [...moonSyncQueryKeys.all(), 'users'] as const,
+  links: () => [...moonSyncQueryKeys.all(), 'links'] as const,
+  overview: () => [...moonSyncQueryKeys.links(), 'overview'] as const,
+  bookLinks: (bookId: number) => [...moonSyncQueryKeys.links(), 'book', bookId] as const,
+};

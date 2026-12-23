@@ -1,0 +1,101 @@
+@use '../../../../../shared/styles/settings-shared' as settings;
+
+.main-container {
+  width: 100%;
+  padding: 0.875rem;
+}
+
+@include settings.settings-page-header;
+
+.settings-title {
+  @include settings.settings-page-title;
+
+  margin-bottom: 0.6563rem;
+}
+
+.settings-description {
+  @include settings.settings-page-description;
+}
+
+.settings-content {
+  display: flex;
+  flex-direction: column;
+  gap: 1.75rem;
+  margin-top: 1.3125rem;
+}
+
+.section-header {
+  @include settings.settings-section-header;
+
+  margin: 0 0.875rem 0.875rem;
+}
+
+.section-title {
+  @include settings.settings-section-title;
+
+  margin: 0 0 0.4375rem;
+}
+
+.section-description {
+  @include settings.settings-section-description;
+}
+
+.settings-card {
+  @include settings.settings-card;
+
+  display: flex;
+  flex-direction: column;
+  gap: 1.25rem;
+  padding: 1.3125rem;
+  margin: 0 0.875rem;
+
+  @media (width <= 768px) {
+    padding: 0.875rem;
+    margin: 0;
+  }
+}
+
+.setting {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 1.25rem;
+}
+
+.setting-label {
+  display: block;
+  font-weight: settings.$settings-section-title-weight;
+  color: var(--p-text-color);
+  font-size: var(--app-text-base);
+}
+
+.setting-description {
+  color: var(--p-text-muted-color);
+  font-size: settings.$settings-section-description-size;
+  line-height: 1.5;
+  margin: 0.25rem 0 0;
+}
+
+.formats {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem 1.5rem;
+  margin-top: 0.625rem;
+}
+
+.format {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-size: var(--app-text-sm);
+}
+
+.short-field {
+  max-width: 24rem;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+}

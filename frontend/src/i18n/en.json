@@ -4855,5 +4855,157 @@
       "successSummary": "Quick Match Complete",
       "successDetail": "Author has been matched successfully."
     }
+  },
+  "moonSync": {
+    "retry": "Try again",
+    "settings": {
+      "title": "Moon+ Reader Sync",
+      "description": "Keep reading progress and highlights in step with Moon+ Reader on your phone, through the Google Drive folder it already syncs to. Moon+ must sync with Google Drive automatically, not manually.",
+      "loadError": "Couldn't load the Moon+ sync settings.",
+      "saveConnection": "Save connection",
+      "connection": {
+        "title": "Connection",
+        "description": "Who reads with Moon+, and the Drive folder it syncs to. Share that folder with your Google service account."
+      },
+      "enabled": {
+        "label": "Enable Moon+ sync",
+        "description": "While this is off, Grimmory never contacts Google Drive and every switch below does nothing. Turning it on links Moon+'s books to yours.",
+        "incomplete": "Choose the linked user and the Drive folder and save them first."
+      },
+      "user": {
+        "label": "Linked user",
+        "description": "Whose progress and highlights are synced. Only books this user can open are linked.",
+        "placeholder": "Choose a user"
+      },
+      "folder": {
+        "label": "Drive folder",
+        "description": "The folder's ID, or its link from Google Drive."
+      },
+      "keyFile": {
+        "label": "Service account key file",
+        "description": "Path of the key file on the server. The key itself is never stored. Leave it empty to use the path from the server's environment."
+      },
+      "deviceId": {
+        "label": "Device ID in written positions",
+        "description": "Moon+ ignores positions that carry its own device ID when it opens a book. Borrowing it is only for comparing with readsync.",
+        "GRIMMORY": "Grimmory's own",
+        "BORROWED": "Moon+'s, borrowed"
+      },
+      "progress": {
+        "title": "Progress",
+        "description": "Where you are in a book.",
+        "enabled": {
+          "label": "Sync progress",
+          "description": "Bring Moon+'s progress to Grimmory, and Grimmory's back for the formats chosen below."
+        },
+        "exactToGrimmory": {
+          "label": "Exact position in Grimmory",
+          "description": "Open the book where Moon+ left off. Off, only the percentage is updated."
+        },
+        "exactToMoon": {
+          "label": "Exact position in Moon+",
+          "description": "Send Grimmory's position to Moon+. Off, nothing is sent for that format, because a percentage alone would make Moon+ jump back."
+        },
+        "format": {
+          "epub": "EPUB",
+          "mobi": "MOBI and AZW3",
+          "pdf": "PDF"
+        }
+      },
+      "highlights": {
+        "title": "Highlights",
+        "description": "Highlights and their notes, in EPUB books.",
+        "toGrimmory": {
+          "label": "Moon+ to Grimmory",
+          "description": "Add highlights made in Moon+ to Grimmory."
+        },
+        "toMoon": {
+          "label": "Grimmory to Moon+",
+          "description": "Add highlights made in Grimmory to Moon+."
+        },
+        "deleteInGrimmory": {
+          "label": "Delete in Grimmory",
+          "description": "Delete a highlight here once it was deleted in Moon+."
+        },
+        "deleteInMoon": {
+          "label": "Delete in Moon+",
+          "description": "Remove a highlight from Moon+'s file once it was deleted here."
+        },
+        "createMoonFiles": {
+          "label": "Create highlight files (experimental)",
+          "description": "Send highlights for books that have none in Moon+ yet. Off, you make the first highlight on the phone."
+        }
+      },
+      "running": {
+        "title": "Running",
+        "description": "When and how sync runs.",
+        "dryRun": {
+          "label": "Dry run",
+          "description": "Work everything out and record it, but change nothing in Grimmory or on Google Drive. Books are still linked."
+        },
+        "sweepEnabled": {
+          "label": "Background sync",
+          "description": "Also sync every linked book at an interval, not only when a book is opened or closed."
+        },
+        "sweepIntervalMinutes": {
+          "label": "Background sync interval",
+          "description": "From 5 minutes to 7 days."
+        },
+        "pullWaitSeconds": {
+          "label": "Wait before opening a book",
+          "description": "How long the reader waits for Moon+'s position, from 1 to 30 seconds."
+        },
+        "minutes": "minutes",
+        "seconds": "seconds"
+      }
+    },
+    "test": {
+      "action": "Test connection",
+      "success": "Connected to \"{{folder}}\" as {{account}}: {{positions}} position files, {{notes}} highlight files.",
+      "readOnly": "{{account}} can only view this folder. To send anything to Moon+, share it as Editor.",
+      "empty": "The folder has none of Moon+'s files. Check that it is the folder Moon+ syncs to, and that Moon+ syncs automatically."
+    },
+    "problem": {
+      "CREDENTIALS_NOT_SET": "No key file is set. Enter its path, or set MOON_SYNC_SERVICE_ACCOUNT_FILE on the server.",
+      "CREDENTIALS_NOT_FOUND": "The server can't read the key file. Check the path, and that the file is mounted into the container.",
+      "CREDENTIALS_INVALID": "The file isn't the key of a Google service account. Download a JSON key for it in the Google Cloud console.",
+      "CREDENTIALS_REJECTED": "Google doesn't accept the key. It may have been deleted or disabled, or the server's clock may be wrong.",
+      "FOLDER_NOT_SET": "No Drive folder is set.",
+      "FOLDER_NOT_SHARED": "The service account can't see this folder. Check the ID, and share the folder with the client_email from the key file.",
+      "NOT_A_FOLDER": "This is the ID of a file, not of a folder.",
+      "READ_ONLY": "The service account can only view this folder. Share it as Editor.",
+      "DRIVE_API_DISABLED": "The Google Drive API is turned off for the service account's project. Turn it on in the Google Cloud console.",
+      "RATE_LIMITED": "Google Drive is getting too many requests. Try again in a few minutes.",
+      "UNREACHABLE": "The server can't reach Google Drive. Check its internet connection.",
+      "UNEXPECTED": "Google Drive gave an unexpected answer. The server's log has the details."
+    },
+    "links": {
+      "title": "Linked books",
+      "description": "Books are linked when sync is turned on or the connection changes. A link stays until its file is deleted or replaced.",
+      "loading": "Loading linked books…",
+      "loadError": "Couldn't load the linked books.",
+      "linked": "Linked ({{count}})",
+      "unlinked": "In Moon+ but not linked ({{count}})",
+      "matchedBy": "{{name}}, {{strategy}}",
+      "state": {
+        "LINKED": "Linked",
+        "NOT_LINKED": "Not linked",
+        "MOON_FILE_MISSING": "Moon+ file missing",
+        "NO_ACCESS": "No access for the linked user",
+        "FOLDER_UNAVAILABLE": "Drive unavailable"
+      },
+      "strategy": {
+        "ISBN": "matched by ISBN",
+        "FILE_NAME": "matched by file name",
+        "TITLE_AUTHOR": "matched by title and author",
+        "FUZZY_TITLE_AUTHOR": "matched by similar title and author"
+      },
+      "reason": {
+        "NO_CANDIDATE": "No book of this format has a similar name or title.",
+        "AMBIGUOUS": "Several books are equally similar.",
+        "OLDER_COPY": "Another copy of this book was read more recently.",
+        "NOT_CHECKED": "Not checked yet."
+      }
+    }
   }
 }

@@ -52,6 +52,7 @@ import {MetadataCatalogService} from '../../../../../shared/metadata/metadata-ca
 import {AppButtonComponent} from '../../../../../shared/ui/button/app-button.component';
 import {METADATA_PROVIDER_SCORE_FIELDS} from '../../../../../shared/metadata/metadata-fields';
 import type {MetadataProviderId} from '../../../../../shared/metadata/metadata-providers';
+import {MoonBookLinksComponent} from '../../../../moon-sync/book-links/moon-book-links.component';
 
 interface ProviderBadge {
   id: MetadataProviderId;
@@ -75,7 +76,7 @@ const PAGE_COUNT_RANGES = [
   standalone: true,
   templateUrl: './metadata-viewer.component.html',
   styleUrl: './metadata-viewer.component.scss',
-  imports: [Button, AppRatingComponent, FormsModule, SplitButton, Tooltip, DecimalPipe, ProgressBar, Menu, DatePicker, ProgressSpinner, TieredMenu, TagComponent, MetadataTabsComponent, TranslocoDirective, TranslocoPipe, Dialog, Checkbox, CoverComponent, AppButtonComponent, OptimusBookStepperComponent]
+  imports: [Button, AppRatingComponent, FormsModule, SplitButton, Tooltip, DecimalPipe, ProgressBar, Menu, DatePicker, ProgressSpinner, TieredMenu, TagComponent, MetadataTabsComponent, TranslocoDirective, TranslocoPipe, Dialog, Checkbox, CoverComponent, AppButtonComponent, OptimusBookStepperComponent, MoonBookLinksComponent]
 })
 export class MetadataViewerComponent {
   private readonly bookService = inject(BookService);

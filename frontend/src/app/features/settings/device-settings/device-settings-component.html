@@ -16,6 +16,11 @@
           <app-kobo-sync-setting-component />
         </div>
       }
+      @if (currentUser.permissions.admin) {
+        <div class="preferences-section">
+          <app-moon-sync-settings />
+        </div>
+      }
     </div>
   }
 </div>
