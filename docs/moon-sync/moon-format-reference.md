@@ -191,7 +191,7 @@ bytes. [decompiled `MRTextView`; readsync; device]
 - **The renderer** (Moon+ `A.cleanHtml`, TagSoup, `HtmlToSpannedConverter`), ported in `MoonRender` with
   `Rules.MOON` (11.0's rules where the two differ) and checked against every probe of the three EPUB fixtures and every
   page start whose first words were noted (`MoonChapterTextDeviceTest`). Those are from 10.8; what this section says of
-  11.0 is from its code only, no phone has confirmed it. [decompiled; device]
+  11.0 is from its code only, except where a device run is named. [decompiled; device]
   - Cleaning: soft hyphens removed (a `&shy;` stays); with "trim blank space", newline runs right after a `>` and
     right before a `<` removed; blanks at the start, and trailing `<br>`s and blanks, no-break and ideographic spaces included, removed
     (`A.deleteEndBreak`; not from a text over 100,000 characters). A chunk is cleaned before the carried `<div>` is put
@@ -268,7 +268,8 @@ bytes. [decompiled `MRTextView`; readsync; device]
     has a style (any rule in the chapter's stylesheets, a `style` attribute, or `align="left|right"`) and where that sets no
     size: a percentage from 1 to 99 (`width` only), `em` or `pt`. The height counts only without a width; since 11.0
     any `width` attribute is one, so `<img width="600" style="height:3em">` keeps its file's size (`MoonRender` reports
-    that one as inexact). Images with `display: block`
+    that one as inexact). [decompiled; device, seen on 11.0 on 2026-12-23 for a percentage: the 200-pixel Instagram icon
+    with `width="3%"` in Pinocchio's colophon is tiny and stands in its line] Images with `display: block`
     always get one, and so do `<audio>` and `<video>`, unless they have `alt="nobreak"` and no `display: block`. In a
     chapter that is nothing but one image (under 600 characters of HTML, at most one character of text), neither the image nor a player beside
     it gets breaks. Pride and
