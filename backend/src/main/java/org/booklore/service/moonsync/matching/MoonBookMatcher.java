@@ -22,7 +22,9 @@ import java.util.stream.Collectors;
  *   <li>A name that several books have is not matched.</li>
  *   <li>A file the linked user can't open is never matched, but it keeps the Moon+ book of its name: volume 2 isn't
  *       volume 1 because it is in another library.</li>
- *   <li>Of two Moon+ books that are the same file, the one with the newer {@code .po} wins.</li>
+ *   <li>Of the Moon+ books that are the same file, the one with exactly its name wins, whenever it was read: a numbered
+ *       one can be another volume. Without it, the numbered one with the newer {@code .po} wins.</li>
+ *   <li>A match by the exact name stays while its Moon+ file is there, whatever the book file is called later.</li>
  * </ul>
  */
 public final class MoonBookMatcher {
@@ -44,9 +46,9 @@ public final class MoonBookMatcher {
 
     private final Map<String, MoonBookFile> moonBooks;
     private final Map<String, List<GrimmoryBookFile>> bookFilesByName;
-    /** Confirmed matches that still hold, by book file. They stay, whatever the files are called by now. */
+    /** Matches of earlier runs that still hold, by book file. */
     private final Map<Long, MoonMatch> known;
-    private final List<MoonMatch> outdated;
+    private final List<MoonMatch> undone;
 
     private final Map<Long, MoonMatch> found = new LinkedHashMap<>();
     private final Map<String, Reason> unmatched = new LinkedHashMap<>();
@@ -55,10 +57,8 @@ public final class MoonBookMatcher {
         this.moonBooks = moonBooks.stream().collect(Collectors.toMap(MoonBookFile::name, Function.identity()));
         this.bookFilesByName = bookFiles.stream().collect(Collectors.groupingBy(GrimmoryBookFile::fileName));
         Map<Long, String> namesById = bookFiles.stream().collect(Collectors.toMap(GrimmoryBookFile::bookFileId, GrimmoryBookFile::fileName));
-        Map<Boolean, List<MoonMatch>> byOutdated = known.stream()
-                .collect(Collectors.partitioningBy(match -> isOutdated(match, namesById.get(match.bookFileId()))));
-        this.outdated = byOutdated.get(true);
-        this.known = byOutdated.get(false).stream().collect(Collectors.toMap(MoonMatch::bookFileId, Function.identity()));
+        this.undone = known.stream().filter(match -> hasFileOfItsOwn(match, namesById.get(match.bookFileId()))).toList();
+        this.known = known.stream().filter(match -> !undone.contains(match)).collect(Collectors.toMap(MoonMatch::bookFileId, Function.identity()));
     }
 
     /**
@@ -73,16 +73,15 @@ public final class MoonBookMatcher {
         Set<String> matchedNames = known.values().stream().map(MoonMatch::moonFileName).collect(Collectors.toSet());
         moonBooks.values().stream()
                 .filter(book -> !matchedNames.contains(book.name()))
-                .sorted(NEWEST_FIRST)
+                .sorted(Comparator.comparing((MoonBookFile book) -> !hasExactName(book)).thenComparing(NEWEST_FIRST))
                 .forEach(this::decide);
-        return new MoonMatches(List.copyOf(found.values()), unmatched, outdated);
+        return new MoonMatches(List.copyOf(found.values()), unmatched, undone);
     }
 
-    /** Whether the match ignored the number of the phone's file, and Grimmory has the file with that number by now. */
-    private boolean isOutdated(MoonMatch match, String bookFileName) {
-        String withoutNumber = withoutCopyNumber(match.moonFileName());
-        return !withoutNumber.equals(match.moonFileName()) && withoutNumber.equals(bookFileName)
-                && bookFilesByName.containsKey(match.moonFileName());
+    /** Whether the number was ignored for the match, and by now Grimmory has another file whose name has it. */
+    private boolean hasFileOfItsOwn(MoonMatch match, String matchedFileName) {
+        return match.numberIgnored() && bookFilesByName.containsKey(match.moonFileName())
+                && !match.moonFileName().equals(matchedFileName);
     }
 
     private void decide(MoonBookFile book) {
@@ -98,25 +97,26 @@ public final class MoonBookMatcher {
             return;
         }
         long bookFileId = candidates.getFirst().bookFileId();
-        // Newer books come first, so whoever has the file from this run already is newer than this one.
-        if (found.containsKey(bookFileId) || !isNewerThanKnown(book, bookFileId)) {
-            unmatched.put(book.name(), Reason.OLDER_COPY);
+        // The best books come first, so whoever has the file from this run already is better than this one.
+        if (found.containsKey(bookFileId) || !isBetterThanKnown(book, bookFileId)) {
+            unmatched.put(book.name(), Reason.OTHER_COPY);
             return;
         }
         if (hasLiveMatch(bookFileId)) {
-            unmatched.put(known.get(bookFileId).moonFileName(), Reason.OLDER_COPY);
+            unmatched.put(known.get(bookFileId).moonFileName(), Reason.OTHER_COPY);
         }
-        found.put(bookFileId, new MoonMatch(book.name(), bookFileId));
+        found.put(bookFileId, new MoonMatch(book.name(), bookFileId, !hasExactName(book)));
     }
 
     /** {@code Dune_2.epub} is the file of that name if there is one, and only otherwise a copy of {@code Dune.epub}. */
     private List<GrimmoryBookFile> filesNamedLike(String moonFileName) {
         List<GrimmoryBookFile> sameName = bookFilesByName.get(moonFileName);
-        return sameName != null ? sameName : bookFilesByName.getOrDefault(withoutCopyNumber(moonFileName), List.of());
+        return sameName != null ? sameName
+                : bookFilesByName.getOrDefault(COPY_NUMBER.matcher(moonFileName).replaceFirst(""), List.of());
     }
 
-    private static String withoutCopyNumber(String fileName) {
-        return COPY_NUMBER.matcher(fileName).replaceFirst("");
+    private boolean hasExactName(MoonBookFile book) {
+        return bookFilesByName.containsKey(book.name());
     }
 
     /** Two files of one book can have one name, in different folders. The primary one stands for the book, or else the oldest. */
@@ -134,8 +134,12 @@ public final class MoonBookMatcher {
         return match != null && moonBooks.containsKey(match.moonFileName());
     }
 
-    private boolean isNewerThanKnown(MoonBookFile book, long bookFileId) {
-        return !hasLiveMatch(bookFileId)
-                || NEWEST_FIRST.compare(book, moonBooks.get(known.get(bookFileId).moonFileName())) < 0;
+    private boolean isBetterThanKnown(MoonBookFile book, long bookFileId) {
+        if (!hasLiveMatch(bookFileId)) {
+            return true;
+        }
+        MoonMatch match = known.get(bookFileId);
+        return match.numberIgnored()
+                && (hasExactName(book) || NEWEST_FIRST.compare(book, moonBooks.get(match.moonFileName())) < 0);
     }
 }

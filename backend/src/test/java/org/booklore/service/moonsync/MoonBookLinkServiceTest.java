@@ -117,6 +117,30 @@ class MoonBookLinkServiceTest {
     }
 
     @Test
+    void aLinkThatCannotBeUndoneStopsNobodyElse() {
+        BookEntity first = book(1, "Naruto");
+        lenient().when(bookRepository.findAllWithMetadata()).thenReturn(List.of(first, book(2, "Naruto_2"), book(3, "Emma")));
+        MoonBookMatchEntity wrong = MoonBookMatchEntity.builder().userId(USER).bookFile(first.getBookFiles().iterator().next())
+                .moonFileName("Naruto_2.epub").numberIgnored(true).build();
+        lenient().when(matchRepository.findByUserIdOrderByMoonFileName(USER)).thenReturn(List.of(wrong));
+        lenient().when(matchRepository.findByUserIdAndBookFileId(USER, 1L)).thenReturn(Optional.of(wrong));
+        lenient().doThrow(new CannotAcquireLockException("locked")).when(matchRepository).delete(wrong);
+        store.write("Naruto_2.epub.po", "1".getBytes(UTF_8));
+        store.write("Emma.epub.po", "1".getBytes(UTF_8));
+        List<String> stored = new ArrayList<>();
+        lenient().when(matchRepository.saveAndFlush(any())).thenAnswer(call -> {
+            MoonBookMatchEntity match = call.getArgument(0);
+            stored.add(match.getMoonFileName());
+            return match;
+        });
+
+        service.linkNewBooks(settings);
+
+        verify(matchRepository).delete(wrong);
+        assertThat(stored).contains("Emma.epub");
+    }
+
+    @Test
     void linkingInTheBackgroundKeepsNobodyWaitingAndTheOverviewSaysSo() throws Exception {
         CountDownLatch matching = new CountDownLatch(1);
         CountDownLatch goOn = new CountDownLatch(1);

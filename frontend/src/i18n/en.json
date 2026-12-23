@@ -4998,9 +4998,9 @@
         "FOLDER_UNAVAILABLE": "Drive unavailable"
       },
       "reason": {
-        "NO_CANDIDATE": "No book file in Grimmory has this name. It has to be exactly the same; only a number at the end, like _2, is ignored. Only EPUB, MOBI, AZW3 and PDF files are linked.",
+        "NO_CANDIDATE": "No book file in Grimmory has this name. It has to be exactly the same; only a number at the end of the phone's name, like _2, is ignored. Only EPUB, MOBI, AZW3 and PDF files are linked.",
         "AMBIGUOUS": "Several books have a file with this name.",
-        "OLDER_COPY": "Another copy of this book was read more recently.",
+        "OTHER_COPY": "Another file on the phone is linked to this book: the one with exactly its name, or else the copy read last.",
         "NO_ACCESS": "The linked user can't open the book with this file name.",
         "BUSY": "Grimmory was changing its book. To try again, turn Moon+ sync off and on.",
         "NOT_CHECKED": "Not checked. To check it, turn Moon+ sync off and on. If that doesn't help, the server's log says why."

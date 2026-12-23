@@ -17,7 +17,7 @@ import lombok.Setter;
 
 import java.time.Instant;
 
-/** A confirmed match between one of Moon+'s books and a book file. It is kept, also when the book file is renamed. */
+/** A confirmed match between one of Moon+'s books and a book file. It is kept, also when the book file is renamed; see {@link #numberIgnored}. */
 @Entity
 @Table(name = "moon_book_match")
 @Getter
@@ -42,6 +42,13 @@ public class MoonBookMatchEntity {
     /** The name of the book's file on the phone: its files on Drive without {@code .po} or {@code .an}. */
     @Column(name = "moon_file_name", nullable = false, length = 500)
     private String moonFileName;
+
+    /**
+     * Whether the book file had this name only without the number at its end. Such a match gives way to the exact name on
+     * either side, and that can't be told from the names later: the book file may have been renamed.
+     */
+    @Column(name = "number_ignored", nullable = false)
+    private boolean numberIgnored;
 
     @Column(name = "matched_at", nullable = false)
     private Instant matchedAt;

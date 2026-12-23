@@ -98,16 +98,18 @@ One thing is ignored: a number at the end of the name on the phone, as in `Dune_
 file that has the number too comes first.
 
 **Mind books that are numbered like that themselves.** When Grimmory has `Naruto.epub` but no `Naruto_2.epub`, the
-phone's `Naruto_2.epub` is taken for a copy of `Naruto.epub`, and takes over its link when it was read later. Once
-Grimmory has a `Naruto_2.epub`, that is put right the next time books are linked.
+phone's `Naruto_2.epub` is taken for a copy of `Naruto.epub`, unless the phone has a `Naruto.epub` too. Once Grimmory has
+a `Naruto_2.epub`, or the phone a `Naruto.epub`, that is put right the next time books are linked.
 
 - When several books that the linked user can open have a file of that name, none is linked. When one book has several,
   in different folders, its primary file is taken, or else the oldest.
-- When two Moon+ files belong to one file (`Dune.epub` and `Dune_230.epub`), the one read last is linked, also when the
-  other was linked before.
+- When several Moon+ files belong to one file, the one with exactly its name is linked (`Dune.epub`, not `Dune_230.epub`),
+  whichever was read last. Among numbered copies only, it is the one read last. Either takes over the link of a numbered
+  copy; a link by the exact name stays while Moon+ has the file.
 - When the linked user can't open any book with a file of that name, nothing is linked.
 - A link stays when the title changes, when Grimmory renames the file, and when a watched library sees it being renamed.
   Renamed while Grimmory isn't watching, the file comes back as a new book with the next scan, without its link.
+- A link that ignored a number goes when Grimmory gets the file with that number, as said above.
 - A link goes when the file in Grimmory is deleted or its content is replaced from outside Grimmory. Metadata that
   Grimmory writes into the file doesn't count. A file that is overwritten in place is noticed at the next scan of the library, and only if its size changed by a kilobyte or more, or when Grimmory
   writes into it. A book in the trash keeps its link, unseen, until books are linked the next time: restored before, it

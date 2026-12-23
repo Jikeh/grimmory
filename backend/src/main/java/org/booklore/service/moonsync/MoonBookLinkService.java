@@ -100,7 +100,7 @@ public class MoonBookLinkService {
 
     /**
      * Looks through Moon+'s folder for books that aren't linked yet and links those it recognizes. Links there are stay,
-     * except those of deleted books and those to a copy whose own file is in Grimmory by now.
+     * except those of deleted books, and those that ignored a number when Grimmory has the file with that number by now.
      *
      * @throws MoonStoreException when Moon+'s folder can't be read
      */
@@ -125,6 +125,7 @@ public class MoonBookLinkService {
                 return;
             }
             MoonMatches matches = transactionTemplate.execute(_ -> match(userId, moonBooks));
+            matches.undone().forEach(match -> unlink(userId, match));
             Map<String, MoonMatches.Reason> reasons = new HashMap<>(matches.unmatched());
             for (MoonMatch found : matches.found()) {
                 if (outdated.getAsBoolean()) {
@@ -175,10 +176,20 @@ public class MoonBookLinkService {
         }
 
         MoonMatches matches = MoonBookMatcher.match(moonBooks, matchable, known);
-        Set<Long> outdated = matches.outdated().stream().map(MoonMatch::bookFileId).collect(Collectors.toSet());
-        matchRepository.deleteAll(byDeleted.get(false).stream().filter(match -> outdated.contains(match.getBookFile().getId())).toList());
         matches.unmatched().forEach((name, reason) -> log.debug("Moon+ sync: '{}' stays without a match: {}", name, reason));
         return matches;
+    }
+
+    /** In a transaction of its own as in {@link #store}. If it fails, the book's right link can't be stored either and says so. */
+    private void unlink(long userId, MoonMatch undone) {
+        try {
+            transactionTemplate.executeWithoutResult(_ ->
+                    matchRepository.findByUserIdAndBookFileId(userId, undone.bookFileId()).ifPresent(matchRepository::delete));
+            log.info("Moon+ sync: unlinked '{}' from book file {}: there is a file of that name now", undone.moonFileName(), undone.bookFileId());
+        } catch (ConcurrencyFailureException | DataIntegrityViolationException e) {
+            log.warn("Moon+ sync: couldn't unlink '{}' from book file {}, which is being changed", undone.moonFileName(), undone.bookFileId());
+            log.debug("Moon+ sync: deleting the link failed", e);
+        }
     }
 
     /**
@@ -199,6 +210,7 @@ public class MoonBookLinkService {
                 match.setUserId(userId);
                 match.setBookFile(bookFile.get());
                 match.setMoonFileName(found.moonFileName());
+                match.setNumberIgnored(found.numberIgnored());
                 match.setMatchedAt(Instant.now());
                 match.setContentHash(BookFileContentTracker.hashOnDisk(bookFile.get()).orElse(null));
                 matchRepository.saveAndFlush(match);
@@ -334,7 +346,7 @@ public class MoonBookLinkService {
     }
 
     private static MoonMatch toMatch(MoonBookMatchEntity match) {
-        return new MoonMatch(match.getMoonFileName(), match.getBookFile().getId());
+        return new MoonMatch(match.getMoonFileName(), match.getBookFile().getId(), match.isNumberIgnored());
     }
 
     private static Optional<String> title(BookEntity book) {

@@ -194,6 +194,24 @@ class MoonBookLinkDatabaseTest {
     }
 
     @Test
+    void remembersWhetherTheNumberWasIgnoredWhenTheFileIsRenamed() {
+        BookEntity exact = persistBook(library, "Dune", null, "Dune_1.epub");
+        BookEntity copy = persistBook(library, "Naruto 1", null, "Naruto.epub");
+        moonHas("Dune_1.epub.po", "Naruto_2.epub.po");
+        link();
+        exact.getBookFiles().iterator().next().setFileName("Dune.epub");
+        copy.getBookFiles().iterator().next().setFileName("Naruto 1.epub");
+        persistBook(library, "Dune, another edition", null, "Dune_1.epub");
+        BookEntity second = persistBook(library, "Naruto 2", null, "Naruto_2.epub");
+
+        link();
+
+        assertThat(linksOf(exact)).extracting(MoonBookLink::moonFileName).containsExactly("Dune_1.epub");
+        assertThat(linksOf(copy)).extracting(MoonBookLink::state).containsExactly(MoonLinkState.NOT_LINKED);
+        assertThat(linksOf(second)).extracting(MoonBookLink::moonFileName).containsExactly("Naruto_2.epub");
+    }
+
+    @Test
     void neverLinksABookTheUserCannotOpen() {
         persistBook(otherLibrary, "Dune", "Frank Herbert", "Dune.epub");
         restrictTag("secret");
