@@ -127,10 +127,7 @@ public final class MoonBookMatcher {
                 .filter(candidate -> candidate.score() >= strategy.threshold())
                 .sorted(Comparator.comparingDouble(Scored::score).reversed())
                 .toList();
-        if (strategy == MoonMatchStrategy.FILE_NAME) {
-            return preferTheWholeName(moon, scored);
-        }
-        return onePerBook(scored);
+        return onePerBook(strategy == MoonMatchStrategy.FILE_NAME ? preferTheWholeName(moon, scored) : scored);
     }
 
     /** {@code Dune_2.epub} is the file of that name if there is one, and only otherwise a copy of {@code Dune.epub}. */
@@ -142,8 +139,8 @@ public final class MoonBookMatcher {
     }
 
     /**
-     * The other strategies compare books, so all the files of one book score the same: the primary one stands for it,
-     * or else the oldest.
+     * All the files of one book that are left score the same: titles are the book's, and two files in different folders
+     * can have one name. The primary one stands for the book, or else the oldest.
      */
     private static List<Scored> onePerBook(List<Scored> candidates) {
         Map<Long, Scored> byBook = new LinkedHashMap<>();

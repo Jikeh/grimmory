@@ -91,7 +91,8 @@ primary file is taken, unless another one has the name. The first of these that 
    `Naruto_2.epub`. So a second volume with such a name, read later than the first, takes over the link of the first.
 2. **Title and author**, from a Moon+ file name like `Title - Author.epub`, without case, accents and punctuation. A
    Moon+ file name without an author, or a book in Grimmory without one, only needs the title.
-3. **Similar title and author**, at 90% or more.
+3. **Similar title and author**, at 90% or more. The same author counts for a lot: when Grimmory has *Dune* but not *Dune
+   Messiah*, the phone's *Dune Messiah* is linked to *Dune*. Look through **Linked books** for such links.
 
 - When two books are about equally similar (within 2%), neither is linked.
 - When two Moon+ files have the book's file name (`Dune.epub` and `Dune_230.epub`), the one read last is linked, also

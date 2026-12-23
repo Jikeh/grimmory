@@ -150,6 +150,17 @@ class MoonBookMatcherTest {
                 .containsExactly(new MoonMatch("Dune.epub", 2, TITLE_AUTHOR, 1.0));
     }
 
+    @Test
+    void ofTwoFilesWithOneNameInDifferentFoldersThePrimaryOneStandsForTheBook() {
+        BookIdentity identity = new BookIdentity("Dune.epub", "Something else", null, null);
+        GrimmoryBookFile first = new GrimmoryBookFile(1, 7, false, true, identity);
+        GrimmoryBookFile primary = new GrimmoryBookFile(2, 7, true, true, identity);
+        GrimmoryBookFile otherBook = new GrimmoryBookFile(3, 8, true, true, identity);
+
+        assertThat(match(List.of(moon("Dune.epub")), first, primary).found()).containsExactly(new MoonMatch("Dune.epub", 2, FILE_NAME, 1.0));
+        assertThat(match(List.of(moon("Dune.epub")), first, primary, otherBook).unmatched()).containsExactly(Map.entry("Dune.epub", Reason.AMBIGUOUS));
+    }
+
     // --- two Moon+ files for one book file
 
     @Test

@@ -366,12 +366,15 @@ public class BookService {
         }
     }
 
-    /** The book is saved by now. Another job can keep it locked for long, and the next scan of the library makes up for it. */
+    /**
+     * The book is saved by now, and another job can keep it locked for long. Without the hash, the watcher or the next
+     * scan that finds another size stores it; the tracker knows for a day that the content is Grimmory's.
+     */
     private void storeHash(Long bookFileId, String hash) {
         try {
             bookFileRepository.updateCurrentHashWithoutWaiting(bookFileId, hash);
         } catch (ConcurrencyFailureException e) {
-            log.info("Book file {} is being changed; its new hash is left to the next scan", bookFileId);
+            log.info("Book file {} is being changed; its new hash is left to the watcher or the next scan", bookFileId);
         }
     }
 
