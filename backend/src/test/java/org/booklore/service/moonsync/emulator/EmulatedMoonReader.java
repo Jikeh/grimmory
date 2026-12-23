@@ -16,6 +16,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.HashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.function.Predicate;
@@ -33,12 +34,11 @@ import static java.nio.charset.StandardCharsets.UTF_8;
  * <p>Simplifications: uploads and downloads finish at once and never fail, the app is never paused within 1.5 seconds
  * of resuming (Moon+ then skips the upload), and pages have no layout. So jumping to a position shows a page that starts
  * exactly there, where Moon+ shows the line it is in; and the chapter start saved on turning back into a chapter has
- * the percent of the page shown, where Moon+ writes the chapter start's.
+ * the percent of the page shown, where Moon+ writes the chapter start's. With page numbers for the whole book on, Moon+
+ * writes an EPUB's percent rounded to a whole number; that setting isn't emulated.
  */
 public final class EmulatedMoonReader implements MoonReader {
 
-    /** The highlight colour in every device sample. */
-    private static final int HIGHLIGHT_COLOR = 1996532479;
     private static final int PROMPT_DISTANCE = 80;
     private static final int SHORTEST_NOTES = 10;
     private static final Duration REPEATED_UPLOAD_PAUSE = Duration.ofMinutes(5);
@@ -102,7 +102,7 @@ public final class EmulatedMoonReader implements MoonReader {
             notes.clearDeleted();
         }
         book = newBook;
-        page = savedPage(newBook);
+        page = savedPage(newBook, -1);
         notes.load(newBook);
         if (!settings.syncManually()) {
             download(newBook, false);
@@ -169,7 +169,7 @@ public final class EmulatedMoonReader implements MoonReader {
     public void addHighlight(MoonPassage passage, String note) {
         MoonBook open = requireNotesBook();
         notes.addHighlight(new MoonNote(0, open.title(), open.path(), passage.chapter(), passage.split(), passage.offset(),
-                passage.text().length(), HIGHLIGHT_COLOR, clock.millis(), "", note, passage.text(), false, false, false));
+                passage.text().length(), MoonNote.HIGHLIGHT_COLOR, clock.millis(), "", note, passage.text(), false, false, false));
         notesChanged = true;
     }
 
@@ -187,8 +187,10 @@ public final class EmulatedMoonReader implements MoonReader {
     /** Both ways end in {@code ActivityTxt.removeCurrentNote}. */
     @Override
     public void deleteHighlight(MoonPassage passage, DeleteWay way) {
-        requireNotesBook();
-        notes.removeHighlight(highlightOn(passage));
+        MoonBook open = requireNotesBook();
+        if (!notes.removeHighlight(highlightOn(passage))) {
+            notes.rewriteHighlights(open);
+        }
         notesChanged = true;
     }
 
@@ -201,8 +203,7 @@ public final class EmulatedMoonReader implements MoonReader {
         if (existing.isPresent()) {
             notes.removeBookmark(existing.get());
         } else {
-            notes.addBookmark(new MoonNote(0, open.fileName(), open.path(), page.chapter(), page.split(), position, 0, HIGHLIGHT_COLOR,
-                    clock.millis(), name, "", "", false, false, false));
+            notes.addBookmark(MoonNote.bookmark(open, page.chapter(), page.split(), position, 0, clock.millis(), name));
         }
         notesChanged = true;
     }
@@ -216,7 +217,7 @@ public final class EmulatedMoonReader implements MoonReader {
         notesChanged = true;
     }
 
-    /** {@code PrefChapters}' Delete. */
+    /** {@code PrefChapters}' Delete, which calls {@code A.removeNote} without {@code A.refreshNotes}. */
     @Override
     public void deleteListed(String text) {
         requireNotesBook();
@@ -338,7 +339,7 @@ public final class EmulatedMoonReader implements MoonReader {
      */
     private void askToJump(MoonBook open) {
         MoonPage local = cloudPage != null ? cloudPage : page;
-        MoonPage cloud = savedPage(open);
+        MoonPage cloud = savedPage(open, local.scrollY());
         if (cloud.chapter() == 0 && cloud.split() == 0 && cloud.offset() == 0) {
             return;
         }
@@ -384,14 +385,20 @@ public final class EmulatedMoonReader implements MoonReader {
         }
     }
 
-    /** {@code ActivityTxt.getReadingPosition}. */
-    private MoonPage savedPage(MoonBook open) {
-        String saved = savedPositions.getOrDefault(open.key(), "0@0#0:0.0%");
+    /**
+     * {@code ActivityTxt.getReadingPosition}: without a position for the path, takes that of any file of the same name.
+     *
+     * @param currentScroll the scroll offset, which stays when none is saved
+     */
+    private MoonPage savedPage(MoonBook open, int currentScroll) {
+        String saved = savedPositions.getOrDefault(open.key(), savedPositions.entrySet().stream()
+                .filter(entry -> entry.getKey().endsWith("/" + open.fileName().toLowerCase(Locale.ROOT)))
+                .map(Map.Entry::getValue).findFirst().orElse("0@0#0:0.0%"));
         MoonPage savedPage = switch (MoonPosition.parse(deviceId + "*" + saved)) {
             case MoonPosition.Epub epub -> MoonPage.of(epub.chapter(), epub.split(), epub.offset(), epub.percent());
             case MoonPosition.Pdf pdf -> MoonPage.of(0, 0, pdf.page(), pdf.percent());
         };
-        return isWebView(open) ? savedPage.withScrollY(savedScrolls.getOrDefault(open.key(), -1)) : savedPage;
+        return isWebView(open) ? savedPage.withScrollY(savedScrolls.getOrDefault(open.key(), currentScroll)) : savedPage;
     }
 
     private boolean isWebView(MoonBook open) {

@@ -42,6 +42,8 @@ changed; the `.po` only when the position changed, except on a forced "Sync to c
   Grimmory builds format as `100.0`, which differs from what Moon+ writes. Built percents round like readsync's
   `f"{p:.1f}"`: the double's exact binary value, half to even (`0.25` → `0.2`, `0.35` → `0.3`), not Java's
   `%.1f` (`0.3`, `0.4`). [differential harness, ticket 03]
+- With Moon+'s page numbers for the whole book on, an EPUB's `percent` is a rounded whole number (`12%`), so `100%` can
+  come before the very end. [decompiled `ActivityTxt.getEbookTotalPageCount`, `getPercentByPageNum`; not seen on device]
 
 ### `chapter`: index into Moon+'s chapter list
 

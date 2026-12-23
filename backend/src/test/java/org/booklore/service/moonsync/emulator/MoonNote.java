@@ -9,6 +9,15 @@ package org.booklore.service.moonsync.emulator;
 public record MoonNote(int id, String title, String path, int chapter, int split, long position, int length, int color, long time,
                        String bookmark, String note, String original, boolean underline, boolean strikethrough, boolean squiggly) {
 
+    /** The highlight colour in every device sample. */
+    static final int HIGHLIGHT_COLOR = 1996532479;
+
+    /** {@code BookDb.bookmarkToNote}: whatever else its row held, a bookmark has no note and the current highlight colour. */
+    static MoonNote bookmark(MoonBook book, int chapter, int split, long position, int length, long time, String name) {
+        return new MoonNote(0, book.fileName(), book.path(), chapter, split, position, length, HIGHLIGHT_COLOR, time, name, "", "",
+                false, false, false);
+    }
+
     MoonNote withId(int newId) {
         return new MoonNote(newId, title, path, chapter, split, position, length, color, time, bookmark, note, original, underline, strikethrough, squiggly);
     }

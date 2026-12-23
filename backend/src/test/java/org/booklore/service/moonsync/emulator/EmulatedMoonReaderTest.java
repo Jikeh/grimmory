@@ -48,6 +48,7 @@ class EmulatedMoonReaderTest {
 
     private static final MoonPassage BINGLEY = new MoonPassage(2, 0, 396, "I hope Mr. Bingley will like it, Lizzy.");
     private static final MoonPassage FORTNIGHT = new MoonPassage(2, 0, 1346, "To-morrow fortnight.");
+    private static final MoonPassage CHAPTER_3_PASSAGE = new MoonPassage(3, 0, 120, "Not all that Mrs. Bennet");
 
     private final MutableClock clock = new MutableClock(START);
     private final InMemoryMoonStore store = new InMemoryMoonStore(clock);
@@ -159,6 +160,18 @@ class EmulatedMoonReaderTest {
             moon.close();
 
             assertThat(po(BOOK)).isEqualTo("1738611943423*1@0#1762:0.3%");
+        }
+
+        /** {@code ActivityTxt.getReadingPosition} falls back to a position saved for a file of the same name. */
+        @Test
+        void aBookMovedToAnotherFolderKeepsItsPosition() {
+            moon.open(BOOK);
+            moon.readTo(CHAPTER_1_PAGE_2);
+            moon.close();
+            moon.open(new MoonBook("/sdcard/Moved/TEST - Pride Prejudice.epub", BOOK.title(), BOOK.sizeBytes()));
+
+            assertThat(moon.page().chapter()).isEqualTo(1);
+            assertThat(moon.page().offset()).isEqualTo(1762);
         }
 
         /** {@code Sync.uploadCloudPositionFile}: 5-minute rule; device: an unchanged close left the file alone. */
@@ -422,6 +435,18 @@ class EmulatedMoonReaderTest {
                 assertThat(bookmark.bookmark()).isEqualTo("new");
                 assertThat(bookmark.time()).isEqualTo(START_MILLIS);
             });
+        }
+
+        /** {@code BookDb.getBookmarks} doesn't read the note and colour, and {@code BookDb.bookmarkToNote} writes its own. */
+        @Test
+        void aRenamedCloudBookmarkLosesItsNoteAndColour() {
+            putAn(BOOK, header(700_000) + record(2, 0, 396, 0, "theirs", "note", "", "0").replace("1996532479", "-65536"));
+            moon.open(BOOK);
+            moon.editBookmark("theirs", "mine");
+            moon.close();
+
+            assertThat(records(BOOK)).extracting(MoonAnnotationRecord::bookmark, MoonAnnotationRecord::note, MoonAnnotationRecord::color)
+                    .containsExactly(tuple("mine", "", 1996532479));
         }
 
         /** {@code ActivityTxt.createBookmark} removes the bookmark already there instead of adding another. */
@@ -859,6 +884,43 @@ class EmulatedMoonReaderTest {
             assertThat(shownHighlights()).containsExactlyInAnyOrder(FORTNIGHT.text(), BINGLEY.text());
         }
 
+        /**
+         * {@code ActivityTxt.removeCurrentNote} calls {@code A.refreshNotes} when the highlight had no row left: every
+         * highlight still on screen gets its row back.
+         */
+        @Test
+        void deletingAWipedHighlightRestoresTheOthers() {
+            haveBookmarkedHighlightsWipedByAnImport();
+            moon.deleteHighlight(BINGLEY, DeleteWay.TRASH_BIN);
+            moon.close();
+
+            assertThat(records(BOOK)).extracting(MoonAnnotationRecord::chapter, MoonAnnotationRecord::isDeleted)
+                    .containsExactly(tuple(3, false), tuple(2, true));
+        }
+
+        /** {@code PrefChapters}' Delete calls {@code A.removeNote} alone. */
+        @Test
+        void deletingAWipedHighlightFromThePanelRestoresNothing() {
+            haveBookmarkedHighlightsWipedByAnImport();
+            moon.deleteListed(BINGLEY.text());
+            moon.close();
+
+            assertThat(records(BOOK)).extracting(MoonAnnotationRecord::chapter, MoonAnnotationRecord::isDeleted)
+                    .containsExactly(tuple(2, true));
+        }
+
+        /** Both highlights are still on screen afterwards, but have no row. */
+        private void haveBookmarkedHighlightsWipedByAnImport() {
+            moon.open(BOOK);
+            for (MoonPassage passage : List.of(BINGLEY, CHAPTER_3_PASSAGE)) {
+                moon.readTo(MoonPage.of(passage.chapter(), 0, passage.offset(), 1));
+                moon.addBookmark("at " + passage.chapter());
+                moon.addHighlight(passage, "");
+            }
+            moon.pauseAndResume();
+            assertThat(shownHighlights()).containsExactly(BINGLEY.text(), CHAPTER_3_PASSAGE.text());
+        }
+
         /** {@code BookDb.importNotesFromText}'s bookmark clause: a bookmark only replaces bookmarks. */
         @Test
         void aCloudBookmarkLeavesTheHighlightAtItsPosition() {
@@ -1184,6 +1246,18 @@ class EmulatedMoonReaderTest {
             moon.open(OTHER_BOOK);
             moon.close();
             assertThat(po(OTHER_BOOK)).isEqualTo(PHONE + "*0@0#0:0.0%|0");
+        }
+
+        /** {@code ActivityTxt.getReadingPosition} leaves {@code A.lastWebY} alone when no scroll offset was ever saved. */
+        @Test
+        void aPositionWithoutAScrollOffsetNeverPromptsInABookNeverSaved() {
+            moon.open(BOOK);
+            moon.readTo(CHAPTER_2);
+            putPo(BOOK, OTHER_DEVICE + "*9@0#50:80.0%");
+            moon.syncDown(SyncDownMode.FORCED);
+
+            assertThat(moon.isPromptShown()).isFalse();
+            assertThat(moon.page().chapter()).isEqualTo(9);
         }
 
         /** {@code Sync.uploadCloudPositionFile} adds the saved scroll offset whatever the mode is now. */

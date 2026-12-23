@@ -12,8 +12,9 @@ import java.util.function.Predicate;
  * ({@code A.deletedNotes}).
  *
  * <p>The lists in memory matter because an import compares with them as they were before it started, which is how two
- * notes at one position can both disappear. Not emulated: Moon+ merges highlights of equal length and colour that lie
- * within a few characters of each other when it loads them ({@code BookDb.getNotesHighlights}).
+ * notes at one position can both disappear. Not emulated, both from {@code BookDb.getNotesHighlights}: when it loads them,
+ * Moon+ merges highlights of equal length and colour that lie within a few characters of each other, and a book without
+ * notes takes over those of a file of the same name that is gone (also {@code BookDb.getBookmarks}).
  */
 final class MoonNotes {
 
@@ -38,7 +39,9 @@ final class MoonNotes {
     /** {@code A.checkNotesHighlights}, {@code A.getBookmarks}: a note without a length is in neither list. */
     void load(MoonBook book) {
         highlights = new ArrayList<>(rows(book, note -> note.length() > 0));
-        bookmarks = new ArrayList<>(rows(book, MoonNote::isBookmark));
+        bookmarks = new ArrayList<>(rows(book, MoonNote::isBookmark).stream()
+                .map(row -> MoonNote.bookmark(book, row.chapter(), row.split(), row.position(), row.length(), row.time(), row.bookmark()))
+                .toList());
     }
 
     List<MoonNote> highlights() {
@@ -81,11 +84,24 @@ final class MoonNotes {
         insert(changed);
     }
 
-    /** {@code A.removeNote}. */
-    void removeHighlight(MoonNote highlight) {
+    /** {@code A.removeNote}. Returns whether the highlight still had a row; an import may have deleted it. */
+    boolean removeHighlight(MoonNote highlight) {
         highlights.remove(highlight);
         deleted.add(highlight);
-        removeRow(highlight);
+        return removeRow(highlight);
+    }
+
+    /** {@code A.refreshNotes}: writes the book's highlights anew from the list in memory, one per position and length. */
+    void rewriteHighlights(MoonBook book) {
+        table.removeIf(row -> row.path().equalsIgnoreCase(book.path()) && !row.isBookmark());
+        List<MoonNote> kept = new ArrayList<>();
+        for (MoonNote highlight : highlights) {
+            if (kept.stream().noneMatch(other -> other.isAtSamePlaceAs(highlight) && other.length() == highlight.length())) {
+                kept.add(highlight);
+            }
+        }
+        highlights = kept;
+        highlights.forEach(this::insert);
     }
 
     /** {@code A.removeBookmark}. */
@@ -187,10 +203,9 @@ final class MoonNotes {
     }
 
     /** {@code BookDb.removeNote}: whatever is at the position goes when no row there has the same text. */
-    private void removeRow(MoonNote highlight) {
-        if (!table.removeIf(row -> isSameSpot(row, highlight) && row.original().equals(highlight.original()))) {
-            table.removeIf(row -> isSameSpot(row, highlight));
-        }
+    private boolean removeRow(MoonNote highlight) {
+        return table.removeIf(row -> isSameSpot(row, highlight) && row.original().equals(highlight.original()))
+                || table.removeIf(row -> isSameSpot(row, highlight));
     }
 
     /** {@code BookDb.removeBookmark}. */
