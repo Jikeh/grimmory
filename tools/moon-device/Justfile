@@ -86,12 +86,13 @@ setup-decompiler folder:
 
 # Decompile the one APK in `<folder>/<version>` in Docker, without network (a minute or two, see DECOMPILE.md), e.g. `just device decompile 'C:/Users/Eddy/Downloads/moonreadersource' 11.0`.
 decompile folder version:
+    @test ! -e "{{ folder }}/{{ version }}/moon_apktool" || { echo "{{ version }} is decompiled already: {{ folder }}/{{ version }}/moon_apktool exists"; exit 1; }
     MSYS_NO_PATHCONV=1 docker run --rm --network none --memory 14g --cpus 8 -u root --entrypoint sh \
       -v "{{ folder }}/{{ version }}:/work" -v "{{ folder }}/tools:/tools:ro" {{ decompile_image }} -euc ' \
         cp /work/*.apk /tmp/moon.apk; \
         java -Xmx4g -jar /tools/apktool-3.0.2.jar d /tmp/moon.apk -o /work/moon_apktool -p /tmp/framework > /work/apktool.log 2>&1 & apktool=$!; \
         java -Xmx8g -cp "/tools/jadx-1.5.6/lib/*" jadx.cli.JadxCLI -j 6 -d /tmp/jadx /tmp/moon.apk > /work/jadx.log 2>&1 || tail -1 /work/jadx.log; \
-        wait $apktool; \
+        wait $apktool || { tail -5 /work/apktool.log; exit 1; }; \
         cp -r /tmp/jadx/sources /tmp/jadx/resources /work/'
 
 # Compare two decompiled Moon+ versions for the code the sync relies on, e.g. `just device compare-versions 'C:/Users/Eddy/Downloads/moonreadersource' 10.8 11.0`.

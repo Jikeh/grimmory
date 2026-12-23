@@ -6,6 +6,7 @@ Both folders hold apktool's output in `moon_apktool`. Newer versions are obfusca
 but strings, numbers and Android calls stay. So a class is matched to the one with the most of those in common, then
 its methods the same way, and for each method the strings, numbers and calls that differ are printed. An empty
 difference doesn't prove a method unchanged (a turned-around condition doesn't show); a difference is where to read.
+A method marked "no clear match" was compared with one that is probably another: find it by hand.
 """
 
 import math
@@ -23,6 +24,7 @@ moonreaderp/ActivityTxt moonreaderp/PrefChapters moonreaderp/PrefEditNote
 org/ccil/cowan/tagsoup/Parser org/ccil/cowan/tagsoup/HTMLScanner org/ccil/cowan/tagsoup/HTMLSchema
 """.split()
 PACKAGE = "com/flyersoft/"
+CLEAR_MATCH = 0.7
 LIBRARIES = ("android", "androidx", "kotlin", "kotlinx", "okhttp3", "okio", "com/google", "io", "javax")
 FRAMEWORK_CALL = re.compile(r"L(?:java|android|org/w3c|org/xml)/[\w/$]+;->([\w<>]+)\(")
 # Calls that come and go with the compiler, and the numbers it folds or shares.
@@ -111,7 +113,8 @@ def compare(old_methods, new_methods):
             ((similarity(wanted, other), method) for method, other in weighed), key=lambda match: match[0])
         gone, added = difference(found, new_found)
         if gone or added:
-            yield f"{name} ({length} lines) -> {new_name} ({new_length} lines), {score:.0%} alike", gone, added
+            unsure = "" if score >= CLEAR_MATCH else ", no clear match"
+            yield f"{name} ({length} lines) -> {new_name} ({new_length} lines), {score:.0%} alike{unsure}", gone, added
 
 
 def main(old_version, new_version, *names):

@@ -34,6 +34,9 @@ download in step 1.
   looks odd or matters, read the smali.
 - **From 11.0 on the code is obfuscated** (R8). `Sync`, `ActivityTxt`, `PDFReader` and `MRTextView` keep their class
   names; the rest is renamed, differently in each version, so step 4 prints the names.
+- **"No clear match"** in step 4 means that the method was compared with one that is probably another: the compiler has
+  put it into its caller or changed its shape (`BookDb.confirmNoteNotExistAgain` in 11.0). Find it by hand, from its
+  caller.
 - **Names that differ only in case** (`k$p`, `k$P`) overwrite each other on Windows. The recipe lets apktool write to
   the Windows folder itself, which then calls the second one `k$P.1`. Don't copy its output there from Linux.
 
@@ -53,6 +56,6 @@ download in step 1.
 ## 10.8 → 11.0 (compared on 2026-12-23)
 
 Sync, Drive, notes, positions, the jump prompt, chapter lists, chapter splitting, MOBI and the HTML parser: no change
-in behaviour found. Three changes in the rendered text, all in `MoonRender` and the format reference: title pages,
-unquoted `@import`s and the size attributes of images. With the book's styles off **and** its alignment off (not the
+in behaviour found. Three changes in the rendered text, all in the format reference: title pages, unquoted `@import`s and
+the size attributes of images. With the book's styles off **and** its alignment off (not the
 default, and not modelled), 11.0 also ignores `<center>` and no longer centres titles.

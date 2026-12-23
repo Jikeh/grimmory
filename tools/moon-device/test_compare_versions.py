@@ -53,6 +53,10 @@ class TestCompareVersions(unittest.TestCase):
         self.assertIn('only new: string "titlepage"', printed)
         self.assertNotIn("turn (", printed)
 
+    def test_a_method_that_is_gone_has_no_clear_match(self):
+        self.assertRegex(self.compare(""), r"startCSS \(5 lines\) -> .*, no clear match")
+        self.assertNotIn("no clear match", self.compare(METHOD.format(name="m0", extra=EXTRA)))
+
     def test_a_method_that_is_only_renamed_is_not_listed(self):
         self.assertNotIn("startCSS", self.compare(METHOD.format(name="m0", extra="")))
 
