@@ -9,6 +9,7 @@ import org.booklore.service.moonsync.store.MoonStoreFactory;
 import org.springframework.stereotype.Component;
 import tools.jackson.databind.ObjectMapper;
 
+import java.io.File;
 import java.net.http.HttpClient;
 import java.time.Clock;
 import java.util.List;
@@ -23,14 +24,23 @@ public class GoogleDriveMoonStoreFactory implements MoonStoreFactory {
 
     /** The last client, kept for its access token. */
     private DriveClient client;
-    private String clientFile;
+    private KeyFile clientKeyFile;
+
+    /** @param modified 0 when there is no such file */
+    private record KeyFile(String path, long modified) {
+        static KeyFile at(String path) {
+            return new KeyFile(path, new File(path).lastModified());
+        }
+    }
 
     @Override
     public synchronized MoonStore open(MoonConnection connection) {
         String file = serviceAccountFile(connection);
-        if (client == null || !file.equals(clientFile)) {
+        KeyFile keyFile = KeyFile.at(file);
+        // Another key at the same path can be another account's.
+        if (client == null || !keyFile.equals(clientKeyFile)) {
             client = newClient(file);
-            clientFile = file;
+            clientKeyFile = keyFile;
         }
         return new GoogleDriveMoonStore(client, connection.folderId());
     }

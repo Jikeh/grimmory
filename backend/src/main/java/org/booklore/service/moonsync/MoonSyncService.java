@@ -48,7 +48,7 @@ public class MoonSyncService {
      * Stores the settings. When that turns Moon+ sync on, or points it elsewhere, Moon+'s books are linked in the
      * background; {@link #links()} says whether that is still going on, and what is wrong if the folder can't be read.
      */
-    public MoonSyncSettingsResponse saveSettings(MoonSyncSettings settings) {
+    public synchronized MoonSyncSettingsResponse saveSettings(MoonSyncSettings settings) {
         MoonSyncSettings before = currentSettings();
         normalize(settings.getConnection());
         validate(settings.getConnection(), before.getConnection());

@@ -214,7 +214,7 @@ public final class GoogleDriveMoonStore implements MoonStore {
         for (DriveFile file : files) {
             byName.merge(file.file().name(), file, (a, b) -> {
                 DriveFile newest = b.file().modifiedAt().isAfter(a.file().modifiedAt()) ? b : a;
-                log.debug("Two Drive files are named '{}'; using {}, written last", newest.file().name(), newest.id());
+                log.debug("Moon+ sync: two Drive files are named '{}'; using {}, written last", newest.file().name(), newest.id());
                 return newest;
             });
         }

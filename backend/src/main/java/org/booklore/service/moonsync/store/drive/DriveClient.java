@@ -170,7 +170,7 @@ final class DriveClient {
                 throw failure;
             }
             Duration next = asked.compareTo(wait) > 0 ? asked : wait;
-            log.debug("{}; attempt {} of {}, again in {}", failure.getMessage(), attempt, ATTEMPTS, next);
+            log.debug("Moon+ sync: {}; attempt {} of {}, again in {}", failure.getMessage(), attempt, ATTEMPTS, next);
             try {
                 sleeper.sleep(next);
             } catch (InterruptedException e) {

@@ -13,6 +13,8 @@ import tools.jackson.databind.json.JsonMapper;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
+import java.nio.file.attribute.FileTime;
 import java.security.KeyPairGenerator;
 import java.security.NoSuchAlgorithmException;
 import java.time.Clock;
@@ -71,6 +73,18 @@ class GoogleDriveMoonStoreFactoryTest {
         assertThat(drive.tokensGiven).isEqualTo(1);
 
         factory.open(connection(keyFileOf("settings@example.com"))).list();
+        assertThat(drive.tokensGiven).isEqualTo(2);
+    }
+
+    @Test
+    void signsInAgainWhenTheKeyFileIsReplaced() throws Exception {
+        String file = keyFileOf("settings@example.com");
+        factory.open(connection(file)).list();
+
+        Files.copy(Path.of(keyFileOf("another@example.com")), Path.of(file), StandardCopyOption.REPLACE_EXISTING);
+        Files.setLastModifiedTime(Path.of(file), FileTime.from(Clock.systemUTC().instant().plusSeconds(60)));
+        factory.open(connection(file)).list();
+
         assertThat(drive.tokensGiven).isEqualTo(2);
     }
 
