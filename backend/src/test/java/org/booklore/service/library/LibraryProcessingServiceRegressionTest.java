@@ -18,6 +18,7 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.api.io.TempDir;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.context.ApplicationEventPublisher;
 
 import java.io.IOException;
 import java.nio.file.Files;
@@ -55,7 +56,7 @@ class LibraryProcessingServiceRegressionTest {
     @Mock
     private BookMapper bookMapper;
     @Mock
-    private BookFileContentTracker contentTracker;
+    private ApplicationEventPublisher eventPublisher;
     @Mock
     private EntityManager entityManager;
 
@@ -75,7 +76,7 @@ class LibraryProcessingServiceRegressionTest {
                 bookGroupingService,
                 bookCoverGenerator,
                 bookMapper,
-                contentTracker,
+                new BookFileContentTracker(eventPublisher),
                 entityManager
         );
     }

@@ -7,7 +7,7 @@ import {AppButtonComponent} from '../../../../../shared/ui/button/app-button.com
 import {AppMessageComponent} from '../../../../../shared/ui/message/app-message.component';
 import {AppTagComponent} from '../../../../../shared/ui/tag/app-tag.component';
 import {MoonSyncQueryService} from '../../../../moon-sync/data/moon-sync-query.service';
-import {MOON_LINK_COLORS} from '../../../../moon-sync/moon-link-labels';
+import {MOON_LINK_COLORS} from '../../../../moon-sync/moon-link-colors';
 
 /** Which books are linked to Moon+, and which of Moon+'s aren't. */
 @Component({

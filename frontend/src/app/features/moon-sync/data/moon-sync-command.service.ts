@@ -5,7 +5,7 @@ import {lastValueFrom} from 'rxjs';
 
 import {API_CONFIG} from '../../../core/config/api-config';
 import {moonSyncQueryKeys} from './moon-sync-query-keys';
-import type {MoonConnection, MoonConnectionTest, MoonSyncSettings, MoonSyncSettingsResponse} from './moon-sync.models';
+import type {MoonConnection, MoonConnectionTestResult, MoonSyncSettings, MoonSyncSettingsResponse} from './moon-sync.models';
 
 const SAVE_SETTINGS = ['moon-sync', 'command', 'save-settings'] as const;
 
@@ -44,7 +44,7 @@ export class MoonSyncCommandService {
     return mutationOptions({
       mutationKey: ['moon-sync', 'command', 'test-connection'],
       mutationFn: (connection: MoonConnection) =>
-        lastValueFrom(this.http.post<MoonConnectionTest>(`${this.url}/connection-test`, connection)),
+        lastValueFrom(this.http.post<MoonConnectionTestResult>(`${this.url}/connection-test`, connection)),
     });
   }
 }

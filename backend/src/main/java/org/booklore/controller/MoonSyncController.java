@@ -7,7 +7,7 @@ import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.booklore.config.security.annotation.CheckBookAccess;
 import org.booklore.model.dto.moonsync.MoonBookLink;
-import org.booklore.model.dto.moonsync.MoonConnectionTest;
+import org.booklore.model.dto.moonsync.MoonConnectionTestResult;
 import org.booklore.model.dto.moonsync.MoonLinkOverview;
 import org.booklore.model.dto.moonsync.MoonSyncSettingsResponse;
 import org.booklore.model.dto.settings.MoonSyncSettings;
@@ -48,7 +48,7 @@ public class MoonSyncController {
     @Operation(summary = "Test a connection to Moon+'s Drive folder", description = "The connection needn't be saved. Nothing is written.")
     @PreAuthorize("@securityUtil.isAdmin()")
     @PostMapping("/connection-test")
-    public MoonConnectionTest testConnection(@RequestBody MoonSyncSettings.Connection connection) {
+    public MoonConnectionTestResult testConnection(@RequestBody MoonSyncSettings.Connection connection) {
         return moonSyncService.testConnection(connection);
     }
 

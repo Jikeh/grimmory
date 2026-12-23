@@ -13,6 +13,7 @@ import org.booklore.repository.BookAdditionalFileRepository;
 import org.booklore.repository.BookRepository;
 import org.booklore.repository.LibraryRepository;
 import org.booklore.service.NotificationService;
+import org.booklore.service.event.BookFileReplacedEvent;
 import org.booklore.service.file.BookFileContentTracker;
 import org.booklore.task.options.RescanLibraryContext;
 import org.junit.jupiter.api.BeforeEach;
@@ -22,6 +23,7 @@ import org.junit.jupiter.api.io.TempDir;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.context.ApplicationEventPublisher;
 
 import java.io.IOException;
 import java.nio.file.Files;
@@ -59,7 +61,7 @@ class LibraryProcessingServiceTest {
     @Mock
     private BookMapper bookMapper;
     @Mock
-    private BookFileContentTracker contentTracker;
+    private ApplicationEventPublisher eventPublisher;
     @Mock
     private EntityManager entityManager;
 
@@ -79,7 +81,7 @@ class LibraryProcessingServiceTest {
                 bookGroupingService,
                 bookCoverGenerator,
                 bookMapper,
-                contentTracker,
+                new BookFileContentTracker(eventPublisher),
                 entityManager
         );
     }
@@ -590,7 +592,7 @@ class LibraryProcessingServiceTest {
         assertThat(existingBookFile.getFileSizeKb()).isEqualTo(4L);
         assertThat(existingBookFile.getCurrentHash()).isNotBlank().isNotEqualTo("stale-hash");
         verify(bookAdditionalFileRepository).save(existingBookFile);
-        verify(contentTracker).contentChanged(existingBookFile, "stale-hash", existingBookFile.getCurrentHash());
+        verify(eventPublisher).publishEvent(new BookFileReplacedEvent(100L));
         verify(notificationService).sendMessage(eq(Topic.BOOK_UPDATE), any());
     }
 
@@ -643,7 +645,7 @@ class LibraryProcessingServiceTest {
         assertThat(existingBookFile.getFileSizeKb()).isEqualTo(4L);
         assertThat(existingBookFile.getCurrentHash()).isEqualTo("unchanged-hash");
         verify(bookAdditionalFileRepository, never()).save(any());
-        verifyNoInteractions(contentTracker);
+        verify(eventPublisher, never()).publishEvent(any());
         verify(notificationService, never()).sendMessage(eq(Topic.BOOK_UPDATE), any());
     }
 

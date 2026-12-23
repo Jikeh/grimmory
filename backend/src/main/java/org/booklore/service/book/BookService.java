@@ -16,6 +16,7 @@ import org.booklore.model.enums.BookFileType;
 import org.booklore.repository.*;
 import org.booklore.service.FileStreamingService;
 import org.booklore.service.audit.AuditService;
+import org.booklore.service.file.BookFileContentTracker;
 import org.booklore.service.file.FileFingerprint;
 import org.booklore.service.metadata.sidecar.SidecarMetadataWriter;
 import org.booklore.service.monitoring.MonitoringRegistrationService;
@@ -33,6 +34,7 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.http.*;
 import org.springframework.web.servlet.mvc.method.annotation.StreamingResponseBody;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.io.File;
@@ -71,6 +73,7 @@ public class BookService {
     private final SidecarMetadataWriter sidecarMetadataWriter;
     private final FileStreamingService fileStreamingService;
     private final AuditService auditService;
+    private final BookFileContentTracker contentTracker;
 
 
     public List<Book> getBookDTOs(boolean includeDescription, boolean stripForListView) {
@@ -328,7 +331,8 @@ public class BookService {
                 .body(new FileSystemResource(file));
     }
 
-    @Transactional
+    /** Outside a transaction: the content comes over the network, and as slowly as that is. */
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
     public void replaceBookContent(long bookId, String bookType, InputStream content) throws IOException {
         BookEntity bookEntity = bookRepository.findByIdWithBookFiles(bookId)
                 .orElseThrow(() -> ApiError.BOOK_NOT_FOUND.createException(bookId));
@@ -347,9 +351,17 @@ public class BookService {
             filePath = FileUtils.getBookFullPath(bookEntity);
         }
 
-        Files.copy(content, filePath, StandardCopyOption.REPLACE_EXISTING);
-        // Or the library watcher would take it for a file replaced from outside.
-        bookFile.setCurrentHash(FileFingerprint.generateHash(filePath));
+        // The library watcher ignores the name, and never sees half a book.
+        Path upload = filePath.resolveSibling("." + UUID.randomUUID() + ".tmp");
+        try {
+            Files.copy(content, upload);
+            String hash = FileFingerprint.generateHash(upload);
+            contentTracker.writtenByGrimmory(bookFile, hash);
+            Files.move(upload, filePath, StandardCopyOption.REPLACE_EXISTING);
+            bookFileRepository.updateCurrentHash(bookFile.getId(), hash);
+        } finally {
+            Files.deleteIfExists(upload);
+        }
     }
 
     @Transactional

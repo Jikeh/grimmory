@@ -3,7 +3,7 @@ package org.booklore.service.moonsync;
 import org.booklore.config.AppProperties;
 import org.booklore.config.security.service.AuthenticationService;
 import org.booklore.exception.APIException;
-import org.booklore.model.dto.moonsync.MoonConnectionTest;
+import org.booklore.model.dto.moonsync.MoonConnectionTestResult;
 import org.booklore.model.dto.settings.AppSettingKey;
 import org.booklore.model.dto.settings.AppSettings;
 import org.booklore.model.dto.settings.MoonSyncSettings;
@@ -11,7 +11,6 @@ import org.booklore.repository.UserRepository;
 import org.booklore.service.appsettings.AppSettingService;
 import org.booklore.service.moonsync.store.FakeMoonStoreFactory;
 import org.booklore.service.moonsync.store.InMemoryMoonStore;
-import org.booklore.service.moonsync.store.MoonStoreException;
 import org.booklore.service.moonsync.store.MoonStoreException.Problem;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -30,7 +29,6 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doAnswer;
-import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -68,7 +66,7 @@ class MoonSyncServiceTest {
         service.saveSettings(settings);
 
         assertThat(stored).isEqualTo(settings);
-        verify(linkService).linkNewBooks(settings);
+        verify(linkService).linkNewBooksInBackground(settings);
     }
 
     @Test
@@ -80,16 +78,7 @@ class MoonSyncServiceTest {
         service.saveSettings(settings);
 
         assertThat(stored.getProgress().isEnabled()).isTrue();
-        verify(linkService, never()).linkNewBooks(any());
-    }
-
-    @Test
-    void savesEvenWhenTheFolderCannotBeRead() {
-        doThrow(new MoonStoreException(Problem.FOLDER_NOT_SHARED, "no")).when(linkService).linkNewBooks(any());
-
-        service.saveSettings(connected());
-
-        assertThat(stored.getConnection().isEnabled()).isTrue();
+        verify(linkService, never()).linkNewBooksInBackground(any());
     }
 
     @ParameterizedTest
@@ -161,7 +150,7 @@ class MoonSyncServiceTest {
         storeFactory.folderFailure = Problem.FOLDER_NOT_SHARED;
 
         assertThat(service.testConnection(new MoonSyncSettings.Connection()))
-                .isEqualTo(new MoonConnectionTest(FakeMoonStoreFactory.ACCOUNT, null, Problem.FOLDER_NOT_SHARED));
+                .isEqualTo(new MoonConnectionTestResult(FakeMoonStoreFactory.ACCOUNT, null, Problem.FOLDER_NOT_SHARED));
     }
 
     @Test

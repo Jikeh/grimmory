@@ -8,6 +8,7 @@ import org.booklore.model.MetadataUpdateWrapper;
 import org.booklore.model.dto.BookLoreUser;
 import org.booklore.model.dto.BookMetadata;
 import org.booklore.model.dto.settings.AppSettingKey;
+import org.booklore.model.dto.settings.LibraryFile;
 import org.booklore.model.dto.settings.MetadataPersistenceSettings;
 import org.booklore.model.dto.settings.MetadataPersistenceSettings.FormatSettings;
 import org.booklore.model.dto.settings.MetadataPersistenceSettings.SaveToOriginalFile;
@@ -25,6 +26,7 @@ import org.booklore.repository.MoonBookMatchRepository;
 import org.booklore.service.appsettings.AppSettingService;
 import org.booklore.service.book.BookService;
 import org.booklore.service.file.FileFingerprint;
+import org.booklore.service.fileprocessor.BookFileProcessorRegistry;
 import org.booklore.service.metadata.BookMetadataUpdater;
 import org.booklore.service.metadata.MetadataManagementService;
 import org.booklore.service.moonsync.matching.MoonMatchStrategy;
@@ -43,10 +45,12 @@ import org.springframework.context.annotation.Import;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.test.context.TestPropertySource;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
+import java.io.InputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Instant;
@@ -62,6 +66,7 @@ import java.util.zip.ZipOutputStream;
 
 import static java.nio.charset.StandardCharsets.UTF_8;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /**
  * Which changes of a file on disk cost it its link. Each step runs in its own transaction, as in Grimmory, so nothing is
@@ -94,6 +99,8 @@ class BookFileReplacedDatabaseTest {
     @Autowired
     private BookService bookService;
     @Autowired
+    private BookFileProcessorRegistry processors;
+    @Autowired
     private AppSettingService appSettingService;
     @Autowired
     private MoonBookMatchRepository matchRepository;
@@ -110,7 +117,7 @@ class BookFileReplacedDatabaseTest {
     @BeforeEach
     void setUp() throws IOException {
         file = directory.resolve("Dune.epub");
-        writeEpub();
+        writeEpub("Dune");
         transactionTemplate.executeWithoutResult(_ -> {
             LibraryEntity library = LibraryEntity.builder().name("Replaced files").icon("book").watch(false).build();
             em.persist(library);
@@ -153,6 +160,24 @@ class BookFileReplacedDatabaseTest {
         assertThat(storedHash()).isEqualTo(FileFingerprint.generateHash(file));
     }
 
+    /** A library with a book per folder doesn't look the file up first: it goes straight to the file's processor. */
+    @Test
+    void aFileReplacedFromOutsideInALibraryWithABookPerFolderLosesItsLink() throws IOException {
+        long otherFileId = addAudiobook();
+        writeEpub("Another book");
+
+        transactionTemplate.executeWithoutResult(_ -> {
+            LibraryEntity library = em.find(LibraryEntity.class, libraryId);
+            processors.getProcessorOrThrow(BookFileType.EPUB).processFile(LibraryFile.builder()
+                    .libraryEntity(library).libraryPathEntity(em.find(BookFileEntity.class, bookFileId).getBook().getLibraryPath())
+                    .fileSubPath("").fileName("Dune.epub").bookFileType(BookFileType.EPUB).build());
+        });
+
+        assertThat(matchRepository.findByUserIdOrderByMoonFileName(userId)).isEmpty();
+        assertThat(storedHash()).isEqualTo(FileFingerprint.generateHash(file));
+        assertThat(storedHash(otherFileId)).as("the primary file, which didn't change").isEqualTo("audio");
+    }
+
     /** Sidecar import and the refresh of a library's metadata update every book of a library in one transaction. */
     @Test
     void aFileWhoseMetadataIsUpdatedInALongTransactionKeepsItsLinkAndBlocksNobody() throws Exception {
@@ -188,6 +213,48 @@ class BookFileReplacedDatabaseTest {
 
         assertThat(file).hasContent("with my annotations");
         assertThat(matchRepository.findByUserIdOrderByMoonFileName(userId)).hasSize(1);
+    }
+
+    @Test
+    void aBookUploadedSlowlyByTheViewerIsNeverSeenHalf() throws IOException {
+        long bookId = transactionTemplate.execute(_ -> em.find(BookFileEntity.class, bookFileId).getBook().getId());
+        byte[] before = Files.readAllBytes(file);
+        InputStream slow = new ByteArrayInputStream("with my annotations".getBytes(UTF_8)) {
+            @Override
+            public synchronized int read(byte[] buffer, int offset, int length) {
+                assertThat(TransactionSynchronizationManager.isActualTransactionActive()).isFalse();
+                assertThat(file).hasBinaryContent(before);
+                return super.read(buffer, offset, Math.min(length, 5));
+            }
+        };
+
+        bookService.replaceBookContent(bookId, null, slow);
+
+        assertThat(file).hasContent("with my annotations");
+        assertThat(directory).isDirectoryContaining(path -> path.equals(file)).isDirectoryNotContaining(path -> !path.equals(file));
+    }
+
+    @Test
+    void anUploadThatBreaksOffLeavesTheBookAsItWas() throws IOException {
+        long bookId = transactionTemplate.execute(_ -> em.find(BookFileEntity.class, bookFileId).getBook().getId());
+        byte[] before = Files.readAllBytes(file);
+        InputStream broken = new InputStream() {
+            private int sent;
+
+            @Override
+            public int read() throws IOException {
+                if (sent++ >= 10) {
+                    throw new IOException("connection lost");
+                }
+                return 'x';
+            }
+        };
+
+        assertThatThrownBy(() -> bookService.replaceBookContent(bookId, null, broken)).isInstanceOf(IOException.class);
+
+        assertThat(file).hasBinaryContent(before);
+        assertThat(directory).isDirectoryNotContaining(path -> !path.equals(file));
+        assertThat(storedHash()).isEqualTo(FileFingerprint.generateHash(file));
     }
 
     /**
@@ -227,7 +294,19 @@ class BookFileReplacedDatabaseTest {
         }
     }
 
-    private void writeEpub() throws IOException {
+    /** Another file of the book, which comes first in the order of formats. */
+    private long addAudiobook() {
+        return transactionTemplate.execute(_ -> {
+            BookEntity book = em.find(BookFileEntity.class, bookFileId).getBook();
+            book.getLibrary().setFormatPriority(List.of(BookFileType.AUDIOBOOK, BookFileType.EPUB));
+            BookFileEntity audiobook = BookFileEntity.builder().book(book).fileName("Dune.m4b").fileSubPath("").isBookFormat(true)
+                    .bookType(BookFileType.AUDIOBOOK).fileSizeKb(0L).initialHash("audio").currentHash("audio").addedOn(Instant.now()).build();
+            em.persist(audiobook);
+            return audiobook.getId();
+        });
+    }
+
+    private void writeEpub(String title) throws IOException {
         try (ZipOutputStream zip = new ZipOutputStream(Files.newOutputStream(file))) {
             for (Map.Entry<String, String> entry : Map.of(
                     "META-INF/container.xml", """
@@ -238,9 +317,9 @@ class BookFileReplacedDatabaseTest {
                     "book.opf", """
                             <?xml version="1.0"?>
                             <package version="3.0" xmlns="http://www.idpf.org/2007/opf">
-                              <metadata xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:title>Dune</dc:title></metadata>
+                              <metadata xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:title>%s</dc:title></metadata>
                               <manifest/><spine/>
-                            </package>""").entrySet()) {
+                            </package>""".formatted(title)).entrySet()) {
                 zip.putNextEntry(new ZipEntry(entry.getKey()));
                 zip.write(entry.getValue().getBytes(UTF_8));
                 zip.closeEntry();
@@ -249,6 +328,10 @@ class BookFileReplacedDatabaseTest {
     }
 
     private String storedHash() {
-        return transactionTemplate.execute(_ -> em.find(BookFileEntity.class, bookFileId).getCurrentHash());
+        return storedHash(bookFileId);
+    }
+
+    private String storedHash(long id) {
+        return transactionTemplate.execute(_ -> em.find(BookFileEntity.class, id).getCurrentHash());
     }
 }

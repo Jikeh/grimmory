@@ -274,6 +274,18 @@ class MoonBookMatcherTest {
     }
 
     @Test
+    void aBookTheUserCannotOpenThatIsMoreAlikeKeepsItsMoonBook() {
+        // Both are found by the same strategy; the one the user can open is less alike.
+        MoonBookFile book = moon("The Hitchhikers Guide to the Galaxy.epub");
+        GrimmoryBookFile closer = file(1, "a.epub", "The Hitchhikers Guide to the Galaxys", null);
+        GrimmoryBookFile further = file(2, "b.epub", "The Hitchhikers Guide to a Galaxy", null);
+
+        assertThat(match(List.of(book), further).found()).hasSize(1);
+        assertThat(match(List.of(book), hidden(closer), further).unmatched()).containsExactly(Map.entry(book.name(), Reason.NO_ACCESS));
+        assertThat(match(List.of(book), closer, hidden(further)).found()).extracting(MoonMatch::bookFileId).containsExactly(1L);
+    }
+
+    @Test
     void ofTheSameBookInTwoLibrariesTheUsersOwnIsMatched() {
         MoonMatches matches = match(List.of(moon("Dune.epub")),
                 hidden(file(1, "Dune.epub", "Dune", null)), file(2, "Dune.epub", "Dune", null));

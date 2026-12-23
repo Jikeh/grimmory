@@ -4,6 +4,7 @@ import jakarta.persistence.EntityManager;
 import org.booklore.config.security.service.AuthenticationService;
 import org.booklore.mapper.BookMapper;
 import org.booklore.repository.*;
+import org.booklore.service.file.BookFileContentTracker;
 import org.booklore.service.book.BookDownloadService;
 import org.booklore.service.book.BookQueryService;
 import org.booklore.service.book.BookService;
@@ -79,7 +80,8 @@ class BookServiceDeleteTests {
                 ebookViewerPreferenceRepository,
                 sidecarMetadataWriter,
                 fileStreamingService,
-                auditService
+                auditService,
+                Mockito.mock(BookFileContentTracker.class)
         );
     }
 

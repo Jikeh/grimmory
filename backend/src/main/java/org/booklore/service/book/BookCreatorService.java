@@ -7,6 +7,7 @@ import org.booklore.model.entity.*;
 import org.booklore.model.enums.BookFileType;
 import org.booklore.model.enums.ComicCreatorRole;
 import org.booklore.repository.*;
+import org.booklore.service.file.BookFileContentTracker;
 import org.booklore.service.file.FileFingerprint;
 import org.booklore.util.FileUtils;
 import org.springframework.stereotype.Service;
@@ -31,6 +32,7 @@ public class BookCreatorService {
     private final ComicTeamRepository comicTeamRepository;
     private final ComicLocationRepository comicLocationRepository;
     private final ComicCreatorRepository comicCreatorRepository;
+    private final BookFileContentTracker contentTracker;
 
     // Temporary storage for comic metadata DTOs during processing
     private final Map<Long, ComicMetadata> pendingComicMetadata = new ConcurrentHashMap<>();
@@ -45,7 +47,8 @@ public class BookCreatorService {
                               ComicCharacterRepository comicCharacterRepository,
                               ComicTeamRepository comicTeamRepository,
                               ComicLocationRepository comicLocationRepository,
-                              ComicCreatorRepository comicCreatorRepository) {
+                              ComicCreatorRepository comicCreatorRepository,
+                              BookFileContentTracker contentTracker) {
         this.authorRepository = authorRepository;
         this.categoryRepository = categoryRepository;
         this.moodRepository = moodRepository;
@@ -57,6 +60,7 @@ public class BookCreatorService {
         this.comicTeamRepository = comicTeamRepository;
         this.comicLocationRepository = comicLocationRepository;
         this.comicCreatorRepository = comicCreatorRepository;
+        this.contentTracker = contentTracker;
     }
 
     public BookEntity createShellBook(LibraryFile libraryFile, BookFileType bookFileType) {
@@ -73,11 +77,14 @@ public class BookCreatorService {
                     ? FileFingerprint.generateFolderHash(libraryFile.getFullPath())
                     : FileFingerprint.generateHash(libraryFile.getFullPath());
             BookEntity existingBook = existing.get();
-            BookFileEntity primaryFile = existingBook.getPrimaryBookFile();
-            primaryFile.setCurrentHash(newHash);
-            primaryFile.setInitialHash(newHash);
-            primaryFile.setFileSizeKb(fileSizeKb);
-            primaryFile.setFolderBased(libraryFile.isFolderBased());
+            BookFileEntity existingFile = existingBook.getBookFiles().stream()
+                    .filter(file -> libraryFile.getFileName().equals(file.getFileName()) && Objects.equals(libraryFile.getFileSubPath(), file.getFileSubPath()))
+                    .findFirst()
+                    .orElseGet(existingBook::getPrimaryBookFile);
+            contentTracker.foundOnDisk(existingFile, newHash);
+            existingFile.setInitialHash(newHash);
+            existingFile.setFileSizeKb(fileSizeKb);
+            existingFile.setFolderBased(libraryFile.isFolderBased());
             existingBook.setDeleted(false);
             return existingBook;
         }

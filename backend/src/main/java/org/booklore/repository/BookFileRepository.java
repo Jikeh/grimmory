@@ -25,6 +25,11 @@ public interface BookFileRepository extends JpaRepository<BookFileEntity, Long> 
             @Param("fileSubPath") String fileSubPath,
             @Param("fileName") String fileName);
 
+    @Modifying
+    @Transactional
+    @Query("UPDATE BookFileEntity bf SET bf.currentHash = :hash WHERE bf.id = :id")
+    void updateCurrentHash(@Param("id") Long id, @Param("hash") String hash);
+
     @Query("SELECT COUNT(bf) FROM BookFileEntity bf WHERE bf.book.id = :bookId")
     long countByBookId(@Param("bookId") Long bookId);
 

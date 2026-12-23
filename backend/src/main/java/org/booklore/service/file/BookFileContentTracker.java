@@ -11,11 +11,12 @@ import org.springframework.stereotype.Component;
 import java.time.Duration;
 
 /**
- * Tells a book file that was replaced from outside from one Grimmory wrote itself.
+ * Every new content of a book file goes through here, to tell one that was replaced from outside from one Grimmory wrote
+ * itself.
  *
- * <p>Grimmory stores the hash of what it writes, so an own change usually looks like none. But some jobs write the files
- * of a whole library in one transaction, and until its end the others see the old hashes. So what such a job writes is
- * remembered here too. Only in memory: a job that a restart ends is rolled back, and its files then count as replaced.
+ * <p>The stored hash alone doesn't: some jobs write the files of a whole library in one transaction, and until its end
+ * the others see the old hashes. So what Grimmory writes is remembered here too. Only in memory: a job that a restart
+ * ends is rolled back, and its files then count as replaced.
  */
 @Component
 @RequiredArgsConstructor
@@ -31,17 +32,19 @@ public class BookFileContentTracker {
     private record Content(Long bookFileId, String hash) {
     }
 
-    /** Grimmory changed the file. To be called right after, before anyone else can notice. */
+    /** Grimmory changed the file. To be called before anyone else can notice; the caller saves the entity. */
     public void writtenByGrimmory(BookFileEntity file, String hash) {
         written.put(new Content(file.getId(), hash), true);
+        file.setCurrentHash(hash);
     }
 
     /**
-     * The file on disk isn't what was stored. Publishes a {@link BookFileReplacedEvent} if that is someone else's doing.
-     *
-     * @param storedHash null when none was known, so nothing can be said to have changed
+     * This is what the file holds on disk now; the caller saves the entity. Publishes a {@link BookFileReplacedEvent} if
+     * it held something else before and that isn't Grimmory's doing.
      */
-    public void contentChanged(BookFileEntity file, String storedHash, String hash) {
+    public void foundOnDisk(BookFileEntity file, String hash) {
+        String storedHash = file.getCurrentHash();
+        file.setCurrentHash(hash);
         if (storedHash != null && !storedHash.equals(hash) && written.getIfPresent(new Content(file.getId(), hash)) == null) {
             eventPublisher.publishEvent(new BookFileReplacedEvent(file.getId()));
         }

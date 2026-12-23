@@ -57,7 +57,7 @@ export type MoonStoreProblem =
   | 'UNREACHABLE'
   | 'UNEXPECTED';
 
-export interface MoonConnectionTest {
+export interface MoonConnectionTestResult {
   /** Whom the folder must be shared with; null when the credentials are the problem. */
   readonly account: string | null;
   readonly folder: {

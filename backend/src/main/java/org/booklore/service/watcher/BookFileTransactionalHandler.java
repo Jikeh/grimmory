@@ -78,9 +78,8 @@ public class BookFileTransactionalHandler {
                 pendingDeletionPool.matchByHash(existingHash);
                 existingBook.setDeleted(false);
                 existingBook.setDeletedAt(null);
-                existing.setCurrentHash(currentHash);
+                contentTracker.foundOnDisk(existing, currentHash);
                 bookFilePersistenceService.save(existingBook);
-                contentTracker.contentChanged(existing, existingHash, currentHash);
                 log.info("[CREATE] File '{}' restored deleted book id={}", filePath, existingBook.getId());
                 notificationService.sendMessageToPermissions(Topic.LOG, LogNotification.info("Finished processing file: " + filePath), Set.of(ADMIN, MANAGE_LIBRARY));
                 return;
@@ -93,9 +92,8 @@ public class BookFileTransactionalHandler {
                 notificationService.sendMessageToPermissions(Topic.LOG, LogNotification.info("Finished processing file: " + filePath), Set.of(ADMIN, MANAGE_LIBRARY));
                 return;
             }
-            existing.setCurrentHash(currentHash);
+            contentTracker.foundOnDisk(existing, currentHash);
             bookFilePersistenceService.save(existingBook);
-            contentTracker.contentChanged(existing, existingHash, currentHash);
             log.info("[CREATE] File '{}' content changed, updated hash", filePath);
             notificationService.sendMessageToPermissions(Topic.LOG, LogNotification.info("Finished processing file: " + filePath), Set.of(ADMIN, MANAGE_LIBRARY));
             return;

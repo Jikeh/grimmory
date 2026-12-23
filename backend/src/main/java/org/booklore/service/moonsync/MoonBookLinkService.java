@@ -16,6 +16,7 @@ import org.booklore.model.entity.BookFileEntity;
 import org.booklore.model.entity.BookMetadataEntity;
 import org.booklore.model.entity.MoonBookMatchEntity;
 import org.booklore.model.enums.BookFileType;
+import org.booklore.repository.BookFileRepository;
 import org.booklore.repository.BookRepository;
 import org.booklore.repository.MoonBookMatchRepository;
 import org.booklore.repository.UserRepository;
@@ -31,6 +32,8 @@ import org.booklore.service.moonsync.store.MoonConnection;
 import org.booklore.service.moonsync.store.MoonFolderListing;
 import org.booklore.service.moonsync.store.MoonStoreException;
 import org.springframework.context.event.EventListener;
+import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -40,12 +43,14 @@ import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Comparator;
 import java.util.EnumSet;
-import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 import java.util.concurrent.locks.ReentrantLock;
 import java.util.function.Function;
 import java.util.stream.Collectors;
@@ -64,6 +69,7 @@ public class MoonBookLinkService {
     private final MoonFolderListing folderListing;
     private final MoonBookMatchRepository matchRepository;
     private final BookRepository bookRepository;
+    private final BookFileRepository bookFileRepository;
     private final UserRepository userRepository;
     private final BookLoreUserTransformer userTransformer;
     private final BookAccessService bookAccessService;
@@ -71,6 +77,8 @@ public class MoonBookLinkService {
     private final MoonBookLinkMapper linkMapper;
 
     private final ReentrantLock linking = new ReentrantLock();
+    private final ExecutorService inOrder = Executors.newSingleThreadExecutor(Thread.ofVirtual().name("moon-link").factory());
+    private volatile CompletableFuture<Void> lastRun = CompletableFuture.completedFuture(null);
     /** Why the last run left Moon+'s books without a match, by name. Only ever shown, so a restart may lose it. */
     private volatile Map<String, MoonMatches.Reason> unmatched = Map.of();
 
@@ -104,12 +112,29 @@ public class MoonBookLinkService {
                     .toList();
             long userId = settings.getConnection().getLinkedUserId();
             MoonMatches matches = transactionTemplate.execute(_ -> match(userId, moonBooks));
+            long linked = matches.found().stream().filter(found -> store(userId, found)).count();
             unmatched = Map.copyOf(matches.unmatched());
             log.info("Moon+ sync: {} books in the folder, {} newly linked, {} without a match",
-                    moonBooks.size(), matches.found().size(), matches.unmatched().size());
+                    moonBooks.size(), linked, matches.unmatched().size());
         } finally {
             linking.unlock();
         }
+    }
+
+    /**
+     * {@link #linkNewBooks} without waiting for it: Google may be slow, or not answer at all. What goes wrong is logged,
+     * and {@link #overview} says it.
+     */
+    public void linkNewBooksInBackground(MoonSyncSettings settings) {
+        lastRun = CompletableFuture.runAsync(() -> {
+            try {
+                linkNewBooks(settings);
+            } catch (MoonStoreException e) {
+                log.warn("Moon+ sync: can't read the folder to link its books ({}): {}", e.getProblem(), e.getMessage());
+            } catch (RuntimeException e) {
+                log.error("Moon+ sync: linking books failed", e);
+            }
+        }, inOrder);
     }
 
     private MoonMatches match(long userId, List<MoonBookFile> moonBooks) {
@@ -119,35 +144,44 @@ public class MoonBookLinkService {
             return new MoonMatches(List.of(), Map.of());
         }
         matchRepository.deleteForDeletedBooks();
-        Map<Long, MoonBookMatchEntity> known = matchRepository.findByUserIdOrderByMoonFileName(userId).stream()
-                .collect(Collectors.toMap(match -> match.getBookFile().getId(), Function.identity()));
-        Map<Long, BookFileEntity> bookFiles = new HashMap<>();
+        List<MoonMatch> known = matchRepository.findByUserIdOrderByMoonFileName(userId).stream().map(MoonBookLinkService::toMatch).toList();
         List<GrimmoryBookFile> matchable = new ArrayList<>();
         for (BookEntity book : bookRepository.findAllWithMetadata()) {
             boolean accessible = bookAccessService.isAccessible(user.get(), book);
-            for (BookFileEntity file : syncableFiles(book)) {
-                bookFiles.put(file.getId(), file);
-                matchable.add(toMatchable(file, accessible));
-            }
+            syncableFiles(book).forEach(file -> matchable.add(toMatchable(file, accessible)));
         }
 
-        MoonMatches matches = MoonBookMatcher.match(moonBooks, matchable,
-                known.values().stream().map(MoonBookLinkService::toMatch).toList());
-        Instant now = Instant.now();
-        for (MoonMatch found : matches.found()) {
-            // The same row for a book file that had another Moon+ file: a new one would break the unique key.
-            MoonBookMatchEntity match = Optional.ofNullable(known.get(found.bookFileId())).orElseGet(MoonBookMatchEntity::new);
-            match.setUserId(userId);
-            match.setBookFile(bookFiles.get(found.bookFileId()));
-            match.setMoonFileName(found.moonFileName());
-            match.setStrategy(found.strategy());
-            match.setConfidence(found.confidence());
-            match.setMatchedAt(now);
-            matchRepository.save(match);
-            log.debug("Moon+ sync: linked '{}' to book file {} by {} ({})", found.moonFileName(), found.bookFileId(), found.strategy(), found.confidence());
-        }
+        MoonMatches matches = MoonBookMatcher.match(moonBooks, matchable, known);
         matches.unmatched().forEach((name, reason) -> log.debug("Moon+ sync: '{}' stays without a match: {}", name, reason));
         return matches;
+    }
+
+    /**
+     * Each link in a transaction of its own: matching takes a while, and a book file deleted meanwhile must only cost its
+     * own link.
+     *
+     * @return whether it was stored
+     */
+    private boolean store(long userId, MoonMatch found) {
+        try {
+            transactionTemplate.executeWithoutResult(_ -> {
+                // The same row for a book file that had another Moon+ file: a new one would break the unique key.
+                MoonBookMatchEntity match = matchRepository.findByUserIdAndBookFileId(userId, found.bookFileId()).orElseGet(MoonBookMatchEntity::new);
+                match.setUserId(userId);
+                match.setBookFile(bookFileRepository.getReferenceById(found.bookFileId()));
+                match.setMoonFileName(found.moonFileName());
+                match.setStrategy(found.strategy());
+                match.setConfidence(found.confidence());
+                match.setMatchedAt(Instant.now());
+                matchRepository.saveAndFlush(match);
+            });
+        } catch (DataIntegrityViolationException | OptimisticLockingFailureException e) {
+            log.warn("Moon+ sync: couldn't link '{}' to book file {}, which is probably gone", found.moonFileName(), found.bookFileId());
+            log.debug("Moon+ sync: storing the link failed", e);
+            return false;
+        }
+        log.debug("Moon+ sync: linked '{}' to book file {} by {} ({})", found.moonFileName(), found.bookFileId(), found.strategy(), found.confidence());
+        return true;
     }
 
     /** A replaced file can be another edition, or another book: positions in the old one mean nothing in it. */
@@ -159,11 +193,12 @@ public class MoonBookLinkService {
         }
     }
 
-    /** Every link of the linked user, by title. */
+    /** Every link of the linked user, by title. Waits for books that are being linked in the background. */
     public MoonLinkOverview overview(MoonSyncSettings settings) {
         if (!isActive(settings)) {
             return MoonLinkOverview.EMPTY;
         }
+        lastRun.join();
         Folder folder = readFolder(settings);
         long userId = settings.getConnection().getLinkedUserId();
         return transactionTemplate.execute(_ -> {

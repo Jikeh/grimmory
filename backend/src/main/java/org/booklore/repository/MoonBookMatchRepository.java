@@ -9,6 +9,7 @@ import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
 import java.util.List;
+import java.util.Optional;
 
 @Repository
 public interface MoonBookMatchRepository extends JpaRepository<MoonBookMatchEntity, Long> {
@@ -18,6 +19,8 @@ public interface MoonBookMatchRepository extends JpaRepository<MoonBookMatchEnti
 
     @EntityGraph(attributePaths = {"bookFile"})
     List<MoonBookMatchEntity> findByUserIdAndBookFileBookId(Long userId, Long bookId);
+
+    Optional<MoonBookMatchEntity> findByUserIdAndBookFileId(Long userId, Long bookFileId);
 
     @Modifying
     @Query("DELETE FROM MoonBookMatchEntity m WHERE m.bookFile.id = :bookFileId")

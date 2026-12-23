@@ -19,6 +19,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
+import org.mockito.Spy;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 import org.booklore.service.file.BookFileContentTracker;
@@ -33,12 +34,13 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.*;
 import java.nio.file.Files;
+import org.springframework.context.ApplicationEventPublisher;
 
 @ExtendWith(MockitoExtension.class)
 class MetadataManagementServiceTest {
 
     @Mock private AppProperties appProperties;
-    @Mock private BookFileContentTracker contentTracker;
+    @Spy private BookFileContentTracker contentTracker = new BookFileContentTracker(mock(ApplicationEventPublisher.class));
     @Mock private AuthorRepository authorRepository;
     @Mock private CategoryRepository categoryRepository;
     @Mock private MoodRepository moodRepository;

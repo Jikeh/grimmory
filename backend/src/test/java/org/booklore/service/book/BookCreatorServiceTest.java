@@ -7,6 +7,7 @@ import org.booklore.model.entity.CategoryEntity;
 import org.booklore.model.entity.MoodEntity;
 import org.booklore.model.entity.TagEntity;
 import org.booklore.repository.*;
+import org.booklore.service.file.BookFileContentTracker;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -14,12 +15,14 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.NullAndEmptySource;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
+import org.mockito.Spy;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
+import org.springframework.context.ApplicationEventPublisher;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
@@ -54,6 +57,7 @@ class BookCreatorServiceTest {
     @Mock private ComicLocationRepository comicLocationRepository;
     @Mock private ComicCreatorRepository comicCreatorRepository;
 
+    @Spy private BookFileContentTracker contentTracker = new BookFileContentTracker(mock(ApplicationEventPublisher.class));
     @InjectMocks
     private BookCreatorService bookCreatorService;
 

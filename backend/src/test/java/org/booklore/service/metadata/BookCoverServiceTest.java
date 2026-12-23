@@ -11,6 +11,7 @@ import org.booklore.repository.projection.BookCoverUpdateProjection;
 import org.booklore.service.NotificationService;
 import org.booklore.service.appsettings.AppSettingService;
 import org.booklore.service.book.BookQueryService;
+import org.booklore.service.file.BookFileContentTracker;
 import org.booklore.service.fileprocessor.BookFileProcessor;
 import org.booklore.service.fileprocessor.BookFileProcessorRegistry;
 import org.booklore.service.metadata.sidecar.SidecarMetadataWriter;
@@ -29,7 +30,9 @@ import org.booklore.model.dto.BookLoreUser;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.MockedStatic;
+import org.mockito.Spy;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.transaction.support.TransactionCallback;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
@@ -66,6 +69,7 @@ class BookCoverServiceTest {
     @Mock private AuthenticationService authenticationService;
     @Mock private AppSettings appSettings;
 
+    @Spy private BookFileContentTracker contentTracker = new BookFileContentTracker(mock(ApplicationEventPublisher.class));
     @InjectMocks
     private BookCoverService service;
 

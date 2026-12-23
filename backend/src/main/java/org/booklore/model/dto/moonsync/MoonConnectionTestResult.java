@@ -8,5 +8,5 @@ import org.booklore.service.moonsync.store.MoonStoreFactory.FolderInfo;
  *
  * @param account whom the folder must be shared with; null when the credentials are the problem
  */
-public record MoonConnectionTest(String account, FolderInfo folder, MoonStoreException.Problem problem) {
+public record MoonConnectionTestResult(String account, FolderInfo folder, MoonStoreException.Problem problem) {
 }

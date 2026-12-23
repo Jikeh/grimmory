@@ -6,7 +6,7 @@ import org.booklore.config.AppProperties;
 import org.booklore.config.security.service.AuthenticationService;
 import org.booklore.exception.ApiError;
 import org.booklore.model.dto.moonsync.MoonBookLink;
-import org.booklore.model.dto.moonsync.MoonConnectionTest;
+import org.booklore.model.dto.moonsync.MoonConnectionTestResult;
 import org.booklore.model.dto.moonsync.MoonLinkOverview;
 import org.booklore.model.dto.moonsync.MoonSyncSettingsResponse;
 import org.booklore.model.dto.settings.AppSettingKey;
@@ -45,8 +45,8 @@ public class MoonSyncService {
     }
 
     /**
-     * Stores the settings. When that turns Moon+ sync on, or points it elsewhere, Moon+'s books are linked right away; if
-     * the folder can't be read then, the settings are stored all the same and {@link #links()} says what is wrong.
+     * Stores the settings. When that turns Moon+ sync on, or points it elsewhere, Moon+'s books are linked in the
+     * background; {@link #links()} waits for it and says what is wrong if the folder can't be read.
      */
     public MoonSyncSettingsResponse saveSettings(MoonSyncSettings settings) {
         MoonSyncSettings before = currentSettings();
@@ -54,26 +54,22 @@ public class MoonSyncService {
         validate(settings.getConnection(), before.getConnection());
         appSettingService.updateSetting(AppSettingKey.MOON_SYNC_SETTINGS, settings);
         if (!settings.getConnection().equals(before.getConnection())) {
-            try {
-                linkService.linkNewBooks(settings);
-            } catch (MoonStoreException e) {
-                log.warn("Moon+ sync: can't read the folder to link its books ({}): {}", e.getProblem(), e.getMessage());
-            }
+            linkService.linkNewBooksInBackground(settings);
         }
         return settings();
     }
 
     /** Tries a connection that needn't be saved yet. */
-    public MoonConnectionTest testConnection(MoonSyncSettings.Connection connection) {
+    public MoonConnectionTestResult testConnection(MoonSyncSettings.Connection connection) {
         normalize(connection);
         MoonConnection tested = MoonBookLinkService.connection(connection);
         String account = null;
         try {
             account = storeFactory.account(tested);
-            return new MoonConnectionTest(account, storeFactory.inspect(tested), null);
+            return new MoonConnectionTestResult(account, storeFactory.inspect(tested), null);
         } catch (MoonStoreException e) {
             log.info("Moon+ sync: the connection test failed ({}): {}", e.getProblem(), e.getMessage());
-            return new MoonConnectionTest(account, null, e.getProblem());
+            return new MoonConnectionTestResult(account, null, e.getProblem());
         }
     }
 

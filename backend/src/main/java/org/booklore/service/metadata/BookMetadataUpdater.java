@@ -158,7 +158,6 @@ public class BookMetadataUpdater {
                             ? FileFingerprint.generateFolderHash(bookEntity.getFullFilePath())
                             : FileFingerprint.generateHash(bookEntity.getFullFilePath());
                     bookEntity.setMetadataForWriteUpdatedAt(Instant.now());
-                    primaryFile.setCurrentHash(newHash);
                     contentTracker.writtenByGrimmory(primaryFile, newHash);
                     bookRepository.save(bookEntity);
                 } catch (Exception e) {

@@ -10,7 +10,6 @@ import org.booklore.model.enums.LibraryOrganizationMode;
 import org.booklore.repository.BookAdditionalFileRepository;
 import org.booklore.repository.BookRepository;
 import org.booklore.service.book.BookCreatorService;
-import org.booklore.service.file.FileFingerprint;
 import org.booklore.service.metadata.MetadataMatchService;
 import org.booklore.service.metadata.sidecar.SidecarMetadataWriter;
 import org.booklore.util.FileService;
@@ -56,17 +55,12 @@ public abstract class AbstractFileProcessor implements BookFileProcessor {
     @Transactional(propagation = Propagation.REQUIRED)
     @Override
     public FileProcessResult processFile(LibraryFile libraryFile) {
-        Path path = libraryFile.getFullPath();
-        String hash = libraryFile.isFolderBased()
-                ? FileFingerprint.generateFolderHash(path)
-                : FileFingerprint.generateHash(path);
-        Book book = createAndMapBook(libraryFile, hash);
+        Book book = createAndMapBook(libraryFile);
         return new FileProcessResult(book, FileProcessStatus.NEW);
     }
 
-    private Book createAndMapBook(LibraryFile libraryFile, String hash) {
+    private Book createAndMapBook(LibraryFile libraryFile) {
         BookEntity entity = processNewFile(libraryFile);
-        entity.getPrimaryBookFile().setCurrentHash(hash);
         entity.setMetadataMatchScore(metadataMatchService.calculateMatchScore(entity));
         bookCreatorService.saveConnections(entity);
 

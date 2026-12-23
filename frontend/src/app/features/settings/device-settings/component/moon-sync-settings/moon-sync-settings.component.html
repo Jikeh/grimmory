@@ -31,17 +31,18 @@
           </div>
 
           <app-field class="short-field" [label]="t('settings.user.label')" [hint]="t('settings.user.description')">
-            <app-select [options]="userOptions()" [(value)]="userId" [placeholder]="t('settings.user.placeholder')" />
+            <app-select [options]="userOptions()" [value]="fields().linkedUserId" (valueChange)="type({linkedUserId: $event})" [placeholder]="t('settings.user.placeholder')" />
           </app-field>
           <app-field [label]="t('settings.folder.label')" [hint]="t('settings.folder.description')">
-            <app-input name="moonDriveFolder" autocomplete="off" [(value)]="folder" />
+            <app-input name="moonDriveFolder" autocomplete="off" [value]="fields().driveFolderId" (valueChange)="type({driveFolderId: $event})" />
           </app-field>
           <app-field [label]="t('settings.keyFile.label')" [hint]="t('settings.keyFile.description')">
             <app-input
               name="moonServiceAccountFile"
               autocomplete="off"
               [placeholder]="query.data()?.defaultServiceAccountFile ?? ''"
-              [(value)]="keyFile" />
+              [value]="fields().serviceAccountFile"
+              (valueChange)="type({serviceAccountFile: $event})" />
           </app-field>
 
           <div class="actions">
@@ -58,7 +59,7 @@
               (clicked)="testConnection()" />
           </div>
 
-          @if (test.data(); as result) {
+          @if (testResult(); as result) {
             @if (result.folder; as folder) {
               <app-message color="green">
                 {{ t('test.success', {account: result.account, folder: folder.folderName, positions: folder.positionFiles, notes: folder.notesFiles}) }}

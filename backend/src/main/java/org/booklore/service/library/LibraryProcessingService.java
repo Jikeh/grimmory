@@ -201,11 +201,9 @@ public class LibraryProcessingService {
             String newHash = bookFile.isFolderBased()
                     ? FileFingerprint.generateFolderHash(fullPath)
                     : FileFingerprint.generateHash(fullPath);
-            String storedHash = bookFile.getCurrentHash();
             bookFile.setFileSizeKb(actualSizeKb);
-            bookFile.setCurrentHash(newHash);
+            contentTracker.foundOnDisk(bookFile, newHash);
             bookAdditionalFileRepository.save(bookFile);
-            contentTracker.contentChanged(bookFile, storedHash, newHash);
             log.info("Refreshed metadata for modified file '{}' (size {} KB -> {} KB)",
                     bookFile.getFileName(), storedSizeKb, actualSizeKb);
             return true;

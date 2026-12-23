@@ -16,6 +16,7 @@ import org.booklore.repository.projection.BookCoverUpdateProjection;
 import org.booklore.service.NotificationService;
 import org.booklore.service.appsettings.AppSettingService;
 import org.booklore.service.book.BookQueryService;
+import org.booklore.service.file.BookFileContentTracker;
 import org.booklore.service.file.FileFingerprint;
 import org.booklore.service.fileprocessor.BookFileProcessor;
 import org.booklore.service.fileprocessor.BookFileProcessorRegistry;
@@ -64,6 +65,7 @@ public class BookCoverService {
     private final SidecarMetadataWriter sidecarMetadataWriter;
     private final Executor taskExecutor;
     private final TransactionTemplate transactionTemplate;
+    private final BookFileContentTracker contentTracker;
     private final AuthenticationService authenticationService;
 
     private void sendNotification(String username, Topic topic, Object message) {
@@ -624,7 +626,7 @@ public class BookCoverService {
                     .ifPresent(writer -> {
                         writer.replaceCoverImageFromBytes(ebookFile.getFullFilePath().toFile(), contents);
                         String newHash = FileFingerprint.generateHash(ebookFile.getFullFilePath());
-                        ebookFile.setCurrentHash(newHash);
+                        contentTracker.writtenByGrimmory(ebookFile, newHash);
                     });
         }
     }
@@ -659,7 +661,7 @@ public class BookCoverService {
                     writer.replaceCoverImageFromBytes(audiobookFile.getFullFilePath().toFile(), contents);
                     if (!audiobookFile.isFolderBased()) {
                         String newHash = FileFingerprint.generateHash(audiobookFile.getFullFilePath());
-                        audiobookFile.setCurrentHash(newHash);
+                        contentTracker.writtenByGrimmory(audiobookFile, newHash);
                     }
                 });
     }

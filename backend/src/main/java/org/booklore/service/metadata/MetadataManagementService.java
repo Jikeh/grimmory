@@ -97,7 +97,6 @@ public class MetadataManagementService {
                         File file = book.getFullFilePath().toFile();
                         writerOpt.get().saveMetadataToFile(file, metadata, null);
                         String newHash = FileFingerprint.generateHash(book.getFullFilePath());
-                        primaryFile.setCurrentHash(newHash);
                         contentTracker.writtenByGrimmory(primaryFile, newHash);
                         bookModified = true;
                     }

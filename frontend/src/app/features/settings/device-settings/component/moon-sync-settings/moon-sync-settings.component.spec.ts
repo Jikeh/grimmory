@@ -8,7 +8,7 @@ import {API_CONFIG} from '../../../../../core/config/api-config';
 import {createAuthServiceStub, createQueryClientHarness, flushQueryAsync} from '../../../../../core/testing/query-testing';
 import {getTranslocoModule} from '../../../../../core/testing/transloco-testing';
 import {AuthService} from '../../../../../shared/service/auth.service';
-import type {MoonConnectionTest, MoonLinkOverview, MoonSyncSettings, MoonSyncSettingsResponse} from '../../../../moon-sync/data/moon-sync.models';
+import type {MoonConnectionTestResult, MoonLinkOverview, MoonSyncSettings, MoonSyncSettingsResponse} from '../../../../moon-sync/data/moon-sync.models';
 import {UserService} from '../../../user-management/user.service';
 import {MoonSyncSettingsComponent} from './moon-sync-settings.component';
 
@@ -228,7 +228,7 @@ describe('MoonSyncSettingsComponent', () => {
       account: 'sync@example.com',
       folder: {folderName: 'Books', writable: false, positionFiles: 12, notesFiles: 4},
       problem: null,
-    } satisfies MoonConnectionTest);
+    } satisfies MoonConnectionTestResult);
     await answer();
 
     expect(text()).toContain('Connected to "Books" as sync@example.com: 12 position files, 4 highlight files.');
@@ -242,17 +242,51 @@ describe('MoonSyncSettingsComponent', () => {
   ] as const)('says what is wrong when the test finds %s', async (problem, message) => {
     await show(CONNECTED);
 
-    (await test()).flush({account: null, folder: null, problem} satisfies MoonConnectionTest);
+    (await test()).flush({account: null, folder: null, problem} satisfies MoonConnectionTestResult);
     await answer();
 
     expect(text()).toContain(message);
     expect(text()).not.toContain('The service account is');
   });
 
+  it('shows a test only for the connection that was tested', async () => {
+    await show(CONNECTED);
+    (await test()).flush({account: 'sync@example.com', folder: null, problem: 'FOLDER_NOT_SHARED'} satisfies MoonConnectionTestResult);
+    await answer();
+    expect(text()).toContain('sync@example.com');
+
+    type('Drive folder', 'folder2');
+    await flushQueryAsync();
+
+    expect(text()).not.toContain('sync@example.com');
+  });
+
+  it('keeps what is typed when saving it is refused, and shows what was stored when it is not', async () => {
+    await show(CONNECTED);
+    type('Drive folder', 'https://drive.google.com/drive/folders/folder2');
+    type('Service account key file', '/run/new.json');
+    await flushQueryAsync();
+
+    button('Save connection').click();
+    await flushQueryAsync(2);
+    http.expectOne({method: 'PUT', url: `${URL}/settings`}).flush({message: 'no'}, {status: 400, statusText: 'Bad Request'});
+    await answer();
+    expect(control('Drive folder').value).toBe('https://drive.google.com/drive/folders/folder2');
+    expect(control('Service account key file').value).toBe('/run/new.json');
+
+    button('Save connection').click();
+    await flushQueryAsync(2);
+    stored = {...CONNECTED, connection: {...CONNECTED.connection, driveFolderId: 'folder2', serviceAccountFile: '/run/new.json'}};
+    http.expectOne({method: 'PUT', url: `${URL}/settings`}).flush({settings: stored, defaultServiceAccountFile: null});
+    await answer();
+    expect(control('Drive folder').value).toBe('folder2');
+    expect(button('Save connection').disabled).toBe(true);
+  });
+
   it('names the account the folder must be shared with when the test fails', async () => {
     await show(CONNECTED);
 
-    (await test()).flush({account: 'sync@example.com', folder: null, problem: 'FOLDER_NOT_SHARED'} satisfies MoonConnectionTest);
+    (await test()).flush({account: 'sync@example.com', folder: null, problem: 'FOLDER_NOT_SHARED'} satisfies MoonConnectionTestResult);
     await answer();
 
     expect(text()).toContain('The service account is sync@example.com.');

@@ -5,7 +5,7 @@ import {injectQuery} from '@tanstack/angular-query';
 import {AppTagComponent} from '../../../shared/ui/tag/app-tag.component';
 import type {MoonBookLink} from '../data/moon-sync.models';
 import {MoonSyncQueryService} from '../data/moon-sync-query.service';
-import {MOON_LINK_COLORS} from '../moon-link-labels';
+import {MOON_LINK_COLORS} from '../moon-link-colors';
 
 /** How a book's files stand with Moon+ Reader. Shows nothing while Moon+ sync is off or isn't the user's. */
 @Component({

@@ -1,4 +1,4 @@
-import {ChangeDetectionStrategy, Component, computed, inject, linkedSignal} from '@angular/core';
+import {ChangeDetectionStrategy, Component, computed, inject, signal} from '@angular/core';
 import {toSignal} from '@angular/core/rxjs-interop';
 import {TranslocoDirective, TranslocoService} from '@jsverse/transloco';
 import {injectMutation, injectQuery} from '@tanstack/angular-query';
@@ -17,6 +17,11 @@ import {MoonSyncQueryService} from '../../../../moon-sync/data/moon-sync-query.s
 import {MoonLinksComponent} from './moon-links.component';
 
 type Group = 'progress' | 'highlights' | 'running';
+interface ConnectionFields {
+  readonly linkedUserId: number | null;
+  readonly driveFolderId: string;
+  readonly serviceAccountFile: string;
+}
 type FormatGroup = 'exactToGrimmory' | 'exactToMoon';
 
 const HIGHLIGHT_SWITCHES: readonly (keyof MoonSyncSettings['highlights'])[] =
@@ -58,12 +63,18 @@ export class MoonSyncSettingsComponent {
   protected readonly formats = FORMATS;
 
   protected readonly settings = computed(() => this.query.data()?.settings);
-  /** Turning sync on or off isn't a change to them, so it leaves what is typed alone. */
-  private readonly saved = computed(() => this.settings()?.connection, {equal: sameConnection});
 
-  protected readonly userId = linkedSignal(() => this.saved()?.linkedUserId ?? null);
-  protected readonly folder = linkedSignal(() => this.saved()?.driveFolderId ?? '');
-  protected readonly keyFile = linkedSignal(() => this.saved()?.serviceAccountFile ?? '');
+  /** What was typed and isn't stored yet. It stays until it is, also when saving it was refused. */
+  private readonly typed = signal<Partial<ConnectionFields>>({});
+  protected readonly fields = computed<ConnectionFields>(() => {
+    const saved = this.settings()?.connection;
+    return {
+      linkedUserId: saved?.linkedUserId ?? null,
+      driveFolderId: saved?.driveFolderId ?? '',
+      serviceAccountFile: saved?.serviceAccountFile ?? '',
+      ...this.typed(),
+    };
+  });
 
   protected readonly userOptions = computed<SelectOption<number>[]>(() =>
     (this.users.data() ?? []).map(user => ({label: user.name || user.username, value: user.id})));
@@ -74,7 +85,7 @@ export class MoonSyncSettingsComponent {
   });
 
   protected readonly connectionChanged = computed(() => {
-    const saved = this.saved();
+    const saved = this.settings()?.connection;
     return !!saved && !sameConnection(saved, this.draft(false));
   });
   /** Turned on already, it can always be turned off. It is turned on with what is saved, so with nothing left to save. */
@@ -83,8 +94,24 @@ export class MoonSyncSettingsComponent {
     return !!saved && (saved.enabled || (!this.connectionChanged() && saved.linkedUserId !== null && !!saved.driveFolderId));
   });
 
+  /** Of the connection as it is typed now, not of one that was tested before. */
+  protected readonly testResult = computed(() =>
+    sameConnection(this.test.variables(), this.draft(false)) ? this.test.data() : undefined);
+
+  protected type(change: Partial<ConnectionFields>): void {
+    this.typed.update(typed => ({...typed, ...change}));
+  }
+
   protected saveConnection(): void {
-    this.update(settings => ({...settings, connection: this.draft(settings.connection.enabled)}));
+    const settings = this.settings();
+    if (!settings) {
+      return;
+    }
+    const typed = this.typed();
+    this.save.mutateAsync({...settings, connection: this.draft(settings.connection.enabled)}).then(
+      () => this.typed.update(now => now === typed ? {} : now),
+      () => undefined, // The user is told by a toast.
+    );
   }
 
   protected testConnection(): void {
@@ -124,9 +151,9 @@ export class MoonSyncSettingsComponent {
   private draft(enabled: boolean): MoonConnection {
     return {
       enabled,
-      linkedUserId: this.userId(),
-      driveFolderId: this.folder().trim() || null,
-      serviceAccountFile: this.keyFile().trim() || null,
+      linkedUserId: this.fields().linkedUserId,
+      driveFolderId: this.fields().driveFolderId.trim() || null,
+      serviceAccountFile: this.fields().serviceAccountFile.trim() || null,
     };
   }
 
