@@ -174,14 +174,14 @@ public class MoonBookLinkService {
             boolean accessible = bookAccessService.isAccessible(user.get(), book);
             syncableFiles(book).forEach(file -> matchable.add(toMatchable(file, accessible)));
         }
-        // Not to be linked, but volume 2 isn't a copy of volume 1 because it is in the trash.
-        bookFileRepository.findAllBooksInTrash().stream().filter(file -> SYNCABLE.contains(file.getBookType()))
+        // Not to be linked, but volume 2 isn't a copy of volume 1 because its file is missing just now.
+        bookFileRepository.findAllOfDeletedBooks().stream().filter(file -> SYNCABLE.contains(file.getBookType()))
                 .forEach(file -> matchable.add(new GrimmoryBookFile(file.getId(), file.getBook().getId(), false, false, file.getFileName())));
 
         MoonMatches matches = MoonBookMatcher.match(moonBooks, matchable, known);
         matches.unmatched().forEach((name, reason) -> log.debug("Moon+ sync: '{}' stays without a match: {}", name, reason));
-        Stream<MoonMatch> inTrash = byDeleted.get(true).stream().map(MoonBookLinkService::toMatch);
-        return new MoonMatches(matches.found(), matches.unmatched(), Stream.concat(inTrash, matches.undone().stream()).toList());
+        Stream<MoonMatch> ofDeletedBooks = byDeleted.get(true).stream().map(MoonBookLinkService::toMatch);
+        return new MoonMatches(matches.found(), matches.unmatched(), Stream.concat(ofDeletedBooks, matches.undone().stream()).toList());
     }
 
     /** If it fails, the old link stays, and the next run tries again. */

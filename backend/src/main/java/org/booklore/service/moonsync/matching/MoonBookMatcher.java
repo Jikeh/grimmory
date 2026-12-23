@@ -19,8 +19,8 @@ import java.util.stream.Collectors;
  * <ul>
  *   <li>The names have to be equal to the letter, except that the phone's may end in a number. {@code Dune_230.epub} is
  *       a copy of {@code Dune.epub} only as long as nothing says that it is another volume: a {@code Dune_230.epub} in
- *       Grimmory, or a {@code Dune.epub} on the phone. A match made before is undone then.</li>
- *   <li>A name that several books have is not matched.</li>
+ *       Grimmory, or a {@code Dune.epub} in Moon+'s folder. A match made before is undone then.</li>
+ *   <li>A name that several books have is not matched, unless the linked user can open only one of them.</li>
  *   <li>A file the linked user can't open is never matched, but it keeps the Moon+ book of its name: volume 2 isn't
  *       volume 1 because it is in another library.</li>
  *   <li>Of several copies of one file, the one with the newer {@code .po} wins.</li>
@@ -116,7 +116,7 @@ public final class MoonBookMatcher {
         return COPY_NUMBER.matcher(fileName).replaceFirst("");
     }
 
-    /** Whether a name that ends in a number is not that of a copy: Grimmory has it too, or the phone the one without. */
+    /** Whether a name that ends in a number is not that of a copy: Grimmory has it too, or Moon+'s folder the one without. */
     private boolean isOtherVolume(String moonFileName) {
         return bookFilesByName.containsKey(moonFileName) || moonBooks.containsKey(withoutNumber(moonFileName));
     }

@@ -36,8 +36,9 @@ public interface BookFileRepository extends JpaRepository<BookFileEntity, Long> 
     @Query("SELECT bf FROM BookFileEntity bf WHERE bf.id = :id")
     Optional<BookFileEntity> findAndLockWithoutWaiting(@Param("id") Long id);
 
+    /** Of the books whose files are gone from the disk, and that aren't cleaned up yet. */
     @Query("SELECT bf FROM BookFileEntity bf WHERE bf.isBookFormat = true AND bf.book.deleted = true")
-    List<BookFileEntity> findAllBooksInTrash();
+    List<BookFileEntity> findAllOfDeletedBooks();
 
     @Modifying
     @Transactional

@@ -15,11 +15,11 @@ public record MoonMatches(List<MoonMatch> found, Map<String, Reason> unmatched, 
     public enum Reason {
         /** No book file has this name. */
         NO_CANDIDATE,
-        /** Files of several books have this name, and guessing could sync the wrong one. */
+        /** Files of several books the linked user can open have this name, and guessing could sync the wrong one. */
         AMBIGUOUS,
         /** Another Moon+ file comes first: the one without the number, the one matched before, or the copy read last. */
         OTHER_COPY,
-        /** The linked user can't open the book file of this name, or it is in the trash. */
+        /** The linked user can't open the book file of this name, or it is gone from the disk. */
         NO_ACCESS,
         /** Something else in Grimmory was changing the book file it belongs to. */
         BUSY
