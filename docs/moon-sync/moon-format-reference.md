@@ -27,7 +27,7 @@ toasts), so **every text selection causes an upload**. [device] The `.an` is onl
 changed; the `.po` only when the position changed, except on a forced "Sync to cloud". [device, ticket 00]
 
 Moon+ remembers each file's Drive id: for 5 minutes without checking, and for 10 minutes if Drive still returns a file for
-it. [decompiled `Gdrive.getGdriveFile`, `hasCachePref`] It doesn't ask Drive whether that file is in the trash, so after
+it. Both start again whenever it checks or uploads the file, so with regular use there is no upper limit. [decompiled `Gdrive.getGdriveFile`, `hasCachePref`] It doesn't ask Drive whether that file is in the trash, so after
 a file is deleted and created again under the same name, Moon+ may go on using the deleted one [from the code, not
 tested]. **Replace a file's content, never the file.**
 
@@ -402,8 +402,10 @@ Why [decompiled; the emulator, which follows this code, loses the notes in cases
 reader resumes (including after the dictionary app), Moon+ downloads the cloud `.an` and imports it
 (`BookDb.importNotesFromText`), as described under "Import". A `*DELETED*` record deletes whatever is at its position,
 the new highlight included. A highlight is compared with the first note at its position; if that is the bookmark, both
-are deleted, and the highlight isn't put back because Moon+ still finds it in its list in memory. Consequences for
-Grimmory:
+are deleted, and the highlight isn't put back because Moon+ still finds it in its list in memory. By the same code,
+"Add new bookmark" on a page that has a bookmark replaces it, and the new one is gone from the phone after the next
+resume, while the `.an` still has it live next to the old one's `*DELETED*` record. [not yet seen on the device]
+Consequences for Grimmory:
 - never write two notes at the same (chapter, split, position);
 - after a `*DELETED*` record for a position, don't create a new note there until a later `.an` has dropped it.
 

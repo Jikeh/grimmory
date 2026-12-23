@@ -7,8 +7,8 @@ written.
 
 Use only the test books (`tools/moon-device/test_books.txt`), with Moon+'s sync set to automatic. "Write a `.po`"
 means having Grimmory push, or uploading a new version of the same file in Drive by hand ("Manage versions"); the device
-driver never writes to Drive. Don't delete the file and upload another: for up to 10 minutes Moon+ may go on using the
-deleted one, by its Drive file id (`Gdrive.getGdriveFile`).
+driver never writes to Drive. Don't delete the file and upload another: Moon+ may go on using the deleted one,
+by its Drive file id, until it hasn't used it for 10 minutes (`Gdrive.getGdriveFile`).
 
 ## 1. Device id: does Moon+ take a position that carries its own id?
 
@@ -57,7 +57,7 @@ both do nothing, the default becomes Grimmory's own id.
 | 4a | Highlight with a two-line note, close, open, delete it, switch to another app and back, change another note, close. | the `.an` has a live record at that place with length 0, the note's first line as note and its second line as text | `BookDb.deletedNotesToText`, `importNotesFromText` |
 | 4b | Write an `.an` whose first line is 100,001 bytes off the book's size. Open. | nothing is imported | `BookDb.importNotesFromText` |
 | 4c | Write an `.an` without one of the phone's highlights. Open. | the highlight stays | same |
-| 4d | Add a bookmark on a page that has one. | the old one is removed, none is added | `ActivityTxt.createBookmark` |
+| 4d | Bookmarks → ADD NEW BOOKMARK on a page that has a bookmark. Switch to another app and back. | the new one replaces the old one, and is gone after the switch; the `.an` has the new one live and the old one's `*DELETED*` record | `ActivityTxt.createBookmark`, `BookDb.importNotesFromText` |
 | 4e | Write an `.an` with only `*DELETED*` records and no header. Open. | nothing is deleted | `BookDb.importNotesFromText` |
 
 ## 5. Display

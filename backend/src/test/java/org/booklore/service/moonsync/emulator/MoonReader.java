@@ -39,7 +39,7 @@ public interface MoonReader {
         open(book);
     }
 
-    /** Leaves the open book for another app and comes back, as a dictionary pop-up does: syncs up, then down. */
+    /** Leaves the open book for another app and comes back, as a dictionary opened by a long-press does: syncs up, then down. */
     void pauseAndResume();
 
     /** Goes to the page's chapter through the chapter list, then turns pages until the page shows. */
@@ -56,7 +56,7 @@ public interface MoonReader {
 
     void deleteHighlight(MoonPassage passage, DeleteWay way);
 
-    /** Adds a bookmark at the current page. */
+    /** Adds a bookmark at the current page, from the Bookmarks panel. */
     void addBookmark(String name);
 
     /** Renames the bookmark. */

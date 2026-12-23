@@ -261,7 +261,7 @@ class EmulatedMoonReaderTest {
             assertThat(po(BOOK)).isEqualTo(PHONE + "*2@0#1368:0.9%");
         }
 
-        /** The rule above doesn't depend on the line spacing. */
+        /** Assumed, not seen: the rule above doesn't depend on the line spacing, as no line has been read from the screen yet. */
         @Test
         void withLargeLineSpacingTurningBackAChapterStillSavesItsStart() {
             moon.changeSettings(MoonSettings.likeThePhone().withLargeLineSpacing(true));
@@ -462,18 +462,28 @@ class EmulatedMoonReaderTest {
                     .containsExactly(tuple("mine", "", 1996532479));
         }
 
-        /** {@code ActivityTxt.createBookmark} removes the bookmark already there instead of adding another. */
+        /** {@code PrefChapters.createBookmarkAndExit}, {@code ActivityTxt.createBookmark} (10.6 bytecode; jadx garbles it). */
         @Test
-        void bookmarkingABookmarkedPageRemovesTheBookmark() {
+        void bookmarkingABookmarkedPageReplacesTheBookmark() {
             moon.open(BOOK);
             moon.addBookmark("one");
             moon.addBookmark("two");
             moon.close();
 
-            assertThat(records(BOOK)).singleElement().satisfies(record -> {
-                assertThat(record.isDeleted()).isTrue();
-                assertThat(record.bookmark()).isEqualTo("one");
-            });
+            assertThat(records(BOOK)).extracting(MoonAnnotationRecord::bookmark, MoonAnnotationRecord::isDeleted)
+                    .containsExactly(tuple("two", false), tuple("one", true));
+        }
+
+        /** {@code BookDb.importNotesFromText}: the record of the old bookmark matches any bookmark at its position. */
+        @Test
+        void aReplacedBookmarkIsLostOnTheNextSyncDown() {
+            moon.open(BOOK);
+            moon.addBookmark("one");
+            moon.addBookmark("two");
+            moon.pauseAndResume();
+
+            assertThat(moon.bookmarks()).isEmpty();
+            assertThat(records(BOOK)).extracting(MoonAnnotationRecord::bookmark).containsExactly("two", "one");
         }
 
         /** {@code Sync.uploadCloudNoteFile} checks {@code A.hasNewNoteForUpload}; device: only after a note change. */

@@ -28,20 +28,26 @@ import static java.nio.charset.StandardCharsets.UTF_8;
 
 /**
  * A test double of Moon+ Reader's cloud sync. Each rule names the class and method of the decompiled Moon+ 10.8 it
- * comes from (10.6 is the same), or the device run that showed it; {@code EmulatedMoonReaderTest}
- * has a test per rule. None of Moon+'s code is here.
+ * comes from (10.6 is the same), or the device run that showed it; {@code EmulatedMoonReaderTest} has a test per rule.
+ * None of Moon+'s code is here.
  *
- * <p>Simplifications: uploads and downloads finish at once and never fail, a file deleted from the folder is gone at once
- * (Moon+ remembers Drive's file ids for up to 10 minutes), the app is never paused within 1.5 seconds
- * of resuming (Moon+ then skips the upload), and pages have no layout. So jumping to a position shows a page that starts
- * exactly there, where Moon+ shows the line it is in; and the chapter start saved on turning back into a chapter has
- * the percent of the page shown, where Moon+ writes the chapter start's. With page numbers for the whole book on, Moon+
- * writes an EPUB's percent rounded to a whole number; that setting isn't emulated.
- *
- * <p>The emulator doesn't know the book's length either: after taking a cloud position it keeps the percent that came
- * with it, where Moon+ works out its own on the next save. Where that matters, read to the page with its real percent
- * after answering. And it asks once at a time, where Moon+ puts a second question on top of the first when another
- * position arrives meanwhile.
+ * <p>Simplifications:
+ * <ul>
+ * <li>Uploads and downloads finish at once and never fail. A file deleted from the folder is gone at once, where Moon+
+ *     remembers its Drive id until it hasn't used it for 10 minutes.
+ * <li>The app is never paused within 1.5 seconds of resuming (Moon+ then skips the upload) or of a tap on the text
+ *     selection's buttons (Moon+ then skips the upload and the next download).
+ * <li>Pages have no layout. Jumping to a position shows a page that starts exactly there, where Moon+ shows the line it
+ *     is in.
+ * <li>The book's length isn't known, so a percent is only as good as the page it came with. After taking a cloud
+ *     position the emulator keeps the cloud's percent, where Moon+ works out its own on the next save; where that
+ *     matters, read to the page with its real percent after answering. The chapter start saved on turning back into a
+ *     chapter has the percent of the page shown, where Moon+ writes the chapter start's.
+ * <li>With page numbers for the whole book on, Moon+ writes an EPUB's percent rounded to a whole number. That setting
+ *     isn't emulated.
+ * <li>It asks once at a time, where Moon+ puts a second question on top of the first when another position arrives
+ *     meanwhile.
+ * </ul>
  */
 public final class EmulatedMoonReader implements MoonReader {
 
@@ -198,17 +204,17 @@ public final class EmulatedMoonReader implements MoonReader {
         notesChanged = true;
     }
 
-    /** {@code ActivityTxt.createBookmark}: on a page that has a bookmark, removes that one instead. */
+    /**
+     * {@code PrefChapters.createBookmarkAndExit}, {@code ActivityTxt.createBookmark}: replaces the page's bookmark if it has
+     * one. (Moon+'s shortcuts for a bookmark without a name only remove it.)
+     */
     @Override
     public void addBookmark(String name) {
         MoonBook open = requireNotesBook();
         long position = savedOffset(page);
-        Optional<MoonNote> existing = notes.bookmarks().stream().filter(note -> note.isAt(page.chapter(), page.split(), position)).findFirst();
-        if (existing.isPresent()) {
-            notes.removeBookmark(existing.get());
-        } else {
-            notes.addBookmark(MoonNote.bookmark(open, page.chapter(), page.split(), position, 0, clock.millis(), name));
-        }
+        notes.bookmarks().stream().filter(note -> note.isAt(page.chapter(), page.split(), position)).findFirst()
+                .ifPresent(notes::removeBookmark);
+        notes.addBookmark(MoonNote.bookmark(open, page.chapter(), page.split(), position, 0, clock.millis(), name));
         notesChanged = true;
     }
 
