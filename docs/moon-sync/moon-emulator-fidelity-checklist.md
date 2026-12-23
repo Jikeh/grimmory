@@ -46,8 +46,8 @@ both do nothing, the default becomes Grimmory's own id.
 | # | Do | The emulator says | Source |
 |---|---|---|---|
 | 3a | Close, open and close without moving, within 5 minutes. | the `.po` isn't written again | `Sync.uploadCloudPositionFile`; [device] |
-| 3b | The same, more than 5 minutes after the last upload. | it **is** written again: new modified time, same content | same; not seen on a device |
-| 3c | Force-stop Moon+, open and close without moving, within 5 minutes. | it is written again | `Sync.lastUploadedText` isn't kept |
+| 3b | The same, more than 5 minutes after the last upload. | it **is** written again: new modified time, same content | same; [device, 2026-12-23] |
+| 3c | Force-stop Moon+, open and close without moving, within 5 minutes. | it is written again | `Sync.lastUploadedText` isn't kept; [device, 2026-12-23] |
 | 3d | A book with notes, more than 10 minutes after Moon+ last synced it (it remembers Drive's file ids that long): delete its `.po` in Drive, open and close without a note change. | both files are written | `Sync.dealDownloadedCloudPosition` |
 | 3e | Close at a page. Within 5 minutes, write another position, open, answer Cancel, close. | the `.po` keeps the other position | the 5-minute rule doesn't look at the cloud |
 
