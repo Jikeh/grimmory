@@ -220,6 +220,11 @@ class MoonChapterResourcesTest {
             "1200, height='10%', OWN",
             "1200, width='3em', UNKNOWN",
             "1200, height='40pt', UNKNOWN",
+            // The height counts only without a width, whatever that says.
+            "1200, width='600' height='40pt', OWN",
+            "1200, width='' height='40pt', OWN",
+            "1200, width='10%' height='40pt', SHARED",
+            "1200, height='40pt' style='width:auto', OWN",
             // The style's own size wins.
             "1200, width='10%' style='width:80%', OWN",
             "1200, width='10%' style='width:auto', OWN",
@@ -237,6 +242,16 @@ class MoonChapterResourcesTest {
     void anUnstyledImagesSizeAttributesDoNot() {
         files.put("OEBPS/text/x.png", png(1200, 1200));
         assertThat(render("", "<p>a<img src=\"x.png\" width=\"10%\"/>b</p>").text()).isEqualTo("a\n\uFFFC\nb");
+    }
+
+    /** {@code startImg}: {@code align} is a style too. The image is the second float in its line, so it isn't one. */
+    @Test
+    void anAlignedImagesSizeAttributesCountWithoutAStyle() {
+        files.put("OEBPS/text/x.png", png(1200, 1200));
+        MoonRendered rendered = render("", "<p>x</p><p><span style=\"float:left\">T</span>he "
+                + "<img src=\"x.png\" width=\"10%\" align=\"left\"/>b</p>");
+        assertThat(rendered.text()).isEqualTo("x\nTThe \uFFFCb");
+        assertThat(rendered.exactLength()).isEqualTo(rendered.text().length());
     }
 
     @Test

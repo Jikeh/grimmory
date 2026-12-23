@@ -17,8 +17,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.function.Supplier;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
 
 /**
  * What Moon+ looks up in the book while it renders one chapter: the stylesheets of the chapter's files
@@ -47,8 +45,6 @@ final class MoonChapterResources implements MoonRender.Resources {
     private static final int NARROW_PERCENT = 25;
     /** A {@code height} of so many percent of the page's width may be at most one line's, which scales the image to it. */
     private static final int LINE_HEIGHT_PERCENT = 20;
-    /** What {@code T.string2Int} reads. */
-    private static final Pattern WHOLE_NUMBER = Pattern.compile("[-0-9][0-9]*");
     /** {@code Epub.getCSS}: a {@code <style>} block of a shorter file counts only when the file has text. */
     private static final int SHORT_FILE = 1500;
     /** {@code Epub.ifHasImageOnly}: a longer chapter is never "an image only". */
@@ -133,7 +129,7 @@ final class MoonChapterResources implements MoonRender.Resources {
             return MoonRender.ImageLine.UNKNOWN; // depends on what follows it and on the line height
         }
         if (style.height() != null && !style.height().equals("auto") && !(style.height().endsWith("%")
-                && wholeNumber(style.height()) > LINE_HEIGHT_PERCENT)) {
+                && MoonCssStyle.wholeNumber(style.height()) > LINE_HEIGHT_PERCENT)) {
             return MoonRender.ImageLine.UNKNOWN;
         }
         if (style.width() != null && !style.width().equals("auto") && !style.width().endsWith("%")) {
@@ -158,7 +154,7 @@ final class MoonChapterResources implements MoonRender.Resources {
         if (width.equals("100%")) {
             return MoonRender.ImageLine.OWN;
         }
-        int percent = wholeNumber(width);
+        int percent = MoonCssStyle.wholeNumber(width);
         if (percent <= 0 || percent >= 100) {
             return bySize(pixels); // Moon+ leaves the image as it is
         }
@@ -173,16 +169,6 @@ final class MoonChapterResources implements MoonRender.Resources {
         }
         return pixels.width() < NARROW_IMAGE && !(tall && pixels.height() >= LOW_IMAGE)
                 ? MoonRender.ImageLine.SHARED : MoonRender.ImageLine.UNKNOWN;
-    }
-
-    /** {@code T.string2Int}. */
-    static int wholeNumber(String size) {
-        Matcher number = WHOLE_NUMBER.matcher(size);
-        try {
-            return number.find() ? Integer.parseInt(number.group()) : 0;
-        } catch (NumberFormatException e) { // a lone minus sign, or too long
-            return 0;
-        }
     }
 
     /** The size of the image with this file name; unknown when several have it and their sizes don't lead to the same. */

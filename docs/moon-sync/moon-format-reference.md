@@ -226,7 +226,7 @@ bytes. [decompiled `MRTextView`; readsync; device]
     `<nav>`, `</table>`, `</tr>`, `</dd>` and `</fieldset>` are unconditional; `<p>`, headings, `<table>`, `<pre>`, `<dl>`,
     `</figure>` and `</figcaption>` bring the text to a blank line (nothing is added at its start or after two breaks); those of `<div>`, lists, `<dt>`, `<blockquote>`,
     block `<span>`s and media, and the one before a `<dd>`, `<figure>` or `<figcaption>`, are still added only where
-    the text doesn't end in one. All nine land exactly under these rules too (`MoonRenderRealFixtureTest`). In 10.8 a
+    the text doesn't end in one. All nine land exactly under these rules too (`MoonRenderRealFixtureTest`). In 10.8 and 11.0 a
     paragraph with margins, padding, a border, a background or (with "indent paragraph" off) a `text-indent` would get
     one break instead of two
     (`CSS.hasParagraphProperty`), which contradicts those highlights, whose paragraphs all have margins; the text
@@ -256,14 +256,18 @@ bytes. [decompiled `MRTextView`; readsync; device]
       that of its parent `<dd id="x">`. No line of 160 real books changes; in random documents it is very rare.
   - Alignment: `<center>`, and an element with `text-align` or `align` (not an inline `<span>`, not in a table),
     ends its line; so does a `<li>` with `text-align`. [decompiled]
-  - An element whose `epub:type` contains "title" is centred and so ends its line, headings excepted. Since 11.0 not when it
-    contains "titlepage"; 10.8 centred title pages too. [decompiled `HtmlToSpannedConverter.startCSS`]
+  - An element whose `epub:type` contains "title" is centred and so ends its line (not a heading, an inline `<span>` or
+    anything in a table). Since 11.0 not when it contains "titlepage"; 10.8 centred title pages too.
+    [decompiled `HtmlToSpannedConverter.startCSS`]
   - An `<ol>` is never taken off Moon+'s stack of open elements, so an element of the same name around it can end with
     the wrong style: `<div style="display:none"><div><ol>…</ol></div>…</div>` stays visible. [decompiled]
   - An image wider than a third of the page gets a line of its own (a break before and after); a narrower one
     stays in the text. `width: 100%` counts as the parent's width when that is a percentage; other percentages count
     from 1 to 99 only, by their whole number. Since 11.0 the `width` and `height` attributes count too, for an image that
-    has a style and where that sets no size: a percentage from 1 to 99 (`width` only), `em` or `pt`. Images with `display: block`
+    has a style (any rule in the chapter's stylesheets, a `style` attribute, or `align="left|right"`) and where that sets no
+    size: a percentage from 1 to 99 (`width` only), `em` or `pt`. The height counts only without a width; since 11.0
+    any `width` attribute is one, so `<img width="600" style="height:3em">` keeps its file's size (`MoonRender` reports
+    that one as inexact). Images with `display: block`
     always get one, and so do `<audio>` and `<video>`, unless they have `alt="nobreak"` and no `display: block`. In a
     chapter that is nothing but one image (under 600 characters of HTML, at most one character of text), neither the image nor a player beside
     it gets breaks. Pride and

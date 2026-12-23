@@ -947,8 +947,8 @@ public final class MoonRender {
             return;
         }
         MoonCssStyle resolved = resources.style(tag, element, openTags, openClasses);
-        MoonCssStyle style = resolved == null ? MoonCssStyle.EMPTY
-                : resolved.withSizeAttributes(element.attr("width"), element.attr("height"));
+        boolean styled = resolved != null || FLOAT_VALUES.contains(element.attr("align")); // "align" makes a style too
+        MoonCssStyle style = styled ? orEmpty(resolved).withSizeAttributes(element) : MoonCssStyle.EMPTY;
         if (style.displays("none")) {
             return;
         }

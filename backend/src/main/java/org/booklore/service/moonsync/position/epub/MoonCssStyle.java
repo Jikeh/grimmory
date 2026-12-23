@@ -1,9 +1,11 @@
 package org.booklore.service.moonsync.position.epub;
 
+import org.jsoup.nodes.Element;
 import org.jspecify.annotations.Nullable;
 
 import java.util.List;
 import java.util.Set;
+import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
@@ -28,6 +30,8 @@ record MoonCssStyle(@Nullable String cssText, @Nullable String display, boolean 
     private static final Set<String> ALIGNMENTS = Set.of("center", "right", "end", "left", "start", "justify");
     private static final Set<String> NO_BACKGROUND = Set.of("none", "0", "0px", "transparent", "inherit", "initial");
     private static final Set<String> NO_WIDTH = Set.of("0", "0px");
+    /** What {@code T.string2Int} reads. */
+    private static final Pattern WHOLE_NUMBER = Pattern.compile("[-0-9][0-9]*");
     /** The usual colours of a border; one that is missing here only makes the border count. */
     private static final Pattern COLOR = Pattern.compile("currentcolor|transparent"
             + "|(?i:#[0-9a-f]{3}|#[0-9a-f]{6}|rgb\\(\\d{1,3},\\d{1,3},\\d{1,3}\\)"
@@ -75,18 +79,33 @@ record MoonCssStyle(@Nullable String cssText, @Nullable String display, boolean 
     }
 
     /**
-     * {@code startImg}: the size attributes of an image that has a style, where the style itself sets none. Only a width
-     * of less than 100 percent and sizes in {@code em} or {@code pt} change the image.
+     * {@code startImg}: the size attributes of an image that has a style. The style's own sizes win. The height attribute
+     * counts only when there is no width at all; one that sets no size, such as {@code 600} or {@code 100%}, is one too.
      */
-    MoonCssStyle withSizeAttributes(String widthAttribute, String heightAttribute) {
-        int percent = widthAttribute.endsWith("%") ? MoonChapterResources.wholeNumber(widthAttribute) : 0;
-        boolean widthCounts = width == null && (isFontSized(widthAttribute) || percent > 0 && percent < 100);
-        boolean heightCounts = height == null && isFontSized(heightAttribute);
-        if (!widthCounts && !heightCounts) {
+    MoonCssStyle withSizeAttributes(Element image) {
+        if (width != null) {
             return this;
         }
-        return new MoonCssStyle(cssText, display, aligned, floated, boxed, indented,
-                widthCounts ? widthAttribute : width, heightCounts ? heightAttribute : height);
+        if (image.hasAttr("width")) {
+            String attribute = image.attr("width");
+            int percent = attribute.endsWith("%") ? wholeNumber(attribute) : 0;
+            return isFontSized(attribute) || percent > 0 && percent < 100 ? withSize(attribute, height) : this;
+        }
+        return height == null && isFontSized(image.attr("height")) ? withSize(null, image.attr("height")) : this;
+    }
+
+    private MoonCssStyle withSize(@Nullable String newWidth, @Nullable String newHeight) {
+        return new MoonCssStyle(cssText, display, aligned, floated, boxed, indented, newWidth, newHeight);
+    }
+
+    /** {@code T.string2Int}. */
+    static int wholeNumber(String size) {
+        Matcher number = WHOLE_NUMBER.matcher(size);
+        try {
+            return number.find() ? Integer.parseInt(number.group()) : 0;
+        } catch (NumberFormatException e) { // a lone minus sign, or too long
+            return 0;
+        }
     }
 
     private static boolean isFontSized(String size) {
