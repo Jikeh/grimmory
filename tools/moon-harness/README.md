@@ -66,7 +66,6 @@ and so does a comparison with no cases (e.g. a samples override holding no match
 | `epub-parser-parity` | `new JSDOM(html)` (the bridge's parser) and `walk.js`, via `reference/harness/tree_signature.js` | `MoonHtml` (jsoup, normalized) and `ChapterText` | per spine file: a digest of the element and text-node sequence (`tree_signature.js` defines it), element and text-node counts, the walk's text length and digest |
 | `epub-chapter-map` | `EpubNcxCache` | `MoonChapterMap` | every chapter index, with and without the single-chunk guard; reverse lookups at 0 and around each anchor |
 | `epub-moon-render` | the bridge's `describeMoonSplitMap`, `renderMoonChunk`, `mapSourceOffsetToMoonOffset`, `mapMoonOffsetToSourceOffset` | `MoonSplit.readsyncSplitMap`, `MoonRender` with `Rules.READSYNC` | per spine file: the split map (raw and plain chunk bounds, part labels); per chunk, in four render modes (trimming on/off × indent on/off): the rendered text's length and digest, sampled plain → rendered and rendered → plain offsets |
-
 | `epub-cfi` | the bridge's `generatePointCfi`, `generateRangeCfi`, `resolveCfi` (`lib/cfi.js`), via `reference/harness/cfi_samples.js` | `ChapterCfi`, `EpubCfi` | per spine file, at sampled offsets: the CFI of each and of each range between two neighbours, and the offsets each side reads its own CFIs back as |
 
 `epub-cfi` compares both on the tree readsync uses, an HTML parser's. Grimmory's reader parses most files as XML, so
@@ -103,11 +102,10 @@ device are never "fixed" to match readsync. The comparison declares them and the
 - **CFIs with an id several elements have**: readsync's CFI library goes to the first of them, whatever the step's
   number, so it reads its own CFIs back as another place. Java takes the element at the step's number. It also
   miscounts in a text that the tree has in two pieces (character references moved out of a table). Only offsets read
-  back are exempt: a point's in a file with such ids, a range's only where Java gives the offset the CFI was made for
-  and readsync doesn't.
+  back are exempt, and only where Java's is right: for a range, the one the CFI was made for; for a point, not before it.
 - **A point in the blank at the end of a file**: Java goes back to the last character shown. Grimmory's reader finds
   nothing to scroll to in readsync's CFI and opens the file at its start. Exempt from the last character on, in files
-  that end in a blank.
+  that end in a blank, if Java's CFI leads right behind that character.
 - **Not sampled, because readsync never makes them** (`ChapterCfiTest` covers them): a step to an element without an
   offset, which Grimmory's reader writes, is the first text in or after it (readsync: the start or end of the file); an
   offset past the end of a text, or a step to nothing, is unresolvable (readsync: some place before it, or an error); a

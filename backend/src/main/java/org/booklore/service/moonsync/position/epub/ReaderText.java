@@ -9,9 +9,6 @@ import java.util.List;
 /**
  * A spine file as Grimmory's reader (foliate) has it: the tree that the CFIs it reads and writes count in.
  *
- * @param text    that tree and its text
- * @param written the same text and where it is written in the file
- *
  * <p>The reader gives a file whose media type is {@code application/xhtml+xml} to the browser's XML parser, and only
  * one that this can't read ({@link WellFormedXhtml}) to its HTML parser ({@code epub.js}, {@code loadReplaced}). The two
  * parsers build different trees of the same file where it writes {@code <a id="x"/>}, leaves out a {@code <tbody>} or
@@ -21,8 +18,13 @@ import java.util.List;
  * <p>{@link #written} says where in the file each stretch of the text is, which is how {@link MoonChapterText} finds the
  * text of a Moon+ chapter in it: text that only one of the trees has, or that comes in another order there, doesn't
  * shift the rest.
+ *
+ * @param text    that tree and its text
+ * @param written the same text and where it is written in the file
+ * @param exact   false when the reader has other text somewhere in the file ({@link WellFormedXhtml}), so that a place
+ *                can be some characters off
  */
-record ReaderText(ChapterText text, WrittenText written) {
+record ReaderText(ChapterText text, WrittenText written, boolean exact) {
 
     private static final String XHTML = "application/xhtml+xml";
     private static final String BYTE_ORDER_MARK = "\uFEFF";
@@ -36,15 +38,18 @@ record ReaderText(ChapterText text, WrittenText written) {
         String html = content.substring(dropped);
         ChapterText text;
         List<MoonHtml.TextRun> runs;
-        if (XHTML.equals(mediaType) && WellFormedXhtml.isWellFormed(html)) {
-            text = ChapterText.of(Parser.xmlParser().setTrackPosition(true).parseInput(MoonHtml.normalizeNewlines(html), ""));
+        WellFormedXhtml.Reading reading = XHTML.equals(mediaType) ? WellFormedXhtml.read(html) : WellFormedXhtml.Reading.HTML;
+        if (reading != WellFormedXhtml.Reading.HTML) {
+            text = ChapterText.of(Parser.xmlParser().setTrackPosition(true).setMaxDepth(Integer.MAX_VALUE)
+                    .parseInput(MoonHtml.normalizeNewlines(html), ""));
             runs = text.segments().stream().map(ReaderText::run).toList();
         } else {
             text = ChapterText.of(html);
             runs = MoonHtml.textRuns(html);
         }
         return new ReaderText(text, new WrittenText(content, runs.stream()
-                .map(run -> run.start() < 0 ? run : new MoonHtml.TextRun(run.start() + dropped, run.end() + dropped, run.text())).toList()));
+                .map(run -> run.start() < 0 ? run : new MoonHtml.TextRun(run.start() + dropped, run.end() + dropped, run.text())).toList()),
+                reading != WellFormedXhtml.Reading.XML_WITH_OTHER_TEXT);
     }
 
     private static MoonHtml.TextRun run(ChapterText.Segment segment) {

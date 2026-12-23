@@ -33,8 +33,8 @@ public record EpubCfi(List<Step> spine, List<Step> start, List<Step> end, boolea
     }
 
     private static final Pattern WHOLE = Pattern.compile("epubcfi\\((.*)\\)", Pattern.DOTALL);
-    /** An assertion's content: any character but {@code ]}, or an escaped one. */
-    private static final String ASSERTION = "\\[((?:\\^.|[^]^])*)]";
+    /** An assertion's content: any character but {@code ]}, or an escaped one. Possessive, or a long one overflows the stack. */
+    private static final String ASSERTION = "\\[((?:\\^.|[^]^])*+)]";
     /** A step: its number, id, and what follows the slash's part (offsets and their assertion). */
     private static final Pattern STEP = Pattern.compile(
             "/(\\d{1,9})(?:" + ASSERTION + ")?(?::(\\d{1,9}))?(?:~[\\d.]+)?(?:@[\\d.]+:[\\d.]+)?(?:" + ASSERTION + ")?",
@@ -98,8 +98,18 @@ public record EpubCfi(List<Step> spine, List<Step> start, List<Step> end, boolea
         return text.replaceAll("(?s)\\^(.)", "$1");
     }
 
+    /**
+     * The CFI of a place in a spine file.
+     *
+     * @param spineSteps {@link EpubPackage#spineCfi}
+     * @param steps      {@link ChapterCfi#point} or {@link ChapterCfi#range}
+     */
+    public static String write(String spineSteps, String steps) {
+        return "epubcfi(" + spineSteps + "!" + steps + ")";
+    }
+
     /** An id as an assertion writes it. */
     public static String escape(String id) {
-        return id.replaceAll("[\\[\\]^,();]", "^$0");
+        return id.replaceAll("[\\[\\]^,();=]", "^$0");
     }
 }

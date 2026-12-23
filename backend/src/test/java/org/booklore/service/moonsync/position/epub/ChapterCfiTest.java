@@ -96,6 +96,17 @@ class ChapterCfiTest {
 
     // ---- index.test.js ----
 
+    /** Adapted: readsync only asks for some numbers, whatever they are, for steps this file doesn't have. */
+    @Test
+    void resolveCfiHandlesARealBoundaryRangeOfAnotherFile() {
+        String html = "<body><p>one</p><p>two</p></body>";
+        assertThat(resolve(html, "/4,/308,/370/1:117")).isNull();
+        assertThat(resolveEnd(html, "/4,/308,/370/1:117")).isNull();
+        String whole = "<body>" + "<p>x</p>".repeat(184) + "<p>" + "y".repeat(200) + "</p></body>";
+        assertThat(resolve(whole, "/4,/308,/370/1:117")).isEqualTo(153);
+        assertThat(resolveEnd(whole, "/4,/308,/370/1:117")).isEqualTo(184 + 117);
+    }
+
     @Test
     void generateRangeThenResolveRoundTrips() {
         String html = "<body><p>Hello world.</p></body>";

@@ -6,7 +6,6 @@ import org.booklore.service.moonsync.position.epub.MoonCfiConverter.ReaderPositi
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.NullAndEmptySource;
 import org.junit.jupiter.params.provider.ValueSource;
 import tools.jackson.databind.JsonNode;
@@ -15,9 +14,7 @@ import tools.jackson.databind.json.JsonMapper;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.util.ArrayList;
 import java.util.LinkedHashMap;
-import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
@@ -156,6 +153,8 @@ class MoonCfiConverterTest {
             for (String text = pair.get("moon_text").asString(); text.startsWith("<BR>"); text = text.substring(4)) {
                 shown++;
             }
+            assertThat(EpubCfi.parse(converter.toCfi(chapter, split, start).orElseThrow().cfi()).orElseThrow().start())
+                    .isEqualTo(EpubCfi.parse(cfi).orElseThrow().start());
             MoonRange range = converter.toMoon(cfi).orElseThrow();
             assertThat(range.start()).as(cfi).isEqualTo(new MoonPoint(chapter, split, shown, false));
             assertThat(converter.toMoon(converter.toCfi(chapter, split, start).orElseThrow().cfi()).orElseThrow().start())
@@ -239,14 +238,10 @@ class MoonCfiConverterTest {
         assertThat(helloWorld().toMoon(cfi)).isEmpty();
     }
 
-    /** Moon+ shows the book's text another way than this library knows: nothing is guessed. */
-    @ParameterizedTest
-    @CsvSource({"0", "1"})
-    void aFileWithoutTextIsUnresolvable(int chapter) {
-        MoonCfiConverter converter = book(new LinkedHashMap<>(Map.of("a.xhtml", page("<img src=\"a.png\"/>"))));
-        assertThat(converter.toCfi(chapter, 0, 0)).isEmpty();
-        List<MoonRange> found = new ArrayList<>();
-        converter.toMoon("epubcfi(/6/2!/4/2)").ifPresent(found::add);
-        assertThat(found).allMatch(range -> range.start().chapter() == 0);
+    @Test
+    void aPictureInAFileWithoutTextHasNoCfiButIsFoundByOne() {
+        MoonCfiConverter converter = book(Map.of("a.xhtml", page("<img src=\"a.png\"/>")));
+        assertThat(converter.toCfi(0, 0, 0)).isEmpty();
+        assertThat(converter.toMoon("epubcfi(/6/2!/4/2)")).contains(at(0, 0, 0));
     }
 }

@@ -52,8 +52,9 @@ final class EpubCfiComparison implements HarnessComparison {
      * Three things readsync has wrong. It leaves a point in the blank at the end of a file there, where Java goes back to
      * the last character shown. Its CFI library goes to the first element with a step's id, whatever the step's number,
      * so in a file that gives several elements the same one it reads its own CFIs back as another place; and it
-     * miscounts in a text that the tree has in two pieces. What a range should be read back as is known, so there only an
-     * answer that Java has right and readsync hasn't is left out.
+     * miscounts in a text that the tree has in two pieces. Only an answer that Java has right is left out: what a range,
+     * or a point in the blank at the end, should be read back as is known; another point can't be read back before the
+     * place it was made for, and its CFI is compared.
      */
     @Override
     public Map<String, String> ignoredFields(HarnessInput input, JsonNode reference, JsonNode java) {
@@ -62,24 +63,27 @@ final class EpubCfiComparison implements HarnessComparison {
         for (int file = 0; file < files.size(); file++) {
             JsonNode theirs = files.get(file);
             String at = "/files/" + file;
-            ignorePoints(ignored, theirs, at + "/points/");
-            ignoreRanges(ignored, theirs, java.path("files").path(file).path("ranges"), at + "/ranges/");
+            JsonNode ours = java.path("files").path(file);
+            ignorePoints(ignored, theirs, ours.path("points"), at + "/points/");
+            ignoreRanges(ignored, theirs, ours.path("ranges"), at + "/ranges/");
         }
         return ignored;
     }
 
-    private static void ignorePoints(Map<String, String> ignored, JsonNode file, String at) {
+    private static void ignorePoints(Map<String, String> ignored, JsonNode file, JsonNode ours, String at) {
         int shownLength = file.path("shownLength").asInt(0);
         boolean blankEnd = shownLength > 0 && shownLength < file.path("length").asInt(0);
         JsonNode points = file.path("points");
         for (int i = 0; i < points.size(); i++) {
+            int offset = Math.min(points.get(i).get(0).asInt(), file.path("length").asInt(0));
             String cfi = points.get(i).get(1).asString("");
+            int readBack = ours.path(i).path(2).asInt(-1);
             for (JsonNode id : file.path("duplicateIds")) {
-                if (cfi.contains("[" + EpubCfi.escape(id.asString()) + "]")) {
+                if (readBack >= offset && cfi.contains("[" + EpubCfi.escape(id.asString()) + "]")) {
                     ignored.put(at + i + "/2", "several elements have the same id");
                 }
             }
-            if (blankEnd && points.get(i).get(0).asInt() >= shownLength) {
+            if (blankEnd && offset >= shownLength && readBack == shownLength) {
                 ignored.put(at + i + "/1", "a point in the blank at the end of the file");
                 ignored.put(at + i + "/2", "a point in the blank at the end of the file");
             }
@@ -112,20 +116,23 @@ final class EpubCfiComparison implements HarnessComparison {
         file.put("shownLength", shownLength(text));
         Set<String> ids = new HashSet<>();
         Set<String> duplicates = new TreeSet<>();
-        text.document().getElementsByAttribute("id").eachAttr("id")
-                .forEach(id -> (id.isEmpty() || ids.add(id) ? ids : duplicates).add(id));
+        for (String id : text.document().getElementsByAttribute("id").eachAttr("id")) {
+            if (!id.isEmpty() && !ids.add(id)) {
+                duplicates.add(id);
+            }
+        }
         ArrayNode duplicateIds = file.putArray("duplicateIds");
         duplicates.forEach(duplicateIds::add);
         List<Integer> offsets = EpubMoonRenderComparison.samples(text.length());
         ArrayNode points = file.putArray("points");
         for (int offset : offsets) {
-            Optional<String> cfi = cfis.point(offset).map(steps -> "epubcfi(" + spineCfi + "!" + steps + ")");
+            Optional<String> cfi = cfis.point(offset).map(steps -> EpubCfi.write(spineCfi, steps));
             points.addArray().add(offset).add(cfi.orElse(null))
                     .add(cfi.flatMap(EpubCfi::parse).flatMap(parsed -> cfis.offset(parsed.start())).orElse(null));
         }
         ArrayNode ranges = file.putArray("ranges");
         for (int i = 1; i < offsets.size(); i++) {
-            Optional<String> cfi = cfis.range(offsets.get(i - 1), offsets.get(i)).map(steps -> "epubcfi(" + spineCfi + "!" + steps + ")");
+            Optional<String> cfi = cfis.range(offsets.get(i - 1), offsets.get(i)).map(steps -> EpubCfi.write(spineCfi, steps));
             Optional<EpubCfi> parsed = cfi.flatMap(EpubCfi::parse);
             ranges.addArray().add(offsets.get(i - 1)).add(offsets.get(i)).add(cfi.orElse(null))
                     .add(parsed.flatMap(range -> cfis.offset(range.start())).orElse(null))

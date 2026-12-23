@@ -83,7 +83,6 @@ public final class EpubPackage {
     private final Path file;
     private final String opfDir;
     private final List<SpineItem> spine;
-    private final List<String> spineHrefs;
     private final @Nullable List<NavPoint> navPoints;
     private final boolean moonNavDocument;
     private final List<String> entryNames;
@@ -102,7 +101,6 @@ public final class EpubPackage {
         this.file = file;
         this.opfDir = opfDir;
         this.spine = spine;
-        this.spineHrefs = spine.stream().map(SpineItem::href).toList();
         this.navPoints = navPoints;
         this.moonNavDocument = moonNavDocument;
         this.entryNames = entryNames;
@@ -150,21 +148,25 @@ public final class EpubPackage {
 
     /** Spine items in reading order, as manifest hrefs (relative to {@link #opfDir()}). */
     public List<String> spineHrefs() {
-        return spineHrefs;
+        return spine.stream().map(SpineItem::href).toList();
     }
 
     public int spineLength() {
-        return spineHrefs.size();
+        return spine.size();
     }
 
     /**
      * @throws EpubContentException when {@code spineIndex} is out of range
      */
     public String spineHref(int spineIndex) {
-        if (spineIndex < 0 || spineIndex >= spineHrefs.size()) {
-            throw new EpubContentException("spine index " + spineIndex + " out of range (spine has " + spineHrefs.size() + " items)");
+        return spineItem(spineIndex).href();
+    }
+
+    private SpineItem spineItem(int spineIndex) {
+        if (spineIndex < 0 || spineIndex >= spine.size()) {
+            throw new EpubContentException("spine index " + spineIndex + " out of range (spine has " + spine.size() + " items)");
         }
-        return spineHrefs.get(spineIndex);
+        return spine.get(spineIndex);
     }
 
     /**
@@ -177,8 +179,7 @@ public final class EpubPackage {
 
     /** The spine item's media type as the manifest gives it, if it does. */
     Optional<String> spineMediaType(int spineIndex) {
-        spineHref(spineIndex);
-        return Optional.ofNullable(spine.get(spineIndex).mediaType());
+        return Optional.ofNullable(spineItem(spineIndex).mediaType());
     }
 
     /**
@@ -186,8 +187,7 @@ public final class EpubPackage {
      * it is: {@code <spine>} is its third element in a regular one.
      */
     public String spineCfi(int spineIndex) {
-        spineHref(spineIndex);
-        return spine.get(spineIndex).cfi();
+        return spineItem(spineIndex).cfi();
     }
 
     /**
@@ -543,8 +543,8 @@ public final class EpubPackage {
     /** The spine index of an NCX href (fragment already removed), comparing both sides percent-decoded. */
     public OptionalInt ncxSpineIndex(String href) {
         String decoded = percentDecode(href);
-        for (int i = 0; i < spineHrefs.size(); i++) {
-            if (percentDecode(spineHrefs.get(i)).equals(decoded)) {
+        for (int i = 0; i < spine.size(); i++) {
+            if (percentDecode(spine.get(i).href()).equals(decoded)) {
                 return OptionalInt.of(i);
             }
         }

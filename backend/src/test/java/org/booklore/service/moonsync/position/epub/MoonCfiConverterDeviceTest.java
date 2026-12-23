@@ -10,6 +10,7 @@ import tools.jackson.databind.JsonNode;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
 import java.util.stream.IntStream;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -18,12 +19,18 @@ import static org.assertj.core.api.Assumptions.assumeThat;
 /**
  * Every position captured on a real phone (ticket 00b's fixtures) as a CFI of Grimmory's reader: it leads to the text
  * Moon+ showed there, in the tree the reader has ({@link ReaderCaptureTest} checks that tree against the reader), and
- * back to the same Moon+ position. Books that aren't committed run when {@code MOON_LOCAL_BOOKS} holds them.
+ * back to the same Moon+ position, except for the few in {@link #ONLY_NEAR}. Books that aren't committed run when {@code MOON_LOCAL_BOOKS} holds them.
  */
 class MoonCfiConverterDeviceTest {
 
     private record Position(String id, int chapter, int split, int offset, String text) {
     }
+
+    /**
+     * Past a table that Moon+ pads to the width of its font's text, which isn't known: the CFI leads near the place, says
+     * so, and doesn't come back to it.
+     */
+    private static final Set<String> ONLY_NEAR = Set.of("po-xv-chunk2-last-page", "U6", "U7", "po-end-of-book");
 
     @ParameterizedTest
     @ValueSource(strings = {"pride-and-prejudice", "ulysses", "pinocchio"})
@@ -33,7 +40,10 @@ class MoonCfiConverterDeviceTest {
         List<Position> positions = positions(device.fixture);
         for (Position position : positions) {
             String problem = device.problemWith(position);
-            if (problem != null) {
+            boolean near = ONLY_NEAR.contains(position.id()) && !device.isExact(position);
+            if (near && problem == null) {
+                failures.add(position.id() + ": now converts");
+            } else if (!near && problem != null) {
                 failures.add(position.id() + ": " + problem);
             }
         }
@@ -87,6 +97,10 @@ class MoonCfiConverterDeviceTest {
             return new Device(fixture, EpubPackage.read(book));
         }
 
+        boolean isExact(Position position) {
+            return converter.toCfi(position.chapter(), position.split(), position.offset()).orElseThrow().exact();
+        }
+
         String problemWith(Position position) {
             ReaderPosition reader = converter.toCfi(position.chapter(), position.split(), position.offset()).orElse(null);
             if (reader == null) {
@@ -97,9 +111,6 @@ class MoonCfiConverterDeviceTest {
             boolean exact = position.offset() <= moon.exactLength();
             if (reader.exact() != exact) {
                 return reader + ", but exact is " + exact;
-            }
-            if (!exact) {
-                return null; // past a table Moon+ pads to its font's widths: the place is only near
             }
             String text = textAt(reader);
             // Moon+'s own text from there on: what the probe or the page starts with.
@@ -112,7 +123,7 @@ class MoonCfiConverterDeviceTest {
             MoonPoint back = converter.toMoon(reader.cfi(), position.chapter()).map(MoonCfiConverter.MoonRange::start).orElse(null);
             // A CFI starts on a character a reader shows, so a line break or blank at the position is passed over.
             int offset = position.offset() + (int) IntStream.range(0, shown.length()).takeWhile(i -> isBlank(shown.charAt(i))).count();
-            MoonPoint there = new MoonPoint(position.chapter(), position.split(), offset, true);
+            MoonPoint there = new MoonPoint(position.chapter(), position.split(), offset, exact);
             return there.equals(back) ? null : reader.cfi() + " is " + back + ", not " + there;
         }
 

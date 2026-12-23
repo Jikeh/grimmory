@@ -7,6 +7,8 @@ import org.junit.jupiter.params.provider.ValueSource;
 
 import java.nio.file.Path;
 import java.util.Map;
+import java.util.stream.Collectors;
+import java.util.stream.IntStream;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -39,6 +41,11 @@ class ReaderTextTest {
         String cfi = converter.toCfi(0, 0, offset).orElseThrow().cfi();
         assertThat(converter.toMoon(cfi).orElseThrow().start().offset()).as("%s back in Moon+'s text", cfi).isEqualTo(offset);
         return cfi.substring("epubcfi(/6/2!".length(), cfi.length() - 1);
+    }
+
+    private MoonCfiConverter converter(String html, String mediaType) {
+        String opf = TestEpubs.opf(false, "a.xhtml").replace("application/xhtml+xml", mediaType);
+        return new MoonCfiConverter(EpubPackage.read(TestEpubs.epub(dir, opf, null, Map.of("a.xhtml", html))), MoonRenderMode.DEFAULT);
     }
 
     @Test
@@ -116,7 +123,66 @@ class ReaderTextTest {
             "<!DOCTYPE html PUBLIC \"-//W3C//DTD XHTML 1.1//EN\" \"http://www.w3.org/TR/xhtml11/DTD/xhtml11.dtd\"><html xmlns=\"x\"><body>&nbsp;</body></html>",
             "<!DOCTYPE html [<!ENTITY nbsp \"&#160;\">]><html xmlns=\"x\"><body>&nbsp;</body></html>"})
     void whatABrowserReadsAsXml(String html) {
-        assertThat(WellFormedXhtml.isWellFormed(html)).isTrue();
+        assertThat(WellFormedXhtml.read(html)).isEqualTo(WellFormedXhtml.Reading.XML);
+    }
+
+    /** The JDK's parser has limits of its own, which would make these HTML. */
+    @Test
+    void aLargeFileIsStillXml() {
+        assertThat(WellFormedXhtml.read(titled("<div>".repeat(3000) + "a" + "</div>".repeat(3000)))).isEqualTo(WellFormedXhtml.Reading.XML);
+        assertThat(WellFormedXhtml.read("<!DOCTYPE html [<!ENTITY nbsp \"&#160;\">]>" + titled("a&nbsp;".repeat(150_000))))
+                .isEqualTo(WellFormedXhtml.Reading.XML);
+        String attributes = IntStream.range(0, 300).mapToObj(" a%d=\"\""::formatted).collect(Collectors.joining());
+        assertThat(WellFormedXhtml.read(titled("<p" + attributes + ">a</p>"))).isEqualTo(WellFormedXhtml.Reading.XML);
+    }
+
+    @Test
+    void deeplyNestedElementsStayWhereTheyAre() {
+        ChapterText text = ReaderText.of(titled("<b>".repeat(3000) + "a<i/>b" + "</b>".repeat(3000)), XHTML).text();
+        assertThat(new ChapterCfi(text).point(1)).contains("/4" + "/2".repeat(3000) + "/3:0");
+    }
+
+    @Test
+    void entitiesThatExpandWithoutEndAreGivenUpOn() {
+        StringBuilder entities = new StringBuilder("<!ENTITY e0 \"ha\">");
+        for (int i = 1; i < 40; i++) {
+            entities.append("<!ENTITY e%d \"&e%d;&e%d;\">".formatted(i, i - 1, i - 1));
+        }
+        assertThat(WellFormedXhtml.read("<!DOCTYPE html [" + entities + "]>" + titled("&e39;"))).isEqualTo(WellFormedXhtml.Reading.HTML);
+    }
+
+    /** What Chromium does with each, seen with {@code tools/reader-cfi}: it drops the name, or puts other text there. */
+    @ParameterizedTest
+    @ValueSource(strings = {
+            "<!DOCTYPE html PUBLIC \"-//W3C//DTD HTML 4.01//EN\" \"http://www.w3.org/TR/html4/strict.dtd\">|&nbsp;",
+            "<!DOCTYPE html SYSTEM \"about:legacy-compat\">|&nbsp;",
+            STRICT + "|&undefined;",
+            "<!DOCTYPE html [<!ENTITY corp \"Some Corp\">]>|&corp;",
+            "<!DOCTYPE html [<!ENTITY nbsp \"__\">]>|&nbsp;"})
+    void aFileWithEntitiesTheReaderHasOtherTextForIsNotExact(String html) {
+        String[] parts = html.split("\\|");
+        String file = parts[0] + titled("<p>one" + parts[1] + "</p><p>two</p>");
+        assertThat(WellFormedXhtml.read(file)).isEqualTo(WellFormedXhtml.Reading.XML_WITH_OTHER_TEXT);
+        MoonCfiConverter converter = converter(file, XHTML);
+        MoonCfiConverter.ReaderPosition position = converter.toCfi(0, 0, 0).orElseThrow();
+        assertThat(position.exact()).isFalse();
+        assertThat(converter.toMoon(position.cfi()).orElseThrow().start().exact()).isFalse();
+    }
+
+    @Test
+    void aStandaloneFileHasOnlyTheNamesTheBrowserKnowsByItsDocumentType() {
+        String standalone = "<?xml version=\"1.0\" encoding=\"utf-8\" standalone=\"yes\"?>";
+        assertThat(WellFormedXhtml.read(standalone + STRICT + titled("a&nbsp;b"))).isEqualTo(WellFormedXhtml.Reading.XML);
+        assertThat(WellFormedXhtml.read(standalone + STRICT + titled("a&undefined;b"))).isEqualTo(WellFormedXhtml.Reading.HTML);
+        assertThat(WellFormedXhtml.read(standalone + "<!DOCTYPE html SYSTEM \"x.dtd\">" + titled("a&nbsp;b"))).isEqualTo(WellFormedXhtml.Reading.HTML);
+    }
+
+    /** The reader's tree of an SVG file has no body to count from. */
+    @Test
+    void aPlaceInAnSvgFileIsUnresolvable() {
+        MoonCfiConverter converter = converter("<svg xmlns=\"http://www.w3.org/2000/svg\"><text>one two</text></svg>", "image/svg+xml");
+        assertThat(converter.toCfi(0, 0, 1)).isEmpty();
+        assertThat(converter.toMoon("epubcfi(/6/2!/4/2/1:1)")).isEmpty();
     }
 
     @ParameterizedTest
@@ -129,6 +195,6 @@ class ReaderTextTest {
             "<html xmlns=\"x\"><body><p a=\"1\" a=\"2\"/></body></html>",
             " <?xml version=\"1.0\"?><html xmlns=\"x\"/>"})
     void whatABrowserGivesUpOn(String html) {
-        assertThat(WellFormedXhtml.isWellFormed(html)).isFalse();
+        assertThat(WellFormedXhtml.read(html)).isEqualTo(WellFormedXhtml.Reading.HTML);
     }
 }

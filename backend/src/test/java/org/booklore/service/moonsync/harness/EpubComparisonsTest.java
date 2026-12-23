@@ -140,12 +140,15 @@ class EpubComparisonsTest {
     void ofTheCfisOnlyWhatReadsyncHasWrongIsLeftOut() {
         JsonNode reference = JSON.readTree("""
                 {"files": [{"length": 9, "shownLength": 7, "duplicateIds": ["a"],
-                  "points": [[1, "epubcfi(/6/2!/4[a]/1:1)", 0], [6, "epubcfi(/6/2!/4/1:6)", 6], [7, "epubcfi(/6/2!/4/3:0)", 7]],
+                  "points": [[1, "epubcfi(/6/2!/4[a]/1:1)", 0], [2, "epubcfi(/6/2!/4[a]/1:2)", 0], [6, "epubcfi(/6/2!/4/1:6)", 6],
+                             [7, "epubcfi(/6/2!/4/3:0)", 7], [8, "epubcfi(/6/2!/4/3:1)", 8]],
                   "ranges": [[1, 6, "x", 0, 6], [6, 14, "x", 5, 8]]}]}""");
         JsonNode java = JSON.readTree("""
-                {"files": [{"ranges": [[1, 6, "x", 1, 5], [6, 14, "x", 4, 9]]}]}""");
+                {"files": [{"points": [[1, "epubcfi(/6/2!/4[a]/1:1)", 1], [2, "epubcfi(/6/2!/4[a]/1:2)", 1], [6, "epubcfi(/6/2!/4/1:6)", 0],
+                             [7, "epubcfi(/6/2!/4/1:7)", 7], [8, "epubcfi(/6/2!/4/1:1)", 1]],
+                  "ranges": [[1, 6, "x", 1, 5], [6, 14, "x", 4, 9]]}]}""");
         assertThat(new EpubCfiComparison().ignoredFields(edgeCases(), reference, java)).containsOnlyKeys(
-                "/files/0/points/0/2", "/files/0/points/2/1", "/files/0/points/2/2", "/files/0/ranges/0/3", "/files/0/ranges/1/4");
+                "/files/0/points/0/2", "/files/0/points/3/1", "/files/0/points/3/2", "/files/0/ranges/0/3", "/files/0/ranges/1/4");
     }
 
     @Test

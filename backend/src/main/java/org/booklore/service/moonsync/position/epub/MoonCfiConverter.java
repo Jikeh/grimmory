@@ -25,8 +25,8 @@ import java.util.stream.IntStream;
  * <p>What can't be converted is empty, whatever is wrong with it, and never throws: a caller falls back to the percent
  * (into Grimmory) or leaves Moon+ alone.
  *
- * <p>Grimmory's other CFI code ({@code org.booklore.util.koreader}) stays KOReader's: it converts to KOReader's own
- * pointers, element by element, and isn't exact to the character
+ * <p>Grimmory's other CFI code ({@code org.booklore.util.koreader}) stays that of KOReader and Kobo sync: it works element
+ * by element, for KOReader's own pointers, and isn't exact to the character
  * ({@code docs/adr/0001-separate-cfi-code-for-moon-sync.md}).
  *
  * <p>Not thread-safe: chapters and files are read on first use and kept.
@@ -37,7 +37,8 @@ public final class MoonCfiConverter {
      * A place in Grimmory's reader: what its EPUB progress is stored as.
      *
      * @param href  the spine file's path from the zip root
-     * @param exact false where Moon+'s text isn't certain (see {@link MoonRendered}), so the place may be a bit off
+     * @param exact false where Moon+'s text isn't certain (see {@link MoonRendered}), or the reader's ({@link ReaderText}),
+     *              so the place may be a bit off
      */
     public record ReaderPosition(String cfi, String href, boolean exact) {
     }
@@ -54,6 +55,7 @@ public final class MoonCfiConverter {
     }
 
     private static final int NO_CHAPTER = -1;
+    private static final String SVG = "image/svg+xml";
 
     private final EpubPackage epub;
     private final MoonRenderMode mode;
@@ -72,10 +74,14 @@ public final class MoonCfiConverter {
      * chunk's text is the text's end, not exact.
      */
     public Optional<ReaderPosition> toCfi(int chapter, int split, int offset) {
-        return chapter(chapter).flatMap(text -> text.toSpine(split, offset)).flatMap(place ->
-                file(place.spineIndex()).flatMap(file -> new ChapterCfi(file.text()).point(place.offset()))
-                        .map(steps -> new ReaderPosition("epubcfi(" + epub.spineCfi(place.spineIndex()) + "!" + steps + ")",
-                                epub.spinePath(place.spineIndex()), place.exact())));
+        return chapter(chapter).flatMap(text -> text.toSpine(split, offset)).flatMap(this::readerPosition);
+    }
+
+    private Optional<ReaderPosition> readerPosition(SpinePosition place) {
+        int spineIndex = place.spineIndex();
+        return fileWithPlaces(spineIndex).flatMap(file -> new ChapterCfi(file.text()).point(place.offset())
+                .map(steps -> new ReaderPosition(EpubCfi.write(epub.spineCfi(spineIndex), steps), epub.spinePath(spineIndex),
+                        place.exact() && file.exact())));
     }
 
     /**
@@ -111,9 +117,8 @@ public final class MoonCfiConverter {
     }
 
     private Optional<MoonPoint> moonPoint(int spineIndex, List<EpubCfi.Step> steps, int lastChapter) {
-        return file(spineIndex)
-                .flatMap(file -> new ChapterCfi(file.text()).offset(steps))
-                .flatMap(offset -> moonPoint(new SpinePosition(spineIndex, offset, true), lastChapter));
+        return fileWithPlaces(spineIndex).flatMap(file -> new ChapterCfi(file.text()).offset(steps)
+                .flatMap(offset -> moonPoint(new SpinePosition(spineIndex, offset, file.exact()), lastChapter)));
     }
 
     private Optional<MoonPoint> moonPoint(SpinePosition place, int lastChapter) {
@@ -129,14 +134,15 @@ public final class MoonCfiConverter {
     private Optional<MoonPoint> moonPoint(int number, SpinePosition place) {
         MoonChapterText chapter = chapter(number).orElseThrow();
         return chapter.toMoon(place.spineIndex(), place.offset())
-                .map(at -> new MoonPoint(number, at.split(), pictureBefore(chapter, at, place), at.exact()));
+                .map(at -> new MoonPoint(number, at.split(), pictureBefore(chapter, at, place).orElse(at.offset()),
+                        at.exact() && place.exact()));
     }
 
     /**
      * A place in the blank text after a picture (a cover page has no other) means the picture, not the text after it,
-     * which can be another page's.
+     * which can be another page's. Empty when there is no picture right before it.
      */
-    private static int pictureBefore(MoonChapterText chapter, ChunkPosition at, SpinePosition place) {
+    private static OptionalInt pictureBefore(MoonChapterText chapter, ChunkPosition at, SpinePosition place) {
         String text = chapter.rendered(at.split()).text();
         for (int i = at.offset(); i >= 0; i--) {
             // Of a picture, or of a line break Moon+ added: that of the text after it.
@@ -144,13 +150,15 @@ public final class MoonCfiConverter {
                     .map(SpinePosition::offset).orElse(Integer.MAX_VALUE);
             boolean picture = i < text.length() && text.charAt(i) == MoonRender.OBJECT_REPLACEMENT;
             if (picture && from <= place.offset()) {
-                return i;
+                return OptionalInt.of(i);
             }
-            if (i < at.offset() && !picture && !Character.isWhitespace(text.charAt(i)) || i == at.offset() && from == place.offset()) {
-                break;
+            boolean placeItself = i == at.offset();
+            boolean shown = placeItself ? from == place.offset() : !picture && !Character.isWhitespace(text.charAt(i));
+            if (shown) {
+                return OptionalInt.empty();
             }
         }
-        return at.offset();
+        return OptionalInt.empty();
     }
 
     /** The chapters with text of a spine file, the one that starts last first. */
@@ -177,6 +185,11 @@ public final class MoonCfiConverter {
                 return Optional.empty(); // Moon+ would fail to split it
             }
         }));
+    }
+
+    /** Not an SVG file: the reader's tree of it has no body, so its CFIs are counted in another way. */
+    private Optional<ReaderText> fileWithPlaces(int spineIndex) {
+        return epub.spineMediaType(spineIndex).filter(SVG::equals).isPresent() ? Optional.empty() : file(spineIndex);
     }
 
     private Optional<ReaderText> file(int spineIndex) {

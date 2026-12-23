@@ -69,6 +69,10 @@ class ReaderCaptureTest {
                 continue; // the reader shows nothing either, or a file in another encoding than UTF-8
             }
             ReaderText reader = ReaderText.of(content, epub.spineMediaType(i).orElse(null));
+            if (!reader.exact()) {
+                assertThat(file.get("type").asString()).isEqualTo("application/xhtml+xml");
+                continue; // says itself that the reader has other text
+            }
             List<String[]> texts = texts(reader.text(), epub.spineCfi(i));
             String at = book.getFileName() + " " + epub.spineHref(i) + " (" + file.get("type").asString() + "): ";
             boolean escaped = at.startsWith(WITH_ESCAPED_RAW_TEXT);
@@ -98,7 +102,7 @@ class ReaderCaptureTest {
                 shown++;
             }
             if (shown < content.length()) {
-                texts.add(new String[] {"epubcfi(" + spineCfi + "!" + cfi.point(segment.start() + shown).orElseThrow() + ")",
+                texts.add(new String[] {EpubCfi.write(spineCfi, cfi.point(segment.start() + shown).orElseThrow()),
                         content.substring(shown, Math.min(content.length(), shown + 40))});
             }
         }

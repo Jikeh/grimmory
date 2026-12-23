@@ -1,13 +1,14 @@
-# Moon+ sync has its own EPUB CFI code; KOReader sync keeps Grimmory's
+# Moon+ sync has its own EPUB CFI code; KOReader and Kobo sync keep Grimmory's
 
 Status: accepted
 
 Grimmory already converts EPUB CFIs for KOReader sync (`org.booklore.util.koreader`: `CfiConverter`,
-`EpubCfiService`). Moon+ sync needs CFIs too, so it had to reuse that code, replace it, or stand beside it.
+`EpubCfiService`), and Kobo sync uses the same service to find the file and the share of it that a CFI stands for
+(`KoboBookmarkLocationResolver`). Moon+ sync needs CFIs too, so it had to reuse that code, replace it, or stand beside it.
 
 We keep both. Moon+ sync uses `ChapterCfi`, `ReaderText` and `MoonCfiConverter`
-(`org.booklore.service.moonsync.position.epub`), and the KOReader code stays as it is, only for KOReader. They
-don't do the same job:
+(`org.booklore.service.moonsync.position.epub`), and the KOReader code stays as it is, for KOReader and Kobo.
+They don't do the same job:
 
 - **KOReader's code goes between CFIs and KOReader's own pointers** (XPointers). It works element by element on
   text with its whitespace collapsed, which suits those pointers.
@@ -18,13 +19,13 @@ don't do the same job:
 ## Considered options
 
 - **Reuse the KOReader code.** It would need character offsets in uncollapsed text and another parser, which is
-  most of it, and every change could move a KOReader user's position.
+  most of it, and every change could move a KOReader or Kobo user's position.
 - **Replace it with the new code.** Possible later: CFIs from `ChapterCfi` are at least as exact. But the XPointer
-  side would have to be written and checked on a KOReader device, for a feature that isn't part of Moon+ sync.
+  side and Kobo's would have to be written and checked on those devices, for features that aren't part of Moon+ sync.
 
 ## Consequences
 
 - One purpose, one generator: a CFI for Grimmory's reader that comes from a Moon+ position is only ever made by
   `MoonCfiConverter`. New code that needs a CFI exact to the character should use `ChapterCfi` over `ReaderText`,
   not the KOReader classes.
-- The KOReader classes and their tests are unchanged, so KOReader sync behaves as before.
+- The KOReader classes and their tests are unchanged, so KOReader and Kobo sync behave as before.
