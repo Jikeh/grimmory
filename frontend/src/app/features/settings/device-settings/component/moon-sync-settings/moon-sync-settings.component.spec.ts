@@ -298,7 +298,7 @@ describe('MoonSyncSettingsComponent', () => {
     await answer({
       linked: [{
         bookId: 3, bookTitle: 'Dune', bookFileId: 30, fileName: 'Dune.epub', state: 'LINKED', moonFileName: 'Dune_1.epub',
-        strategy: 'FILE_NAME', confidence: 1, matchedAt: '2026-12-23T10:00:00Z',
+        matchedAt: '2026-12-23T10:00:00Z',
       }],
       unlinked: [{moonFileName: 'Emma.epub', reason: 'AMBIGUOUS'}, {moonFileName: 'New.epub', reason: null}],
       problem: null,
@@ -306,8 +306,8 @@ describe('MoonSyncSettingsComponent', () => {
     });
 
     expect(element().querySelector('a[href="/book/3"]')?.textContent).toBe('Dune');
-    expect(text()).toContain('Dune_1.epub, matched by file name');
-    expect(text()).toContain('Several books are equally similar.');
+    expect(text()).toContain('Dune_1.epub');
+    expect(text()).toContain('Several books have a file with this name.');
     expect(text()).toContain('Not checked. To check it, turn Moon+ sync off and on.');
   });
 

@@ -4990,7 +4990,6 @@
       "unlinked": "In Moon+ but not linked ({{count}})",
       "label": "Moon+:",
       "labelWithFormat": "Moon+ ({{format}}):",
-      "matchedBy": "{{name}}, {{strategy}}",
       "state": {
         "LINKED": "Linked",
         "NOT_LINKED": "Not linked",
@@ -4998,18 +4997,11 @@
         "NO_ACCESS": "No access for the linked user",
         "FOLDER_UNAVAILABLE": "Drive unavailable"
       },
-      "strategy": {
-        "ISBN": "matched by ISBN",
-        "FILE_NAME": "matched by file name",
-        "TITLE_AUTHOR": "matched by title and author",
-        "FUZZY_TITLE_AUTHOR": "matched by similar title and author"
-      },
       "reason": {
-        "NO_CANDIDATE": "No book of this format has a similar name or title. Only EPUB, MOBI, AZW3 and PDF books are linked.",
-        "AMBIGUOUS": "Several books are equally similar.",
+        "NO_CANDIDATE": "No book file in Grimmory has this name. It has to be exactly the same; only a number at the end, like _2, is ignored. Only EPUB, MOBI, AZW3 and PDF files are linked.",
+        "AMBIGUOUS": "Several books have a file with this name.",
         "OLDER_COPY": "Another copy of this book was read more recently.",
-        "ALREADY_LINKED": "The most similar book is linked to another Moon+ file.",
-        "NO_ACCESS": "The linked user can't open the most similar book.",
+        "NO_ACCESS": "The linked user can't open the book with this file name.",
         "BUSY": "Grimmory was changing its book. To try again, turn Moon+ sync off and on.",
         "NOT_CHECKED": "Not checked. To check it, turn Moon+ sync off and on. If that doesn't help, the server's log says why."
       }

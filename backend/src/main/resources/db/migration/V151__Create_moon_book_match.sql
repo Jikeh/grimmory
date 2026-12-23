@@ -6,8 +6,6 @@ CREATE TABLE IF NOT EXISTS moon_book_match
     user_id        BIGINT                                                      NOT NULL,
     book_file_id   BIGINT                                                      NOT NULL,
     moon_file_name VARCHAR(500) CHARACTER SET utf8mb4 COLLATE utf8mb4_nopad_bin NOT NULL,
-    strategy       VARCHAR(32)                                                 NOT NULL,
-    confidence     DOUBLE                                                      NOT NULL,
     matched_at     DATETIME(3)                                                 NOT NULL,
     content_hash   VARCHAR(128)                                                NULL,
     CONSTRAINT pk_moon_book_match PRIMARY KEY (id),

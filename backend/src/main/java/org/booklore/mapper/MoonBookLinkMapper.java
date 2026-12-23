@@ -17,8 +17,6 @@ public interface MoonBookLinkMapper {
     @Mapping(source = "file.fileName", target = "fileName")
     @Mapping(source = "state", target = "state")
     @Mapping(source = "match.moonFileName", target = "moonFileName")
-    @Mapping(source = "match.strategy", target = "strategy")
-    @Mapping(source = "match.confidence", target = "confidence")
     @Mapping(source = "match.matchedAt", target = "matchedAt")
     MoonBookLink toDto(BookFileEntity file, String bookTitle, MoonBookMatchEntity match, MoonLinkState state);
 }

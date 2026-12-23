@@ -14,6 +14,12 @@ when you open one, so Grimmory never sees your progress and Moon+ never sees Gri
 To check: read a few pages in Moon+, close the book, and look at Moon+'s folder in Google Drive. The book's `.po` file
 should have been changed just now.
 
+## Before you run this version on your real Grimmory
+
+Moon+ sync isn't in the official Grimmory, only in this fork, and it adds a table to the database. **Back up the database
+first**, and restore that backup if you go back to the official version. Without it, a later official version can leave out
+a change to the database that has the same number (V151) as this one, without saying so.
+
 ## Set up the connection
 
 1. **Make a service account.** In the [Google Cloud console](https://console.cloud.google.com/), choose or create a
@@ -82,23 +88,21 @@ should have been changed just now.
 
 ## Which books are linked
 
-A Moon+ book is linked to one **file** in Grimmory, always of the same format: Moon+'s `Dune.epub` is never linked to
-the PDF of *Dune*. Only EPUB, MOBI, AZW3 and PDF files are linked. When a book has several files of the format, its
-primary file is taken, unless another one has the name. The first of these that finds a file decides:
+A Moon+ book is linked to the **file** in Grimmory that has **exactly the same name**, extension included. Titles and
+authors are never compared, and letter case, spaces and accents count: a book that isn't linked is better than one linked
+to the wrong file. Only EPUB, MOBI, AZW3 and PDF files are linked.
 
-1. **File name.** Case, repeated spaces and the number some of Moon+'s copies end in (`Dune_230.epub`) don't matter. A
-   file with the same number comes first: `Naruto_2.epub` is a copy of `Naruto.epub` only when Grimmory has no
-   `Naruto_2.epub`. So a second volume with such a name, read later than the first, takes over the link of the first.
-2. **Title and author**, from a Moon+ file name like `Title - Author.epub`, without case, accents and punctuation. A
-   Moon+ file name without an author, or a book in Grimmory without one, only needs the title.
-3. **Similar title and author**, at 90% or more. The same author counts for a lot: when Grimmory has *Dune* but not *Dune
-   Messiah*, the phone's *Dune Messiah* is linked to *Dune*. Look through **Linked books** for such links.
+One thing is ignored: a number at the end of the name on the phone, as in `Dune_230.epub` for Grimmory's `Dune.epub`. A
+file that has the number too comes first.
 
-- When two books are about equally similar (within 2%), neither is linked.
-- When two Moon+ files have the book's file name (`Dune.epub` and `Dune_230.epub`), the one read last is linked, also
-  when the other was linked before. A file that is only similar never takes the place of a linked one, and isn't linked
-  to the next most similar book either.
-- When the most similar book is one the linked user can't open, nothing is linked.
+**Mind books that are numbered like that themselves.** When Grimmory has `Naruto.epub` but no `Naruto_2.epub`, the
+phone's `Naruto_2.epub` is taken for a copy of `Naruto.epub`, and takes over its link when it was read later.
+
+- When several books have a file of that name, none is linked. When one book has several, in different folders, its
+  primary file is taken.
+- When two Moon+ files belong to one file (`Dune.epub` and `Dune_230.epub`), the one read last is linked, also when the
+  other was linked before.
+- When the file of that name is in a book the linked user can't open, nothing is linked.
 - A link stays when the title changes, when Grimmory renames the file, and when a watched library sees it being renamed.
   Renamed while Grimmory isn't watching, the file comes back as a new book with the next scan, without its link.
 - A link goes when the file in Grimmory is deleted or its content is replaced from outside Grimmory. Metadata that
@@ -107,10 +111,10 @@ primary file is taken, unless another one has the name. The first of these that 
   is linked as it was.
 - A link rests, and nothing is synced, while Moon+'s file is missing or the linked user can't open the book.
 
-Books are linked when sync is turned on and when the connection changes. The book's page shows its link and how it was
-found. To link a book that wasn't, give its file in Grimmory the name it has on the phone, then turn sync off and on. Do
-the same after fixing a connection that didn't work when sync was turned on, for books added since, and for books that
-**Linked books** says Grimmory was changing at the time.
+Books are linked when sync is turned on and when the connection changes. The book's page shows its link and the name of
+Moon+'s file. To link a book that wasn't, give its file in Grimmory exactly the name it has on the phone, then turn sync
+off and on. Do the same after fixing a connection that didn't work when sync was turned on, for books added since, and
+for books that **Linked books** says Grimmory was changing at the time.
 
 ## When it doesn't work
 

@@ -11,11 +11,11 @@ import type {MoonBookLink} from '../data/moon-sync.models';
 import {MoonBookLinksComponent} from './moon-book-links.component';
 
 const LINKED: MoonBookLink = {
-  bookId: 3, bookTitle: 'Dune', bookFileId: 30, fileName: 'Dune.epub', state: 'LINKED', moonFileName: 'Dune - Frank Herbert.epub',
-  strategy: 'TITLE_AUTHOR', confidence: 1, matchedAt: '2026-12-23T10:00:00Z',
+  bookId: 3, bookTitle: 'Dune', bookFileId: 30, fileName: 'Dune.epub', state: 'LINKED', moonFileName: 'Dune_12.epub',
+  matchedAt: '2026-12-23T10:00:00Z',
 };
 const NOT_LINKED: MoonBookLink = {
-  ...LINKED, bookFileId: 31, fileName: 'Dune.pdf', state: 'NOT_LINKED', moonFileName: null, strategy: null, confidence: null, matchedAt: null,
+  ...LINKED, bookFileId: 31, fileName: 'Dune.pdf', state: 'NOT_LINKED', moonFileName: null, matchedAt: null,
 };
 
 describe('MoonBookLinksComponent', () => {
@@ -50,12 +50,12 @@ describe('MoonBookLinksComponent', () => {
   }
 
   it('shows the state, the Moon+ file and how it was matched', async () => {
-    expect(await show([LINKED])).toEqual(['Moon+: Linked Dune - Frank Herbert.epub, matched by title and author']);
+    expect(await show([LINKED])).toEqual(['Moon+: Linked Dune_12.epub']);
   });
 
   it('names the format when the book has several files', async () => {
     expect(await show([LINKED, NOT_LINKED])).toEqual([
-      'Moon+ (EPUB): Linked Dune - Frank Herbert.epub, matched by title and author',
+      'Moon+ (EPUB): Linked Dune_12.epub',
       'Moon+ (PDF): Not linked',
     ]);
   });

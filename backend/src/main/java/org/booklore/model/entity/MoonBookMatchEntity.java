@@ -2,8 +2,6 @@ package org.booklore.model.entity;
 
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
-import jakarta.persistence.EnumType;
-import jakarta.persistence.Enumerated;
 import jakarta.persistence.FetchType;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
@@ -16,11 +14,10 @@ import lombok.Builder;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
-import org.booklore.service.moonsync.matching.MoonMatchStrategy;
 
 import java.time.Instant;
 
-/** A confirmed match between one of Moon+'s books and a book file. It is kept and never scored again. */
+/** A confirmed match between one of Moon+'s books and a book file. It is kept, also when the book file is renamed. */
 @Entity
 @Table(name = "moon_book_match")
 @Getter
@@ -45,13 +42,6 @@ public class MoonBookMatchEntity {
     /** The name of the book's file on the phone: its files on Drive without {@code .po} or {@code .an}. */
     @Column(name = "moon_file_name", nullable = false, length = 500)
     private String moonFileName;
-
-    @Enumerated(EnumType.STRING)
-    @Column(name = "strategy", nullable = false, length = 32)
-    private MoonMatchStrategy strategy;
-
-    @Column(name = "confidence", nullable = false)
-    private double confidence;
 
     @Column(name = "matched_at", nullable = false)
     private Instant matchedAt;

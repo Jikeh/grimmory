@@ -12,15 +12,13 @@ import java.util.Map;
 public record MoonMatches(List<MoonMatch> found, Map<String, Reason> unmatched) {
 
     public enum Reason {
-        /** No book file of this format is alike enough. */
+        /** No book file has this name. */
         NO_CANDIDATE,
-        /** Several are about as alike, and guessing could sync the wrong book. */
+        /** Files of several books have this name, and guessing could sync the wrong one. */
         AMBIGUOUS,
         /** Another Moon+ file is the same book file and has the newer position. */
         OLDER_COPY,
-        /** The book file most like it belongs to another Moon+ file, by its name or from an earlier run. */
-        ALREADY_LINKED,
-        /** The linked user can't open the book file most like it. */
+        /** The linked user can't open the book file of this name. */
         NO_ACCESS,
         /** Something else in Grimmory was changing the book file it belongs to. */
         BUSY

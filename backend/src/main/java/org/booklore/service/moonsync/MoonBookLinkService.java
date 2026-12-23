@@ -10,7 +10,6 @@ import org.booklore.model.dto.moonsync.MoonLinkOverview;
 import org.booklore.model.dto.moonsync.MoonLinkOverview.UnlinkedMoonBook;
 import org.booklore.model.dto.moonsync.MoonLinkState;
 import org.booklore.model.dto.settings.MoonSyncSettings;
-import org.booklore.model.entity.AuthorEntity;
 import org.booklore.model.entity.BookEntity;
 import org.booklore.model.entity.BookFileEntity;
 import org.booklore.model.entity.BookMetadataEntity;
@@ -23,7 +22,6 @@ import org.booklore.repository.UserRepository;
 import org.booklore.service.book.BookAccessService;
 import org.booklore.service.event.BookFileReplacedEvent;
 import org.booklore.service.file.BookFileContentTracker;
-import org.booklore.service.moonsync.matching.BookIdentity;
 import org.booklore.service.moonsync.matching.GrimmoryBookFile;
 import org.booklore.service.moonsync.matching.MoonBookFile;
 import org.booklore.service.moonsync.matching.MoonBookMatcher;
@@ -199,8 +197,6 @@ public class MoonBookLinkService {
                 match.setUserId(userId);
                 match.setBookFile(bookFile.get());
                 match.setMoonFileName(found.moonFileName());
-                match.setStrategy(found.strategy());
-                match.setConfidence(found.confidence());
                 match.setMatchedAt(Instant.now());
                 match.setContentHash(BookFileContentTracker.hashOnDisk(bookFile.get()).orElse(null));
                 matchRepository.saveAndFlush(match);
@@ -214,7 +210,7 @@ public class MoonBookLinkService {
             log.debug("Moon+ sync: storing the link failed", e);
             return Optional.of(MoonMatches.Reason.BUSY);
         }
-        log.debug("Moon+ sync: linked '{}' to book file {} by {} ({})", found.moonFileName(), found.bookFileId(), found.strategy(), found.confidence());
+        log.debug("Moon+ sync: linked '{}' to book file {}", found.moonFileName(), found.bookFileId());
         return Optional.empty();
     }
 
@@ -330,22 +326,13 @@ public class MoonBookLinkService {
 
     private static GrimmoryBookFile toMatchable(BookFileEntity file, boolean accessible) {
         BookEntity book = file.getBook();
-        BookMetadataEntity metadata = book.getMetadata();
-        String author = null;
-        String isbn = null;
-        if (metadata != null) {
-            isbn = metadata.getIsbn13() != null ? metadata.getIsbn13() : metadata.getIsbn10();
-            if (metadata.getAuthors() != null) {
-                author = metadata.getAuthors().stream().map(AuthorEntity::getName).collect(Collectors.joining(", "));
-            }
-        }
         BookFileEntity primary = book.getPrimaryBookFile();
         return new GrimmoryBookFile(file.getId(), book.getId(), primary != null && file.getId().equals(primary.getId()), accessible,
-                new BookIdentity(file.getFileName(), title(book).orElse(null), author, isbn));
+                file.getFileName());
     }
 
     private static MoonMatch toMatch(MoonBookMatchEntity match) {
-        return new MoonMatch(match.getMoonFileName(), match.getBookFile().getId(), match.getStrategy(), match.getConfidence());
+        return new MoonMatch(match.getMoonFileName(), match.getBookFile().getId());
     }
 
     private static Optional<String> title(BookEntity book) {

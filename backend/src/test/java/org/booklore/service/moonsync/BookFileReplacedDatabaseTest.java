@@ -33,7 +33,6 @@ import org.booklore.service.file.FileFingerprint;
 import org.booklore.service.fileprocessor.BookFileProcessorRegistry;
 import org.booklore.service.metadata.BookMetadataUpdater;
 import org.booklore.service.metadata.MetadataManagementService;
-import org.booklore.service.moonsync.matching.MoonMatchStrategy;
 import org.booklore.service.moonsync.matching.MoonMatches.Reason;
 import org.booklore.service.moonsync.store.FakeMoonStoreFactory;
 import org.booklore.service.moonsync.store.InMemoryMoonStore;
@@ -154,7 +153,7 @@ class BookFileReplacedDatabaseTest {
                     .bookType(BookFileType.EPUB).fileSizeKb(0L).initialHash(hash).currentHash(hash).addedOn(Instant.now()).build();
             em.persist(bookFile);
             em.persist(MoonBookMatchEntity.builder().userId(user.getId()).bookFile(bookFile).moonFileName("Dune.epub")
-                    .strategy(MoonMatchStrategy.FILE_NAME).confidence(1).matchedAt(Instant.now()).contentHash(hash).build());
+                    .matchedAt(Instant.now()).contentHash(hash).build());
             libraryId = library.getId();
             userId = user.getId();
             bookFileId = bookFile.getId();

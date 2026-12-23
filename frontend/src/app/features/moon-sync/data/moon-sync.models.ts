@@ -70,8 +70,7 @@ export interface MoonConnectionTestResult {
 }
 
 export type MoonLinkState = 'LINKED' | 'NOT_LINKED' | 'MOON_FILE_MISSING' | 'NO_ACCESS' | 'FOLDER_UNAVAILABLE';
-export type MoonMatchStrategy = 'ISBN' | 'FILE_NAME' | 'TITLE_AUTHOR' | 'FUZZY_TITLE_AUTHOR';
-export type MoonUnmatchedReason = 'NO_CANDIDATE' | 'AMBIGUOUS' | 'OLDER_COPY' | 'ALREADY_LINKED' | 'NO_ACCESS' | 'BUSY';
+export type MoonUnmatchedReason = 'NO_CANDIDATE' | 'AMBIGUOUS' | 'OLDER_COPY' | 'NO_ACCESS' | 'BUSY';
 
 export interface MoonBookLink {
   readonly bookId: number;
@@ -80,8 +79,6 @@ export interface MoonBookLink {
   readonly fileName: string;
   readonly state: MoonLinkState;
   readonly moonFileName: string | null;
-  readonly strategy: MoonMatchStrategy | null;
-  readonly confidence: number | null;
   readonly matchedAt: string | null;
 }
 

@@ -27,7 +27,6 @@ import org.booklore.model.enums.BookFileType;
 import org.booklore.model.enums.ContentRestrictionMode;
 import org.booklore.model.enums.ContentRestrictionType;
 import org.booklore.repository.MoonBookMatchRepository;
-import org.booklore.service.moonsync.matching.MoonMatchStrategy;
 import org.booklore.service.moonsync.matching.MoonMatches.Reason;
 import org.booklore.service.moonsync.store.FakeMoonStoreFactory;
 import org.booklore.service.moonsync.store.InMemoryMoonStore;
@@ -139,14 +138,25 @@ class MoonBookLinkDatabaseTest {
     @Test
     void linksAMoonBookToTheFileOfItsFormat() {
         BookEntity dune = persistBook(library, "Dune", "Frank Herbert", "Dune.pdf", "Dune.epub");
-        moonHas("Dune - Frank Herbert_12.epub.po");
+        moonHas("Dune_12.epub.po");
 
         link();
 
-        assertThat(linksOf(dune)).extracting(MoonBookLink::fileName, MoonBookLink::state, MoonBookLink::moonFileName, MoonBookLink::strategy)
+        assertThat(linksOf(dune)).extracting(MoonBookLink::fileName, MoonBookLink::state, MoonBookLink::moonFileName)
                 .containsExactly(
-                        tuple("Dune.pdf", MoonLinkState.NOT_LINKED, null, null),
-                        tuple("Dune.epub", MoonLinkState.LINKED, "Dune - Frank Herbert_12.epub", MoonMatchStrategy.TITLE_AUTHOR));
+                        tuple("Dune.pdf", MoonLinkState.NOT_LINKED, null),
+                        tuple("Dune.epub", MoonLinkState.LINKED, "Dune_12.epub"));
+    }
+
+    @Test
+    void aBookWithTheTitleOfAMoonBookButAnotherFileNameIsNotLinked() {
+        BookEntity dune = persistBook(library, "Dune", "Frank Herbert", "herbert-1.epub");
+        moonHas("Dune - Frank Herbert.epub.po", "Dune.epub.po");
+
+        link();
+
+        assertThat(linksOf(dune)).extracting(MoonBookLink::state).containsExactly(MoonLinkState.NOT_LINKED);
+        assertThat(overview().unlinked()).extracting(UnlinkedMoonBook::reason).containsExactly(Reason.NO_CANDIDATE, Reason.NO_CANDIDATE);
     }
 
     @Test
@@ -160,8 +170,8 @@ class MoonBookLinkDatabaseTest {
         em.find(BookFileEntity.class, before.bookFileId()).setFileName("Renamed.epub");
         link();
 
-        assertThat(linksOf(dune).getFirst()).extracting(MoonBookLink::moonFileName, MoonBookLink::strategy, MoonBookLink::state)
-                .containsExactly("Dune.epub", MoonMatchStrategy.FILE_NAME, MoonLinkState.LINKED);
+        assertThat(linksOf(dune).getFirst()).extracting(MoonBookLink::moonFileName, MoonBookLink::state)
+                .containsExactly("Dune.epub", MoonLinkState.LINKED);
         assertThat(matchRepository.findByUserIdOrderByMoonFileName(userId)).hasSize(1);
     }
 
@@ -208,10 +218,10 @@ class MoonBookLinkDatabaseTest {
         assertThat(linksOf(dune)).extracting(MoonBookLink::state, MoonBookLink::moonFileName)
                 .containsExactly(tuple(MoonLinkState.MOON_FILE_MISSING, "Dune.epub"));
 
-        moonHas("Dune - Frank Herbert.epub.po");
+        moonHas("Dune_12.epub.po");
         link();
         assertThat(linksOf(dune)).extracting(MoonBookLink::state, MoonBookLink::moonFileName)
-                .containsExactly(tuple(MoonLinkState.LINKED, "Dune - Frank Herbert.epub"));
+                .containsExactly(tuple(MoonLinkState.LINKED, "Dune_12.epub"));
         assertThat(matchRepository.findAll()).extracting(MoonBookMatchEntity::getId).containsExactly(matchId);
     }
 
@@ -373,7 +383,7 @@ class MoonBookLinkDatabaseTest {
     private void saveMatch(BookEntity book, String moonFileName) {
         em.flush();
         matchRepository.save(MoonBookMatchEntity.builder().userId(userId).bookFile(book.getBookFiles().iterator().next())
-                .moonFileName(moonFileName).strategy(MoonMatchStrategy.FILE_NAME).confidence(1).matchedAt(Instant.now()).build());
+                .moonFileName(moonFileName).matchedAt(Instant.now()).build());
     }
 
     private void restrictTag(String tag) {

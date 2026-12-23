@@ -40,9 +40,7 @@ import {MOON_LINK_COLORS} from '../../../../moon-sync/moon-link-colors';
                     <a class="font-medium text-text-strong underline-offset-2 hover:underline" [routerLink]="['/book', link.bookId]">{{ link.bookTitle }}</a>
                     <app-tag size="sm" [color]="colors[link.state]" [label]="t('links.state.' + link.state)" />
                   </div>
-                  <span class="break-words text-text-secondary">
-                    {{ t('links.matchedBy', {name: link.moonFileName, strategy: t('links.strategy.' + link.strategy)}) }}
-                  </span>
+                  <span class="break-words text-text-secondary">{{ link.moonFileName }}</span>
                 </li>
               }
             </ul>

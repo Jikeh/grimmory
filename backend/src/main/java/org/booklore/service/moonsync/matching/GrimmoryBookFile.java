@@ -5,6 +5,7 @@ package org.booklore.service.moonsync.matching;
  *
  * @param primary    whether it is its book's primary file
  * @param accessible whether the linked user can open it; if not, it is never matched, but no other file gets its place
+ * @param fileName   its own name, extension included
  */
-public record GrimmoryBookFile(long bookFileId, long bookId, boolean primary, boolean accessible, BookIdentity identity) {
+public record GrimmoryBookFile(long bookFileId, long bookId, boolean primary, boolean accessible, String fileName) {
 }

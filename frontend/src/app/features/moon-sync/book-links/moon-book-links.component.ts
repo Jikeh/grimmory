@@ -21,10 +21,8 @@ import {MOON_LINK_COLORS} from '../moon-link-colors';
               {{ $count > 1 ? t('labelWithFormat', {format: format(link)}) : t('label') }}
             </span>
             <app-tag size="sm" [color]="colors[link.state]" [label]="t('state.' + link.state)" />
-            @if (link.moonFileName && link.strategy) {
-              <span class="min-w-0 break-words text-text-secondary">
-                {{ t('matchedBy', {name: link.moonFileName, strategy: t('strategy.' + link.strategy)}) }}
-              </span>
+            @if (link.moonFileName) {
+              <span class="min-w-0 break-words text-text-secondary">{{ link.moonFileName }}</span>
             }
           </li>
         }
