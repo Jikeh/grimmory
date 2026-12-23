@@ -1,0 +1,75 @@
+package org.booklore.service.moonsync.emulator;
+
+/**
+ * Moon+ Reader on a phone, as far as cloud sync is concerned. {@link EmulatedMoonReader} is the test double; the
+ * same scenarios can drive the real app through {@code tools/moon-device}, whose commands have the names used here.
+ * What Moon+ uploaded is read from the {@link org.booklore.service.moonsync.store.MoonStore}.
+ *
+ * <p>One book is open at a time, and every action but {@link #open}, {@link #restart} and {@link #forceStop} needs one.
+ */
+public interface MoonReader {
+
+    enum TurnDirection { NEXT, PREV }
+
+    enum DeleteWay { TRASH_BIN, NOTE_POPUP }
+
+    enum SyncDownMode {
+        /** The reader bar's "Sync from cloud". */
+        FORCED,
+        /** Closing and opening the book. */
+        NORMAL
+    }
+
+    enum PromptAnswer { OK, CANCEL }
+
+    /** Opens a book at its last position and, unless sync is manual, syncs down. */
+    void open(MoonBook book);
+
+    /** Leaves the reader and, unless sync is manual, syncs up. */
+    void close();
+
+    /** Kills the app without giving it a chance to save or sync. */
+    void forceStop();
+
+    /** {@link #forceStop}, then {@link #open}. */
+    default void restart(MoonBook book) {
+        forceStop();
+        open(book);
+    }
+
+    /** Leaves the open book for another app and comes back, as a dictionary pop-up does: syncs up, then down. */
+    void pauseAndResume();
+
+    /** Goes to the page's chapter through the chapter list, then turns pages until the page shows. */
+    void readTo(MoonPage page);
+
+    /** Turns pages one way until the page shows. */
+    void turn(TurnDirection direction, MoonPage page);
+
+    /** Highlights a passage in the current style; an empty note means none. */
+    void addHighlight(MoonPassage passage, String note);
+
+    /** Replaces the note of the highlight on a passage. */
+    void editNote(MoonPassage passage, String note);
+
+    void deleteHighlight(MoonPassage passage, DeleteWay way);
+
+    /** Adds a bookmark at the current page. */
+    void addBookmark(String name);
+
+    /** Renames the bookmark. */
+    void editBookmark(String name, String newName);
+
+    /** Deletes every highlight and bookmark whose text, note or name contains the text, from the Bookmarks panel. */
+    void deleteListed(String text);
+
+    /** The reader bar's "Sync to cloud". */
+    void syncUp();
+
+    void syncDown(SyncDownMode mode);
+
+    /** Whether Moon+ is asking to jump to the cloud's position. Until answered, nothing else in the reader works. */
+    boolean isPromptShown();
+
+    void answerPrompt(PromptAnswer answer);
+}

@@ -303,6 +303,18 @@ Right after a chapter-list jump, or a page turn back into the previous chapter, 
 **old** chapter's start (`3@0#0`, `14@0#0`) while the screen showed another page; closing the reader uploaded
 the real position. [device: ulysses `po-forced-sync-stale-after-jump`, `po-forced-sync-stale-after-prev`]
 
+### What Moon+ does with a downloaded position
+
+[decompiled `Sync.notifyNewCloudPosition`, `ActivityTxt.showHintForCloudPositionSync`; both versions]
+
+- An automatic download (opening the book, resuming) ignores a position with the phone's own device id; "Sync from
+  cloud" doesn't. The first half is contradicted by experience with readsync, see the
+  [fidelity checklist](moon-emulator-fidelity-checklist.md).
+- Moon+ saves the position as its own first, and then asks whether to jump when it is more than 80 characters away or in
+  another chapter or chunk; for a PDF, on any other page; in WebView mode, at another scroll offset.
+- **It never asks for chapter 0, chunk 0, offset 0** (a PDF's first page too): it stays where it is and uploads that on
+  close. So Moon+ can't be sent back to the very start of a book. A phone that is itself at 0/0/0 is asked like any other.
+
 ## `.an`: notes, highlights and bookmarks
 
 zlib-compressed UTF-8 text. [device; readsync]
@@ -376,15 +388,33 @@ A highlight created at the same chapter, split and position as another note **si
    for those positions: each was gone after the reader next resumed (one had already been uploaded once).
 3. Once an upload without those `*DELETED*` records had replaced the cloud file, the same highlights stayed.
 
-Likely mechanism, [unknown] whether exactly: when the reader resumes (including after the dictionary app),
-Moon+ downloads the cloud `.an` and imports it. The import deletes local notes by (chapter, split, position)
-(`BookDb.importNotesFromText`; `BookDb.removeNote` falls back to deleting by position alone when the text
-doesn't match). [decompiled] Consequences for Grimmory:
+Why [decompiled; the emulator, which follows this code, loses the notes in cases 1 and 2 and keeps them in 3]: when the
+reader resumes (including after the dictionary app), Moon+ downloads the cloud `.an` and imports it
+(`BookDb.importNotesFromText`), as described under "Import". A `*DELETED*` record deletes whatever is at its position,
+the new highlight included. A highlight is compared with the first note at its position; if that is the bookmark, both
+are deleted, and the highlight isn't put back because Moon+ still finds it in its list in memory. Consequences for
+Grimmory:
 - never write two notes at the same (chapter, split, position);
 - after a `*DELETED*` record for a position, don't create a new note there until a later `.an` has dropped it.
 
-The export also keeps only notes that match Moon+'s current annotation list by (chapter, split, position)
-(`BookDb.noteInAnnots`). [decompiled]
+### Import
+
+What Moon+ does with a downloaded `.an` [decompiled `BookDb.importNotesFromText`, `differentNote`,
+`confirmNoteNotExistAgain`]:
+
+- The first line is the book's size. When it isn't a number, as in a file of only `*DELETED*` records, nothing is
+  imported; when it is more than 100,000 bytes off the phone's copy, neither.
+- Records are read line by line at fixed places, and `<BR>` becomes a line break. A field that should be a number and
+  isn't ends the import; what was imported before it stays.
+- A record is looked up by chapter, split and position (a bookmark among bookmarks only). The same note, colour, style and
+  length there: nothing changes. Something else there: it is deleted and the record is added. The highlighted text isn't
+  compared.
+- Notes the file doesn't mention stay. Added notes get the file name as their title and the phone's own path.
+- **A `*DELETED*` record whose note has two lines is misread**, because Moon+ doesn't escape the line break: every
+  field after it is one line off, so instead of a deletion Moon+ adds a note of length 0, with the first line as its note
+  and the second as its text. Moon+ doesn't show it, but its next upload has it as a live record. A live record of
+  length 0 without a bookmark name is therefore not a highlight. A note of three lines ends the import instead. [not yet
+  seen on a device]
 
 ## Text selection quirks (for the device driver and probe design)
 

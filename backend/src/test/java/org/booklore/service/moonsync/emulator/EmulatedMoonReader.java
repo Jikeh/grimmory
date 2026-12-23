@@ -1,0 +1,447 @@
+package org.booklore.service.moonsync.emulator;
+
+import org.booklore.service.moonsync.position.format.MoonPosition;
+import org.booklore.service.moonsync.store.MoonFile;
+import org.booklore.service.moonsync.store.MoonStore;
+import org.jspecify.annotations.Nullable;
+
+import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
+import java.io.UncheckedIOException;
+import java.math.BigDecimal;
+import java.math.RoundingMode;
+import java.time.Clock;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.function.Predicate;
+import java.util.stream.Stream;
+import java.util.zip.DeflaterOutputStream;
+import java.util.zip.InflaterInputStream;
+
+import static java.nio.charset.StandardCharsets.UTF_8;
+
+/**
+ * A test double of Moon+ Reader's cloud sync. Each rule names the class and method of the decompiled Moon+ 10.8 it
+ * comes from (10.6 is the same unless said otherwise), or the device run that showed it; {@code EmulatedMoonReaderTest}
+ * has a test per rule. None of Moon+'s code is here.
+ *
+ * <p>Simplifications: uploads and downloads finish at once and never fail, the app is never paused within 1.5 seconds
+ * of resuming (Moon+ then skips the upload), and pages have no layout, so jumping to a position shows a page that starts
+ * exactly there, where Moon+ shows the line it is in.
+ */
+public final class EmulatedMoonReader implements MoonReader {
+
+    /** The highlight colour in every device sample. */
+    private static final int HIGHLIGHT_COLOR = 1996532479;
+    private static final int PROMPT_DISTANCE = 80;
+    private static final int SHORTEST_NOTES = 10;
+    private static final Duration REPEATED_UPLOAD_PAUSE = Duration.ofMinutes(5);
+
+    private final MoonStore store;
+    private final Clock clock;
+    private final String deviceId;
+    private MoonSettings settings;
+
+    // Kept on the phone: A.POSITION_FILE (the position, and the WebView scroll offset under its own key) and the notes table.
+    private final Map<String, String> savedPositions = new HashMap<>();
+    private final Map<String, Integer> savedScrolls = new HashMap<>();
+    private final MoonNotes notes;
+
+    // Lost when the app ends: Sync.lastUploadedText and lastUploadedTime, A.hasNewNoteForUpload.
+    private @Nullable String lastUploaded;
+    private Instant lastUploadedAt = Instant.MIN;
+    private boolean notesChanged;
+
+    // The open book. While Moon+ asks, cloudPage is the position it offers.
+    private @Nullable MoonBook book;
+    private MoonPage page = MoonPage.of(0, 0, 0, 0);
+    private @Nullable MoonPage cloudPage;
+
+    public EmulatedMoonReader(MoonStore store, Clock clock, String deviceId, MoonSettings settings) {
+        this.store = store;
+        this.clock = clock;
+        this.deviceId = deviceId;
+        this.settings = settings;
+        this.notes = new MoonNotes(clock);
+    }
+
+    public void changeSettings(MoonSettings newSettings) {
+        settings = newSettings;
+    }
+
+    /** The page on screen. */
+    public MoonPage page() {
+        requireBook();
+        return page;
+    }
+
+    /** The open book's highlights as Moon+ shows them. */
+    public List<MoonNote> highlights() {
+        requireBook();
+        return notes.highlights();
+    }
+
+    public List<MoonNote> bookmarks() {
+        requireBook();
+        return notes.bookmarks();
+    }
+
+    /** {@code ActivityTxt.initExtras}, then {@code loadNotes}. */
+    @Override
+    public void open(MoonBook newBook) {
+        if (book != null) {
+            throw new IllegalStateException("Close " + book.fileName() + " first");
+        }
+        if (settings.version() == MoonSettings.Version.V10_8) {
+            notes.clearDeleted();
+        }
+        book = newBook;
+        page = savedPage(newBook);
+        notes.load(newBook);
+        if (!settings.syncManually()) {
+            download(newBook, false);
+        }
+    }
+
+    /** {@code ActivityTxt.doFinish}, then {@code onPause}. */
+    @Override
+    public void close() {
+        MoonBook open = requireNoPrompt();
+        savePosition(open);
+        if (!settings.syncManually()) {
+            upload(open, false);
+        }
+        book = null;
+    }
+
+    @Override
+    public void forceStop() {
+        book = null;
+        cloudPage = null;
+        lastUploaded = null;
+        lastUploadedAt = Instant.MIN;
+        notesChanged = false;
+        notes.clearDeleted();
+    }
+
+    /** {@code ActivityTxt.onPause}, then {@code onResume}; works while Moon+ asks. */
+    @Override
+    public void pauseAndResume() {
+        MoonBook open = requireBook();
+        savePosition(open);
+        if (!settings.syncManually()) {
+            upload(open, false);
+            download(open, false);
+        }
+    }
+
+    /** Device: a jump by the chapter list isn't saved until a page is turned or the reader pauses. */
+    @Override
+    public void readTo(MoonPage newPage) {
+        MoonBook open = requireNoPrompt();
+        show(newPage);
+        if (open.isPdf() || !newPage.startsChapter()) {
+            savePosition(open);
+        }
+    }
+
+    /** Device: turning back into another chapter saves that chapter's start, not the page shown. */
+    @Override
+    public void turn(TurnDirection direction, MoonPage newPage) {
+        MoonBook open = requireNoPrompt();
+        boolean entersEarlierChunk = direction == TurnDirection.PREV && !page.isInSameChunkAs(newPage);
+        show(newPage);
+        if (entersEarlierChunk) {
+            savePosition(open, page.withOffset(0));
+        } else {
+            savePosition(open);
+        }
+    }
+
+    /** {@code ActivityTxt.createDotNoteInfo}, {@code A.addNote}. */
+    @Override
+    public void addHighlight(MoonPassage passage, String note) {
+        MoonBook open = requireNotesBook();
+        notes.addHighlight(new MoonNote(0, open.title(), open.path(), passage.chapter(), passage.split(), passage.offset(),
+                passage.text().length(), HIGHLIGHT_COLOR, clock.millis(), "", note, passage.text(), false, false, false));
+        notesChanged = true;
+    }
+
+    /** {@code ActivityTxt.do_edit_note}: nothing happens when the note stays the same. */
+    @Override
+    public void editNote(MoonPassage passage, String note) {
+        requireNotesBook();
+        MoonNote highlight = highlightOn(passage);
+        if (!highlight.note().equals(note)) {
+            notes.changeNote(highlight, note);
+            notesChanged = true;
+        }
+    }
+
+    /** Both ways end in {@code ActivityTxt.removeCurrentNote}. */
+    @Override
+    public void deleteHighlight(MoonPassage passage, DeleteWay way) {
+        requireNotesBook();
+        notes.removeHighlight(highlightOn(passage));
+        notesChanged = true;
+    }
+
+    /** {@code ActivityTxt.createBookmark}: on a page that has a bookmark, removes that one instead. */
+    @Override
+    public void addBookmark(String name) {
+        MoonBook open = requireNotesBook();
+        long position = savedOffset(page);
+        Optional<MoonNote> existing = notes.bookmarks().stream().filter(note -> note.isAt(page.chapter(), page.split(), position)).findFirst();
+        if (existing.isPresent()) {
+            notes.removeBookmark(existing.get());
+        } else {
+            notes.addBookmark(new MoonNote(0, open.fileName(), open.path(), page.chapter(), page.split(), position, 0, HIGHLIGHT_COLOR,
+                    clock.millis(), name, "", "", false, false, false));
+        }
+        notesChanged = true;
+    }
+
+    /** {@code PrefChapters}' Edit on a bookmark. */
+    @Override
+    public void editBookmark(String name, String newName) {
+        requireNotesBook();
+        MoonNote bookmark = find(notes.bookmarks(), note -> note.bookmark().equals(name), "bookmark \"" + name + "\"");
+        notes.renameBookmark(bookmark, newName);
+        notesChanged = true;
+    }
+
+    /** {@code PrefChapters}' Delete. */
+    @Override
+    public void deleteListed(String text) {
+        requireNotesBook();
+        List<MoonNote> highlights = notes.highlights().stream()
+                .filter(note -> note.original().contains(text) || note.note().contains(text)).toList();
+        List<MoonNote> bookmarks = notes.bookmarks().stream().filter(note -> note.bookmark().contains(text)).toList();
+        if (Stream.concat(highlights.stream(), bookmarks.stream()).findAny().isEmpty()) {
+            throw new IllegalStateException("Nothing listed contains \"" + text + "\"");
+        }
+        highlights.forEach(notes::removeHighlight);
+        bookmarks.forEach(notes::removeBookmark);
+        notesChanged = true;
+    }
+
+    /** {@code ActivityTxt.doSyncToCloud}: uploads what was last saved, which isn't always the page shown. */
+    @Override
+    public void syncUp() {
+        upload(requireNoPrompt(), true);
+    }
+
+    /** {@code ActivityTxt.doSyncFromCloud}. */
+    @Override
+    public void syncDown(SyncDownMode mode) {
+        MoonBook open = requireNoPrompt();
+        if (mode == SyncDownMode.FORCED) {
+            download(open, true);
+        } else {
+            close();
+            open(open);
+        }
+    }
+
+    @Override
+    public boolean isPromptShown() {
+        return cloudPage != null;
+    }
+
+    /** {@code ActivityTxt.showHintForCloudPositionSync}'s buttons. Cancel leaves the cloud's position saved until the next save. */
+    @Override
+    public void answerPrompt(PromptAnswer answer) {
+        if (cloudPage == null) {
+            throw new IllegalStateException("Moon+ isn't asking anything");
+        }
+        if (answer == PromptAnswer.OK) {
+            page = cloudPage;
+        }
+        cloudPage = null;
+    }
+
+    /** {@code Sync.uploadCloudPositionFile}. */
+    private void upload(MoonBook open, boolean forced) {
+        String saved = savedPositions.get(open.key());
+        if (saved == null) {
+            return;
+        }
+        Integer scroll = savedScrolls.get(open.key());
+        String content = deviceId + "*" + saved + (scroll == null ? "" : "|" + scroll);
+        String upload = open.path() + content;
+        boolean isRecent = lastUploaded != null && Duration.between(lastUploadedAt, clock.instant()).compareTo(REPEATED_UPLOAD_PAUSE) < 0;
+        if (forced || !isRecent || !upload.equals(lastUploaded)) {
+            lastUploaded = upload;
+            lastUploadedAt = clock.instant();
+            store.write(MoonFile.positionName(open.fileName()), content.getBytes(UTF_8));
+        }
+        uploadNotes(open);
+    }
+
+    /** {@code Sync.uploadCloudNoteFile}. */
+    private void uploadNotes(MoonBook open) {
+        if (!notesChanged) {
+            return;
+        }
+        notesChanged = false;
+        if (open.isPdf()) {
+            return;
+        }
+        String text = notes.export(open, settings);
+        if (text.length() > SHORTEST_NOTES) {
+            store.write(MoonFile.notesName(open.fileName()), compress(text));
+        }
+    }
+
+    /** {@code Sync.downloadCloudPositionFile}, {@code dealDownloadedCloudPosition}, {@code downloadCloudNoteFile}. */
+    private void download(MoonBook open, boolean forced) {
+        Optional<byte[]> position = store.read(MoonFile.positionName(open.fileName()));
+        if (position.isPresent()) {
+            takeCloudPosition(open, new String(position.get(), UTF_8), forced);
+        } else {
+            notesChanged = true;
+        }
+        if (!open.isPdf()) {
+            store.read(MoonFile.notesName(open.fileName())).ifPresent(content -> notes.importText(open, decompress(content)));
+        }
+    }
+
+    /** {@code Sync.notifyNewCloudPosition}: the cloud's position is saved as the phone's own before Moon+ asks. */
+    private void takeCloudPosition(MoonBook open, String content, boolean forced) {
+        int deviceEnd = content.indexOf('*');
+        if (deviceEnd < 0) {
+            return;
+        }
+        if (!forced && settings.ignoreOwnDeviceId() && content.substring(0, deviceEnd).equals(deviceId)) {
+            return;
+        }
+        int scrollStart = content.indexOf('|', deviceEnd);
+        savedPositions.put(open.key(), content.substring(deviceEnd + 1, scrollStart < 0 ? content.length() : scrollStart));
+        if (scrollStart >= 0) {
+            savedScrolls.put(open.key(), Integer.parseInt(content.substring(scrollStart + 1)));
+        }
+        askToJump(open);
+    }
+
+    /**
+     * {@code ActivityTxt.showHintForCloudPositionSync}. A cloud position at 0/0/0 is ignored. WebView mode compares only
+     * the scroll offset, a PDF the page, and everything else asks for more than 80 characters or another chapter or chunk.
+     */
+    private void askToJump(MoonBook open) {
+        MoonPage local = cloudPage != null ? cloudPage : page;
+        MoonPage cloud = savedPage(open);
+        if (cloud.chapter() == 0 && cloud.split() == 0 && cloud.offset() == 0) {
+            return;
+        }
+        long distance = Math.abs(savedOffset(local) - cloud.offset());
+        boolean isElsewhere;
+        if (settings.webView() && !open.isPdf()) {
+            isElsewhere = local.scrollY() != cloud.scrollY();
+        } else {
+            isElsewhere = !local.isInSameChunkAs(cloud) || distance > (open.isPdf() ? 0 : PROMPT_DISTANCE);
+        }
+        if (isElsewhere) {
+            cloudPage = cloud;
+        }
+    }
+
+    /** In WebView mode only the scroll offset follows the screen; the text offset is set when a chapter opens. */
+    private void show(MoonPage newPage) {
+        boolean keepsTextOffset = settings.webView() && !requireBook().isPdf();
+        page = keepsTextOffset ? newPage.withOffset(page.isInSameChunkAs(newPage) ? page.offset() : 0) : newPage;
+    }
+
+    private void savePosition(MoonBook open) {
+        savePosition(open, page);
+    }
+
+    /** {@code ActivityTxt.saveLastPostion}, {@code pdfSaveLastPosition}: not while Moon+ asks, except for a PDF. */
+    private void savePosition(MoonBook open, MoonPage toSave) {
+        if (open.isPdf()) {
+            savedPositions.put(open.key(), toSave.offset() + ":" + percentText(toSave.percent()));
+        } else if (cloudPage == null) {
+            savedPositions.put(open.key(), toSave.chapter() + "@" + toSave.split() + "#" + savedOffset(toSave) + ":" + percentText(toSave.percent()));
+            if (settings.webView()) {
+                savedScrolls.put(open.key(), toSave.scrollY());
+            }
+        }
+    }
+
+    /** {@code ActivityTxt.getReadingPosition}. */
+    private MoonPage savedPage(MoonBook open) {
+        String saved = savedPositions.get(open.key());
+        if (saved == null) {
+            return MoonPage.of(0, 0, 0, 0);
+        }
+        MoonPage savedPage = switch (MoonPosition.parse(deviceId + "*" + saved)) {
+            case MoonPosition.Epub epub -> MoonPage.of(epub.chapter(), epub.split(), epub.offset(), epub.percent());
+            case MoonPosition.Pdf pdf -> MoonPage.of(0, 0, pdf.page(), pdf.percent());
+        };
+        return settings.webView() ? savedPage.withScrollY(savedScrolls.getOrDefault(open.key(), 0)) : savedPage;
+    }
+
+    private long savedOffset(MoonPage shown) {
+        return settings.largeLineSpacing() && shown.secondLineOffset() != null ? shown.secondLineOffset() : shown.offset();
+    }
+
+    /** {@code T.getPercentStr}: truncated to one decimal, and {@code 100%} without one. */
+    private static String percentText(double percent) {
+        String text = BigDecimal.valueOf(percent).setScale(1, RoundingMode.DOWN).toPlainString();
+        return (text.equals("100.0") ? "100" : text) + "%";
+    }
+
+    private MoonNote highlightOn(MoonPassage passage) {
+        return find(notes.highlights(), note -> note.isAt(passage.chapter(), passage.split(), passage.offset())
+                && note.original().equals(passage.text()), "highlight on \"" + passage.text() + "\"");
+    }
+
+    private static MoonNote find(List<MoonNote> among, Predicate<MoonNote> filter, String what) {
+        return among.stream().filter(filter).findFirst().orElseThrow(() -> new IllegalStateException("There is no " + what));
+    }
+
+    private MoonBook requireBook() {
+        if (book == null) {
+            throw new IllegalStateException("No book is open");
+        }
+        return book;
+    }
+
+    private MoonBook requireNoPrompt() {
+        MoonBook open = requireBook();
+        if (cloudPage != null) {
+            throw new IllegalStateException("Moon+ is asking whether to jump to the cloud's position; answer it first");
+        }
+        return open;
+    }
+
+    private MoonBook requireNotesBook() {
+        MoonBook open = requireNoPrompt();
+        if (open.isPdf()) {
+            throw new UnsupportedOperationException("PDF notes have their own format, which isn't emulated");
+        }
+        return open;
+    }
+
+    private static byte[] compress(String text) {
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        try (DeflaterOutputStream deflater = new DeflaterOutputStream(out)) {
+            deflater.write(text.getBytes(UTF_8));
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+        return out.toByteArray();
+    }
+
+    private static String decompress(byte[] content) {
+        try (InflaterInputStream in = new InflaterInputStream(new ByteArrayInputStream(content))) {
+            return new String(in.readAllBytes(), UTF_8);
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+    }
+}

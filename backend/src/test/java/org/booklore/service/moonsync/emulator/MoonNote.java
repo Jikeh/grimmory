@@ -1,0 +1,44 @@
+package org.booklore.service.moonsync.emulator;
+
+/**
+ * One row of Moon+'s {@code notes} table: a highlight, or a bookmark when {@code bookmark} isn't empty
+ * ({@code BookDb.NoteInfo}). Text is as the user sees it, with real line breaks.
+ */
+public record MoonNote(int id, String book, String path, int chapter, int split, long position, int length, int color, long time,
+                       String bookmark, String note, String original, boolean underline, boolean strikethrough, boolean squiggly) {
+
+    MoonNote withId(int newId) {
+        return new MoonNote(newId, book, path, chapter, split, position, length, color, time, bookmark, note, original, underline, strikethrough, squiggly);
+    }
+
+    MoonNote withTime(long newTime) {
+        return new MoonNote(id, book, path, chapter, split, position, length, color, newTime, bookmark, note, original, underline, strikethrough, squiggly);
+    }
+
+    MoonNote withBookmark(String newBookmark) {
+        return new MoonNote(id, book, path, chapter, split, position, length, color, time, newBookmark, note, original, underline, strikethrough, squiggly);
+    }
+
+    MoonNote withNote(String newNote) {
+        return new MoonNote(id, book, path, chapter, split, position, length, color, time, bookmark, newNote, original, underline, strikethrough, squiggly);
+    }
+
+    boolean isBookmark() {
+        return !bookmark.isEmpty();
+    }
+
+    boolean isAt(int otherChapter, int otherSplit, long otherPosition) {
+        return chapter == otherChapter && split == otherSplit && position == otherPosition;
+    }
+
+    boolean isAtSamePlaceAs(MoonNote other) {
+        return isAt(other.chapter, other.split, other.position);
+    }
+
+    /** {@code BookDb.differentNote}: the highlighted text isn't compared. */
+    boolean differsFrom(MoonNote other) {
+        return !(bookmark.equals(other.bookmark) && note.equals(other.note) && color == other.color && squiggly == other.squiggly
+                && strikethrough == other.strikethrough && underline == other.underline && position == other.position
+                && length == other.length);
+    }
+}

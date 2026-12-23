@@ -1,0 +1,66 @@
+# Moon+ emulator: what to check on a real phone
+
+The sync tests run against an emulated Moon+ (`EmulatedMoonReader` in the backend's tests). Its rules come from the
+decompiled Moon+ 10.8 and from device runs; `EmulatedMoonReaderTest` names the source of each. This list holds the
+rules that no device run has settled, most important first. It is a draft: it moves into the switches guide when that is
+written.
+
+Use only the test books (`tools/moon-device/test_books.txt`), with Moon+'s sync set to automatic. "Write a `.po`"
+means having Grimmory push, or replacing the file in the Drive folder by hand; the device driver never writes to Drive.
+
+## 1. Device id: does Moon+ take a position that carries its own id?
+
+This decides the switch "Moon+ device ID for written positions".
+
+- **Emulator:** an automatic download (opening the book, coming back to Moon+) ignores a position with this phone's own
+  id; "Sync from cloud" doesn't (`Sync.notifyNewCloudPosition`). The setting `ignoreOwnDeviceId` turns the rule off.
+- **Why it is open:** positions written by readsync with the phone's id have been applied in practice.
+- **Known:** "Sync from cloud" asks about a position with the phone's own id [device].
+
+| # | Do | The emulator says |
+|---|---|---|
+| 1a | Close the book. Write a `.po` with the **phone's own** id, two chapters further on. Open the book. | nothing happens |
+| 1b | The same with **another** numeric id. | Moon+ asks; OK jumps there |
+| 1c | With the book open, switch to another app. Write a `.po` with the **phone's own** id. Switch back. | nothing happens |
+| 1d | The same with **another** id. | Moon+ asks |
+
+If 1a or 1c asks, or jumps, the default stays "borrow" and the emulator's scenarios run with `ignoreOwnDeviceId` off. If
+both do nothing, the default becomes Grimmory's own id.
+
+## 2. When Moon+ asks to jump
+
+| # | Do | The emulator says | Source |
+|---|---|---|---|
+| 2a | Write a position 60 characters further on in the same chapter (another id). Open. | doesn't ask | `ActivityTxt.showHintForCloudPositionSync` |
+| 2b | 200 characters further on. | asks | same |
+| 2c | The same offset in the next chapter. | asks | same |
+| 2d | PDF: the next page. | asks | same |
+| 2e | `…*0@0#0:0.0%` while the phone is in chapter 2. | doesn't ask and stays in chapter 2 | same |
+| 2f | While it asks, force-stop Moon+ and open the book again. | opens at the cloud's position without asking | `Sync.notifyNewCloudPosition` saves it first |
+
+## 3. When Moon+ uploads
+
+| # | Do | The emulator says | Source |
+|---|---|---|---|
+| 3a | Close, open and close without moving, within 5 minutes. | the `.po` isn't written again | `Sync.uploadCloudPositionFile`; [device] |
+| 3b | The same, more than 5 minutes after the last upload. | it **is** written again: new modified time, same content | same; not seen on a device |
+| 3c | Force-stop Moon+, open and close without moving, within 5 minutes. | it is written again | `Sync.lastUploadedText` isn't kept |
+| 3d | Delete the book's `.po` in Drive, open and close without a note change. | both files are written | `Sync.dealDownloadedCloudPosition` |
+| 3e | Close at a page. Within 5 minutes, write another position, open, answer Cancel, close. | the `.po` keeps the other position | the 5-minute rule doesn't look at the cloud |
+
+## 4. Notes
+
+| # | Do | The emulator says | Source |
+|---|---|---|---|
+| 4a | Highlight with a two-line note, close, open, delete it, switch to another app and back, change another note, close. | the `.an` has a live record at that place with length 0, the note's first line as note and its second line as text | `BookDb.deletedNotesToText`, `importNotesFromText` |
+| 4b | Write an `.an` whose first line is 100,001 bytes off the book's size. Open. | nothing is imported | `BookDb.importNotesFromText` |
+| 4c | Write an `.an` without one of the phone's highlights. Open. | the highlight stays | same |
+| 4d | Add a bookmark on a page that has one. | the old one is removed, none is added | `ActivityTxt.createBookmark` |
+| 4e | Write an `.an` with only `*DELETED*` records and no header. Open. | nothing is deleted | `BookDb.importNotesFromText` |
+
+## 5. Display
+
+| # | Do | The emulator says | Source |
+|---|---|---|---|
+| 5a | EPUB: close on a page whose status line shows two decimals' worth of difference (such as 0.39%). | the percent is cut to one decimal, not rounded | `T.getPercentStr`; [device] for PDF only |
+| 5b | WebView mode: read on within a chapter, close. | the `.po` ends in `\|` and the scroll offset, and its text offset is the chapter's start | `ActivityTxt.saveLastPostion`; never seen on a device |

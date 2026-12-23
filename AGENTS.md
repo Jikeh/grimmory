@@ -21,6 +21,12 @@ Single-context: `CONTEXT.md` + `docs/adr/` at the repo root. See `docs/agents/do
 To check Moon+ Reader behaviour on the user's phone, use the driver in `tools/moon-device/`: read its
 `PLAYBOOK.md` first (safety rules, working loop, known traps), then `README.md` for the commands.
 
+### Moon+ emulator
+
+Sync scenarios run against an emulated Moon+ (`EmulatedMoonReader`, backend tests, package `moonsync.emulator`) over an
+in-memory `MoonStore`: `just api test-moon-emulator`. A rule changes only with a decompiled or device source, named in its
+test. What a phone still has to confirm: `docs/moon-sync/moon-emulator-fidelity-checklist.md`.
+
 ### Differential harness against readsync
 
 To check the Java Moon+ position library against readsync (the reference), use `tools/moon-harness/` (read its

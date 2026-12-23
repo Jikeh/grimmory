@@ -52,6 +52,9 @@ test-moon-position:
     MSYS_NO_PATHCONV=1 docker compose -f ../dev.docker-compose.yml run --rm --no-deps -T ${args[@]+"${args[@]}"} backend \
       sh -c 'cd /backend && ./gradlew test --no-daemon --build-cache --rerun --tests "org.booklore.service.moonsync.position.*"'
 
+# Run the Moon+ emulator's tests in Docker, one per rule of Moon+'s cloud sync it imitates.
+test-moon-emulator: (test-docker 'org.booklore.service.moonsync.emulator.*')
+
 # Run tests and generate combined JaCoCo coverage output.
 coverage:
     {{ gradle }} jacocoFullReport --no-daemon --parallel --build-cache
