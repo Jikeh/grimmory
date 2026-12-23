@@ -54,7 +54,7 @@ final class EpubCfiComparison implements EpubHarnessComparison {
      * so in a file that gives several elements the same one it reads its own CFIs back as another place; and it
      * miscounts in a text that the tree has in two pieces. Only an answer that Java has right is left out: what a range,
      * or a point in the blank at the end, should be read back as is known; another point can't be read back before the
-     * place it was made for, and its CFI is compared.
+     * place it was made for nor after the next one, and its CFI is compared.
      */
     @Override
     public Map<String, String> ignoredFields(HarnessInput input, JsonNode reference, JsonNode java) {
@@ -78,8 +78,9 @@ final class EpubCfiComparison implements EpubHarnessComparison {
             int offset = Math.min(points.get(i).get(0).asInt(), file.path("length").asInt(0));
             String cfi = points.get(i).get(1).asString("");
             int readBack = ours.path(i).path(2).asInt(-1);
+            boolean inOrder = readBack >= offset && readBack <= ours.path(i + 1).path(2).asInt(Integer.MAX_VALUE);
             for (JsonNode id : file.path("duplicateIds")) {
-                if (readBack >= offset && cfi.contains("[" + EpubCfi.escape(id.asString()) + "]")) {
+                if (inOrder && cfi.contains("[" + EpubCfi.escape(id.asString()) + "]")) {
                     ignored.put(at + i + "/2", "several elements have the same id");
                 }
             }

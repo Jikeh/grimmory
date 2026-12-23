@@ -10,7 +10,7 @@ import tools.jackson.databind.JsonNode;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Set;
+import java.util.Map;
 import java.util.stream.IntStream;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -28,9 +28,13 @@ class MoonCfiConverterDeviceTest {
 
     /**
      * Past a table that Moon+ pads to the width of its font's text, which isn't known: the CFI leads near the place, says
-     * so, and doesn't come back to it.
+     * so, and comes back here instead.
      */
-    private static final Set<String> ONLY_NEAR = Set.of("po-xv-chunk2-last-page", "U6", "U7", "po-end-of-book");
+    private static final Map<String, MoonPoint> ONLY_NEAR = Map.of(
+            "ulysses po-xv-chunk2-last-page", new MoonPoint(18, 3, 0, true),
+            "ulysses U6", new MoonPoint(18, 3, 0, true),
+            "ulysses U7", new MoonPoint(18, 3, 0, true),
+            "pinocchio po-end-of-book", new MoonPoint(40, 2, 64704, false));
 
     @ParameterizedTest
     @ValueSource(strings = {"pride-and-prejudice", "ulysses", "pinocchio"})
@@ -39,11 +43,14 @@ class MoonCfiConverterDeviceTest {
         List<String> failures = new ArrayList<>();
         List<Position> positions = positions(device.fixture);
         for (Position position : positions) {
+            MoonPoint near = ONLY_NEAR.get(fixtureName + " " + position.id());
+            if (near != null) {
+                assertThat(device.isExact(position)).as(position.id()).isFalse();
+                assertThat(device.thereAndBack(position)).as(position.id()).isEqualTo(near);
+                continue;
+            }
             String problem = device.problemWith(position);
-            boolean near = ONLY_NEAR.contains(position.id()) && !device.isExact(position);
-            if (near && problem == null) {
-                failures.add(position.id() + ": now converts");
-            } else if (!near && problem != null) {
+            if (problem != null) {
                 failures.add(position.id() + ": " + problem);
             }
         }
@@ -99,6 +106,11 @@ class MoonCfiConverterDeviceTest {
 
         boolean isExact(Position position) {
             return converter.toCfi(position.chapter(), position.split(), position.offset()).orElseThrow().exact();
+        }
+
+        MoonPoint thereAndBack(Position position) {
+            return converter.toCfi(position.chapter(), position.split(), position.offset())
+                    .flatMap(reader -> converter.toMoon(reader.cfi(), position.chapter())).orElseThrow().start();
         }
 
         String problemWith(Position position) {

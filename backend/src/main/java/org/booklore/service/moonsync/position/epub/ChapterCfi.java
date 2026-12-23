@@ -19,7 +19,7 @@ import java.util.Optional;
  *
  * <p>The steps depend on the tree, so for Grimmory's reader it has to be the reader's ({@link ReaderText}).
  *
- * <p>Four things differ from readsync, which is wrong there:
+ * <p>Five things differ from readsync, which is wrong there:
  * <ul>
  *   <li>A point in the blank after a file's last paragraph is the end of that paragraph. Grimmory's reader finds
  *       nothing to scroll to in readsync's CFI and opens the file at its start.</li>
@@ -28,6 +28,8 @@ import java.util.Optional;
  *       first element.</li>
  *   <li>A step with an id that several elements have is the element at the step's number. readsync goes to the first
  *       with the id.</li>
+ *   <li>A text that the tree has in two pieces counts as one, as CFIs have it. readsync miscounts there when it reads a
+ *       CFI back.</li>
  *   <li>An offset past the end of the text it is in, or a step to nothing, addresses nothing. readsync gives some place
  *       before it, or fails, depending on what follows. A blank text has no such end: the CFIs readsync wrote for the end
  *       of a file count the blank after {@code </body>} too, which only an HTML parser moves into the body.</li>
@@ -42,10 +44,10 @@ public final class ChapterCfi {
     }
 
     /**
-     * The steps to the first character at or after {@code offset} that a reader shows: the whitespace between two
+     * The steps to the first character at or after {@code offset} that isn't in blank text: the whitespace between two
      * paragraphs is text too, and Grimmory's reader opens a CFI in there at the start of the file. A blank inside a
-     * paragraph stays. Where nothing is shown from there on, it is the end of the last text shown. Empty for a file
-     * without text.
+     * paragraph stays. With only blank text from there on, it is the end of the last text that isn't. Empty for a file
+     * without text. Text that a stylesheet or an attribute hides counts as any other.
      */
     public Optional<String> point(int offset) {
         return Optional.ofNullable(shownFrom(offset)).map(Place::path);

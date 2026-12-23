@@ -16,10 +16,11 @@ just reader-cfi capture /path/to/books /path/to/books # your own books
 Rewrite the committed captures (`backend/src/test/resources/moonsync/reader/`, of the EPUBs in `moonsync/books/`)
 when the reader's code or those books change; a difference in them means that the reader now counts differently.
 
-`ReaderCaptureTest` compares every text of every file with what Java makes. It always runs on the committed
+`ReaderCaptureTest` compares every text of every file with what Java makes, except in the files whose places Java
+itself doesn't call exact (entities the browser drops or replaces) and in SVG files. It always runs on the committed
 captures; for your own books, set `MOON_READER_CAPTURES` to a folder with the books and their captures side by side
-(as the second command writes them) and run the test (`just api test-moon-position` passes the folder on). Don't commit captures of books that aren't free: they contain
-some of the text.
+(as the second command writes them) and run the test (`just api test-moon-position` passes the folder on). Don't
+commit captures of books that aren't free: they contain some of the text.
 
 ## Output
 

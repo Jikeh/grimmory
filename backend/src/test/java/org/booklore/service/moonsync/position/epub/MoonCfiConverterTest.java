@@ -26,7 +26,8 @@ import static org.assertj.core.api.Assumptions.assumeThat;
  * Moon+ positions ↔ the reader's CFIs on small books. Ports the CFI cases of readsync's
  * {@code test_grimmory_epub_cfi.py}, {@code test_moon_grimmory_progress_interop.py},
  * {@code test_moon_grimmory_grimmory_write_interop.py} and {@code test_grimmory_moon_forward_resolution_fixture.py};
- * what those test besides (the HTTP calls, PDF pages, device ids, the percent) isn't this library's.
+ * what those test besides (the HTTP calls, PDF pages, device ids, the percent) isn't this library's. Nor are highlight
+ * records: which ones readsync converts or drops, there and in {@code test_moon_grimmory_annotations_interop.py}.
  */
 class MoonCfiConverterTest {
 
@@ -198,11 +199,20 @@ class MoonCfiConverterTest {
                     .isEqualTo(EpubCfi.parse(cfi).orElseThrow().start());
             MoonRange range = converter.toMoon(cfi).orElseThrow();
             assertThat(range.start()).as(cfi).isEqualTo(new MoonPoint(chapter, split, shown, false));
+            assertThat(range.end()).as(cfi).isEqualTo(new MoonPoint(chapter, split, start + coveredLength(pair), false));
             assertThat(converter.toMoon(converter.toCfi(chapter, split, start).orElseThrow().cfi()).orElseThrow().start())
                     .as(cfi).isEqualTo(range.start());
             checked++;
         }
         assertThat(checked).isEqualTo(9);
+    }
+
+    /** Moon+'s length without the blank it selected after the last word, and with the full stop only Grimmory's has. */
+    private static int coveredLength(JsonNode pair) {
+        String moon = pair.get("moon_text").asString().replace("<BR>", "\n");
+        int blankEnd = moon.length() - moon.stripTrailing().length();
+        boolean oneMore = pair.get("grimmory_text").asString().endsWith(".") && !moon.stripTrailing().endsWith(".");
+        return pair.get("span_length").asInt() - blankEnd + (oneMore ? 1 : 0);
     }
 
     // ---- Beyond readsync ----
@@ -249,6 +259,41 @@ class MoonCfiConverterTest {
         assertThat(more.chapter()).isEqualTo(1);
         assertThat(converter.toCfi(1, 0, more.offset())).contains(new ReaderPosition("epubcfi(/6/6!/4/2/1:5)", "OEBPS/more.xhtml", true));
         assertThat(converter.toMoon("epubcfi(/6/8!/4/2/1:0)")).contains(at(2, 0, 0));
+    }
+
+    /**
+     * As in Pinocchio: the last chapter starts in the first file again, and as no chapter starts in the book's last file,
+     * Moon+ appends every file up to there to it.
+     */
+    @Test
+    void textInTwoChaptersIsInTheLastKnownOneOrElseTheOneThatStartsClosest() {
+        Map<String, String> files = new LinkedHashMap<>();
+        StringBuilder navPoints = new StringBuilder();
+        for (int i = 1; i <= 5; i++) {
+            files.put(i + ".xhtml", page("<p>File %d. %s</p>".formatted(i, "Some more of its text. ".repeat(10))));
+            navPoints.append(TestEpubs.navPoint("n" + i, "Chapter " + i, i + ".xhtml"));
+        }
+        files.put("notes.xhtml", page("<p>" + "Notes without a chapter. ".repeat(10) + "</p>"));
+        MoonCfiConverter converter = book(files, navPoints + TestEpubs.navPoint("n6", "Again", "1.xhtml"));
+        String inThird = "epubcfi(/6/6!/4/2/1:5)";
+        assertThat(converter.toMoon(inThird)).contains(at(2, 0, 5));
+        MoonPoint again = converter.toMoon(inThird, 5).orElseThrow().start();
+        assertThat(again.chapter()).isEqualTo(5);
+        assertThat(converter.toCfi(5, again.split(), again.offset()).orElseThrow().cfi()).isEqualTo(inThird);
+        assertThat(converter.toMoon(inThird, 1)).as("a chapter without it").contains(at(2, 0, 5));
+    }
+
+    /** The first chapter goes on to the end of its file, as the second isn't in it; the third starts further down there. */
+    @Test
+    void theChapterThatStartsClosestIsNotTheFirstWithTheText() {
+        Map<String, String> files = new LinkedHashMap<>();
+        files.put("a.xhtml", page("<p>" + "The first part. ".repeat(60) + "</p><p id=\"later\">The later part.</p>"));
+        files.put("b.xhtml", page("<p>Another file.</p>"));
+        MoonCfiConverter converter = book(files, TestEpubs.navPoint("1", "One", "a.xhtml") + TestEpubs.navPoint("2", "Two", "b.xhtml")
+                + TestEpubs.navPoint("3", "Three", "a.xhtml#later"));
+        String later = "epubcfi(/6/2!/4/4[later]/1:4)";
+        assertThat(converter.toMoon(later)).contains(at(2, 0, 4));
+        assertThat(converter.toMoon(later, 0).orElseThrow().start().chapter()).isZero();
     }
 
     @Test

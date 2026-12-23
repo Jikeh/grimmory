@@ -50,7 +50,8 @@ public final class MoonCfiConverter {
 
     /**
      * What a CFI covers. The reader's progress is the visible text, from its first character to the one after its last.
-     * For a CFI of one place, both are that place.
+     * So {@code end} is the position of the character at the end, not of the last one covered: at the end of a paragraph
+     * or chunk it can be past the line break, or in the next chunk or chapter. For a CFI of one place, both are that place.
      */
     public record MoonRange(MoonPoint start, MoonPoint end) {
     }
@@ -192,7 +193,8 @@ public final class MoonCfiConverter {
     private Optional<MoonChapterText> chapter(int number) {
         return chapters.computeIfAbsent(number, n -> assembly.chapter(n).flatMap(chapter -> {
             try {
-                return Optional.of(MoonChapterText.of(chapter, epub, mode, i -> file(i).orElseThrow(() -> new EpubContentException("can't read spine item " + i)).written()));
+                return Optional.of(MoonChapterText.of(chapter, epub, mode, i -> file(i)
+                        .orElseThrow(() -> new EpubContentException("can't read spine item " + i)).written()));
             } catch (IllegalArgumentException | EpubContentException e) {
                 return Optional.empty(); // Moon+ would fail to split it
             }
