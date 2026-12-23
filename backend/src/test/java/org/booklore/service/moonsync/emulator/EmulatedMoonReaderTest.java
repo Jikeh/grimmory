@@ -250,6 +250,17 @@ class EmulatedMoonReaderTest {
             assertThat(po(BOOK)).isEqualTo(PHONE + "*1@0#1762:0.3%");
         }
 
+        /** {@code ActivityTxt.pageUpToPriorChapter} treats an earlier chunk like an earlier chapter; no device run had one. */
+        @Test
+        void syncToCloudAfterTurningBackAChunkUploadsThatChunksStart() {
+            moon.open(BOOK);
+            moon.readTo(MoonPage.of(15, 1, 0, 50));
+            moon.turn(TurnDirection.PREV, MoonPage.of(15, 0, 39_000, 49.9));
+            moon.syncUp();
+
+            assertThat(po(BOOK)).isEqualTo(PHONE + "*15@0#0:49.9%");
+        }
+
         /** Device: only chapter jumps and turning back gave a stale upload. */
         @Test
         void turningForwardSavesThePage() {

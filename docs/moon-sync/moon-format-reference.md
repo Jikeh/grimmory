@@ -420,9 +420,9 @@ What Moon+ does with a downloaded `.an` [decompiled `BookDb.importNotesFromText`
   imported; when it is more than 100,000 bytes off the phone's copy, neither.
 - Records are read line by line at fixed places, and `<BR>` becomes a line break. A field that should be a number and
   isn't ends the import; what was imported before it stays.
-- A record is looked up by chapter, split and position (a bookmark among bookmarks only). The same note, colour, style and
-  length there: nothing changes. Something else there: it is deleted and the record is added. The highlighted text isn't
-  compared.
+- A record is looked up by chapter, split and position (a bookmark among bookmarks only). The same bookmark name,
+  note, colour, style and length there: nothing changes. Something else there: it is deleted and the record is added. The
+  highlighted text isn't compared.
 - Notes the file doesn't mention stay. Added notes get the file name as their title and the phone's own path.
 - **A `*DELETED*` record whose note has two lines is misread**, because Moon+ doesn't escape the line break: every
   field after it is one line off, so instead of a deletion Moon+ adds a note of length 0, with the first line as its note
@@ -504,7 +504,8 @@ Test file: `TEST - CS FOR DUMMIES.pdf` (338 pages, commercial, not committed). [
 - **`page` is 0-based**: displayed page 1 → `0`, 4 → `3`, 23 → `22`, the last page 338 → `337`. [device:
   `po-page1`, `po-page4`, `po-page23`, `po-last-page`]
 - **`percent` = (page + 1) / pages, truncated to one decimal**, not rounded: 1/338 = 0.296 → `0.2%`,
-  4/338 = 1.18 → `1.1%`; the last page is `100%`. [device] Whether EPUB percent truncates too is [unknown].
+  4/338 = 1.18 → `1.1%`; the last page is `100%`. [device] EPUB percent truncates too [decompiled `T.getPercentStr`;
+  not yet confirmed on the device].
 - **Text reflow doesn't change the format**: in reflow mode, page 24 was `…*23:7.1%`, with no in-page offset
   and no `|scroll` suffix. Reflow only has a button once PDF Options → "Text Reflow button on top bar" is on.
   [device: `po-reflow-page24`]
