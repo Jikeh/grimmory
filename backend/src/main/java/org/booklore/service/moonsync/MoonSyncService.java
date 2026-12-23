@@ -1,0 +1,115 @@
+package org.booklore.service.moonsync;
+
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.booklore.config.AppProperties;
+import org.booklore.config.security.service.AuthenticationService;
+import org.booklore.exception.ApiError;
+import org.booklore.model.dto.moonsync.MoonBookLink;
+import org.booklore.model.dto.moonsync.MoonConnectionTest;
+import org.booklore.model.dto.moonsync.MoonLinkOverview;
+import org.booklore.model.dto.moonsync.MoonSyncSettingsResponse;
+import org.booklore.model.dto.settings.AppSettingKey;
+import org.booklore.model.dto.settings.MoonSyncSettings;
+import org.booklore.repository.UserRepository;
+import org.booklore.service.appsettings.AppSettingService;
+import org.booklore.service.moonsync.store.MoonStoreException;
+import org.booklore.service.moonsync.store.MoonStoreFactory;
+import org.springframework.stereotype.Service;
+
+import java.util.List;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+
+/** Moon+ Reader sync, as the rest of Grimmory sees it. */
+@Slf4j
+@Service
+@RequiredArgsConstructor
+public class MoonSyncService {
+
+    /** What the browser's address bar shows for a folder, or "Copy link" gives. */
+    private static final Pattern FOLDER_LINK = Pattern.compile("https://drive\\.google\\.com/(?:.*/folders/|.*[?&]id=)([^/?&#]+).*");
+    private static final Pattern FOLDER_ID = Pattern.compile("[A-Za-z0-9_-]+");
+
+    private final AppSettingService appSettingService;
+    private final AppProperties appProperties;
+    private final UserRepository userRepository;
+    private final AuthenticationService authenticationService;
+    private final MoonStoreFactory storeFactory;
+    private final MoonBookLinkService linkService;
+
+    public MoonSyncSettingsResponse settings() {
+        return new MoonSyncSettingsResponse(currentSettings(), trimToNull(appProperties.getMoonSync().getServiceAccountFile()));
+    }
+
+    /**
+     * Stores the settings. When that turns Moon+ sync on, or points it elsewhere, Moon+'s books are linked right away; if
+     * the folder can't be read then, the settings are stored all the same and {@link #links()} says what is wrong.
+     */
+    public MoonSyncSettingsResponse saveSettings(MoonSyncSettings settings) {
+        MoonSyncSettings before = currentSettings();
+        normalize(settings.getConnection());
+        validate(settings.getConnection());
+        appSettingService.updateSetting(AppSettingKey.MOON_SYNC_SETTINGS, settings);
+        if (!settings.getConnection().equals(before.getConnection())) {
+            try {
+                linkService.linkNewBooks(settings);
+            } catch (MoonStoreException e) {
+                log.warn("Moon+ sync: can't read the folder to link its books ({}): {}", e.getProblem(), e.getMessage());
+            }
+        }
+        return settings();
+    }
+
+    /** Tries a connection that needn't be saved yet. */
+    public MoonConnectionTest testConnection(MoonSyncSettings.Connection connection) {
+        normalize(connection);
+        MoonSyncSettings settings = new MoonSyncSettings();
+        settings.setConnection(connection);
+        try {
+            return new MoonConnectionTest(storeFactory.inspect(MoonBookLinkService.connection(settings)), null);
+        } catch (MoonStoreException e) {
+            log.info("Moon+ sync: the connection test failed ({}): {}", e.getProblem(), e.getMessage());
+            return new MoonConnectionTest(null, e.getProblem());
+        }
+    }
+
+    public MoonLinkOverview links() {
+        return linkService.overview(currentSettings());
+    }
+
+    /** The links of one book, as far as they concern whoever asks. */
+    public List<MoonBookLink> linksOf(long bookId) {
+        return linkService.linksOf(bookId, authenticationService.getAuthenticatedUser(), currentSettings());
+    }
+
+    private MoonSyncSettings currentSettings() {
+        return appSettingService.getAppSettings().getMoonSyncSettings();
+    }
+
+    private static void normalize(MoonSyncSettings.Connection connection) {
+        connection.setServiceAccountFile(trimToNull(connection.getServiceAccountFile()));
+        String folder = trimToNull(connection.getDriveFolderId());
+        if (folder != null) {
+            Matcher link = FOLDER_LINK.matcher(folder);
+            folder = link.matches() ? link.group(1) : folder;
+            if (!FOLDER_ID.matcher(folder).matches()) {
+                throw ApiError.GENERIC_BAD_REQUEST.createException("That isn't the ID of a Google Drive folder");
+            }
+        }
+        connection.setDriveFolderId(folder);
+    }
+
+    private void validate(MoonSyncSettings.Connection connection) {
+        if (connection.getLinkedUserId() != null && !userRepository.existsById(connection.getLinkedUserId())) {
+            throw ApiError.GENERIC_BAD_REQUEST.createException("The linked user doesn't exist");
+        }
+        if (connection.isEnabled() && (connection.getLinkedUserId() == null || connection.getDriveFolderId() == null)) {
+            throw ApiError.GENERIC_BAD_REQUEST.createException("Moon+ sync needs a linked user and a Drive folder before it can be turned on");
+        }
+    }
+
+    private static String trimToNull(String text) {
+        return text == null || text.isBlank() ? null : text.strip();
+    }
+}

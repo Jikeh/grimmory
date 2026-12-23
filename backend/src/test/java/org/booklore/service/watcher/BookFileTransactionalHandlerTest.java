@@ -7,6 +7,7 @@ import org.booklore.repository.BookAdditionalFileRepository;
 import org.booklore.repository.BookRepository;
 import org.booklore.repository.LibraryRepository;
 import org.booklore.service.NotificationService;
+import org.booklore.service.event.BookFileReplacedEvent;
 import org.booklore.service.file.FileFingerprint;
 import org.booklore.service.library.LibraryProcessingService;
 import org.booklore.util.BookFileGroupingUtils;
@@ -20,6 +21,7 @@ import org.junit.jupiter.params.provider.NullAndEmptySource;
 import org.mockito.Mock;
 import org.mockito.MockedStatic;
 import org.mockito.MockitoAnnotations;
+import org.springframework.context.ApplicationEventPublisher;
 
 import java.nio.file.Path;
 import java.time.Instant;
@@ -43,6 +45,7 @@ class BookFileTransactionalHandlerTest {
     @Mock private BookRepository bookRepository;
     @Mock private BookAdditionalFileRepository bookAdditionalFileRepository;
     @Mock private PendingDeletionPool pendingDeletionPool;
+    @Mock private ApplicationEventPublisher eventPublisher;
 
     private BookFileTransactionalHandler handler;
 
@@ -59,7 +62,7 @@ class BookFileTransactionalHandlerTest {
         mocks = MockitoAnnotations.openMocks(this);
         handler = new BookFileTransactionalHandler(
                 bookFilePersistenceService, libraryProcessingService, notificationService,
-                libraryRepository, bookRepository, bookAdditionalFileRepository, pendingDeletionPool);
+                libraryRepository, bookRepository, bookAdditionalFileRepository, pendingDeletionPool, eventPublisher);
 
         fingerprintMock = mockStatic(FileFingerprint.class);
         fileUtilsMock = mockStatic(FileUtils.class);
@@ -193,6 +196,21 @@ class BookFileTransactionalHandlerTest {
             verify(pendingDeletionPool).cancelByPath(any());
             verify(bookFilePersistenceService).save(book);
             assertThat(bookFile.getCurrentHash()).isEqualTo("hash123");
+            verify(eventPublisher).publishEvent(new BookFileReplacedEvent(100L));
+        }
+
+        @Test
+        void existingAtPath_firstHash_isNoReplacement() {
+            BookEntity book = buildBook(10L, false);
+            BookFileEntity bookFile = buildBookFile(100L, book, "test.epub", null);
+            book.setBookFiles(Set.of(bookFile));
+            when(bookFilePersistenceService.findBookFileByLibraryPathSubPathAndFileName(1L, "sub", "test.epub"))
+                    .thenReturn(Optional.of(bookFile));
+
+            handler.handleNewBookFile(1L, Path.of("/library/sub/test.epub"));
+
+            assertThat(bookFile.getCurrentHash()).isEqualTo("hash123");
+            verifyNoInteractions(eventPublisher);
         }
 
         @Test

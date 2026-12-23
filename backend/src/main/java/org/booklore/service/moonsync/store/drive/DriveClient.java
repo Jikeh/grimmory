@@ -1,0 +1,244 @@
+package org.booklore.service.moonsync.store.drive;
+
+import lombok.extern.slf4j.Slf4j;
+import org.booklore.service.moonsync.store.MoonStoreException;
+import org.booklore.service.moonsync.store.MoonStoreException.Problem;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
+
+import java.io.IOException;
+import java.net.URI;
+import java.net.URLEncoder;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpRequest.BodyPublishers;
+import java.net.http.HttpResponse;
+import java.net.http.HttpResponse.BodyHandlers;
+import java.nio.charset.StandardCharsets;
+import java.time.Clock;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.Map;
+import java.util.Set;
+import java.util.stream.Collectors;
+
+/**
+ * Requests to Google Drive's REST API as a service account. A request that fails for now is sent again, waiting longer
+ * each time, or as long as Google asks; one that fails for good throws a {@link MoonStoreException}.
+ */
+@Slf4j
+final class DriveClient {
+
+    /** So that tests don't wait. */
+    @FunctionalInterface
+    interface Sleeper {
+        void sleep(Duration duration) throws InterruptedException;
+    }
+
+    static final String TOKEN_URL = "https://oauth2.googleapis.com/token";
+    private static final String SCOPE = "https://www.googleapis.com/auth/drive";
+
+    private static final Duration REQUEST_TIMEOUT = Duration.ofSeconds(30);
+    private static final int ATTEMPTS = 4;
+    private static final Duration FIRST_WAIT = Duration.ofSeconds(1);
+    /** Someone may be waiting for the answer: when Google asks for more than this, give up and say so. */
+    private static final Duration LONGEST_WAIT = Duration.ofSeconds(30);
+    /** A token this close to its end may not last until the request arrives. */
+    private static final Duration TOKEN_MARGIN = Duration.ofMinutes(1);
+
+    private static final Set<Integer> TEMPORARY = Set.of(408, 500, 502, 503, 504);
+    private static final Set<String> RATE_LIMITS = Set.of("rateLimitExceeded", "userRateLimitExceeded");
+
+    private final HttpClient httpClient;
+    private final ObjectMapper objectMapper;
+    private final Clock clock;
+    private final Sleeper sleeper;
+    private final String serviceAccountFile;
+
+    private String token;
+    private Instant tokenExpiry = Instant.MIN;
+
+    DriveClient(HttpClient httpClient, ObjectMapper objectMapper, Clock clock, Sleeper sleeper, String serviceAccountFile) {
+        this.httpClient = httpClient;
+        this.objectMapper = objectMapper;
+        this.clock = clock;
+        this.sleeper = sleeper;
+        this.serviceAccountFile = serviceAccountFile;
+    }
+
+    String serviceAccountEmail() {
+        return ServiceAccountKey.read(serviceAccountFile, objectMapper).email();
+    }
+
+    byte[] get(String url, Map<String, String> parameters) {
+        return send(HttpRequest.newBuilder(uri(url, parameters)).GET());
+    }
+
+    JsonNode getJson(String url, Map<String, String> parameters) {
+        return json(get(url, parameters));
+    }
+
+    JsonNode sendJson(String method, String url, Map<String, String> parameters, String contentType, byte[] body) {
+        HttpRequest.Builder request = HttpRequest.newBuilder(uri(url, parameters))
+                .method(method, BodyPublishers.ofByteArray(body));
+        if (contentType != null) {
+            request.header("Content-Type", contentType);
+        }
+        return json(send(request));
+    }
+
+    byte[] toJson(Object value) {
+        return objectMapper.writeValueAsBytes(value);
+    }
+
+    private byte[] send(HttpRequest.Builder request) {
+        HttpResponse<byte[]> response = withRetries(request.copy().header("Authorization", "Bearer " + token()));
+        if (response.statusCode() == 401) {
+            // Google can withdraw a token before its time.
+            forgetToken();
+            response = withRetries(request.copy().header("Authorization", "Bearer " + token()));
+        }
+        if (response.statusCode() / 100 != 2) {
+            throw failure(response);
+        }
+        return response.body();
+    }
+
+    private synchronized String token() {
+        if (token == null || !clock.instant().isBefore(tokenExpiry.minus(TOKEN_MARGIN))) {
+            Instant now = clock.instant();
+            // Read again each time, so a replaced key file is picked up.
+            ServiceAccountKey key = ServiceAccountKey.read(serviceAccountFile, objectMapper);
+            HttpResponse<byte[]> response = withRetries(HttpRequest.newBuilder(URI.create(TOKEN_URL))
+                    .header("Content-Type", "application/x-www-form-urlencoded")
+                    .POST(BodyPublishers.ofString(form(Map.of(
+                            "grant_type", "urn:ietf:params:oauth:grant-type:jwt-bearer",
+                            "assertion", key.signedRequest(SCOPE, TOKEN_URL, now))))));
+            if (response.statusCode() != 200) {
+                throw tokenFailure(response, key);
+            }
+            JsonNode json = json(response.body());
+            token = json.path("access_token").asString();
+            tokenExpiry = now.plusSeconds(json.path("expires_in").asLong(0));
+        }
+        return token;
+    }
+
+    private synchronized void forgetToken() {
+        token = null;
+    }
+
+    /** The answer, once it is one that sending the request again wouldn't change. */
+    private HttpResponse<byte[]> withRetries(HttpRequest.Builder builder) {
+        HttpRequest request = builder.timeout(REQUEST_TIMEOUT).build();
+        Duration wait = FIRST_WAIT;
+        for (int attempt = 1; ; attempt++) {
+            Duration asked = Duration.ZERO;
+            MoonStoreException failure;
+            try {
+                HttpResponse<byte[]> response = httpClient.send(request, BodyHandlers.ofByteArray());
+                boolean rateLimited = isRateLimited(response);
+                if (!rateLimited && !TEMPORARY.contains(response.statusCode())) {
+                    return response;
+                }
+                asked = retryAfter(response);
+                failure = new MoonStoreException(rateLimited ? Problem.RATE_LIMITED : Problem.UNREACHABLE,
+                        "Google answered " + response.statusCode() + " to " + describe(request));
+            } catch (IOException e) {
+                failure = new MoonStoreException(Problem.UNREACHABLE, "No answer to " + describe(request) + ": " + e, e);
+            } catch (InterruptedException e) {
+                throw interrupted(e);
+            }
+            if (attempt == ATTEMPTS || asked.compareTo(LONGEST_WAIT) > 0) {
+                throw failure;
+            }
+            Duration next = asked.compareTo(wait) > 0 ? asked : wait;
+            log.debug("{}; attempt {} of {}, again in {}", failure.getMessage(), attempt, ATTEMPTS, next);
+            try {
+                sleeper.sleep(next);
+            } catch (InterruptedException e) {
+                throw interrupted(e);
+            }
+            wait = wait.multipliedBy(2);
+        }
+    }
+
+    private static MoonStoreException interrupted(InterruptedException e) {
+        Thread.currentThread().interrupt();
+        return new MoonStoreException(Problem.UNREACHABLE, "Interrupted while waiting for Google", e);
+    }
+
+    private boolean isRateLimited(HttpResponse<byte[]> response) {
+        return response.statusCode() == 429 || response.statusCode() == 403 && RATE_LIMITS.contains(reason(response));
+    }
+
+    private static Duration retryAfter(HttpResponse<byte[]> response) {
+        try {
+            return response.headers().firstValue("Retry-After").map(Long::parseLong).map(Duration::ofSeconds).orElse(Duration.ZERO);
+        } catch (NumberFormatException _) {
+            // The other form is a date, which Google doesn't use.
+            return Duration.ZERO;
+        }
+    }
+
+    private MoonStoreException failure(HttpResponse<byte[]> response) {
+        String reason = reason(response);
+        Problem problem = switch (response.statusCode()) {
+            case 401 -> Problem.CREDENTIALS_REJECTED;
+            case 403 -> switch (reason) {
+                case "accessNotConfigured" -> Problem.DRIVE_API_DISABLED;
+                case "insufficientFilePermissions", "insufficientParentPermissions", "forbidden" -> Problem.READ_ONLY;
+                case "dailyLimitExceeded" -> Problem.RATE_LIMITED;
+                default -> Problem.UNEXPECTED;
+            };
+            default -> Problem.UNEXPECTED;
+        };
+        String message = "Google Drive answered " + response.statusCode() + " " + reason + " to " + describe(response.request());
+        return switch (response.statusCode()) {
+            case 404 -> new DriveNotFoundException(message);
+            case 409 -> new DriveConflictException(message);
+            default -> new MoonStoreException(problem, message);
+        };
+    }
+
+    private MoonStoreException tokenFailure(HttpResponse<byte[]> response, ServiceAccountKey key) {
+        String error = tryJson(response.body()).path("error").asString("");
+        return new MoonStoreException(Problem.CREDENTIALS_REJECTED,
+                "Google gives no token to " + key.email() + ": " + response.statusCode() + " " + error);
+    }
+
+    private String reason(HttpResponse<byte[]> response) {
+        return tryJson(response.body()).path("error").path("errors").path(0).path("reason").asString("");
+    }
+
+    private JsonNode json(byte[] body) {
+        try {
+            return objectMapper.readTree(body);
+        } catch (JacksonException e) {
+            throw new MoonStoreException(Problem.UNEXPECTED, "Google's answer isn't JSON", e);
+        }
+    }
+
+    private JsonNode tryJson(byte[] body) {
+        try {
+            return objectMapper.readTree(body);
+        } catch (JacksonException _) {
+            return objectMapper.createObjectNode();
+        }
+    }
+
+    private static String describe(HttpRequest request) {
+        return request.method() + " " + request.uri().getPath();
+    }
+
+    private static URI uri(String url, Map<String, String> parameters) {
+        return URI.create(parameters.isEmpty() ? url : url + "?" + form(parameters));
+    }
+
+    private static String form(Map<String, String> parameters) {
+        return parameters.entrySet().stream()
+                .map(e -> e.getKey() + "=" + URLEncoder.encode(e.getValue(), StandardCharsets.UTF_8))
+                .collect(Collectors.joining("&"));
+    }
+}

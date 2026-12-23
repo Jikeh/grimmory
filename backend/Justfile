@@ -55,6 +55,19 @@ test-moon-position:
 # Run the Moon+ emulator's tests in Docker, one per rule of Moon+'s cloud sync it imitates.
 test-moon-emulator: (test-docker 'org.booklore.service.moonsync.emulator.*')
 
+# Run the Moon+ sync database tests in Docker. They start MariaDB with Testcontainers through the host's Docker socket, so its container is the host's and is reached through the host: by name on Docker Desktop, by the gateway's address elsewhere.
+test-moon-database filter='org.booklore.service.moonsync.*':
+    MSYS_NO_PATHCONV=1 docker compose -f ../dev.docker-compose.yml run --rm --no-deps -T -v /var/run/docker.sock:/var/run/docker.sock backend \
+      sh -c 'if getent hosts host.docker.internal >/dev/null; then export TESTCONTAINERS_HOST_OVERRIDE=host.docker.internal; fi; cd /backend && ./gradlew databaseTest --no-daemon --build-cache --tests "{{ filter }}"'
+
+# Run the Google Drive store against a real Drive folder made for it, never Moon+'s own. Needs MOON_SANDBOX_KEY_FILE (the service account's key file) and MOON_SANDBOX_FOLDER_ID; docs/moon-sync/switches-guide.md, "Drive sandbox", has the set-up.
+test-moon-drive-sandbox:
+    : "${MOON_SANDBOX_KEY_FILE:?set it to the path of the service account key file}" "${MOON_SANDBOX_FOLDER_ID:?set it to the ID of the sandbox folder}"; \
+    [[ -f "$MOON_SANDBOX_KEY_FILE" ]] || { echo "No file at MOON_SANDBOX_KEY_FILE" >&2; exit 1; }; \
+    key="$(cd "$(dirname "$MOON_SANDBOX_KEY_FILE")" && (pwd -W 2>/dev/null || pwd))/$(basename "$MOON_SANDBOX_KEY_FILE")"; \
+    MSYS_NO_PATHCONV=1 docker compose -f ../dev.docker-compose.yml run --rm --no-deps -T -v "$key:/run/moon-sandbox-key.json:ro" -e MOON_SANDBOX_KEY_FILE=/run/moon-sandbox-key.json -e MOON_SANDBOX_FOLDER_ID backend \
+      sh -c 'cd /backend && ./gradlew test --no-daemon --build-cache --rerun --tests "org.booklore.service.moonsync.store.drive.GoogleDriveSandboxTest"'
+
 # Run tests and generate combined JaCoCo coverage output.
 coverage:
     {{ gradle }} jacocoFullReport --no-daemon --parallel --build-cache

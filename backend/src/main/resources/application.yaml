@@ -25,6 +25,10 @@ app:
     force-disable: ${FORCE_DISABLE_OIDC:false}
     allow-unsafe-hosts: ${OIDC_ALLOW_UNSAFE_HOSTS:false} # If enabled, turn off outbound SSRF filtering
 
+  moon-sync:
+    # The mounted key file of the Google service account Moon+ Reader sync uses, unless the settings name another.
+    service-account-file: ${MOON_SYNC_SERVICE_ACCOUNT_FILE:}
+
   outbound:
     connect-timeout: 15
     read-timeout: 15

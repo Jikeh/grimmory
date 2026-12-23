@@ -1,0 +1,57 @@
+package org.booklore.service.moonsync.store;
+
+import com.github.benmanes.caffeine.cache.Cache;
+import com.github.benmanes.caffeine.cache.Caffeine;
+import com.github.benmanes.caffeine.cache.Expiry;
+import lombok.RequiredArgsConstructor;
+import org.springframework.stereotype.Component;
+
+import java.time.Duration;
+import java.util.List;
+
+/** The files in Moon+'s folder, remembered for a few minutes so that opening a page doesn't list it each time. */
+@Component
+@RequiredArgsConstructor
+public class MoonFolderListing {
+
+    private static final Duration KEEP = Duration.ofMinutes(3);
+    /** A failure takes a while to happen, with all its retries: pages opened right after don't wait for it again. */
+    private static final Duration KEEP_FAILURE = Duration.ofSeconds(30);
+
+    private record Listing(List<MoonFile> files, MoonStoreException failure) {
+    }
+
+    private final MoonStoreFactory storeFactory;
+
+    private final Cache<MoonConnection, Listing> listings = Caffeine.newBuilder()
+            .maximumSize(1)
+            .expireAfter(Expiry.<MoonConnection, Listing>writing((_, listing) -> listing.failure() == null ? KEEP : KEEP_FAILURE))
+            .build();
+
+    /** The files as they are now. */
+    public List<MoonFile> refresh(MoonConnection connection) {
+        Listing listing = load(connection);
+        listings.put(connection, listing);
+        return filesOf(listing);
+    }
+
+    /** The files as they were at most a few minutes ago. */
+    public List<MoonFile> recent(MoonConnection connection) {
+        return filesOf(listings.get(connection, this::load));
+    }
+
+    private Listing load(MoonConnection connection) {
+        try {
+            return new Listing(List.copyOf(storeFactory.open(connection).list()), null);
+        } catch (MoonStoreException e) {
+            return new Listing(List.of(), e);
+        }
+    }
+
+    private static List<MoonFile> filesOf(Listing listing) {
+        if (listing.failure() != null) {
+            throw new MoonStoreException(listing.failure().getProblem(), listing.failure().getMessage(), listing.failure());
+        }
+        return listing.files();
+    }
+}

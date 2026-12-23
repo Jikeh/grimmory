@@ -1,6 +1,7 @@
 package org.booklore.service.moonsync.store;
 
 import java.time.Instant;
+import java.util.Optional;
 
 /**
  * What the store knows about one of Moon+'s files without reading it.
@@ -15,11 +16,29 @@ import java.time.Instant;
  */
 public record MoonFile(String name, Instant modifiedAt, String md5) {
 
+    private static final String POSITION = ".po";
+    private static final String NOTES = ".an";
+
     public static String positionName(String bookFileName) {
-        return bookFileName + ".po";
+        return bookFileName + POSITION;
     }
 
     public static String notesName(String bookFileName) {
-        return bookFileName + ".an";
+        return bookFileName + NOTES;
+    }
+
+    public static boolean isPosition(String name) {
+        return name.endsWith(POSITION) && name.length() > POSITION.length();
+    }
+
+    public static boolean isNotes(String name) {
+        return name.endsWith(NOTES) && name.length() > NOTES.length();
+    }
+
+    /** The name of the book's file, from that of its {@code .po} or {@code .an}; empty for any other file. */
+    public static Optional<String> bookFileName(String name) {
+        return isPosition(name) || isNotes(name)
+                ? Optional.of(name.substring(0, name.length() - POSITION.length()))
+                : Optional.empty();
     }
 }

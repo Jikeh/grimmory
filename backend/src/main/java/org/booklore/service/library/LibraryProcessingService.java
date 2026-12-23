@@ -16,10 +16,12 @@ import org.booklore.model.websocket.Topic;
 import org.booklore.repository.BookAdditionalFileRepository;
 import org.booklore.repository.BookRepository;
 import org.booklore.repository.LibraryRepository;
+import org.booklore.service.event.BookFileReplacedEvent;
 import org.booklore.service.NotificationService;
 import org.booklore.service.file.FileFingerprint;
 import org.booklore.task.options.RescanLibraryContext;
 import org.booklore.util.FileUtils;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -49,6 +51,7 @@ public class LibraryProcessingService {
     private final BookGroupingService bookGroupingService;
     private final BookCoverGenerator bookCoverGenerator;
     private final BookMapper bookMapper;
+    private final ApplicationEventPublisher eventPublisher;
     @PersistenceContext
     private final EntityManager entityManager;
 
@@ -199,9 +202,14 @@ public class LibraryProcessingService {
             String newHash = bookFile.isFolderBased()
                     ? FileFingerprint.generateFolderHash(fullPath)
                     : FileFingerprint.generateHash(fullPath);
+            String storedHash = bookFile.getCurrentHash();
             bookFile.setFileSizeKb(actualSizeKb);
             bookFile.setCurrentHash(newHash);
             bookAdditionalFileRepository.save(bookFile);
+            // Metadata Grimmory writes into a file changes its size too, but then the hash is known already.
+            if (storedHash != null && !storedHash.equals(newHash)) {
+                eventPublisher.publishEvent(new BookFileReplacedEvent(bookFile.getId()));
+            }
             log.info("Refreshed metadata for modified file '{}' (size {} KB -> {} KB)",
                     bookFile.getFileName(), storedSizeKb, actualSizeKb);
             return true;

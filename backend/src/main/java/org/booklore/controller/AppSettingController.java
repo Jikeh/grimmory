@@ -7,6 +7,7 @@ import io.swagger.v3.oas.annotations.responses.ApiResponses;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import lombok.AllArgsConstructor;
 import org.booklore.config.security.service.AuthenticationService;
+import org.booklore.exception.ApiError;
 import org.booklore.model.dto.settings.AppSettingKey;
 import org.booklore.model.dto.settings.AppSettings;
 import org.booklore.model.dto.settings.OidcProviderDetails;
@@ -50,6 +51,10 @@ public class AppSettingController {
     public void updateSettings(@Parameter(description = "List of settings to update") @RequestBody List<SettingRequest> settingRequests) throws JacksonException {
         for (SettingRequest settingRequest : settingRequests) {
             AppSettingKey key = AppSettingKey.valueOf(settingRequest.getName());
+            if (key == AppSettingKey.MOON_SYNC_SETTINGS) {
+                // Saving them does more than store them; see MoonSyncController.
+                throw ApiError.GENERIC_BAD_REQUEST.createException("Moon+ sync settings are saved with /api/v1/moon-sync/settings");
+            }
             appSettingService.updateSetting(key, settingRequest.getValue());
         }
     }

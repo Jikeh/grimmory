@@ -16,6 +16,7 @@ public class AppProperties {
     private RemoteAuth remoteAuth;
     private OutboundRequests outbound;
     private OIDC oidc;
+    private MoonSync moonSync = new MoonSync();
 
     /**
      * Type of disk storage where library files are stored.
@@ -48,6 +49,13 @@ public class AppProperties {
         private int connectTimeout = 15;
         private int readTimeout = 15;
         private List<String> restrictedRanges = List.of();
+    }
+
+    @Getter
+    @Setter
+    public static class MoonSync {
+        /** Path of the Google service account's key file, for when the settings don't name one. */
+        private String serviceAccountFile;
     }
 
     @Getter

@@ -7,8 +7,9 @@ import java.util.Optional;
  * Moon+'s sync folder: the {@code .po} and {@code .an} files Moon+ and Grimmory exchange. Files are addressed by
  * name and hold raw bytes; what they mean is up to {@code MoonPosition} and {@code MoonAnnotationFile}.
  *
- * <p>Moon+ writes to the folder at any time, so a caller that must not overwrite a newer file calls {@link #find}
- * right before {@link #write} and compares the modified time and checksum with those it last saw.
+ * <p>Moon+ writes to the folder at any time, so Grimmory writes with {@link #writeIfUnchanged}.
+ *
+ * <p>Every method can throw {@link MoonStoreException}.
  */
 public interface MoonStore {
 
@@ -23,4 +24,15 @@ public interface MoonStore {
 
     /** Creates the file or replaces its content. The modified time moves even when the content is the same. */
     MoonFile write(String name, byte[] content);
+
+    /**
+     * {@link #write}, unless the file changed since it was last seen: another modified time or checksum, or it was
+     * created or deleted. It looks right before it writes, so only a change in between goes unnoticed.
+     *
+     * @param lastSeen the file when it was last listed, found or written; empty when it didn't exist
+     * @return the file as written, or empty when it had changed and was left alone
+     */
+    default Optional<MoonFile> writeIfUnchanged(String name, byte[] content, Optional<MoonFile> lastSeen) {
+        return find(name).equals(lastSeen) ? Optional.of(write(name, content)) : Optional.empty();
+    }
 }

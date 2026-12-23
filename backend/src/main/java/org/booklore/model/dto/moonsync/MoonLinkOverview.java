@@ -1,0 +1,20 @@
+package org.booklore.model.dto.moonsync;
+
+import org.booklore.service.moonsync.matching.MoonMatches;
+import org.booklore.service.moonsync.store.MoonStoreException;
+
+import java.util.List;
+
+/**
+ * Every book linked to Moon+, and Moon+'s books that aren't.
+ *
+ * @param problem why Moon+'s folder can't be read, or null; {@code unlinked} is empty then
+ */
+public record MoonLinkOverview(List<MoonBookLink> linked, List<UnlinkedMoonBook> unlinked, MoonStoreException.Problem problem) {
+
+    public static final MoonLinkOverview EMPTY = new MoonLinkOverview(List.of(), List.of(), null);
+
+    /** @param reason null when it hasn't been looked at since Grimmory started */
+    public record UnlinkedMoonBook(String moonFileName, MoonMatches.Reason reason) {
+    }
+}
