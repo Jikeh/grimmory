@@ -18,7 +18,6 @@ import org.booklore.model.enums.MetadataReplaceMode;
 import org.booklore.repository.*;
 import org.booklore.service.appsettings.AppSettingService;
 import org.booklore.service.file.BookFileContentTracker;
-import org.booklore.service.file.FileFingerprint;
 import org.booklore.service.file.FileMoveService;
 import org.booklore.service.metadata.sidecar.SidecarMetadataWriter;
 import org.booklore.service.metadata.writer.MetadataWriterFactory;
@@ -140,8 +139,7 @@ public class BookMetadataUpdater {
             metadataWriterFactory.getWriter(bookType).ifPresent(writer -> {
                 try {
                     File file = bookEntity.getFullFilePath().toFile();
-                    contentTracker.aboutToWrite(primaryFile);
-
+                    byte[] cover = null;
                     if (hasUpdatedThumbnail) {
                         Path imagePath;
                         if (bookType == BookFileType.AUDIOBOOK) {
@@ -149,17 +147,18 @@ public class BookMetadataUpdater {
                         } else {
                             imagePath = Path.of(fileService.getCoverFile(bookEntity.getId()));
                         }
-                        byte[] coverContents = Files.readAllBytes(imagePath);
-                        writer.replaceCoverImageFromBytes(file, coverContents);
+                        cover = Files.readAllBytes(imagePath);
                     }
 
-                    writer.saveMetadataToFile(file, metadata, clearFlags);
-                    updateFileNameIfConverted(primaryFile, file.toPath());
-                    String newHash = file.isDirectory()
-                            ? FileFingerprint.generateFolderHash(bookEntity.getFullFilePath())
-                            : FileFingerprint.generateHash(bookEntity.getFullFilePath());
+                    byte[] newCover = cover;
+                    contentTracker.write(primaryFile, () -> {
+                        if (newCover != null) {
+                            writer.replaceCoverImageFromBytes(file, newCover);
+                        }
+                        writer.saveMetadataToFile(file, metadata, clearFlags);
+                        updateFileNameIfConverted(primaryFile, file.toPath());
+                    });
                     bookEntity.setMetadataForWriteUpdatedAt(Instant.now());
-                    contentTracker.writtenByGrimmory(primaryFile, newHash);
                     bookRepository.save(bookEntity);
                 } catch (Exception e) {
                     log.warn("Failed to write metadata for book ID {}: {}", bookId, e.getMessage());

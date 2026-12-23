@@ -9,10 +9,13 @@ import java.util.List;
  * Every book linked to Moon+, and Moon+'s books that aren't.
  *
  * @param problem why Moon+'s folder can't be read, or null; {@code unlinked} is empty then
+ * @param linking whether books are being linked right now; there is nothing to show until that is done
  */
-public record MoonLinkOverview(List<MoonBookLink> linked, List<UnlinkedMoonBook> unlinked, MoonStoreException.Problem problem) {
+public record MoonLinkOverview(List<MoonBookLink> linked, List<UnlinkedMoonBook> unlinked, MoonStoreException.Problem problem,
+                               boolean linking) {
 
-    public static final MoonLinkOverview EMPTY = new MoonLinkOverview(List.of(), List.of(), null);
+    public static final MoonLinkOverview EMPTY = new MoonLinkOverview(List.of(), List.of(), null, false);
+    public static final MoonLinkOverview LINKING = new MoonLinkOverview(List.of(), List.of(), null, true);
 
     /** @param reason null when it hasn't been looked at since Grimmory started */
     public record UnlinkedMoonBook(String moonFileName, MoonMatches.Reason reason) {

@@ -67,7 +67,7 @@ should have been changed just now.
 | Grimmory to Moon+ | off | Highlights made in Grimmory are added to Moon+. | Highlight in Grimmory, close, open the book on the phone. |
 | Delete in Grimmory | off | A highlight deleted in Moon+ is deleted here. | Delete a synced highlight on the phone and close the book. |
 | Delete in Moon+ | off | A highlight deleted here is removed from Moon+'s file. Moon+ keeps its own copy of notes it already has. | Delete a synced highlight here and look at the book's `.an` file. |
-| Create highlight files (experimental) | off | Sends highlights for a book that has none in Moon+ yet. Moon+ only takes them when the phone has the same file. Off, you make the first highlight on the phone. | Highlight in Grimmory in a book without highlights, then open it on the phone. |
+| Create highlight files (experimental) | off | Sends highlights for a book that has none in Moon+ yet. Moon+ only takes them when the phone has the same file. In a folder of a personal Google Drive this probably can't work: Google doesn't let a service account add files there. Off, you make the first highlight on the phone. | Highlight in Grimmory in a book without highlights, then open it on the phone. |
 
 ## Running
 

@@ -10,6 +10,7 @@ import org.booklore.model.entity.BookEntity;
 import org.booklore.model.entity.BookFileEntity;
 import org.booklore.model.entity.BookLoreUserEntity;
 import org.booklore.model.entity.BookMetadataEntity;
+import org.booklore.model.entity.LibraryPathEntity;
 import org.booklore.model.entity.MoonBookMatchEntity;
 import org.booklore.model.enums.BookFileType;
 import org.booklore.repository.BookFileRepository;
@@ -37,12 +38,12 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
-import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 
 import static java.nio.charset.StandardCharsets.UTF_8;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.awaitility.Awaitility.await;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.lenient;
@@ -77,7 +78,7 @@ class MoonBookLinkServiceTest {
         lenient().when(bookAccessService.isAccessible(any(), any())).thenReturn(true);
         lenient().when(matchRepository.findByUserIdAndBookFileId(anyLong(), anyLong())).thenReturn(Optional.empty());
         lenient().when(bookFileRepository.findAndLockWithoutWaiting(anyLong()))
-                .thenAnswer(call -> Optional.of(BookFileEntity.builder().id(call.getArgument(0)).build()));
+                .thenAnswer(call -> Optional.of(book(call.getArgument(0), "A book").getBookFiles().iterator().next()));
         service = new MoonBookLinkService(new MoonFolderListing(google), matchRepository, bookRepository, bookFileRepository,
                 userRepository, userTransformer, bookAccessService, new TransactionTemplate(transactionManager), linkMapper);
     }
@@ -108,8 +109,7 @@ class MoonBookLinkServiceTest {
     }
 
     @Test
-    void linkingInTheBackgroundKeepsNobodyWaitingButTheOverview() throws Exception {
-        // The folder has been read by then, so only the wait for the matching itself can hold the overview up.
+    void linkingInTheBackgroundKeepsNobodyWaitingAndTheOverviewSaysSo() throws Exception {
         CountDownLatch matching = new CountDownLatch(1);
         CountDownLatch goOn = new CountDownLatch(1);
         lenient().when(bookRepository.findAllWithMetadata()).thenAnswer(_ -> {
@@ -121,12 +121,10 @@ class MoonBookLinkServiceTest {
 
         service.linkNewBooksInBackground(settings);
         assertThat(matching.await(10, TimeUnit.SECONDS)).isTrue();
-        CompletableFuture<MoonLinkOverview> overview = CompletableFuture.supplyAsync(() -> service.overview(settings));
-        assertThat(overview).failsWithin(300, TimeUnit.MILLISECONDS);
+        assertThat(service.overview(settings)).isEqualTo(MoonLinkOverview.LINKING);
         goOn.countDown();
 
-        assertThat(overview).succeedsWithin(10, TimeUnit.SECONDS).extracting(MoonLinkOverview::unlinked)
-                .isEqualTo(List.of(new UnlinkedMoonBook("Dune.epub", Reason.NO_CANDIDATE)));
+        assertThat(overviewWhenLinked().unlinked()).containsExactly(new UnlinkedMoonBook("Dune.epub", Reason.NO_CANDIDATE));
     }
 
     @Test
@@ -135,11 +133,16 @@ class MoonBookLinkServiceTest {
 
         service.linkNewBooksInBackground(settings);
 
-        assertThat(service.overview(settings).problem()).isEqualTo(Problem.UNREACHABLE);
+        assertThat(overviewWhenLinked().problem()).isEqualTo(Problem.UNREACHABLE);
+    }
+
+    private MoonLinkOverview overviewWhenLinked() {
+        return await().atMost(10, TimeUnit.SECONDS).until(() -> service.overview(settings), overview -> !overview.linking());
     }
 
     private static BookEntity book(long id, String title) {
-        BookEntity book = BookEntity.builder().id(id).metadata(BookMetadataEntity.builder().title(title).build()).build();
+        BookEntity book = BookEntity.builder().id(id).metadata(BookMetadataEntity.builder().title(title).build())
+                .libraryPath(LibraryPathEntity.builder().path("/nowhere").build()).build();
         book.setBookFiles(Set.of(BookFileEntity.builder().id(id).book(book).fileName(title + ".epub").fileSubPath("")
                 .isBookFormat(true).bookType(BookFileType.EPUB).build()));
         return book;

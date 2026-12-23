@@ -24,7 +24,7 @@ const CONNECTED: MoonSyncSettings = {
   ...DEFAULTS,
   connection: {enabled: false, linkedUserId: 7, driveFolderId: 'folder1', serviceAccountFile: null},
 };
-const NO_LINKS: MoonLinkOverview = {linked: [], unlinked: [], problem: null};
+const NO_LINKS: MoonLinkOverview = {linked: [], unlinked: [], problem: null, linking: false};
 
 describe('MoonSyncSettingsComponent', () => {
   let fixture: ComponentFixture<MoonSyncSettingsComponent>;
@@ -302,12 +302,26 @@ describe('MoonSyncSettingsComponent', () => {
       }],
       unlinked: [{moonFileName: 'Emma.epub', reason: 'AMBIGUOUS'}, {moonFileName: 'New.epub', reason: null}],
       problem: null,
+      linking: false,
     });
 
     expect(element().querySelector('a[href="/book/3"]')?.textContent).toBe('Dune');
     expect(text()).toContain('Dune_1.epub, matched by file name');
     expect(text()).toContain('Several books are equally similar.');
     expect(text()).toContain('Not checked. To check it, turn Moon+ sync off and on.');
+  });
+
+  it('asks again while books are still being linked', async () => {
+    stored = {...CONNECTED, connection: {...CONNECTED.connection, enabled: true}};
+    fixture = TestBed.createComponent(MoonSyncSettingsComponent);
+    await answer({...NO_LINKS, linking: true});
+    expect(text()).toContain("Linking Moon+'s books…");
+
+    await vi.waitFor(async () => {
+      await answer({...NO_LINKS, unlinked: [{moonFileName: 'Emma.epub', reason: 'AMBIGUOUS'}]});
+      expect(text()).toContain('Emma.epub');
+    }, {timeout: 4000, interval: 100});
+    expect(text()).not.toContain("Linking Moon+'s books…");
   });
 
   async function test(): Promise<TestRequest> {

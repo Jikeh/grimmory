@@ -11,7 +11,6 @@ import org.booklore.repository.*;
 import org.booklore.service.appsettings.AppSettingService;
 import org.booklore.service.browse.BrowseService;
 import org.booklore.service.file.BookFileContentTracker;
-import org.booklore.service.file.FileFingerprint;
 import org.booklore.service.file.FileMoveService;
 import org.booklore.service.metadata.writer.MetadataWriter;
 import org.booklore.service.metadata.writer.MetadataWriterFactory;
@@ -95,10 +94,7 @@ public class MetadataManagementService {
                     Optional<MetadataWriter> writerOpt = metadataWriterFactory.getWriter(bookType);
                     if (writerOpt.isPresent()) {
                         File file = book.getFullFilePath().toFile();
-                        contentTracker.aboutToWrite(primaryFile);
-                        writerOpt.get().saveMetadataToFile(file, metadata, null);
-                        String newHash = FileFingerprint.generateHash(book.getFullFilePath());
-                        contentTracker.writtenByGrimmory(primaryFile, newHash);
+                        contentTracker.write(primaryFile, () -> writerOpt.get().saveMetadataToFile(file, metadata, null));
                         bookModified = true;
                     }
                 }

@@ -592,7 +592,7 @@ class LibraryProcessingServiceTest {
         assertThat(existingBookFile.getFileSizeKb()).isEqualTo(4L);
         assertThat(existingBookFile.getCurrentHash()).isNotBlank().isNotEqualTo("stale-hash");
         verify(bookAdditionalFileRepository).save(existingBookFile);
-        verify(eventPublisher).publishEvent(new BookFileReplacedEvent(100L));
+        verify(eventPublisher).publishEvent(new BookFileReplacedEvent(100L, existingBookFile.getCurrentHash()));
         verify(notificationService).sendMessage(eq(Topic.BOOK_UPDATE), any());
     }
 

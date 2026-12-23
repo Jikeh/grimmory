@@ -22,7 +22,8 @@ public interface MoonBookMatchRepository extends JpaRepository<MoonBookMatchEnti
 
     Optional<MoonBookMatchEntity> findByUserIdAndBookFileId(Long userId, Long bookFileId);
 
+    /** @return how many were made for something else than this content */
     @Modifying
-    @Query("DELETE FROM MoonBookMatchEntity m WHERE m.bookFile.id = :bookFileId")
-    int deleteByBookFileId(@Param("bookFileId") Long bookFileId);
+    @Query("DELETE FROM MoonBookMatchEntity m WHERE m.bookFile.id = :bookFileId AND (m.contentHash IS NULL OR m.contentHash <> :contentHash)")
+    int deleteForOtherContent(@Param("bookFileId") Long bookFileId, @Param("contentHash") String contentHash);
 }

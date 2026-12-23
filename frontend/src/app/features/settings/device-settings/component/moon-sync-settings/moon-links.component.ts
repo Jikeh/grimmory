@@ -23,6 +23,8 @@ import {MOON_LINK_COLORS} from '../../../../moon-sync/moon-link-colors';
           <app-message color="red">{{ t('links.loadError') }}</app-message>
           <app-button size="sm" [label]="t('retry')" (clicked)="overview.refetch()" />
         </div>
+      } @else if (overview.data()?.linking) {
+        <p class="m-0 text-sm text-text-secondary" role="status">{{ t('links.linking') }}</p>
       } @else if (overview.data(); as data) {
         <div class="flex flex-col gap-4">
           @if (data.problem; as problem) {

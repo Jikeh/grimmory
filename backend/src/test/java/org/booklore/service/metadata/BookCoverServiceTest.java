@@ -1086,6 +1086,7 @@ class BookCoverServiceTest {
             when(fileService.getCoverFile(1)).thenReturn("cover.jpg");
 
             filesMock.when(() -> Files.readAllBytes(any())).thenReturn(new byte[]{});
+            filesMock.when(() -> Files.exists(epubFile.getFullFilePath())).thenReturn(true);
 
             try (MockedStatic<FileFingerprint> fpMock = mockStatic(FileFingerprint.class)) {
                 fpMock.when(() -> FileFingerprint.generateHash(epubFile.getFullFilePath())).thenReturn("hash");

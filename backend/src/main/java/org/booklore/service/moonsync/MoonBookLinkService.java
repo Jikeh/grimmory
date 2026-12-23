@@ -22,6 +22,7 @@ import org.booklore.repository.MoonBookMatchRepository;
 import org.booklore.repository.UserRepository;
 import org.booklore.service.book.BookAccessService;
 import org.booklore.service.event.BookFileReplacedEvent;
+import org.booklore.service.file.BookFileContentTracker;
 import org.booklore.service.moonsync.matching.BookIdentity;
 import org.booklore.service.moonsync.matching.GrimmoryBookFile;
 import org.booklore.service.moonsync.matching.MoonBookFile;
@@ -184,6 +185,7 @@ public class MoonBookLinkService {
                 match.setStrategy(found.strategy());
                 match.setConfidence(found.confidence());
                 match.setMatchedAt(Instant.now());
+                match.setContentHash(BookFileContentTracker.hashOnDisk(bookFile.get()).orElse(null));
                 matchRepository.saveAndFlush(match);
                 return true;
             }));
@@ -201,22 +203,25 @@ public class MoonBookLinkService {
 
     /**
      * A replaced file can be another edition, or another book: positions in the old one mean nothing in it. Done after
-     * the transaction that noticed it, which can be the scan of a whole library and would keep the links locked.
+     * the transaction that noticed it, which can be the scan of a whole library and would keep the links locked. A link
+     * made since, or before anyone noticed, can be to the new content already: that one stays.
      */
     @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT, fallbackExecution = true)
     @Transactional(propagation = Propagation.REQUIRES_NEW)
     public void onBookFileReplaced(BookFileReplacedEvent event) {
-        if (matchRepository.deleteByBookFileId(event.bookFileId()) > 0) {
+        if (matchRepository.deleteForOtherContent(event.bookFileId(), event.contentHash()) > 0) {
             log.info("Moon+ sync: unlinked book file {}, whose content was replaced", event.bookFileId());
         }
     }
 
-    /** Every link of the linked user, by title. Waits for books that are being linked in the background. */
+    /** Every link of the linked user, by title. Not while books are being linked in the background: it says that, then. */
     public MoonLinkOverview overview(MoonSyncSettings settings) {
         if (!isActive(settings)) {
             return MoonLinkOverview.EMPTY;
         }
-        lastRun.join();
+        if (!lastRun.isDone()) {
+            return MoonLinkOverview.LINKING;
+        }
         Folder folder = readFolder(settings);
         long userId = settings.getConnection().getLinkedUserId();
         return transactionTemplate.execute(_ -> {
@@ -233,7 +238,7 @@ public class MoonBookLinkService {
                     .sorted(String.CASE_INSENSITIVE_ORDER)
                     .map(name -> new UnlinkedMoonBook(name, unmatched.get(name)))
                     .toList();
-            return new MoonLinkOverview(linked, unlinked, folder.problem());
+            return new MoonLinkOverview(linked, unlinked, folder.problem(), false);
         });
     }
 

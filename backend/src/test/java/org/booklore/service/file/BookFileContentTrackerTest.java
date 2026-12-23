@@ -28,7 +28,7 @@ class BookFileContentTrackerTest {
     void aChangeFromOutsideIsAReplacement() {
         tracker.foundOnDisk(file(1, "old"), "new");
 
-        verify(eventPublisher).publishEvent(new BookFileReplacedEvent(1L));
+        verify(eventPublisher).publishEvent(new BookFileReplacedEvent(1L, "new"));
     }
 
     @Test
@@ -48,7 +48,7 @@ class BookFileContentTrackerTest {
 
         tracker.foundOnDisk(file(2, "old"), "new");
 
-        verify(eventPublisher).publishEvent(new BookFileReplacedEvent(2L));
+        verify(eventPublisher).publishEvent(new BookFileReplacedEvent(2L, "new"));
     }
 
     @Test
@@ -82,7 +82,7 @@ class BookFileContentTrackerTest {
         tracker.aboutToWrite(file);
         tracker.aboutToWrite(file);
 
-        verify(eventPublisher, times(1)).publishEvent(new BookFileReplacedEvent(1L));
+        verify(eventPublisher, times(1)).publishEvent(new BookFileReplacedEvent(1L, file.getCurrentHash()));
         assertThat(file.getCurrentHash()).isEqualTo(FileFingerprint.generateHash(directory.resolve("Dune.epub")));
     }
 

@@ -17,7 +17,6 @@ import org.booklore.service.NotificationService;
 import org.booklore.service.appsettings.AppSettingService;
 import org.booklore.service.book.BookQueryService;
 import org.booklore.service.file.BookFileContentTracker;
-import org.booklore.service.file.FileFingerprint;
 import org.booklore.service.fileprocessor.BookFileProcessor;
 import org.booklore.service.fileprocessor.BookFileProcessorRegistry;
 import org.booklore.service.metadata.sidecar.SidecarMetadataWriter;
@@ -623,12 +622,8 @@ public class BookCoverService {
 
         if ((ebookFile.getBookType() != BookFileType.CBX || convertCbrCb7ToCbz)) {
             metadataWriterFactory.getWriter(ebookFile.getBookType())
-                    .ifPresent(writer -> {
-                        contentTracker.aboutToWrite(ebookFile);
-                        writer.replaceCoverImageFromBytes(ebookFile.getFullFilePath().toFile(), contents);
-                        String newHash = FileFingerprint.generateHash(ebookFile.getFullFilePath());
-                        contentTracker.writtenByGrimmory(ebookFile, newHash);
-                    });
+                    .ifPresent(writer -> contentTracker.write(ebookFile,
+                            () -> writer.replaceCoverImageFromBytes(ebookFile.getFullFilePath().toFile(), contents)));
         }
     }
 
@@ -659,13 +654,11 @@ public class BookCoverService {
 
         metadataWriterFactory.getWriter(BookFileType.AUDIOBOOK)
                 .ifPresent(writer -> {
-                    if (!audiobookFile.isFolderBased()) {
-                        contentTracker.aboutToWrite(audiobookFile);
-                    }
-                    writer.replaceCoverImageFromBytes(audiobookFile.getFullFilePath().toFile(), contents);
-                    if (!audiobookFile.isFolderBased()) {
-                        String newHash = FileFingerprint.generateHash(audiobookFile.getFullFilePath());
-                        contentTracker.writtenByGrimmory(audiobookFile, newHash);
+                    Runnable change = () -> writer.replaceCoverImageFromBytes(audiobookFile.getFullFilePath().toFile(), contents);
+                    if (audiobookFile.isFolderBased()) {
+                        change.run();
+                    } else {
+                        contentTracker.write(audiobookFile, change);
                     }
                 });
     }

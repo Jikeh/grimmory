@@ -47,6 +47,7 @@ export class MoonSyncQueryService {
       queryKey: moonSyncQueryKeys.overview(),
       queryFn: ({signal}) => httpGet<MoonLinkOverview>(this.http, `${this.url}/links`, signal),
       ...QUERY_DEFAULTS,
+      refetchInterval: query => query.state.data?.linking ? 1000 : false,
     });
   }
 

@@ -4984,6 +4984,7 @@
       "title": "Linked books",
       "description": "Books are linked when sync is turned on or the connection changes. A link stays until its file is deleted or replaced.",
       "loading": "Loading linked books…",
+      "linking": "Linking Moon+'s books…",
       "loadError": "Couldn't load the linked books.",
       "linked": "Linked ({{count}})",
       "unlinked": "In Moon+ but not linked ({{count}})",

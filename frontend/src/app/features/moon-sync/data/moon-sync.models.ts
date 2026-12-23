@@ -93,4 +93,6 @@ export interface MoonLinkOverview {
     readonly reason: MoonUnmatchedReason | null;
   }[];
   readonly problem: MoonStoreProblem | null;
+  /** Books are being linked right now, and the rest is empty until that is done. */
+  readonly linking: boolean;
 }

@@ -9,6 +9,7 @@ CREATE TABLE IF NOT EXISTS moon_book_match
     strategy       VARCHAR(32)                                                 NOT NULL,
     confidence     DOUBLE                                                      NOT NULL,
     matched_at     DATETIME(3)                                                 NOT NULL,
+    content_hash   VARCHAR(128)                                                NULL,
     CONSTRAINT pk_moon_book_match PRIMARY KEY (id),
     CONSTRAINT uk_moon_book_match_file UNIQUE (user_id, book_file_id),
     CONSTRAINT uk_moon_book_match_name UNIQUE (user_id, moon_file_name),

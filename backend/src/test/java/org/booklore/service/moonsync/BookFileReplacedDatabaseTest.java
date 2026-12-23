@@ -153,7 +153,7 @@ class BookFileReplacedDatabaseTest {
                     .bookType(BookFileType.EPUB).fileSizeKb(0L).initialHash(hash).currentHash(hash).addedOn(Instant.now()).build();
             em.persist(bookFile);
             em.persist(MoonBookMatchEntity.builder().userId(user.getId()).bookFile(bookFile).moonFileName("Dune.epub")
-                    .strategy(MoonMatchStrategy.FILE_NAME).confidence(1).matchedAt(Instant.now()).build());
+                    .strategy(MoonMatchStrategy.FILE_NAME).confidence(1).matchedAt(Instant.now()).contentHash(hash).build());
             libraryId = library.getId();
             userId = user.getId();
             bookFileId = bookFile.getId();
@@ -181,12 +181,31 @@ class BookFileReplacedDatabaseTest {
     @Test
     void aReplacedFileIsLinkedAgainAsANewOne() throws IOException {
         moonHas("Dune.epub.po");
+        long oldLink = matchRepository.findByUserIdOrderByMoonFileName(userId).getFirst().getId();
         Files.writeString(file, "another edition");
         watcher.handleNewBookFile(libraryId, file);
 
         linkService.linkNewBooks(settings());
 
-        assertThat(matchRepository.findByUserIdOrderByMoonFileName(userId)).hasSize(1);
+        assertThat(matchRepository.findByUserIdOrderByMoonFileName(userId)).extracting(MoonBookMatchEntity::getId)
+                .hasSize(1).doesNotContain(oldLink);
+    }
+
+    /** Overwritten in place, which the watcher doesn't see: the scan finds it only after the book was linked. */
+    @Test
+    void aLinkMadeAfterTheFileWasReplacedStaysWhenThatIsNoticed() throws IOException {
+        moonHas("Dune.epub.po");
+        unlink();
+        Files.writeString(file, "another edition");
+        linkService.linkNewBooks(settings());
+
+        watcher.handleNewBookFile(libraryId, file);
+        assertThat(storedHash()).isEqualTo(FileFingerprint.generateHash(file));
+        assertThat(linkedFiles()).containsExactly(bookFileId);
+
+        Files.writeString(file, "yet another edition");
+        watcher.handleNewBookFile(libraryId, file);
+        assertThat(linkedFiles()).isEmpty();
     }
 
     /** The watcher doesn't see it, and after Grimmory wrote into the file too, a scan can't tell any more. */
@@ -216,7 +235,7 @@ class BookFileReplacedDatabaseTest {
     void linkingDoesNotWaitForABookThatIsBeingChanged() {
         long emmaId = addBook("Emma");
         moonHas("Dune.epub.po", "Emma.epub.po");
-        transactionTemplate.executeWithoutResult(_ -> matchRepository.deleteByBookFileId(bookFileId));
+        unlink();
 
         transactionTemplate.executeWithoutResult(_ -> {
             em.createQuery("UPDATE BookFileEntity f SET f.currentHash = 'changing' WHERE f.id = :id").setParameter("id", bookFileId).executeUpdate();
@@ -236,7 +255,7 @@ class BookFileReplacedDatabaseTest {
         moonHas("Dune.epub.po", "Emma.epub.po");
 
         transactionTemplate.executeWithoutResult(_ -> {
-            eventPublisher.publishEvent(new BookFileReplacedEvent(bookFileId));
+            eventPublisher.publishEvent(new BookFileReplacedEvent(bookFileId, "another book"));
             assertThat(CompletableFuture.runAsync(() -> linkService.linkNewBooks(settings()))).succeedsWithin(20, TimeUnit.SECONDS);
         });
 
@@ -402,6 +421,10 @@ class BookFileReplacedDatabaseTest {
         settings.getConnection().setLinkedUserId(userId);
         settings.getConnection().setDriveFolderId("folder of " + userId);
         return settings;
+    }
+
+    private void unlink() {
+        matchRepository.deleteAll(matchRepository.findByUserIdOrderByMoonFileName(userId));
     }
 
     private List<Long> linkedFiles() {

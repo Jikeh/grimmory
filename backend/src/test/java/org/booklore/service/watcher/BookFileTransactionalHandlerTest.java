@@ -167,7 +167,7 @@ class BookFileTransactionalHandlerTest {
             assertThat(book.getDeleted()).isFalse();
             assertThat(book.getDeletedAt()).isNull();
             assertThat(bookFile.getCurrentHash()).isEqualTo("hash123");
-            verify(eventPublisher).publishEvent(new BookFileReplacedEvent(100L));
+            verify(eventPublisher).publishEvent(new BookFileReplacedEvent(100L, "hash123"));
         }
 
         @Test
@@ -199,7 +199,7 @@ class BookFileTransactionalHandlerTest {
             verify(pendingDeletionPool).cancelByPath(any());
             verify(bookFilePersistenceService).save(book);
             assertThat(bookFile.getCurrentHash()).isEqualTo("hash123");
-            verify(eventPublisher).publishEvent(new BookFileReplacedEvent(100L));
+            verify(eventPublisher).publishEvent(new BookFileReplacedEvent(100L, "hash123"));
         }
 
         @Test

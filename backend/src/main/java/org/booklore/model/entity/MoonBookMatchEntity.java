@@ -55,4 +55,8 @@ public class MoonBookMatchEntity {
 
     @Column(name = "matched_at", nullable = false)
     private Instant matchedAt;
+
+    /** What the book file held when it was linked. Null when the file couldn't be read. */
+    @Column(name = "content_hash", length = 128)
+    private String contentHash;
 }
