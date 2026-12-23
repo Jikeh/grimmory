@@ -16,12 +16,11 @@ import org.booklore.model.websocket.Topic;
 import org.booklore.repository.BookAdditionalFileRepository;
 import org.booklore.repository.BookRepository;
 import org.booklore.repository.LibraryRepository;
-import org.booklore.service.event.BookFileReplacedEvent;
 import org.booklore.service.NotificationService;
+import org.booklore.service.file.BookFileContentTracker;
 import org.booklore.service.file.FileFingerprint;
 import org.booklore.task.options.RescanLibraryContext;
 import org.booklore.util.FileUtils;
-import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -51,7 +50,7 @@ public class LibraryProcessingService {
     private final BookGroupingService bookGroupingService;
     private final BookCoverGenerator bookCoverGenerator;
     private final BookMapper bookMapper;
-    private final ApplicationEventPublisher eventPublisher;
+    private final BookFileContentTracker contentTracker;
     @PersistenceContext
     private final EntityManager entityManager;
 
@@ -199,20 +198,14 @@ public class LibraryProcessingService {
                 return false;
             }
 
-            String newHash = generateHash(bookFile, fullPath);
+            String newHash = bookFile.isFolderBased()
+                    ? FileFingerprint.generateFolderHash(fullPath)
+                    : FileFingerprint.generateHash(fullPath);
             String storedHash = bookFile.getCurrentHash();
-            if (storedHash != null && !storedHash.equals(newHash)) {
-                // Grimmory writes metadata into many files in one transaction, and the hashes show only at its end.
-                storedHash = bookAdditionalFileRepository.findCurrentHashForUpdate(bookFile.getId()).orElse(storedHash);
-                newHash = generateHash(bookFile, fullPath);
-            }
             bookFile.setFileSizeKb(actualSizeKb);
             bookFile.setCurrentHash(newHash);
             bookAdditionalFileRepository.save(bookFile);
-            // Metadata Grimmory writes into a file changes its size too, but then the hash is known already.
-            if (storedHash != null && !storedHash.equals(newHash)) {
-                eventPublisher.publishEvent(new BookFileReplacedEvent(bookFile.getId()));
-            }
+            contentTracker.contentChanged(bookFile, storedHash, newHash);
             log.info("Refreshed metadata for modified file '{}' (size {} KB -> {} KB)",
                     bookFile.getFileName(), storedSizeKb, actualSizeKb);
             return true;
@@ -220,12 +213,6 @@ public class LibraryProcessingService {
             log.error("Failed to refresh metadata for modified file '{}': {}", bookFile.getFileName(), e.getMessage());
             return false;
         }
-    }
-
-    private static String generateHash(BookFileEntity bookFile, Path fullPath) {
-        return bookFile.isFolderBased()
-                ? FileFingerprint.generateFolderHash(fullPath)
-                : FileFingerprint.generateHash(fullPath);
     }
 
     private void validateLibraryPathsAccessible(LibraryEntity libraryEntity) {

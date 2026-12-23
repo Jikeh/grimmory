@@ -17,6 +17,7 @@ import org.booklore.model.enums.ComicCreatorRole;
 import org.booklore.model.enums.MetadataReplaceMode;
 import org.booklore.repository.*;
 import org.booklore.service.appsettings.AppSettingService;
+import org.booklore.service.file.BookFileContentTracker;
 import org.booklore.service.file.FileFingerprint;
 import org.booklore.service.file.FileMoveService;
 import org.booklore.service.metadata.sidecar.SidecarMetadataWriter;
@@ -62,6 +63,7 @@ public class BookMetadataUpdater {
     private final BookReviewUpdateService bookReviewUpdateService;
     private final FileMoveService fileMoveService;
     private final SidecarMetadataWriter sidecarMetadataWriter;
+    private final BookFileContentTracker contentTracker;
 
     @Transactional
     public void setBookMetadata(MetadataUpdateContext context) {
@@ -157,9 +159,8 @@ public class BookMetadataUpdater {
                             : FileFingerprint.generateHash(bookEntity.getFullFilePath());
                     bookEntity.setMetadataForWriteUpdatedAt(Instant.now());
                     primaryFile.setCurrentHash(newHash);
-                    // Flushed, because this can be one of many books in a transaction: the row's lock then tells whoever
-                    // finds the file changed on disk to wait for its hash.
-                    bookRepository.saveAndFlush(bookEntity);
+                    contentTracker.writtenByGrimmory(primaryFile, newHash);
+                    bookRepository.save(bookEntity);
                 } catch (Exception e) {
                     log.warn("Failed to write metadata for book ID {}: {}", bookId, e.getMessage());
                 }

@@ -10,6 +10,7 @@ import org.booklore.model.enums.MergeMetadataType;
 import org.booklore.repository.*;
 import org.booklore.service.appsettings.AppSettingService;
 import org.booklore.service.browse.BrowseService;
+import org.booklore.service.file.BookFileContentTracker;
 import org.booklore.service.file.FileFingerprint;
 import org.booklore.service.file.FileMoveService;
 import org.booklore.service.metadata.writer.MetadataWriter;
@@ -40,6 +41,7 @@ public class MetadataManagementService {
     private final FileMoveService fileMoveService;
     private final BookRepository bookRepository;
     private final BrowseService<BookEntity, Book> bookBrowse;
+    private final BookFileContentTracker contentTracker;
 
 
     @Transactional
@@ -96,6 +98,7 @@ public class MetadataManagementService {
                         writerOpt.get().saveMetadataToFile(file, metadata, null);
                         String newHash = FileFingerprint.generateHash(book.getFullFilePath());
                         primaryFile.setCurrentHash(newHash);
+                        contentTracker.writtenByGrimmory(primaryFile, newHash);
                         bookModified = true;
                     }
                 }

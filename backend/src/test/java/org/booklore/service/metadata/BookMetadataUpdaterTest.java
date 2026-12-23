@@ -15,6 +15,7 @@ import org.booklore.model.enums.ComicCreatorRole;
 import org.booklore.model.enums.MetadataReplaceMode;
 import org.booklore.repository.*;
 import org.booklore.service.appsettings.AppSettingService;
+import org.booklore.service.file.BookFileContentTracker;
 import org.booklore.service.file.FileMoveService;
 import org.booklore.service.metadata.sidecar.SidecarMetadataWriter;
 import org.booklore.service.metadata.writer.MetadataWriterFactory;
@@ -42,6 +43,7 @@ import java.nio.file.Path;
 class BookMetadataUpdaterTest {
 
     @Mock private AppProperties appProperties;
+    @Mock private BookFileContentTracker contentTracker;
     @Mock private AuthorRepository authorRepository;
     @Mock private CategoryRepository categoryRepository;
     @Mock private MoodRepository moodRepository;

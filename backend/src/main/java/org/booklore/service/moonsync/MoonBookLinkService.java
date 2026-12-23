@@ -2,6 +2,7 @@ package org.booklore.service.moonsync;
 
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.booklore.mapper.MoonBookLinkMapper;
 import org.booklore.mapper.custom.BookLoreUserTransformer;
 import org.booklore.model.dto.BookLoreUser;
 import org.booklore.model.dto.moonsync.MoonBookLink;
@@ -67,6 +68,7 @@ public class MoonBookLinkService {
     private final BookLoreUserTransformer userTransformer;
     private final BookAccessService bookAccessService;
     private final TransactionTemplate transactionTemplate;
+    private final MoonBookLinkMapper linkMapper;
 
     private final ReentrantLock linking = new ReentrantLock();
     /** Why the last run left Moon+'s books without a match, by name. Only ever shown, so a restart may lose it. */
@@ -228,7 +230,7 @@ public class MoonBookLinkService {
         return user.isPresent() && bookAccessService.isAccessible(user.get(), book);
     }
 
-    private static MoonBookLink toLink(BookFileEntity file, MoonBookMatchEntity match, Folder folder, boolean accessible) {
+    private MoonBookLink toLink(BookFileEntity file, MoonBookMatchEntity match, Folder folder, boolean accessible) {
         String title = title(file.getBook()).orElse(file.getFileName());
         MoonLinkState state;
         if (!accessible) {
@@ -240,11 +242,7 @@ public class MoonBookLinkService {
         } else {
             state = folder.books().contains(match.getMoonFileName()) ? MoonLinkState.LINKED : MoonLinkState.MOON_FILE_MISSING;
         }
-        if (match == null) {
-            return new MoonBookLink(file.getBook().getId(), title, file.getId(), file.getFileName(), state, null, null, null, null);
-        }
-        return new MoonBookLink(file.getBook().getId(), title, file.getId(), file.getFileName(), state,
-                match.getMoonFileName(), match.getStrategy(), match.getConfidence(), match.getMatchedAt());
+        return linkMapper.toDto(file, title, match, state);
     }
 
     private static List<BookFileEntity> syncableFiles(BookEntity book) {

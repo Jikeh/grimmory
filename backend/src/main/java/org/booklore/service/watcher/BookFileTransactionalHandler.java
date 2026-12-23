@@ -14,13 +14,12 @@ import org.booklore.model.websocket.Topic;
 import org.booklore.repository.BookAdditionalFileRepository;
 import org.booklore.repository.BookRepository;
 import org.booklore.repository.LibraryRepository;
-import org.booklore.service.event.BookFileReplacedEvent;
 import org.booklore.service.NotificationService;
+import org.booklore.service.file.BookFileContentTracker;
 import org.booklore.service.file.FileFingerprint;
 import org.booklore.service.library.LibraryProcessingService;
 import org.booklore.util.BookFileGroupingUtils;
 import org.booklore.util.FileUtils;
-import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.transaction.annotation.Transactional;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -51,7 +50,7 @@ public class BookFileTransactionalHandler {
     private final BookRepository bookRepository;
     private final BookAdditionalFileRepository bookAdditionalFileRepository;
     private final PendingDeletionPool pendingDeletionPool;
-    private final ApplicationEventPublisher eventPublisher;
+    private final BookFileContentTracker contentTracker;
 
     @Transactional()
     public void handleNewBookFile(long libraryId, Path path) {
@@ -74,11 +73,6 @@ public class BookFileTransactionalHandler {
             boolean wasDeleted = Boolean.TRUE.equals(existingBook.getDeleted());
             String existingHash = existing.getCurrentHash();
             String currentHash = FileFingerprint.generateHash(path);
-            if (existingHash != null && !currentHash.equals(existingHash)) {
-                // Grimmory writes metadata into many files in one transaction, and the hashes show only at its end.
-                existingHash = bookAdditionalFileRepository.findCurrentHashForUpdate(existing.getId()).orElse(existingHash);
-                currentHash = FileFingerprint.generateHash(path);
-            }
 
             if (wasDeleted) {
                 pendingDeletionPool.matchByHash(existingHash);
@@ -86,9 +80,7 @@ public class BookFileTransactionalHandler {
                 existingBook.setDeletedAt(null);
                 existing.setCurrentHash(currentHash);
                 bookFilePersistenceService.save(existingBook);
-                if (existingHash != null && !currentHash.equals(existingHash)) {
-                    eventPublisher.publishEvent(new BookFileReplacedEvent(existing.getId()));
-                }
+                contentTracker.contentChanged(existing, existingHash, currentHash);
                 log.info("[CREATE] File '{}' restored deleted book id={}", filePath, existingBook.getId());
                 notificationService.sendMessageToPermissions(Topic.LOG, LogNotification.info("Finished processing file: " + filePath), Set.of(ADMIN, MANAGE_LIBRARY));
                 return;
@@ -103,9 +95,7 @@ public class BookFileTransactionalHandler {
             }
             existing.setCurrentHash(currentHash);
             bookFilePersistenceService.save(existingBook);
-            if (existingHash != null) {
-                eventPublisher.publishEvent(new BookFileReplacedEvent(existing.getId()));
-            }
+            contentTracker.contentChanged(existing, existingHash, currentHash);
             log.info("[CREATE] File '{}' content changed, updated hash", filePath);
             notificationService.sendMessageToPermissions(Topic.LOG, LogNotification.info("Finished processing file: " + filePath), Set.of(ADMIN, MANAGE_LIBRARY));
             return;

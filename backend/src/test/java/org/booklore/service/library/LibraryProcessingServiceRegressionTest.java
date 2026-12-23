@@ -10,6 +10,7 @@ import org.booklore.repository.BookAdditionalFileRepository;
 import org.booklore.repository.BookRepository;
 import org.booklore.repository.LibraryRepository;
 import org.booklore.service.NotificationService;
+import org.booklore.service.file.BookFileContentTracker;
 import org.booklore.task.options.RescanLibraryContext;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -17,7 +18,6 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.api.io.TempDir;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
-import org.springframework.context.ApplicationEventPublisher;
 
 import java.io.IOException;
 import java.nio.file.Files;
@@ -55,7 +55,7 @@ class LibraryProcessingServiceRegressionTest {
     @Mock
     private BookMapper bookMapper;
     @Mock
-    private ApplicationEventPublisher eventPublisher;
+    private BookFileContentTracker contentTracker;
     @Mock
     private EntityManager entityManager;
 
@@ -75,7 +75,7 @@ class LibraryProcessingServiceRegressionTest {
                 bookGroupingService,
                 bookCoverGenerator,
                 bookMapper,
-                eventPublisher,
+                contentTracker,
                 entityManager
         );
     }

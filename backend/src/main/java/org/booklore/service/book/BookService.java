@@ -16,6 +16,7 @@ import org.booklore.model.enums.BookFileType;
 import org.booklore.repository.*;
 import org.booklore.service.FileStreamingService;
 import org.booklore.service.audit.AuditService;
+import org.booklore.service.file.FileFingerprint;
 import org.booklore.service.metadata.sidecar.SidecarMetadataWriter;
 import org.booklore.service.monitoring.MonitoringRegistrationService;
 import org.booklore.service.progress.ReadingProgressService;
@@ -327,23 +328,28 @@ public class BookService {
                 .body(new FileSystemResource(file));
     }
 
+    @Transactional
     public void replaceBookContent(long bookId, String bookType, InputStream content) throws IOException {
         BookEntity bookEntity = bookRepository.findByIdWithBookFiles(bookId)
                 .orElseThrow(() -> ApiError.BOOK_NOT_FOUND.createException(bookId));
 
+        BookFileEntity bookFile;
         Path filePath;
         if (bookType != null) {
             BookFileType requestedType = BookFileType.valueOf(bookType.toUpperCase());
-            BookFileEntity bookFile = bookEntity.getBookFiles().stream()
+            bookFile = bookEntity.getBookFiles().stream()
                     .filter(bf -> bf.getBookType() == requestedType)
                     .findFirst()
                     .orElseThrow(() -> ApiError.FILE_NOT_FOUND.createException("No file of type " + bookType + " found for book"));
             filePath = bookFile.getFullFilePath();
         } else {
+            bookFile = bookEntity.getPrimaryBookFile();
             filePath = FileUtils.getBookFullPath(bookEntity);
         }
 
         Files.copy(content, filePath, StandardCopyOption.REPLACE_EXISTING);
+        // Or the library watcher would take it for a file replaced from outside.
+        bookFile.setCurrentHash(FileFingerprint.generateHash(filePath));
     }
 
     @Transactional

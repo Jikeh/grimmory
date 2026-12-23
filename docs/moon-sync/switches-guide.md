@@ -112,7 +112,8 @@ the same after fixing a connection that didn't work when sync was turned on, and
 `Moon+ sync:`; which book was linked to what, and why others weren't, is logged at `DEBUG` for
 `org.booklore.service.moonsync`.
 
-After a failure Grimmory tries again a few times on its own, waiting longer each time or as long as Google asks.
+After a failure Grimmory tries again a few times on its own, waiting longer each time or as long as Google asks. When Google
+asks for more than 30 seconds, it gives up and says so.
 
 ## Checks on a real phone
 

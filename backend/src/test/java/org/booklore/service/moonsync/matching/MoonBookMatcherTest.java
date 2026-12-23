@@ -64,6 +64,13 @@ class MoonBookMatcherTest {
         assertThat(matches.unmatched()).containsEntry("1984 - George Orwell.epub", Reason.NO_CANDIDATE);
     }
 
+    @Test
+    void aFileNameThatIsNotThereIsNotMatched() {
+        MoonMatches matches = match(List.of(moon("Unknown Book.epub")), file(1, "Known Book.epub", null, null));
+
+        assertThat(matches.unmatched()).containsExactly(Map.entry("Unknown Book.epub", Reason.NO_CANDIDATE));
+    }
+
     // --- the margin
 
     @Test

@@ -32,7 +32,7 @@ import java.util.stream.Collectors;
 
 /**
  * Requests to Google Drive's REST API as a service account. A request that fails for now is sent again, waiting longer
- * each time, or as long as Google asks; one that fails for good throws a {@link MoonStoreException}.
+ * each time, or as long as Google asks (up to {@link #LONGEST_WAIT}); one that fails for good throws a {@link MoonStoreException}.
  */
 @Slf4j
 final class DriveClient {

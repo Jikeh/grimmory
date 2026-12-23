@@ -19,11 +19,14 @@ import org.booklore.model.entity.LibraryEntity;
 import org.booklore.model.entity.LibraryPathEntity;
 import org.booklore.model.entity.MoonBookMatchEntity;
 import org.booklore.model.enums.BookFileType;
+import org.booklore.model.enums.MergeMetadataType;
 import org.booklore.model.enums.MetadataReplaceMode;
 import org.booklore.repository.MoonBookMatchRepository;
 import org.booklore.service.appsettings.AppSettingService;
+import org.booklore.service.book.BookService;
 import org.booklore.service.file.FileFingerprint;
 import org.booklore.service.metadata.BookMetadataUpdater;
+import org.booklore.service.metadata.MetadataManagementService;
 import org.booklore.service.moonsync.matching.MoonMatchStrategy;
 import org.booklore.service.watcher.BookFileTransactionalHandler;
 import org.booklore.test.DatabaseTest;
@@ -31,6 +34,9 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.NullSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Import;
@@ -39,6 +45,7 @@ import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.test.context.TestPropertySource;
 import org.springframework.transaction.support.TransactionTemplate;
 
+import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -49,6 +56,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
+import java.util.function.Consumer;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipOutputStream;
 
@@ -82,6 +90,10 @@ class BookFileReplacedDatabaseTest {
     @Autowired
     private BookMetadataUpdater metadataUpdater;
     @Autowired
+    private MetadataManagementService metadataManagementService;
+    @Autowired
+    private BookService bookService;
+    @Autowired
     private AppSettingService appSettingService;
     @Autowired
     private MoonBookMatchRepository matchRepository;
@@ -97,7 +109,8 @@ class BookFileReplacedDatabaseTest {
 
     @BeforeEach
     void setUp() throws IOException {
-        file = Files.writeString(directory.resolve("Dune.epub"), "the book as it was added");
+        file = directory.resolve("Dune.epub");
+        writeEpub();
         transactionTemplate.executeWithoutResult(_ -> {
             LibraryEntity library = LibraryEntity.builder().name("Replaced files").icon("book").watch(false).build();
             em.persist(library);
@@ -109,6 +122,7 @@ class BookFileReplacedDatabaseTest {
             BookEntity book = BookEntity.builder().library(library).libraryPath(path).addedOn(Instant.now()).deleted(false)
                     .bookFiles(new HashSet<>()).build();
             em.persist(book);
+            em.persist(BookMetadataEntity.builder().book(book).bookId(book.getId()).title("Dune").publisher("Ace Books").build());
             String hash = FileFingerprint.generateHash(file);
             BookFileEntity bookFile = BookFileEntity.builder().book(book).fileName("Dune.epub").fileSubPath("").isBookFormat(true)
                     .bookType(BookFileType.EPUB).fileSizeKb(0L).initialHash(hash).currentHash(hash).addedOn(Instant.now()).build();
@@ -139,54 +153,65 @@ class BookFileReplacedDatabaseTest {
         assertThat(storedHash()).isEqualTo(FileFingerprint.generateHash(file));
     }
 
-    /** As when authors are merged: the files are written one by one, and all the hashes are stored at the end. */
+    /** Sidecar import and the refresh of a library's metadata update every book of a library in one transaction. */
     @Test
-    void aFileGrimmoryWritesInALongTransactionKeepsItsLink() throws Exception {
-        CompletableFuture<Void> watching = transactionTemplate.execute(_ -> {
-            grimmoryWrites("with other authors");
-            CompletableFuture<Void> seen = CompletableFuture.runAsync(() -> watcher.handleNewBookFile(libraryId, file));
-            assertThat(seen).as("waits for the transaction").failsWithin(2, TimeUnit.SECONDS);
-            grimmoryWrites("with other authors, merged twice");
-            return seen;
-        });
-        watching.get(30, TimeUnit.SECONDS);
+    void aFileWhoseMetadataIsUpdatedInALongTransactionKeepsItsLinkAndBlocksNobody() throws Exception {
+        whileGrimmoryWrites(() -> metadataUpdater.setBookMetadata(MetadataUpdateContext.builder()
+                .bookEntity(em.find(BookFileEntity.class, bookFileId).getBook())
+                .metadataUpdateWrapper(MetadataUpdateWrapper.builder().metadata(BookMetadata.builder().title("Dune, revised").build()).build())
+                .replaceMode(MetadataReplaceMode.REPLACE_WHEN_PROVIDED).build()),
+                watching -> assertThat(watching).succeedsWithin(10, TimeUnit.SECONDS));
 
         assertThat(matchRepository.findByUserIdOrderByMoonFileName(userId)).hasSize(1);
         assertThat(storedHash()).isEqualTo(FileFingerprint.generateHash(file));
     }
 
-    /** As when sidecar files are imported or a library's metadata is refreshed: every book goes through the updater. */
+    /** Merging publishers (or authors, series, …) stores each hash right away, which locks the book until the end. */
     @Test
-    void aFileWhoseMetadataIsUpdatedInALongTransactionKeepsItsLink() throws Exception {
-        writeEpub();
+    void aFileWhosePublisherIsMergedKeepsItsLink() throws Exception {
+        whileGrimmoryWrites(() -> metadataManagementService.consolidateMetadata(MergeMetadataType.publishers, List.of("Ace"), List.of("Ace Books")),
+                watching -> assertThat(watching).as("waits to store the hash").failsWithin(2, TimeUnit.SECONDS));
+
+        assertThat(matchRepository.findByUserIdOrderByMoonFileName(userId)).hasSize(1);
+        assertThat(storedHash()).isEqualTo(FileFingerprint.generateHash(file));
+    }
+
+    @ParameterizedTest
+    @NullSource
+    @ValueSource(strings = "epub")
+    void aFileSavedInGrimmorysViewerKeepsItsLink(String bookType) throws IOException {
+        long bookId = transactionTemplate.execute(_ -> em.find(BookFileEntity.class, bookFileId).getBook().getId());
+
+        bookService.replaceBookContent(bookId, bookType, new ByteArrayInputStream("with my annotations".getBytes(UTF_8)));
+        assertThat(storedHash()).isEqualTo(FileFingerprint.generateHash(file));
+        watcher.handleNewBookFile(libraryId, file);
+
+        assertThat(file).hasContent("with my annotations");
+        assertThat(matchRepository.findByUserIdOrderByMoonFileName(userId)).hasSize(1);
+    }
+
+    /**
+     * Runs the job in a transaction that goes on for a while. Before it ends, the watcher notices the file.
+     *
+     * @param duringTheJob what must hold for the watcher before the transaction ends
+     */
+    private void whileGrimmoryWrites(Runnable job, Consumer<CompletableFuture<Void>> duringTheJob) throws Exception {
         String before = FileFingerprint.generateHash(file);
-        transactionTemplate.executeWithoutResult(_ -> {
-            BookFileEntity bookFile = em.find(BookFileEntity.class, bookFileId);
-            bookFile.setCurrentHash(before);
-            em.persist(BookMetadataEntity.builder().book(bookFile.getBook()).bookId(bookFile.getBook().getId()).title("Dune").build());
-        });
         MetadataPersistenceSettings settings = appSettingService.getAppSettings().getMetadataPersistenceSettings();
         try {
             saveSettings(MetadataPersistenceSettings.builder()
                     .saveToOriginalFile(SaveToOriginalFile.builder().epub(new FormatSettings(true, 100)).build()).build());
-
             CompletableFuture<Void> watching = transactionTemplate.execute(_ -> {
-                BookEntity book = em.find(BookFileEntity.class, bookFileId).getBook();
-                metadataUpdater.setBookMetadata(MetadataUpdateContext.builder().bookEntity(book)
-                        .metadataUpdateWrapper(MetadataUpdateWrapper.builder().metadata(BookMetadata.builder().title("Dune, revised").build()).build())
-                        .replaceMode(MetadataReplaceMode.REPLACE_WHEN_PROVIDED).build());
+                job.run();
                 assertThat(FileFingerprint.generateHash(file)).as("the file was written").isNotEqualTo(before);
-                CompletableFuture<Void> seen = CompletableFuture.runAsync(() -> watcher.handleNewBookFile(libraryId, file));
-                assertThat(seen).as("waits for the transaction").failsWithin(2, TimeUnit.SECONDS);
-                return seen;
+                CompletableFuture<Void> watcherRun = CompletableFuture.runAsync(() -> watcher.handleNewBookFile(libraryId, file));
+                duringTheJob.accept(watcherRun);
+                return watcherRun;
             });
             watching.get(30, TimeUnit.SECONDS);
         } finally {
             saveSettings(settings);
         }
-
-        assertThat(matchRepository.findByUserIdOrderByMoonFileName(userId)).hasSize(1);
-        assertThat(storedHash()).isEqualTo(FileFingerprint.generateHash(file));
     }
 
     private void saveSettings(MetadataPersistenceSettings settings) {
@@ -221,16 +246,6 @@ class BookFileReplacedDatabaseTest {
                 zip.closeEntry();
             }
         }
-    }
-
-    private void grimmoryWrites(String content) {
-        try {
-            Files.writeString(file, content);
-        } catch (IOException e) {
-            throw new IllegalStateException(e);
-        }
-        em.find(BookFileEntity.class, bookFileId).setCurrentHash(FileFingerprint.generateHash(file));
-        em.flush();
     }
 
     private String storedHash() {
