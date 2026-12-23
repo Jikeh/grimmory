@@ -356,6 +356,7 @@ public class BookService {
         try {
             Files.copy(content, upload);
             String hash = FileFingerprint.generateHash(upload);
+            contentTracker.aboutToWrite(bookFile);
             contentTracker.writtenByGrimmory(bookFile, hash);
             Files.move(upload, filePath, StandardCopyOption.REPLACE_EXISTING);
             bookFileRepository.updateCurrentHash(bookFile.getId(), hash);

@@ -2,7 +2,6 @@ package org.booklore.service.moonsync.matching;
 
 import java.text.Normalizer;
 import java.util.Locale;
-import java.util.stream.Collectors;
 
 /** Titles, authors and file names made comparable, as readsync's {@code core/matching.py} does. */
 final class TitleText {
@@ -13,7 +12,7 @@ final class TitleText {
     /** Without accents, case, punctuation and repeated spaces; readsync's {@code _normalize}. */
     static String normalize(String text) {
         StringBuilder kept = new StringBuilder();
-        foldCase(Normalizer.normalize(text, Normalizer.Form.NFKD)).codePoints()
+        foldCase(withoutAccents(text)).codePoints()
                 .filter(c -> isWordCharacter(c) || isSpace(c))
                 .forEach(kept::appendCodePoint);
         return collapseSpaces(kept.toString());
@@ -27,12 +26,22 @@ final class TitleText {
         return collapseSpaces(foldCase(fileName));
     }
 
-    /** Python's {@code str.casefold}: upper case first, so that {@code ß} equals {@code ss}. */
+    /** Before case is folded, as readsync does it: that can turn an accent into a letter, like the iota under {@code ῳ}. */
+    private static String withoutAccents(String text) {
+        return Normalizer.normalize(text, Normalizer.Form.NFKD).codePoints()
+                .filter(c -> Character.getType(c) != Character.NON_SPACING_MARK)
+                .collect(StringBuilder::new, StringBuilder::appendCodePoint, StringBuilder::append).toString();
+    }
+
+    /** Python's {@code str.casefold}: by way of upper case, so that {@code ß} and {@code ẞ} equal {@code ss}. */
     private static String foldCase(String text) {
-        return text.toUpperCase(Locale.ROOT).codePoints()
-                .map(Character::toLowerCase)
-                .mapToObj(Character::toString)
-                .collect(Collectors.joining());
+        return toLowerCase(toLowerCase(text).toUpperCase(Locale.ROOT));
+    }
+
+    /** Letter by letter: {@link String#toLowerCase} makes a sigma at the end of a word another letter. */
+    private static String toLowerCase(String text) {
+        return text.codePoints().map(Character::toLowerCase)
+                .collect(StringBuilder::new, StringBuilder::appendCodePoint, StringBuilder::append).toString();
     }
 
     private static String collapseSpaces(String text) {

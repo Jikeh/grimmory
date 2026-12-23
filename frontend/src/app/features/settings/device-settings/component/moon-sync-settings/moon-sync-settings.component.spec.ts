@@ -307,7 +307,7 @@ describe('MoonSyncSettingsComponent', () => {
     expect(element().querySelector('a[href="/book/3"]')?.textContent).toBe('Dune');
     expect(text()).toContain('Dune_1.epub, matched by file name');
     expect(text()).toContain('Several books are equally similar.');
-    expect(text()).toContain('Not checked yet.');
+    expect(text()).toContain('Not checked. To check it, turn Moon+ sync off and on.');
   });
 
   async function test(): Promise<TestRequest> {

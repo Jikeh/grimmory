@@ -4,10 +4,9 @@ import {mutationOptions} from '@tanstack/angular-query';
 import {lastValueFrom} from 'rxjs';
 
 import {API_CONFIG} from '../../../core/config/api-config';
+import {moonSyncCommandKeys, moonSyncCommandScopes} from './moon-sync-command-keys';
 import {moonSyncQueryKeys} from './moon-sync-query-keys';
 import type {MoonConnection, MoonConnectionTestResult, MoonSyncSettings, MoonSyncSettingsResponse} from './moon-sync.models';
-
-const SAVE_SETTINGS = ['moon-sync', 'command', 'save-settings'] as const;
 
 @Service()
 export class MoonSyncCommandService {
@@ -20,8 +19,8 @@ export class MoonSyncCommandService {
    */
   saveSettings() {
     return mutationOptions({
-      mutationKey: SAVE_SETTINGS,
-      scope: {id: 'moon-sync-settings'},
+      mutationKey: moonSyncCommandKeys.saveSettings(),
+      scope: moonSyncCommandScopes.settings,
       mutationFn: (settings: MoonSyncSettings) =>
         lastValueFrom(this.http.put<MoonSyncSettingsResponse>(`${this.url}/settings`, settings)),
       onMutate: async (settings, {client}) => {
@@ -30,7 +29,7 @@ export class MoonSyncCommandService {
           response => response && {...response, settings});
       },
       onSettled: async (_data, _error, _settings, _onMutateResult, {client}) => {
-        if (client.isMutating({mutationKey: SAVE_SETTINGS}) > 1) {
+        if (client.isMutating({mutationKey: moonSyncCommandKeys.saveSettings()}) > 1) {
           // What is stored now lacks the saves still waiting; the last one reads it.
           return;
         }
@@ -42,7 +41,7 @@ export class MoonSyncCommandService {
 
   testConnection() {
     return mutationOptions({
-      mutationKey: ['moon-sync', 'command', 'test-connection'],
+      mutationKey: moonSyncCommandKeys.testConnection(),
       mutationFn: (connection: MoonConnection) =>
         lastValueFrom(this.http.post<MoonConnectionTestResult>(`${this.url}/connection-test`, connection)),
     });

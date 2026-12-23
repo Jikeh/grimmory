@@ -1,14 +1,22 @@
 package org.booklore.service.file;
 
+import org.booklore.model.entity.BookEntity;
 import org.booklore.model.entity.BookFileEntity;
+import org.booklore.model.entity.LibraryPathEntity;
 import org.booklore.service.event.BookFileReplacedEvent;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 import org.springframework.context.ApplicationEventPublisher;
+
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 
 class BookFileContentTrackerTest {
@@ -61,6 +69,21 @@ class BookFileContentTrackerTest {
 
         assertThat(written.getCurrentHash()).isEqualTo("new");
         assertThat(found.getCurrentHash()).isEqualTo("new");
+    }
+
+    @Test
+    void whatGrimmoryIsAboutToOverwriteIsLookedAtFirst(@TempDir Path directory) throws IOException {
+        Files.writeString(directory.resolve("Dune.epub"), "someone else's");
+        BookFileEntity file = file(1, "old");
+        file.setFileName("Dune.epub");
+        file.setFileSubPath("");
+        file.setBook(BookEntity.builder().libraryPath(LibraryPathEntity.builder().path(directory.toString()).build()).build());
+
+        tracker.aboutToWrite(file);
+        tracker.aboutToWrite(file);
+
+        verify(eventPublisher, times(1)).publishEvent(new BookFileReplacedEvent(1L));
+        assertThat(file.getCurrentHash()).isEqualTo(FileFingerprint.generateHash(directory.resolve("Dune.epub")));
     }
 
     private static BookFileEntity file(long id, String storedHash) {

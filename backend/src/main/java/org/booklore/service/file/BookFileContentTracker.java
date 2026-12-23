@@ -8,6 +8,8 @@ import org.booklore.service.event.BookFileReplacedEvent;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Component;
 
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.time.Duration;
 
 /**
@@ -30,6 +32,19 @@ public class BookFileContentTracker {
     private final Cache<Content, Boolean> written = Caffeine.newBuilder().maximumSize(100_000).expireAfterWrite(KEEP).build();
 
     private record Content(Long bookFileId, String hash) {
+    }
+
+    /**
+     * Grimmory is about to change the file. What it holds until then can be someone else's, which nobody could tell
+     * afterwards.
+     */
+    public void aboutToWrite(BookFileEntity file) {
+        Path path = file.getFullFilePath();
+        if (Files.isDirectory(path)) {
+            foundOnDisk(file, FileFingerprint.generateFolderHash(path));
+        } else if (Files.exists(path)) {
+            foundOnDisk(file, FileFingerprint.generateHash(path));
+        }
     }
 
     /** Grimmory changed the file. To be called before anyone else can notice; the caller saves the entity. */

@@ -7,11 +7,13 @@ import org.booklore.model.MetadataUpdateContext;
 import org.booklore.model.MetadataUpdateWrapper;
 import org.booklore.model.dto.BookLoreUser;
 import org.booklore.model.dto.BookMetadata;
+import org.booklore.model.dto.moonsync.MoonLinkOverview.UnlinkedMoonBook;
 import org.booklore.model.dto.settings.AppSettingKey;
 import org.booklore.model.dto.settings.LibraryFile;
 import org.booklore.model.dto.settings.MetadataPersistenceSettings;
 import org.booklore.model.dto.settings.MetadataPersistenceSettings.FormatSettings;
 import org.booklore.model.dto.settings.MetadataPersistenceSettings.SaveToOriginalFile;
+import org.booklore.model.dto.settings.MoonSyncSettings;
 import org.booklore.model.entity.BookEntity;
 import org.booklore.model.entity.BookFileEntity;
 import org.booklore.model.entity.BookLoreUserEntity;
@@ -19,17 +21,23 @@ import org.booklore.model.entity.BookMetadataEntity;
 import org.booklore.model.entity.LibraryEntity;
 import org.booklore.model.entity.LibraryPathEntity;
 import org.booklore.model.entity.MoonBookMatchEntity;
+import org.booklore.model.entity.UserPermissionsEntity;
 import org.booklore.model.enums.BookFileType;
 import org.booklore.model.enums.MergeMetadataType;
 import org.booklore.model.enums.MetadataReplaceMode;
 import org.booklore.repository.MoonBookMatchRepository;
 import org.booklore.service.appsettings.AppSettingService;
 import org.booklore.service.book.BookService;
+import org.booklore.service.event.BookFileReplacedEvent;
 import org.booklore.service.file.FileFingerprint;
 import org.booklore.service.fileprocessor.BookFileProcessorRegistry;
 import org.booklore.service.metadata.BookMetadataUpdater;
 import org.booklore.service.metadata.MetadataManagementService;
 import org.booklore.service.moonsync.matching.MoonMatchStrategy;
+import org.booklore.service.moonsync.matching.MoonMatches.Reason;
+import org.booklore.service.moonsync.store.FakeMoonStoreFactory;
+import org.booklore.service.moonsync.store.InMemoryMoonStore;
+import org.booklore.service.moonsync.store.MoonStoreFactory;
 import org.booklore.service.watcher.BookFileTransactionalHandler;
 import org.booklore.test.DatabaseTest;
 import org.junit.jupiter.api.AfterEach;
@@ -41,6 +49,7 @@ import org.junit.jupiter.params.provider.NullSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.context.annotation.Import;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.context.SecurityContextHolder;
@@ -53,6 +62,7 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDateTime;
 import java.util.HashSet;
@@ -70,7 +80,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /**
- * Which changes of a file on disk cost it its link. Each step runs in its own transaction, as in Grimmory, so nothing is
+ * Which changes of a file on disk cost it its link, and linking while files are being changed. Each step runs in its own transaction, as in Grimmory, so nothing is
  * rolled back at the end.
  */
 @DatabaseTest
@@ -104,6 +114,12 @@ class BookFileReplacedDatabaseTest {
     @Autowired
     private AppSettingService appSettingService;
     @Autowired
+    private MoonBookLinkService linkService;
+    @Autowired
+    private MoonStoreFactory storeFactory;
+    @Autowired
+    private ApplicationEventPublisher eventPublisher;
+    @Autowired
     private MoonBookMatchRepository matchRepository;
     @Autowired
     private TransactionTemplate transactionTemplate;
@@ -125,7 +141,8 @@ class BookFileReplacedDatabaseTest {
             LibraryPathEntity path = LibraryPathEntity.builder().library(library).path(directory.toString()).build();
             em.persist(path);
             BookLoreUserEntity user = BookLoreUserEntity.builder().username("replaced-files").passwordHash("-").name("reader")
-                    .createdAt(LocalDateTime.now()).build();
+                    .createdAt(LocalDateTime.now()).libraries(new HashSet<>(List.of(library))).build();
+            user.setPermissions(UserPermissionsEntity.builder().user(user).build());
             em.persist(user);
             BookEntity book = BookEntity.builder().library(library).libraryPath(path).addedOn(Instant.now()).deleted(false)
                     .bookFiles(new HashSet<>()).build();
@@ -159,6 +176,71 @@ class BookFileReplacedDatabaseTest {
 
         assertThat(matchRepository.findByUserIdOrderByMoonFileName(userId)).isEmpty();
         assertThat(storedHash()).isEqualTo(FileFingerprint.generateHash(file));
+    }
+
+    @Test
+    void aReplacedFileIsLinkedAgainAsANewOne() throws IOException {
+        moonHas("Dune.epub.po");
+        Files.writeString(file, "another edition");
+        watcher.handleNewBookFile(libraryId, file);
+
+        linkService.linkNewBooks(settings());
+
+        assertThat(matchRepository.findByUserIdOrderByMoonFileName(userId)).hasSize(1);
+    }
+
+    /** The watcher doesn't see it, and after Grimmory wrote into the file too, a scan can't tell any more. */
+    @Test
+    void aFileOverwrittenInPlaceLosesItsLinkWhenGrimmoryWritesIntoIt() throws IOException {
+        Files.writeString(file, "another book");
+
+        transactionTemplate.executeWithoutResult(_ ->
+                metadataManagementService.consolidateMetadata(MergeMetadataType.publishers, List.of("Ace"), List.of("Ace Books")));
+
+        assertThat(matchRepository.findByUserIdOrderByMoonFileName(userId)).isEmpty();
+        assertThat(storedHash()).isEqualTo(FileFingerprint.generateHash(file));
+    }
+
+    @Test
+    void aFileOverwrittenInPlaceLosesItsLinkWhenItIsSavedInTheViewer() throws IOException {
+        long bookId = transactionTemplate.execute(_ -> em.find(BookFileEntity.class, bookFileId).getBook().getId());
+        Files.writeString(file, "another book");
+
+        bookService.replaceBookContent(bookId, null, new ByteArrayInputStream("another book, with my annotations".getBytes(UTF_8)));
+
+        assertThat(matchRepository.findByUserIdOrderByMoonFileName(userId)).isEmpty();
+    }
+
+    /** What merging authors or publishers does to every book it changes, until it is done with all of them. */
+    @Test
+    void linkingDoesNotWaitForABookThatIsBeingChanged() {
+        long emmaId = addBook("Emma");
+        moonHas("Dune.epub.po", "Emma.epub.po");
+        transactionTemplate.executeWithoutResult(_ -> matchRepository.deleteByBookFileId(bookFileId));
+
+        transactionTemplate.executeWithoutResult(_ -> {
+            em.createQuery("UPDATE BookFileEntity f SET f.currentHash = 'changing' WHERE f.id = :id").setParameter("id", bookFileId).executeUpdate();
+            assertThat(CompletableFuture.runAsync(() -> linkService.linkNewBooks(settings()))).succeedsWithin(20, TimeUnit.SECONDS);
+        });
+
+        assertThat(linkedFiles()).containsExactly(emmaId);
+        assertThat(linkService.overview(settings()).unlinked()).containsExactly(new UnlinkedMoonBook("Dune.epub", Reason.BUSY));
+        linkService.linkNewBooks(settings());
+        assertThat(linkedFiles()).containsExactly(bookFileId, emmaId);
+    }
+
+    /** A scan runs in one transaction. A replaced file it finds at the start mustn't keep other books from being linked. */
+    @Test
+    void linkingDoesNotWaitForAScanThatFoundAReplacedFile() {
+        long emmaId = addBook("Emma");
+        moonHas("Dune.epub.po", "Emma.epub.po");
+
+        transactionTemplate.executeWithoutResult(_ -> {
+            eventPublisher.publishEvent(new BookFileReplacedEvent(bookFileId));
+            assertThat(CompletableFuture.runAsync(() -> linkService.linkNewBooks(settings()))).succeedsWithin(20, TimeUnit.SECONDS);
+        });
+
+        assertThat(linkedFiles()).containsExactly(emmaId);
     }
 
     /** A library with a book per folder doesn't look the file up first: it goes straight to the file's processor. */
@@ -303,6 +385,41 @@ class BookFileReplacedDatabaseTest {
         } finally {
             SecurityContextHolder.clearContext();
         }
+    }
+
+    private void moonHas(String... names) {
+        InMemoryMoonStore store = new InMemoryMoonStore(Clock.systemUTC());
+        for (String name : names) {
+            store.write(name, "1784316601912*0@0#0:1%".getBytes(UTF_8));
+        }
+        ((FakeMoonStoreFactory) storeFactory).store = store;
+        ((FakeMoonStoreFactory) storeFactory).failure = null;
+    }
+
+    private MoonSyncSettings settings() {
+        MoonSyncSettings settings = new MoonSyncSettings();
+        settings.getConnection().setEnabled(true);
+        settings.getConnection().setLinkedUserId(userId);
+        settings.getConnection().setDriveFolderId("folder of " + userId);
+        return settings;
+    }
+
+    private List<Long> linkedFiles() {
+        return matchRepository.findByUserIdOrderByMoonFileName(userId).stream().map(match -> match.getBookFile().getId()).toList();
+    }
+
+    private long addBook(String title) {
+        return transactionTemplate.execute(_ -> {
+            LibraryEntity library = em.find(LibraryEntity.class, libraryId);
+            BookEntity book = BookEntity.builder().library(library).libraryPath(em.find(BookFileEntity.class, bookFileId).getBook().getLibraryPath())
+                    .addedOn(Instant.now()).deleted(false).bookFiles(new HashSet<>()).build();
+            em.persist(book);
+            em.persist(BookMetadataEntity.builder().book(book).bookId(book.getId()).title(title).build());
+            BookFileEntity bookFile = BookFileEntity.builder().book(book).fileName(title + ".epub").fileSubPath("").isBookFormat(true)
+                    .bookType(BookFileType.EPUB).fileSizeKb(0L).initialHash(title).currentHash(title).addedOn(Instant.now()).build();
+            em.persist(bookFile);
+            return bookFile.getId();
+        });
     }
 
     /** Another file of the book, which comes first in the order of formats. */

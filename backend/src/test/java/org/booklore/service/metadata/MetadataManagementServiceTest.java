@@ -244,6 +244,7 @@ class MetadataManagementServiceTest {
                 .bookFiles(Set.of(bookFile))
                 .libraryPath(libraryPath)
                 .build();
+        bookFile.setBook(book);
         BookMetadataEntity metadata = BookMetadataEntity.builder()
                 .authors(new ArrayList<>(List.of(oldAuthor)))
                 .book(book)

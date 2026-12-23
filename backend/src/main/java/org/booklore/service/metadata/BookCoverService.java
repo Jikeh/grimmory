@@ -624,6 +624,7 @@ public class BookCoverService {
         if ((ebookFile.getBookType() != BookFileType.CBX || convertCbrCb7ToCbz)) {
             metadataWriterFactory.getWriter(ebookFile.getBookType())
                     .ifPresent(writer -> {
+                        contentTracker.aboutToWrite(ebookFile);
                         writer.replaceCoverImageFromBytes(ebookFile.getFullFilePath().toFile(), contents);
                         String newHash = FileFingerprint.generateHash(ebookFile.getFullFilePath());
                         contentTracker.writtenByGrimmory(ebookFile, newHash);
@@ -658,6 +659,9 @@ public class BookCoverService {
 
         metadataWriterFactory.getWriter(BookFileType.AUDIOBOOK)
                 .ifPresent(writer -> {
+                    if (!audiobookFile.isFolderBased()) {
+                        contentTracker.aboutToWrite(audiobookFile);
+                    }
                     writer.replaceCoverImageFromBytes(audiobookFile.getFullFilePath().toFile(), contents);
                     if (!audiobookFile.isFolderBased()) {
                         String newHash = FileFingerprint.generateHash(audiobookFile.getFullFilePath());

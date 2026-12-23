@@ -95,6 +95,7 @@ public class MetadataManagementService {
                     Optional<MetadataWriter> writerOpt = metadataWriterFactory.getWriter(bookType);
                     if (writerOpt.isPresent()) {
                         File file = book.getFullFilePath().toFile();
+                        contentTracker.aboutToWrite(primaryFile);
                         writerOpt.get().saveMetadataToFile(file, metadata, null);
                         String newHash = FileFingerprint.generateHash(book.getFullFilePath());
                         contentTracker.writtenByGrimmory(primaryFile, newHash);

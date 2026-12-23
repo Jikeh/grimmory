@@ -140,6 +140,7 @@ public class BookMetadataUpdater {
             metadataWriterFactory.getWriter(bookType).ifPresent(writer -> {
                 try {
                     File file = bookEntity.getFullFilePath().toFile();
+                    contentTracker.aboutToWrite(primaryFile);
 
                     if (hasUpdatedThumbnail) {
                         Path imagePath;

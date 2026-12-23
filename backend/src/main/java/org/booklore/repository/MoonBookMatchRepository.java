@@ -25,9 +25,4 @@ public interface MoonBookMatchRepository extends JpaRepository<MoonBookMatchEnti
     @Modifying
     @Query("DELETE FROM MoonBookMatchEntity m WHERE m.bookFile.id = :bookFileId")
     int deleteByBookFileId(@Param("bookFileId") Long bookFileId);
-
-    /** Matches of books in the trash: they can still be restored, but their files are gone. */
-    @Modifying
-    @Query("DELETE FROM MoonBookMatchEntity m WHERE m.bookFile.id IN (SELECT f.id FROM BookFileEntity f WHERE f.book.deleted = true)")
-    int deleteForDeletedBooks();
 }

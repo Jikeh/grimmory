@@ -1,9 +1,14 @@
 package org.booklore.repository;
 
+import jakarta.persistence.LockModeType;
+import jakarta.persistence.QueryHint;
 import org.booklore.model.entity.BookFileEntity;
+import org.hibernate.jpa.AvailableHints;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.jpa.repository.QueryHints;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Transactional;
@@ -24,6 +29,12 @@ public interface BookFileRepository extends JpaRepository<BookFileEntity, Long> 
             @Param("libraryPathId") Long libraryPathId,
             @Param("fileSubPath") String fileSubPath,
             @Param("fileName") String fileName);
+
+    /** Locks the file, or fails at once when another transaction is changing it. */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @QueryHints(@QueryHint(name = AvailableHints.HINT_SPEC_LOCK_TIMEOUT, value = "0"))
+    @Query("SELECT bf FROM BookFileEntity bf WHERE bf.id = :id")
+    Optional<BookFileEntity> findAndLockWithoutWaiting(@Param("id") Long id);
 
     @Modifying
     @Transactional

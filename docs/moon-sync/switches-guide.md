@@ -99,12 +99,15 @@ the PDF of *Dune*. The first of these that finds a file decides:
 - When the most similar book is one the linked user can't open, nothing is linked.
 - A link stays, whatever is renamed afterwards. It goes when the file in Grimmory is deleted or its content is replaced
   from outside Grimmory. Metadata that Grimmory writes into the file doesn't count. A file that is overwritten in place
-  is noticed at the next scan of the library, and only if its size changed by a kilobyte or more.
+  is noticed at the next scan of the library, and only if its size changed by a kilobyte or more, or when Grimmory
+  writes into it. A book in the trash keeps its link, unseen, until books are linked the next time: restored before, it
+  is linked as it was.
 - A link rests, and nothing is synced, while Moon+'s file is missing or the linked user can't open the book.
 
 Books are linked when sync is turned on and when the connection changes. The book's page shows its link and how it was
 found. To link a book that wasn't, give its file in Grimmory the name it has on the phone, then turn sync off and on. Do
-the same after fixing a connection that didn't work when sync was turned on, and for books added since.
+the same after fixing a connection that didn't work when sync was turned on, for books added since, and for books that
+**Linked books** says Grimmory was changing at the time.
 
 ## When it doesn't work
 

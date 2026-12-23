@@ -27,7 +27,6 @@ import org.booklore.model.enums.BookFileType;
 import org.booklore.model.enums.ContentRestrictionMode;
 import org.booklore.model.enums.ContentRestrictionType;
 import org.booklore.repository.MoonBookMatchRepository;
-import org.booklore.service.event.BookFileReplacedEvent;
 import org.booklore.service.moonsync.matching.MoonMatchStrategy;
 import org.booklore.service.moonsync.matching.MoonMatches.Reason;
 import org.booklore.service.moonsync.store.FakeMoonStoreFactory;
@@ -43,7 +42,6 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.TestConfiguration;
-import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
 import org.springframework.context.annotation.Primary;
@@ -106,8 +104,6 @@ class MoonBookLinkDatabaseTest {
     private MoonStoreFactory storeFactory;
     @Autowired
     private MoonBookMatchRepository matchRepository;
-    @Autowired
-    private ApplicationEventPublisher eventPublisher;
     @Autowired
     private MoonSyncController controller;
     @Autowired
@@ -217,19 +213,6 @@ class MoonBookLinkDatabaseTest {
         assertThat(linksOf(dune)).extracting(MoonBookLink::state, MoonBookLink::moonFileName)
                 .containsExactly(tuple(MoonLinkState.LINKED, "Dune - Frank Herbert.epub"));
         assertThat(matchRepository.findAll()).extracting(MoonBookMatchEntity::getId).containsExactly(matchId);
-    }
-
-    @Test
-    void aReplacedFileLosesItsLinkAndIsLinkedAgainAsANewOne() {
-        BookEntity dune = persistBook(library, "Dune", "Frank Herbert", "Dune.epub");
-        moonHas("Dune.epub.po");
-        link();
-
-        eventPublisher.publishEvent(new BookFileReplacedEvent(linksOf(dune).getFirst().bookFileId()));
-        assertThat(linksOf(dune)).extracting(MoonBookLink::state).containsExactly(MoonLinkState.NOT_LINKED);
-
-        link();
-        assertThat(linksOf(dune)).extracting(MoonBookLink::state).containsExactly(MoonLinkState.LINKED);
     }
 
     @Test

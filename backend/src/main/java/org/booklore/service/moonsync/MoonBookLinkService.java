@@ -31,11 +31,13 @@ import org.booklore.service.moonsync.matching.MoonMatches;
 import org.booklore.service.moonsync.store.MoonConnection;
 import org.booklore.service.moonsync.store.MoonFolderListing;
 import org.booklore.service.moonsync.store.MoonStoreException;
-import org.springframework.context.event.EventListener;
+import org.springframework.dao.ConcurrencyFailureException;
 import org.springframework.dao.DataIntegrityViolationException;
-import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.event.TransactionPhase;
+import org.springframework.transaction.event.TransactionalEventListener;
 import org.springframework.transaction.support.TransactionTemplate;
 
 import java.time.Instant;
@@ -43,6 +45,7 @@ import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Comparator;
 import java.util.EnumSet;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -112,10 +115,11 @@ public class MoonBookLinkService {
                     .toList();
             long userId = settings.getConnection().getLinkedUserId();
             MoonMatches matches = transactionTemplate.execute(_ -> match(userId, moonBooks));
-            long linked = matches.found().stream().filter(found -> store(userId, found)).count();
-            unmatched = Map.copyOf(matches.unmatched());
+            Map<String, MoonMatches.Reason> reasons = new HashMap<>(matches.unmatched());
+            matches.found().forEach(found -> store(userId, found).ifPresent(reason -> reasons.put(found.moonFileName(), reason)));
+            unmatched = Map.copyOf(reasons);
             log.info("Moon+ sync: {} books in the folder, {} newly linked, {} without a match",
-                    moonBooks.size(), linked, matches.unmatched().size());
+                    moonBooks.size(), matches.found().size() + matches.unmatched().size() - reasons.size(), reasons.size());
         } finally {
             linking.unlock();
         }
@@ -143,8 +147,11 @@ public class MoonBookLinkService {
             log.warn("Moon+ sync: the linked user {} no longer exists", userId);
             return new MoonMatches(List.of(), Map.of());
         }
-        matchRepository.deleteForDeletedBooks();
-        List<MoonMatch> known = matchRepository.findByUserIdOrderByMoonFileName(userId).stream().map(MoonBookLinkService::toMatch).toList();
+        // One by one: a single statement for all would also lock the files it looks at.
+        Map<Boolean, List<MoonBookMatchEntity>> byDeleted = matchRepository.findByUserIdOrderByMoonFileName(userId).stream()
+                .collect(Collectors.partitioningBy(match -> Boolean.TRUE.equals(match.getBookFile().getBook().getDeleted())));
+        matchRepository.deleteAll(byDeleted.get(true));
+        List<MoonMatch> known = byDeleted.get(false).stream().map(MoonBookLinkService::toMatch).toList();
         List<GrimmoryBookFile> matchable = new ArrayList<>();
         for (BookEntity book : bookRepository.findAllWithMetadata()) {
             boolean accessible = bookAccessService.isAccessible(user.get(), book);
@@ -157,36 +164,47 @@ public class MoonBookLinkService {
     }
 
     /**
-     * Each link in a transaction of its own: matching takes a while, and a book file deleted meanwhile must only cost its
-     * own link.
+     * Each link in a transaction of its own, so that a book file someone else is changing or has deleted only costs its
+     * own link. Doesn't wait for it: merging authors or scanning a library keeps files locked until all are done.
      *
-     * @return whether it was stored
+     * @return why it couldn't be stored
      */
-    private boolean store(long userId, MoonMatch found) {
+    private Optional<MoonMatches.Reason> store(long userId, MoonMatch found) {
         try {
-            transactionTemplate.executeWithoutResult(_ -> {
+            boolean stored = Boolean.TRUE.equals(transactionTemplate.execute(_ -> {
+                Optional<BookFileEntity> bookFile = bookFileRepository.findAndLockWithoutWaiting(found.bookFileId());
+                if (bookFile.isEmpty()) {
+                    return false;
+                }
                 // The same row for a book file that had another Moon+ file: a new one would break the unique key.
                 MoonBookMatchEntity match = matchRepository.findByUserIdAndBookFileId(userId, found.bookFileId()).orElseGet(MoonBookMatchEntity::new);
                 match.setUserId(userId);
-                match.setBookFile(bookFileRepository.getReferenceById(found.bookFileId()));
+                match.setBookFile(bookFile.get());
                 match.setMoonFileName(found.moonFileName());
                 match.setStrategy(found.strategy());
                 match.setConfidence(found.confidence());
                 match.setMatchedAt(Instant.now());
                 matchRepository.saveAndFlush(match);
-            });
-        } catch (DataIntegrityViolationException | OptimisticLockingFailureException e) {
-            log.warn("Moon+ sync: couldn't link '{}' to book file {}, which is probably gone", found.moonFileName(), found.bookFileId());
+                return true;
+            }));
+            if (!stored) {
+                return Optional.of(MoonMatches.Reason.NO_CANDIDATE);
+            }
+        } catch (ConcurrencyFailureException | DataIntegrityViolationException e) {
+            log.warn("Moon+ sync: couldn't link '{}' to book file {}, which is being changed", found.moonFileName(), found.bookFileId());
             log.debug("Moon+ sync: storing the link failed", e);
-            return false;
+            return Optional.of(MoonMatches.Reason.BUSY);
         }
         log.debug("Moon+ sync: linked '{}' to book file {} by {} ({})", found.moonFileName(), found.bookFileId(), found.strategy(), found.confidence());
-        return true;
+        return Optional.empty();
     }
 
-    /** A replaced file can be another edition, or another book: positions in the old one mean nothing in it. */
-    @EventListener
-    @Transactional
+    /**
+     * A replaced file can be another edition, or another book: positions in the old one mean nothing in it. Done after
+     * the transaction that noticed it, which can be the scan of a whole library and would keep the links locked.
+     */
+    @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT, fallbackExecution = true)
+    @Transactional(propagation = Propagation.REQUIRES_NEW)
     public void onBookFileReplaced(BookFileReplacedEvent event) {
         if (matchRepository.deleteByBookFileId(event.bookFileId()) > 0) {
             log.info("Moon+ sync: unlinked book file {}, whose content was replaced", event.bookFileId());

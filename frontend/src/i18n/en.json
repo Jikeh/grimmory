@@ -4869,7 +4869,7 @@
       },
       "enabled": {
         "label": "Enable Moon+ sync",
-        "description": "While this is off, Grimmory never contacts Google Drive and every switch below does nothing. Turning it on links Moon+'s books to yours.",
+        "description": "While this is off, Grimmory contacts Google Drive only to test the connection, and every switch below does nothing. Turning it on links Moon+'s books to yours.",
         "incomplete": "Choose the linked user and the Drive folder and save the connection first."
       },
       "user": {
@@ -4893,7 +4893,7 @@
       },
       "progress": {
         "title": "Progress",
-        "description": "Where you are in a book.",
+        "description": "Where you are in a book. Not built yet: these switches are remembered, but do nothing.",
         "enabled": {
           "label": "Sync progress",
           "description": "Bring Moon+'s progress to Grimmory, and Grimmory's back for the formats chosen below."
@@ -4914,7 +4914,7 @@
       },
       "highlights": {
         "title": "Highlights",
-        "description": "Highlights and their notes, in EPUB books.",
+        "description": "Highlights and their notes, in EPUB books. Not built yet: these switches are remembered, but do nothing.",
         "toGrimmory": {
           "label": "Moon+ to Grimmory",
           "description": "Add highlights made in Moon+ to Grimmory."
@@ -4938,7 +4938,7 @@
       },
       "running": {
         "title": "Running",
-        "description": "When and how sync runs.",
+        "description": "When and how sync runs. Not built yet: these settings are remembered, but do nothing.",
         "dryRun": {
           "label": "Dry run",
           "description": "Work everything out and record it, but change nothing in Grimmory or on Google Drive. Books are still linked."
@@ -5009,7 +5009,8 @@
         "OLDER_COPY": "Another copy of this book was read more recently.",
         "ALREADY_LINKED": "The most similar book is linked to another Moon+ file.",
         "NO_ACCESS": "The linked user can't open the most similar book.",
-        "NOT_CHECKED": "Not checked yet."
+        "BUSY": "Grimmory was changing its book. To try again, turn Moon+ sync off and on.",
+        "NOT_CHECKED": "Not checked. To check it, turn Moon+ sync off and on."
       }
     }
   }

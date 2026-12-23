@@ -27,6 +27,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.dao.CannotAcquireLockException;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -75,24 +76,25 @@ class MoonBookLinkServiceTest {
         lenient().when(userTransformer.toDTO(any())).thenReturn(new BookLoreUser());
         lenient().when(bookAccessService.isAccessible(any(), any())).thenReturn(true);
         lenient().when(matchRepository.findByUserIdAndBookFileId(anyLong(), anyLong())).thenReturn(Optional.empty());
-        lenient().when(bookFileRepository.getReferenceById(anyLong()))
-                .thenAnswer(call -> BookFileEntity.builder().id(call.getArgument(0)).build());
+        lenient().when(bookFileRepository.findAndLockWithoutWaiting(anyLong()))
+                .thenAnswer(call -> Optional.of(BookFileEntity.builder().id(call.getArgument(0)).build()));
         service = new MoonBookLinkService(new MoonFolderListing(google), matchRepository, bookRepository, bookFileRepository,
                 userRepository, userTransformer, bookAccessService, new TransactionTemplate(transactionManager), linkMapper);
     }
 
     @Test
-    void aBookFileDeletedWhileLinkingCostsOnlyItsOwnLink() {
-        BookEntity dune = book(1, "Dune");
-        BookEntity emma = book(2, "Emma");
-        lenient().when(bookRepository.findAllWithMetadata()).thenReturn(List.of(dune, emma));
-        store.write("Dune.epub.po", "1".getBytes(UTF_8));
-        store.write("Emma.epub.po", "1".getBytes(UTF_8));
+    void aBookFileDeletedOrLockedWhileLinkingCostsOnlyItsOwnLink() {
+        lenient().when(bookRepository.findAllWithMetadata()).thenReturn(List.of(book(1, "Dune"), book(2, "Emma"), book(3, "Ivanhoe"), book(4, "Kim")));
+        for (String title : List.of("Dune", "Emma", "Ivanhoe", "Kim")) {
+            store.write(title + ".epub.po", "1".getBytes(UTF_8));
+        }
+        lenient().when(bookFileRepository.findAndLockWithoutWaiting(1L)).thenReturn(Optional.empty());
+        lenient().when(bookFileRepository.findAndLockWithoutWaiting(2L)).thenThrow(new CannotAcquireLockException("locked"));
         List<Long> stored = new ArrayList<>();
         lenient().when(matchRepository.saveAndFlush(any())).thenAnswer(call -> {
             MoonBookMatchEntity match = call.getArgument(0);
-            if (match.getBookFile().getId() == 1) {
-                throw new DataIntegrityViolationException("no such book file");
+            if (match.getBookFile().getId() == 3) {
+                throw new DataIntegrityViolationException("the user is gone");
             }
             stored.add(match.getBookFile().getId());
             return match;
@@ -100,7 +102,9 @@ class MoonBookLinkServiceTest {
 
         service.linkNewBooks(settings);
 
-        assertThat(stored).containsExactly(2L);
+        assertThat(stored).containsExactly(4L);
+        assertThat(service.overview(settings).unlinked()).contains(new UnlinkedMoonBook("Dune.epub", Reason.NO_CANDIDATE),
+                new UnlinkedMoonBook("Emma.epub", Reason.BUSY), new UnlinkedMoonBook("Ivanhoe.epub", Reason.BUSY));
     }
 
     @Test
