@@ -2,13 +2,16 @@
 
     uv run python compare_versions.py <old version folder> <new version folder> [class ...]
 
-Both folders hold apktool's output in `moon_apktool`. Classes go by their names in 10.8, the last version that has them:
-those of an obfuscated old version are found through the `10.8` folder next to it. Newer versions are obfuscated: classes and methods are renamed,
+Both folders hold apktool's output in `moon_apktool`. Newer versions are obfuscated: classes and methods are renamed,
 but strings, numbers and Android calls stay. So a class is matched to the one with the most of those in common, then
-its methods the same way, and for each method the strings, numbers and calls that differ are printed. An empty
-difference doesn't prove a method unchanged (a turned-around condition doesn't show); a difference is where to read.
-A method marked "no clear match" was compared with one that may be another, and one "not compared" has too little to
-recognise it by: find those by hand.
+its methods one to one the same way, and for each method the strings, numbers and calls that differ are printed.
+
+Classes go by their names in 10.8, the last version that has them. Those of an obfuscated old version, and the names of
+its methods, are found through the `10.8` folder next to it; a "?" follows a name that is not certain.
+
+A method under "same" has the same strings, numbers and calls in both versions. That doesn't prove it unchanged (a
+turned-around condition doesn't show). Find by hand what is marked "no clear match" (it may have been compared with
+another), has "no match", or is "not compared" (it has too little to recognise it by).
 """
 
 import math
@@ -29,6 +32,7 @@ PACKAGE = "com/flyersoft/"
 NAMED_VERSION = "10.8"
 CLEAR_MATCH = 0.7
 ENOUGH_FEATURES = 3
+SHORT_METHOD = 10  # lines
 LIBRARIES = ("android", "androidx", "kotlin", "kotlinx", "okhttp3", "okio", "com/google", "io", "javax")
 FRAMEWORK_CALL = re.compile(r"L(?:java|android|org/w3c|org/xml)/[\w/$]+;->([\w<>]+)\(")
 # Calls that come and go with the compiler (it rewrites loops, too), and the numbers it folds or shares.
@@ -105,60 +109,101 @@ def difference(old, new):
     return only(old, new), only(new, old)
 
 
-def compare(old_methods, new_methods):
-    """The old methods that differ or have no clear match, and the names of those with too little to compare."""
+def pair(old_methods, new_methods):
+    """(old method, new method, how much alike, whether that is clear), one to one, the most alike first."""
     weigh = weights([found for _, _, found in new_methods])
-    weighed = [(method, weigh(method[2])) for method in new_methods]
-    listed, skipped = [], []
-    for name, length, found in old_methods:
-        if sum(found.values()) < ENOUGH_FEATURES:
-            skipped.append(name)
-            continue
-        wanted = weigh(found)
-        ranked = sorted(((similarity(wanted, other), method) for method, other in weighed), key=lambda match: -match[0])
-        score, (new_name, new_length, new_found) = ranked[0]
-        tied = len(ranked) > 1 and math.isclose(ranked[1][0], score)
-        unsure = ", no clear match" if score < CLEAR_MATCH or tied else ""
-        gone, added = difference(found, new_found)
-        if gone or added or unsure:
-            listed.append((f"{name} ({length} lines) -> {new_name} ({new_length} lines), {score:.0%} alike{unsure}",
-                           gone, added))
-    return listed, skipped
+    old, new = ([(method, weigh(method[2])) for method in side if sum(method[2].values()) >= ENOUGH_FEATURES]
+                for side in (old_methods, new_methods))
+    scores = [[similarity(a, b) for _, b in new] for _, a in old]
+    best_of_old = [sorted(row)[-2:] for row in scores]
+    best_of_new = [sorted(column)[-2:] for column in zip(*scores)]
+
+    def is_tied(best, score):
+        return len(best) == 2 and math.isclose(best[0], score)
+
+    ranked = sorted((-score, abs(old[i][0][1] - new[j][0][1]), i, j)
+                    for i, row in enumerate(scores) for j, score in enumerate(row) if score)
+    paired_old, paired_new = set(), set()
+    for negative, _, i, j in ranked:
+        if i not in paired_old and j not in paired_new:
+            paired_old.add(i)
+            paired_new.add(j)
+            score = -negative
+            clear = score >= CLEAR_MATCH and not is_tied(best_of_old[i], score) and not is_tied(best_of_new[j], score)
+            yield old[i][0], new[j][0], score, clear
 
 
-def is_written(name):
-    """Not a constructor or a method the compiler made."""
-    return not re.search(r"(^|/)(<|access\$|-\$)|\$lambda|lambda\$", name)
+def names_from(named_methods, old_methods):
+    """The readable names of an obfuscated version's methods."""
+    return {id(method): f"{named[0]}{'' if clear else '?'} = {method[0]}"
+            for named, method, _, clear in pair(named_methods, old_methods) if named[0] != method[0]}
+
+
+def print_methods(old_methods, new_methods, names, new_version):
+    def label(method):
+        return f"{names.get(id(method), method[0])} ({method[1]} lines)"
+
+    pairs = {id(old): (new, score, clear) for old, new, score, clear in pair(old_methods, new_methods)}
+    same, left, short = [], [], 0
+    for method in old_methods:
+        if id(method) in pairs:
+            new, score, clear = pairs[id(method)]
+            gone, added = difference(method[2], new[2])
+            if gone or added or not clear:
+                print(f"  {label(method)} -> {new[0]} ({new[1]} lines), {score:.0%} alike"
+                      + ("" if clear else ", no clear match"))
+                for side, found in (("only old", gone), ("only new", added)):
+                    if found:
+                        print(f"      {side}: " + "; ".join(found[:12]) + ("; …" if len(found) > 12 else ""))
+            else:
+                same.append(f"{names.get(id(method), method[0])} -> {new[0]}")
+        elif sum(method[2].values()) >= ENOUGH_FEATURES:
+            print(f"  {label(method)}: no match")
+        elif method[2] or method[1] >= SHORT_METHOD:
+            left.append(names.get(id(method), method[0]))
+        else:
+            short += 1
+    if same:
+        print("  same: " + ", ".join(same))
+    if short:
+        left = sorted(set(left)) + [f"{short} shorter than {SHORT_METHOD} lines with nothing to compare"]
+    if left:
+        print("  not compared: " + ", ".join(left))
+    paired = {id(new) for new, _, _ in pairs.values()}
+    only_new = [f"{method[0]} ({method[1]} lines)" for method in new_methods
+                if id(method) not in paired and sum(method[2].values()) >= ENOUGH_FEATURES]
+    if only_new:
+        print(f"  only in {new_version}: " + ", ".join(only_new))
 
 
 def path_of(name, classes):
     return next((path for path in (name, PACKAGE + name) if path in classes), None)
 
 
+def alike(score):
+    return f"{score:.0%} alike" + ("" if score >= CLEAR_MATCH else ", no clear match")
+
+
 def main(old_version, new_version, *names):
+    old_version, new_version = Path(old_version), Path(new_version)
     old_classes, new_classes = read_classes(old_version), read_classes(new_version)
-    named_classes = None
+    named_version = old_version.parent / NAMED_VERSION
+    named_classes = {}
+    if old_version.name != NAMED_VERSION and named_version.exists():
+        named_classes = read_classes(named_version)
     for name in names or CLASSES:
-        path, title = path_of(name, old_classes), name
+        path, named_path, title = path_of(name, old_classes), path_of(name, named_classes), name
+        if path is None and named_path is None:
+            print(f"## {name}: not in {old_version.name}, and not found through {named_version}")
+            continue
         if path is None:
-            if named_classes is None:
-                named_classes = read_classes(Path(old_version).parent / NAMED_VERSION)
-            named_path = path_of(name, named_classes)
-            if named_path is None:
-                print(f"## {name}: neither in {old_version} nor in {NAMED_VERSION}")
-                continue
-            path = match_class(named_classes[named_path], old_classes)[1]
-            title = f"{name} ({path})"
-        score, new_path = match_class(old_classes[path], new_classes)
-        print(f"## {title} -> {new_path}, {score:.0%} alike")
-        listed, skipped = compare(old_classes[path], new_classes[new_path])
-        for method, gone, added in listed:
-            print("  " + method)
-            for label, found in (("only old", gone), ("only new", added)):
-                if found:
-                    print(f"      {label}: " + "; ".join(found[:12]) + ("; …" if len(found) > 12 else ""))
-        if written := sorted(set(filter(is_written, skipped))):
-            print("  not compared: " + ", ".join(written))
+            score, path = match_class(named_classes[named_path], old_classes)
+            title = f"{name} ({path}, {alike(score)})"
+        old_methods = old_classes[path]
+        method_names = names_from(named_classes[named_path], old_methods) if named_path else {}
+        score, new_path = match_class(old_methods, new_classes)
+        print(f"## {title} -> {new_path}, {alike(score)}")
+        print_methods(old_methods, new_classes[new_path], method_names, new_version.name)
 
 
 if __name__ == "__main__":
