@@ -4,6 +4,9 @@ set working-directory := '.'
 adb := justfile_directory() + '/.tools/platform-tools/adb' + if os_family() == 'windows' { '.exe' } else { '' }
 platform_tools_url := if os_family() == 'windows' { 'https://dl.google.com/android/repository/platform-tools-latest-windows.zip' } else if os() == 'macos' { 'https://dl.google.com/android/repository/platform-tools-latest-darwin.zip' } else { 'https://dl.google.com/android/repository/platform-tools-latest-linux.zip' }
 
+# Has JDK 25; `docker compose -f dev.docker-compose.yml build backend` makes it.
+decompile_image := env('MOON_DECOMPILE_IMAGE', 'grimmory-backend:latest')
+
 # Download Android platform-tools (adb) into this folder's ignored .tools/ directory.
 setup-adb:
     mkdir -p .tools
@@ -51,9 +54,9 @@ fetch book:
 scenario name:
     uv run python scenarios.py "{{ name }}"
 
-# Offline checks of the test-book guard (no phone needed).
+# Offline checks of the test-book guard and the version comparison (no phone needed).
 test:
-    uv run python -m unittest -v test_safety
+    uv run python -m unittest -v test_safety test_compare_versions
 
 # Copy the allowlisted test books from a local folder to the phone's test folder, e.g. `just device push-test-books 'C:/Users/Eddy/Downloads/moon-an-samples'`.
 push-test-books source:
@@ -70,3 +73,27 @@ remove-test-books:
 uninstall-helper:
     "{{ adb }}" uninstall com.github.uiautomator || true
     "{{ adb }}" uninstall com.github.uiautomator.test || true
+
+# Download jadx and apktool, checked against their releases' SHA-256, into `<folder>/tools`, e.g. `just device setup-decompiler 'C:/Users/Eddy/Downloads/moonreadersource'`.
+setup-decompiler folder:
+    mkdir -p "{{ folder }}/tools"
+    curl -fsSL -o "{{ folder }}/tools/jadx-1.5.6.zip" https://github.com/skylot/jadx/releases/download/v1.5.6/jadx-1.5.6.zip
+    curl -fsSL -o "{{ folder }}/tools/apktool-3.0.2.jar" https://github.com/iBotPeaches/Apktool/releases/download/v3.0.2/apktool_3.0.2.jar
+    cd "{{ folder }}/tools" && printf '%s  %s\n' \
+      545ea2be9c242511bc145755cf4bda2485ade42966e096f8b4d3da2a230e8974 jadx-1.5.6.zip \
+      eee4669a704a14e0623407e6701b0b91887e61e1e4049cb7a82833e14ae8b5fd apktool-3.0.2.jar | sha256sum -c -
+    unzip -q -o "{{ folder }}/tools/jadx-1.5.6.zip" -d "{{ folder }}/tools/jadx-1.5.6"
+
+# Decompile the one APK in `<folder>/<version>` in Docker, without network (a minute or two, see DECOMPILE.md), e.g. `just device decompile 'C:/Users/Eddy/Downloads/moonreadersource' 11.0`.
+decompile folder version:
+    MSYS_NO_PATHCONV=1 docker run --rm --network none --memory 14g --cpus 8 -u root --entrypoint sh \
+      -v "{{ folder }}/{{ version }}:/work" -v "{{ folder }}/tools:/tools:ro" {{ decompile_image }} -euc ' \
+        cp /work/*.apk /tmp/moon.apk; \
+        java -Xmx4g -jar /tools/apktool-3.0.2.jar d /tmp/moon.apk -o /work/moon_apktool -p /tmp/framework > /work/apktool.log 2>&1 & apktool=$!; \
+        java -Xmx8g -cp "/tools/jadx-1.5.6/lib/*" jadx.cli.JadxCLI -j 6 -d /tmp/jadx /tmp/moon.apk > /work/jadx.log 2>&1 || tail -1 /work/jadx.log; \
+        wait $apktool; \
+        cp -r /tmp/jadx/sources /tmp/jadx/resources /work/'
+
+# Compare two decompiled Moon+ versions for the code the sync relies on, e.g. `just device compare-versions 'C:/Users/Eddy/Downloads/moonreadersource' 10.8 11.0`.
+compare-versions folder old new *classes:
+    uv run python compare_versions.py "{{ folder }}/{{ old }}" "{{ folder }}/{{ new }}" {{ classes }}

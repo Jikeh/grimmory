@@ -1,18 +1,20 @@
 # Moon+ emulator: what to check on a real phone
 
 The sync tests run against an emulated Moon+ (`EmulatedMoonReader` in the backend's tests). Its rules come from the
-decompiled Moon+ 10.8 and from device runs; `EmulatedMoonReaderTest` names the source of each. This list holds the
-rules that no device run has settled, most important first, and a few seen once that are worth repeating ([device]). It is a draft: it moves into the switches guide when that is
-written.
+decompiled Moon+ 10.8 (11.0 is the same) and from device runs; `EmulatedMoonReaderTest` names the source of each. This
+list holds the rules that no device run has settled, most important first, and a few seen once that are worth repeating
+([device]). It is a draft: it moves into the switches guide when that is written.
 
 Use only the test books (`tools/moon-device/test_books.txt`), with Moon+'s sync set to automatic. "Write a `.po`"
 means having Grimmory push, or uploading a new version of the same file in Drive by hand ("Manage versions"); the device
 driver never writes to Drive. Don't delete the file and upload another: Moon+ may go on using the deleted one,
 by its Drive file id, until it hasn't used it for 10 minutes (`Gdrive.getGdriveFile`).
 
+Runs dated 2026-12-23 were on Moon+ 11.0; earlier device runs were on 10.8.
+
 ## 1. Device id: does Moon+ take a position that carries its own id?
 
-**Settled on 2026-12-23: no.** All four matched the emulator (Pride and Prejudice, phone in chapter 2). So the switch "Moon+
+**Settled on 2026-12-23, on Moon+ 11.0: no.** All four matched the emulator (Pride and Prejudice, phone in chapter 2). So the switch "Moon+
 device ID for written positions" defaults to Grimmory's own id: a position with a borrowed id is ignored until the user
 presses "Sync from cloud".
 

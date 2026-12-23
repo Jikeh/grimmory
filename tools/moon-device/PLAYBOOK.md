@@ -109,7 +109,7 @@ section (`.scratch/moon-sync/spec.md`).
 
 ## 6. Finding Moon+ controls
 
-Prefer resource ids, then text; use coordinates only for book text. Known controls (Moon+ 10.8):
+Prefer resource ids, then text; use coordinates only for book text. Known controls (Moon+ 10.8; 11.0 still has all these ids):
 
 | Where | Controls |
 |---|---|
@@ -127,9 +127,9 @@ Prefer resource ids, then text; use coordinates only for book text. Known contro
   driver checks that title before tapping.
 - After any jump, Back first shows "back to <previous place> / Exit"; `close` taps Exit.
 - The decompiled source helps map behaviour to ids: layouts in
-  `C:\Users\Eddy\Downloads\moonreadersource\10.8\resources\res\layout\` (e.g. `pref_edit_note.xml`),
-  handlers in `ActivityTxt.java`. Explore on the phone to confirm, since the user's settings change
-  what shows.
+  `C:\Users\Eddy\Downloads\moonreadersource\11.0\resources\res\layout\` (e.g. `pref_edit_note.xml`),
+  handlers in `ActivityTxt.java` (easier to read in 10.8: 11.0 is obfuscated, see `DECOMPILE.md`).
+  Explore on the phone to confirm, since the user's settings change what shows.
 
 ## 7. Tooling quirks (Android 17, Windows)
 

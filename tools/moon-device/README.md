@@ -13,7 +13,9 @@ this folder: `uv run python moon_device.py <command> [args]`, `uv run python sce
 **Testing something with Moon+? Read [PLAYBOOK.md](PLAYBOOK.md) first.** It covers the working loop,
 the traps from earlier sessions and the known Moon+ controls.
 
-Verified with: Samsung Galaxy S25 (Android 17, 1080×2340), Moon+ Reader Pro 10.8.
+Verified with: Samsung Galaxy S25 (Android 17, 1080×2340), Moon+ Reader Pro 10.8 and 11.0.
+
+**A new Moon+ version on the phone?** Decompile it and compare it with the last one: [DECOMPILE.md](DECOMPILE.md).
 
 ## One-time setup
 
