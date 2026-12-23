@@ -317,7 +317,8 @@ the real position. [device: ulysses `po-forced-sync-stale-after-jump`, `po-force
   same scroll offset, or when the file has none, WebView mode takes over the cloud's chapter and offset without asking and
   uploads them as its own on close.
 - **It never asks for chapter 0, chunk 0, offset 0** (a PDF's first page too): it stays where it is and uploads that on
-  close. So Moon+ can't be sent back to the very start of a book. A phone that is itself at 0/0/0 is asked like any other.
+  close, unless it uploaded the same position less than 5 minutes ago. So Moon+ can't be sent back to the very start of
+  a book. A phone that is itself at 0/0/0 is asked like any other.
 
 ## `.an`: notes, highlights and bookmarks
 

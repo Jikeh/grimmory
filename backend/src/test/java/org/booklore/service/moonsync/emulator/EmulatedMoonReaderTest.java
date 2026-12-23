@@ -392,6 +392,19 @@ class EmulatedMoonReaderTest {
             assertThat(po(BOOK)).contains("1@0#1762:");
         }
 
+        /** {@code BookDb.getNotesHighlights}, {@code getBookmarks} sort them; until then new ones come last. */
+        @Test
+        void openingTheBookSortsTheNotesByPosition() {
+            moon.open(BOOK);
+            moon.addHighlight(FORTNIGHT, "");
+            moon.addHighlight(BINGLEY, "");
+            assertThat(shownHighlights()).containsExactly(FORTNIGHT.text(), BINGLEY.text());
+            moon.close();
+            moon.open(BOOK);
+
+            assertThat(shownHighlights()).containsExactly(BINGLEY.text(), FORTNIGHT.text());
+        }
+
         /** {@code A.updateNote}; device: step 05 has one record with a new id and time, after the others. */
         @Test
         void anEditedNoteLeavesOneRecordWithTheNewNote() {
@@ -609,7 +622,7 @@ class EmulatedMoonReaderTest {
             assertThat(records(BOOK)).extracting(MoonAnnotationRecord::bookmark).containsExactly("", "", "a note page");
         }
 
-        /** {@code ActivityTxt.initExtras} (10.8); device: step 13 no longer has step 12's record. */
+        /** {@code ActivityTxt.initExtras}; device: step 13 no longer has step 12's record. */
         @Test
         void reopeningTheBookClearsTheListBeforeTheNextUpload() {
             haveHighlights(BINGLEY);
@@ -639,11 +652,9 @@ class EmulatedMoonReaderTest {
             assertThat(records(BOOK)).singleElement().satisfies(record -> assertThat(record.isDeleted()).isTrue());
         }
 
-        /** {@code A.deletedNotes} is a static field, in both versions. The cloud's copy then brings the highlight back. */
-        @ParameterizedTest
-        @EnumSource(MoonSettings.Version.class)
-        void restartingTheAppClearsTheList(MoonSettings.Version version) {
-            moon.changeSettings(MoonSettings.likeThePhone().withVersion(version));
+        /** {@code A.deletedNotes} is a static field. The cloud's copy then brings the highlight back. */
+        @Test
+        void restartingTheAppClearsTheList() {
             haveHighlights(BINGLEY);
             moon.deleteHighlight(BINGLEY, DeleteWay.TRASH_BIN);
             moon.restart(BOOK);
@@ -654,23 +665,9 @@ class EmulatedMoonReaderTest {
             assertThat(records(BOOK)).extracting(MoonAnnotationRecord::text).containsExactly(BINGLEY.text(), FORTNIGHT.text());
         }
 
-        /** 10.6 has no reset in {@code ActivityTxt.initExtras}, and {@code Sync.uploadCloudNoteFile} adds the whole list. */
+        /** {@code ActivityTxt.initExtras}. */
         @Test
-        void in106RecordsStayAndLeakIntoOtherBooks() {
-            moon.changeSettings(MoonSettings.likeThePhone().withVersion(MoonSettings.Version.V10_6));
-            haveHighlights(BINGLEY);
-            moon.deleteHighlight(BINGLEY, DeleteWay.TRASH_BIN);
-            moon.close();
-            moon.open(OTHER_BOOK);
-            moon.addHighlight(FORTNIGHT, "");
-            moon.close();
-
-            assertThat(records(OTHER_BOOK)).extracting(MoonAnnotationRecord::isDeleted).containsExactly(false, true);
-        }
-
-        /** {@code ActivityTxt.initExtras} (10.8). */
-        @Test
-        void in108RecordsDoNotLeakIntoOtherBooks() {
+        void recordsDoNotLeakIntoOtherBooks() {
             haveHighlights(BINGLEY);
             moon.deleteHighlight(BINGLEY, DeleteWay.TRASH_BIN);
             moon.close();
@@ -1232,6 +1229,22 @@ class EmulatedMoonReaderTest {
             moon.close();
 
             assertThat(po(BOOK)).isEqualTo(PHONE + "*9@0#5000:80.0%|2400");
+        }
+
+        /** {@code ActivityTxt.showInWebView} restores a scroll offset only for the first chapter it shows after opening. */
+        @Test
+        void okShowsTheTopOfTheCloudsChapter() {
+            moon.open(BOOK);
+            moon.readTo(MoonPage.of(2, 0, 1368, 0.9).withScrollY(2400));
+            moon.close();
+            minutesPass(10);
+            putPo(BOOK, OTHER_DEVICE + "*9@0#5000:80.0%|3000");
+
+            moon.open(BOOK);
+            moon.answerPrompt(PromptAnswer.OK);
+            moon.close();
+
+            assertThat(po(BOOK)).isEqualTo(PHONE + "*9@0#5000:80.0%|0");
         }
 
         /** {@code ActivityTxt.initExtras} starts at -1, so even scroll offset 0 is another one; once saved it is 0. */

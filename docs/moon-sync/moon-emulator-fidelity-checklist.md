@@ -62,5 +62,6 @@ both do nothing, the default becomes Grimmory's own id.
 
 | # | Do | The emulator says | Source |
 |---|---|---|---|
-| 5a | EPUB, with page numbers for the whole book off (with them on, Moon+ writes whole, rounded percents, which the emulator doesn't do): close on a page whose status line shows two decimals' worth of difference (such as 0.39%). | the percent is cut to one decimal, not rounded | `T.getPercentStr`; [device] for PDF only |
+| 5a | EPUB, with page numbers for the whole book off (with them on, Moon+ writes whole, rounded percents, which the emulator doesn't do): close on a few pages, and work out each percent as characters before the page / characters in the book. Moon+'s status line is no help, it is cut the same way. | the percent is cut to one decimal, not rounded | `T.getPercentStr`; [device] for PDF only |
 | 5b | WebView mode: read on within a chapter, close. | the `.po` ends in `\|` and the scroll offset, and its text offset is the chapter's start | `ActivityTxt.saveLastPostion`; never seen on a device |
+| 5c | WebView mode: write a position in another chapter ending in `\|3000` (another id). Open, answer OK, close. | the chapter shows from its top, and the `.po` ends in `\|0` | `ActivityTxt.showInWebView`; never seen on a device |

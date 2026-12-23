@@ -28,7 +28,7 @@ import static java.nio.charset.StandardCharsets.UTF_8;
 
 /**
  * A test double of Moon+ Reader's cloud sync. Each rule names the class and method of the decompiled Moon+ 10.8 it
- * comes from (10.6 is the same unless said otherwise), or the device run that showed it; {@code EmulatedMoonReaderTest}
+ * comes from (10.6 is the same), or the device run that showed it; {@code EmulatedMoonReaderTest}
  * has a test per rule. None of Moon+'s code is here.
  *
  * <p>Simplifications: uploads and downloads finish at once and never fail, the app is never paused within 1.5 seconds
@@ -36,6 +36,11 @@ import static java.nio.charset.StandardCharsets.UTF_8;
  * exactly there, where Moon+ shows the line it is in; and the chapter start saved on turning back into a chapter has
  * the percent of the page shown, where Moon+ writes the chapter start's. With page numbers for the whole book on, Moon+
  * writes an EPUB's percent rounded to a whole number; that setting isn't emulated.
+ *
+ * <p>The emulator doesn't know the book's length either: after taking a cloud position it keeps the percent that came
+ * with it, where Moon+ works out its own on the next save. Where that matters, read to the page with its real percent
+ * after answering. And it asks once at a time, where Moon+ puts a second question on top of the first when another
+ * position arrives meanwhile.
  */
 public final class EmulatedMoonReader implements MoonReader {
 
@@ -98,9 +103,7 @@ public final class EmulatedMoonReader implements MoonReader {
         if (book != null) {
             throw new IllegalStateException("Close " + book.fileName() + " first");
         }
-        if (settings.version() == MoonSettings.Version.V10_8) {
-            notes.clearDeleted();
-        }
+        notes.clearDeleted();
         book = newBook;
         page = savedPage(newBook, -1);
         notes.load(newBook);
@@ -255,14 +258,17 @@ public final class EmulatedMoonReader implements MoonReader {
         return cloudPage != null;
     }
 
-    /** {@code ActivityTxt.showHintForCloudPositionSync}'s buttons. Cancel leaves the cloud's position saved until the next save. */
+    /**
+     * {@code ActivityTxt.showHintForCloudPositionSync}'s buttons. OK in WebView mode shows the chapter from its top
+     * ({@code showInWebView}); Cancel leaves the cloud's position saved until the next save.
+     */
     @Override
     public void answerPrompt(PromptAnswer answer) {
         if (cloudPage == null) {
             throw new IllegalStateException("Moon+ isn't asking anything");
         }
         if (answer == PromptAnswer.OK) {
-            page = cloudPage;
+            page = isWebView(requireBook()) ? cloudPage.withScrollY(0) : cloudPage;
         }
         cloudPage = null;
     }

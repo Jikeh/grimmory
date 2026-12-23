@@ -4,6 +4,7 @@ import org.booklore.service.moonsync.position.format.MoonAnnotationRecord;
 
 import java.time.Clock;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
 import java.util.function.Predicate;
 
@@ -13,8 +14,8 @@ import java.util.function.Predicate;
  *
  * <p>The lists in memory matter because an import compares with them as they were before it started, which is how two
  * notes at one position can both disappear. Not emulated, both from {@code BookDb.getNotesHighlights}: when it loads them,
- * Moon+ merges highlights of equal length and colour that lie within a few characters of each other, and a book without
- * notes takes over those of a file of the same name that is gone (also {@code BookDb.getBookmarks}).
+ * Moon+ merges highlights of the same text, length and colour that lie within 10 to 50 characters of each other, and a
+ * book without notes takes over those of a file of the same name that is gone (also {@code BookDb.getBookmarks}).
  */
 final class MoonNotes {
 
@@ -24,6 +25,8 @@ final class MoonNotes {
     private static final String TRIM = "trim:true";
     private static final int RECORD_LINES = 16;
     private static final int SIZE_TOLERANCE = 100_000;
+    private static final Comparator<MoonNote> READING_ORDER =
+            Comparator.comparingInt(MoonNote::chapter).thenComparingInt(MoonNote::split).thenComparingLong(MoonNote::position);
 
     private final Clock clock;
     private final List<MoonNote> table = new ArrayList<>();
@@ -38,8 +41,8 @@ final class MoonNotes {
 
     /** {@code A.checkNotesHighlights}, {@code A.getBookmarks}: a note without a length is in neither list. */
     void load(MoonBook book) {
-        highlights = new ArrayList<>(rows(book, note -> note.length() > 0));
-        bookmarks = new ArrayList<>(rows(book, MoonNote::isBookmark).stream()
+        highlights = new ArrayList<>(rows(book, note -> note.length() > 0).stream().sorted(READING_ORDER).toList());
+        bookmarks = new ArrayList<>(rows(book, MoonNote::isBookmark).stream().sorted(READING_ORDER)
                 .map(row -> MoonNote.bookmark(book, row.chapter(), row.split(), row.position(), row.length(), row.time(), row.bookmark()))
                 .toList());
     }
