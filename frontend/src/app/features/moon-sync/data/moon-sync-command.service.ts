@@ -7,6 +7,8 @@ import {API_CONFIG} from '../../../core/config/api-config';
 import {moonSyncQueryKeys} from './moon-sync-query-keys';
 import type {MoonConnection, MoonConnectionTest, MoonSyncSettings, MoonSyncSettingsResponse} from './moon-sync.models';
 
+const SAVE_SETTINGS = ['moon-sync', 'command', 'save-settings'] as const;
+
 @Service()
 export class MoonSyncCommandService {
   private readonly http = inject(HttpClient);
@@ -18,7 +20,7 @@ export class MoonSyncCommandService {
    */
   saveSettings() {
     return mutationOptions({
-      mutationKey: ['moon-sync', 'command', 'save-settings'],
+      mutationKey: SAVE_SETTINGS,
       scope: {id: 'moon-sync-settings'},
       mutationFn: (settings: MoonSyncSettings) =>
         lastValueFrom(this.http.put<MoonSyncSettingsResponse>(`${this.url}/settings`, settings)),
@@ -28,6 +30,10 @@ export class MoonSyncCommandService {
           response => response && {...response, settings});
       },
       onSettled: async (_data, _error, _settings, _onMutateResult, {client}) => {
+        if (client.isMutating({mutationKey: SAVE_SETTINGS}) > 1) {
+          // What is stored now lacks the saves still waiting; the last one reads it.
+          return;
+        }
         await client.invalidateQueries({queryKey: moonSyncQueryKeys.settings()});
         await client.invalidateQueries({queryKey: moonSyncQueryKeys.links()});
       },

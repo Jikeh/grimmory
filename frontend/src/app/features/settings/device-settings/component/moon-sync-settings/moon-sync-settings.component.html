@@ -61,16 +61,21 @@
           @if (test.data(); as result) {
             @if (result.folder; as folder) {
               <app-message color="green">
-                {{ t('test.success', {account: folder.account, folder: folder.folderName, positions: folder.positionFiles, notes: folder.notesFiles}) }}
+                {{ t('test.success', {account: result.account, folder: folder.folderName, positions: folder.positionFiles, notes: folder.notesFiles}) }}
               </app-message>
               @if (!folder.writable) {
-                <app-message color="amber">{{ t('test.readOnly', {account: folder.account}) }}</app-message>
+                <app-message color="amber">{{ t('test.readOnly', {account: result.account}) }}</app-message>
               }
               @if (folder.positionFiles + folder.notesFiles === 0) {
                 <app-message color="amber">{{ t('test.empty') }}</app-message>
               }
             } @else if (result.problem; as problem) {
-              <app-message color="red">{{ t('problem.' + problem) }}</app-message>
+              <app-message color="red">
+                {{ t('problem.' + problem) }}
+                @if (result.account) {
+                  {{ t('test.account', {account: result.account}) }}
+                }
+              </app-message>
             }
           }
         </div>

@@ -13,11 +13,13 @@ import org.booklore.model.dto.settings.AppSettingKey;
 import org.booklore.model.dto.settings.MoonSyncSettings;
 import org.booklore.repository.UserRepository;
 import org.booklore.service.appsettings.AppSettingService;
+import org.booklore.service.moonsync.store.MoonConnection;
 import org.booklore.service.moonsync.store.MoonStoreException;
 import org.booklore.service.moonsync.store.MoonStoreFactory;
 import org.springframework.stereotype.Service;
 
 import java.util.List;
+import java.util.Objects;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -49,7 +51,7 @@ public class MoonSyncService {
     public MoonSyncSettingsResponse saveSettings(MoonSyncSettings settings) {
         MoonSyncSettings before = currentSettings();
         normalize(settings.getConnection());
-        validate(settings.getConnection());
+        validate(settings.getConnection(), before.getConnection());
         appSettingService.updateSetting(AppSettingKey.MOON_SYNC_SETTINGS, settings);
         if (!settings.getConnection().equals(before.getConnection())) {
             try {
@@ -66,11 +68,14 @@ public class MoonSyncService {
         normalize(connection);
         MoonSyncSettings settings = new MoonSyncSettings();
         settings.setConnection(connection);
+        MoonConnection tested = MoonBookLinkService.connection(settings);
+        String account = null;
         try {
-            return new MoonConnectionTest(storeFactory.inspect(MoonBookLinkService.connection(settings)), null);
+            account = storeFactory.account(tested);
+            return new MoonConnectionTest(account, storeFactory.inspect(tested), null);
         } catch (MoonStoreException e) {
             log.info("Moon+ sync: the connection test failed ({}): {}", e.getProblem(), e.getMessage());
-            return new MoonConnectionTest(null, e.getProblem());
+            return new MoonConnectionTest(account, null, e.getProblem());
         }
     }
 
@@ -100,8 +105,11 @@ public class MoonSyncService {
         connection.setDriveFolderId(folder);
     }
 
-    private void validate(MoonSyncSettings.Connection connection) {
-        if (connection.getLinkedUserId() != null && !userRepository.existsById(connection.getLinkedUserId())) {
+    private void validate(MoonSyncSettings.Connection connection, MoonSyncSettings.Connection before) {
+        // A user deleted since they were linked mustn't keep the other settings from being saved.
+        boolean checkUser = !Objects.equals(connection.getLinkedUserId(), before.getLinkedUserId())
+                || connection.isEnabled() && !before.isEnabled();
+        if (checkUser && connection.getLinkedUserId() != null && !userRepository.existsById(connection.getLinkedUserId())) {
             throw ApiError.GENERIC_BAD_REQUEST.createException("The linked user doesn't exist");
         }
         if (connection.isEnabled() && (connection.getLinkedUserId() == null || connection.getDriveFolderId() == null)) {

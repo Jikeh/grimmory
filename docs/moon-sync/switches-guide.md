@@ -91,9 +91,12 @@ the PDF of *Dune*. The first of these that finds a file decides:
 3. **Similar title and author**, at 90% or more.
 
 - When two books are about equally similar (within 2%), neither is linked.
-- When two Moon+ files are the same book, the one read last is linked.
+- When two Moon+ files have the book's file name (`Dune.epub` and `Dune_230.epub`), the one read last is linked, also
+  when the other was linked before. A file that is only similar never takes the place of a linked one, and isn't linked
+  to the next most similar book either.
 - A link stays, whatever is renamed afterwards. It goes when the file in Grimmory is deleted or its content is replaced
-  from outside Grimmory. Metadata that Grimmory writes into the file doesn't count.
+  from outside Grimmory. Metadata that Grimmory writes into the file doesn't count. A file that is overwritten in place
+  is noticed at the next scan of the library, and only if its size changed by a kilobyte or more.
 - A link rests, and nothing is synced, while Moon+'s file is missing or the linked user can't open the book.
 
 Books are linked when sync is turned on and when the connection changes. The book's page shows its link and how it was

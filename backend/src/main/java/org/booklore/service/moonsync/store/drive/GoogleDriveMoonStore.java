@@ -5,6 +5,7 @@ import org.booklore.service.moonsync.store.MoonFile;
 import org.booklore.service.moonsync.store.MoonStore;
 import org.booklore.service.moonsync.store.MoonStoreException;
 import org.booklore.service.moonsync.store.MoonStoreException.Problem;
+import org.springframework.util.DigestUtils;
 import tools.jackson.databind.JsonNode;
 
 import java.io.ByteArrayOutputStream;
@@ -16,6 +17,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.function.BooleanSupplier;
 
 import static java.nio.charset.StandardCharsets.UTF_8;
 
@@ -56,11 +58,6 @@ public final class GoogleDriveMoonStore implements MoonStore {
      * @param writable whether the service account may change its files
      */
     public record Folder(String name, boolean writable) {
-    }
-
-    /** Whom the folder must be shared with. */
-    public String serviceAccountEmail() {
-        return drive.serviceAccountEmail();
     }
 
     public Folder folder() {
@@ -108,42 +105,62 @@ public final class GoogleDriveMoonStore implements MoonStore {
 
     @Override
     public MoonFile write(String name, byte[] content) {
-        return write(name, content, lookUp(name));
+        Optional<DriveFile> current = lookUp(name);
+        // Whatever is there may go, so a request can always be sent again.
+        return current.map(file -> replaceContent(file, content, () -> true))
+                .orElseGet(() -> create(newId(), name, content, () -> true))
+                .orElseThrow();
     }
 
+    /**
+     * Drive has no "write unless it changed", so this looks right before the write. A write that has to be sent again
+     * waits first, up to half a minute each time, so it looks again as well.
+     */
     @Override
     public Optional<MoonFile> writeIfUnchanged(String name, byte[] content, Optional<MoonFile> lastSeen) {
+        // Asked for before looking, so nothing comes between the look and the write.
+        String newId = lastSeen.isEmpty() ? newId() : null;
         Optional<DriveFile> current = lookUp(name);
         if (!current.map(DriveFile::file).equals(lastSeen)) {
             return Optional.empty();
         }
-        return Optional.of(write(name, content, current));
-    }
-
-    private MoonFile write(String name, byte[] content, Optional<DriveFile> current) {
-        return current.isPresent() ? replaceContent(current.get(), content) : create(name, content);
+        BooleanSupplier unchanged = () -> lookUp(name).equals(current);
+        if (current.isPresent()) {
+            // It changed, but maybe by this write, whose answer got lost.
+            return replaceContent(current.get(), content, unchanged).or(() -> lookUp(name)
+                    .filter(found -> found.id().equals(current.get().id()) && found.file().md5().equals(DigestUtils.md5DigestAsHex(content)))
+                    .map(DriveFile::file));
+        }
+        return create(newId, name, content, unchanged).or(() -> lookUp(name)
+                .filter(found -> found.id().equals(newId))
+                .map(DriveFile::file));
     }
 
     /** Without a content type, as readsync does, so the file keeps the one Moon+ gave it. */
-    private MoonFile replaceContent(DriveFile current, byte[] content) {
-        return parse(drive.sendJson("PATCH", UPLOAD_URL + "/" + current.id(),
-                Map.of("uploadType", "media", "fields", FILE_FIELDS), null, content)).orElseThrow().file();
+    private Optional<MoonFile> replaceContent(DriveFile current, byte[] content, BooleanSupplier sendAgain) {
+        return drive.sendJson("PATCH", UPLOAD_URL + "/" + current.id(),
+                        Map.of("uploadType", "media", "fields", FILE_FIELDS), null, content, sendAgain)
+                .map(json -> parse(json).orElseThrow().file());
     }
 
     /**
      * Under an id asked for beforehand. A request sent again because its answer got lost then can't make a second
      * file: Drive refuses the id with a 409.
      */
-    private MoonFile create(String name, byte[] content) {
-        String id = drive.getJson(FILES_URL + "/generateIds", Map.of("count", "1", "space", "drive", "type", "files"))
-                .path("ids").path(0).asString();
+    private Optional<MoonFile> create(String id, String name, byte[] content, BooleanSupplier sendAgain) {
         String boundary = "grimmory-" + UUID.randomUUID();
         try {
-            return parse(drive.sendJson("POST", UPLOAD_URL, Map.of("uploadType", "multipart", "fields", FILE_FIELDS),
-                    "multipart/related; boundary=" + boundary, multipart(boundary, id, name, content))).orElseThrow().file();
+            return drive.sendJson("POST", UPLOAD_URL, Map.of("uploadType", "multipart", "fields", FILE_FIELDS),
+                            "multipart/related; boundary=" + boundary, multipart(boundary, id, name, content), sendAgain)
+                    .map(json -> parse(json).orElseThrow().file());
         } catch (DriveConflictException _) {
-            return parse(drive.getJson(FILES_URL + "/" + id, Map.of("fields", FILE_FIELDS))).orElseThrow().file();
+            return Optional.of(parse(drive.getJson(FILES_URL + "/" + id, Map.of("fields", FILE_FIELDS))).orElseThrow().file());
         }
+    }
+
+    private String newId() {
+        return drive.getJson(FILES_URL + "/generateIds", Map.of("count", "1", "space", "drive", "type", "files"))
+                .path("ids").path(0).asString();
     }
 
     private byte[] multipart(String boundary, String id, String name, byte[] content) {

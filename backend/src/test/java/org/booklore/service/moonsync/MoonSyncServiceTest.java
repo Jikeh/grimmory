@@ -3,6 +3,7 @@ package org.booklore.service.moonsync;
 import org.booklore.config.AppProperties;
 import org.booklore.config.security.service.AuthenticationService;
 import org.booklore.exception.APIException;
+import org.booklore.model.dto.moonsync.MoonConnectionTest;
 import org.booklore.model.dto.settings.AppSettingKey;
 import org.booklore.model.dto.settings.AppSettings;
 import org.booklore.model.dto.settings.MoonSyncSettings;
@@ -129,6 +130,38 @@ class MoonSyncServiceTest {
         assertRefused(withoutFolder);
         assertRefused(withoutUser);
         assertRefused(withUnknownUser);
+    }
+
+    @Test
+    void aDeletedLinkedUserDoesNotKeepSettingsFromBeingSaved() {
+        stored = connected();
+        when(userRepository.existsById(7L)).thenReturn(false);
+        MoonSyncSettings switched = connected();
+        switched.getRunning().setDryRun(true);
+        MoonSyncSettings off = connected();
+        off.getConnection().setEnabled(false);
+
+        service.saveSettings(switched);
+        assertThat(stored.getRunning().isDryRun()).isTrue();
+        service.saveSettings(off);
+        assertThat(stored.getConnection().isEnabled()).isFalse();
+    }
+
+    @Test
+    void cannotBeTurnedOnForADeletedUser() {
+        stored = connected();
+        stored.getConnection().setEnabled(false);
+        when(userRepository.existsById(7L)).thenReturn(false);
+
+        assertRefused(connected());
+    }
+
+    @Test
+    void aFailedTestStillSaysWhomToShareTheFolderWith() {
+        storeFactory.folderFailure = Problem.FOLDER_NOT_SHARED;
+
+        assertThat(service.testConnection(new MoonSyncSettings.Connection()))
+                .isEqualTo(new MoonConnectionTest(FakeMoonStoreFactory.ACCOUNT, null, Problem.FOLDER_NOT_SHARED));
     }
 
     @Test

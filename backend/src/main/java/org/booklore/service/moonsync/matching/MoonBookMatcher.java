@@ -22,7 +22,8 @@ import java.util.stream.Collectors;
  *   <li>Moon+'s file extension picks the file: a book's PDF is never a candidate for a Moon+ EPUB.</li>
  *   <li>File names also match without the phone's {@code _123} and with other spacing.</li>
  *   <li>A strategy is tried for every Moon+ book before the next one, so a book found by its title can't take the
- *       file of one found by its name.</li>
+ *       file of one found by its name. It isn't given the next best file either: another copy of <i>Dune</i> must not
+ *       end up as <i>Dune Messiah</i>.</li>
  *   <li>Of two Moon+ books that are the same file, the one with the newer {@code .po} wins.</li>
  * </ul>
  */
@@ -79,9 +80,12 @@ public final class MoonBookMatcher {
         return new MoonMatches(List.copyOf(found.values()), unmatched);
     }
 
-    /** @return whether this strategy settled the book, with a match or without */
+    /**
+     * @param taken the book files matched by the strategies before this one
+     * @return whether this strategy settled the book, with a match or without
+     */
     private boolean decide(MoonBookFile book, MoonMatchStrategy strategy, Set<Long> taken) {
-        List<Scored> candidates = candidates(book, strategy, taken);
+        List<Scored> candidates = candidates(book, strategy);
         if (candidates.isEmpty()) {
             return false;
         }
@@ -91,6 +95,10 @@ public final class MoonBookMatcher {
             return true;
         }
         long bookFileId = best.file().bookFileId();
+        if (taken.contains(bookFileId) || strategy != MoonMatchStrategy.FILE_NAME && hasLiveMatch(bookFileId)) {
+            unmatched.put(book.name(), Reason.ALREADY_LINKED);
+            return true;
+        }
         // Newer books come first, so whoever has the file from this strategy already is newer than this one.
         if (found.containsKey(bookFileId) || !isNewerThanKnown(book, bookFileId)) {
             unmatched.put(book.name(), Reason.OLDER_COPY);
@@ -103,12 +111,10 @@ public final class MoonBookMatcher {
         return true;
     }
 
-    private List<Scored> candidates(MoonBookFile book, MoonMatchStrategy strategy, Set<Long> taken) {
+    private List<Scored> candidates(MoonBookFile book, MoonMatchStrategy strategy) {
         MatchKeys moon = MatchKeys.of(BookIdentity.ofMoonFile(book.name()));
         List<Scored> scored = bookFiles.stream()
                 .filter(candidate -> moon.extension().equals(candidate.keys().extension()))
-                .filter(candidate -> !taken.contains(candidate.file().bookFileId()))
-                .filter(candidate -> strategy == MoonMatchStrategy.FILE_NAME || !hasLiveMatch(candidate.file().bookFileId()))
                 .map(candidate -> new Scored(candidate, strategy.score(moon, candidate.keys())))
                 .filter(candidate -> candidate.score() >= strategy.threshold())
                 .sorted(Comparator.comparingDouble(Scored::score).reversed())

@@ -4870,7 +4870,7 @@
       "enabled": {
         "label": "Enable Moon+ sync",
         "description": "While this is off, Grimmory never contacts Google Drive and every switch below does nothing. Turning it on links Moon+'s books to yours.",
-        "incomplete": "Choose the linked user and the Drive folder and save them first."
+        "incomplete": "Choose the linked user and the Drive folder and save the connection first."
       },
       "user": {
         "label": "Linked user",
@@ -4963,6 +4963,7 @@
       "action": "Test connection",
       "success": "Connected to \"{{folder}}\" as {{account}}: {{positions}} position files, {{notes}} highlight files.",
       "readOnly": "{{account}} can only view this folder. To send anything to Moon+, share it as Editor.",
+      "account": "The service account is {{account}}.",
       "empty": "The folder has none of Moon+'s files. Check that it is the folder Moon+ syncs to, and that Moon+ syncs automatically."
     },
     "problem": {
@@ -4971,7 +4972,7 @@
       "CREDENTIALS_INVALID": "The file isn't the key of a Google service account. Download a JSON key for it in the Google Cloud console.",
       "CREDENTIALS_REJECTED": "Google doesn't accept the key. It may have been deleted or disabled, or the server's clock may be wrong.",
       "FOLDER_NOT_SET": "No Drive folder is set.",
-      "FOLDER_NOT_SHARED": "The service account can't see this folder. Check the ID, and share the folder with the client_email from the key file.",
+      "FOLDER_NOT_SHARED": "The service account can't see this folder. Check the ID, and share the folder with it.",
       "NOT_A_FOLDER": "This is the ID of a file, not of a folder.",
       "READ_ONLY": "The service account can only view this folder. Share it as Editor.",
       "DRIVE_API_DISABLED": "The Google Drive API is turned off for the service account's project. Turn it on in the Google Cloud console.",
@@ -4986,6 +4987,8 @@
       "loadError": "Couldn't load the linked books.",
       "linked": "Linked ({{count}})",
       "unlinked": "In Moon+ but not linked ({{count}})",
+      "label": "Moon+:",
+      "labelWithFormat": "Moon+ ({{format}}):",
       "matchedBy": "{{name}}, {{strategy}}",
       "state": {
         "LINKED": "Linked",
@@ -5004,6 +5007,7 @@
         "NO_CANDIDATE": "No book of this format has a similar name or title.",
         "AMBIGUOUS": "Several books are equally similar.",
         "OLDER_COPY": "Another copy of this book was read more recently.",
+        "ALREADY_LINKED": "The most similar book is linked to another Moon+ file.",
         "NOT_CHECKED": "Not checked yet."
       }
     }

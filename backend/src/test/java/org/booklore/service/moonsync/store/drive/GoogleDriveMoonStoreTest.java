@@ -47,6 +47,7 @@ class GoogleDriveMoonStoreTest extends MoonStoreContract {
     private final ObjectMapper objectMapper = JsonMapper.builder().build();
     private final FakeDrive drive = new FakeDrive(clock, objectMapper);
     private final List<Duration> waits = new ArrayList<>();
+    private Duration requestTimeout = DriveClient.REQUEST_TIMEOUT;
 
     @BeforeAll
     static void generateKeys() throws Exception {
@@ -61,7 +62,7 @@ class GoogleDriveMoonStoreTest extends MoonStoreContract {
     }
 
     private GoogleDriveMoonStore store(String keyFile, String folderId) {
-        return new GoogleDriveMoonStore(new DriveClient(drive, objectMapper, clock, waits::add, keyFile), folderId);
+        return new GoogleDriveMoonStore(new DriveClient(drive, objectMapper, clock, waits::add, requestTimeout, keyFile), folderId);
     }
 
     private String keyFile() {
@@ -121,8 +122,8 @@ class GoogleDriveMoonStoreTest extends MoonStoreContract {
 
     @Test
     void aLostAnswerDoesNotMakeASecondFile() {
-        drive.failures.add((next, request) -> next.apply(request)); // the look-up
-        drive.failures.add((next, request) -> next.apply(request)); // the id
+        drive.failures.add(FakeDrive.none()); // the look-up
+        drive.failures.add(FakeDrive.none()); // the id
         drive.failures.add(FakeDrive.answerLost());
 
         MoonFile written = store.write(PO, bytes("abc"));
@@ -131,7 +132,82 @@ class GoogleDriveMoonStoreTest extends MoonStoreContract {
         assertThat(store.find(PO)).contains(written);
     }
 
+    // --- writing again after a failure
+
+    @Test
+    void moonsChangeWhileWaitingToWriteAgainIsKept() {
+        FakeDrive.File file = drive.add(PO, START, "old");
+        Optional<MoonFile> seen = store.find(PO);
+        drive.failures.add(FakeDrive.none()); // the look before the write
+        drive.failures.add(FakeDrive.errorWhile(503, () -> {
+            clock.advance(Duration.ofSeconds(1));
+            file.content = bytes("by Moon+");
+            file.modifiedAt = clock.instant();
+        }));
+
+        assertThat(store.writeIfUnchanged(PO, bytes("new"), seen)).isEmpty();
+        assertThat(content(PO)).isEqualTo("by Moon+");
+    }
+
+    @Test
+    void moonsNewFileWhileWaitingToWriteAgainIsKept() {
+        drive.failures.addAll(List.of(FakeDrive.none(), FakeDrive.none())); // the id and the look
+        drive.failures.add(FakeDrive.errorWhile(429, () -> drive.add(PO, clock.instant(), "by Moon+")));
+
+        assertThat(store.writeIfUnchanged(PO, bytes("new"), Optional.empty())).isEmpty();
+        assertThat(drive.files.values()).singleElement().satisfies(file -> assertThat(file.content).asString().isEqualTo("by Moon+"));
+    }
+
+    @Test
+    void writesAgainWhenNothingChanged() {
+        drive.add(PO, START, "old");
+        Optional<MoonFile> seen = store.find(PO);
+        drive.failures.addAll(List.of(FakeDrive.none(), FakeDrive.error(503, "backendError")));
+
+        assertThat(store.writeIfUnchanged(PO, bytes("new"), seen)).isEqualTo(store.find(PO)).isPresent();
+        assertThat(content(PO)).isEqualTo("new");
+    }
+
+    @Test
+    void itsOwnWriteIsNotSomeoneElsesChangeWhenTheAnswerWasLost() {
+        drive.add(PO, START, "old");
+        Optional<MoonFile> seen = store.find(PO);
+        clock.advance(Duration.ofSeconds(1));
+        drive.failures.addAll(List.of(FakeDrive.none(), FakeDrive.answerLost()));
+
+        assertThat(store.writeIfUnchanged(PO, bytes("new"), seen)).isEqualTo(store.find(PO)).isPresent();
+        assertThat(content(PO)).isEqualTo("new");
+    }
+
+    @Test
+    void itsOwnNewFileIsNotSomeoneElsesWhenTheAnswerWasLost() {
+        drive.failures.addAll(List.of(FakeDrive.none(), FakeDrive.none(), FakeDrive.answerLost()));
+
+        assertThat(store.writeIfUnchanged(PO, bytes("new"), Optional.empty())).isEqualTo(store.find(PO)).isPresent();
+        assertThat(drive.files).hasSize(1);
+    }
+
+    @Test
+    void moonsChangeIsKeptWhenTheTokenIsWithdrawnAtTheWrite() {
+        FakeDrive.File file = drive.add(PO, START, "old");
+        Optional<MoonFile> seen = store.find(PO);
+        drive.failures.addAll(List.of(FakeDrive.none(), FakeDrive.errorWhile(401, () -> file.content = bytes("by Moon+"))));
+
+        assertThat(store.writeIfUnchanged(PO, bytes("new"), seen)).isEmpty();
+        assertThat(content(PO)).isEqualTo("by Moon+");
+    }
+
     // --- failures that pass
+
+    @Test
+    void doesNotWaitForeverForTheRestOfAnAnswer() {
+        requestTimeout = Duration.ofMillis(20);
+        MoonStore impatient = store(keyFile(), FakeDrive.FOLDER);
+        drive.failures.add(FakeDrive.stalled());
+
+        assertThat(impatient.list()).isEmpty();
+        assertThat(waits).containsExactly(Duration.ofSeconds(1));
+    }
 
     @ParameterizedTest
     @ValueSource(ints = {500, 502, 503, 504})
@@ -216,9 +292,8 @@ class GoogleDriveMoonStoreTest extends MoonStoreContract {
     // --- what can be wrong with the settings
 
     @Test
-    void readsTheFolderAndTheAccount() {
+    void readsTheFolder() {
         assertThat(store(keyFile(), FakeDrive.FOLDER).folder()).isEqualTo(new GoogleDriveMoonStore.Folder("Cache", true));
-        assertThat(store(keyFile(), FakeDrive.FOLDER).serviceAccountEmail()).isEqualTo(EMAIL);
     }
 
     @Test

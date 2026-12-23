@@ -6,6 +6,13 @@ public interface MoonStoreFactory {
     MoonStore open(MoonConnection connection);
 
     /**
+     * Who opens the folder: the address it must be shared with. Known without asking the other side.
+     *
+     * @throws MoonStoreException when there are no usable credentials
+     */
+    String account(MoonConnection connection);
+
+    /**
      * Tries the connection from scratch, with nothing remembered from earlier.
      *
      * @throws MoonStoreException when it doesn't work
@@ -13,9 +20,8 @@ public interface MoonStoreFactory {
     FolderInfo inspect(MoonConnection connection);
 
     /**
-     * @param account  who opens the folder: the address it must be shared with
-     * @param writable whether that account may change files
+     * @param writable whether the account may change files
      */
-    record FolderInfo(String account, String folderName, boolean writable, int positionFiles, int notesFiles) {
+    record FolderInfo(String folderName, boolean writable, int positionFiles, int notesFiles) {
     }
 }

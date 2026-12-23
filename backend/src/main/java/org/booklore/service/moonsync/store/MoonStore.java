@@ -27,7 +27,8 @@ public interface MoonStore {
 
     /**
      * {@link #write}, unless the file changed since it was last seen: another modified time or checksum, or it was
-     * created or deleted. It looks right before it writes, so only a change in between goes unnoticed.
+     * created or deleted. It looks right before each time it sends the write, so only a change in the moment between goes
+     * unnoticed.
      *
      * @param lastSeen the file when it was last listed, found or written; empty when it didn't exist
      * @return the file as written, or empty when it had changed and was left alone

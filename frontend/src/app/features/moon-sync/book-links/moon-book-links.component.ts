@@ -17,7 +17,9 @@ import {MOON_LINK_COLORS} from '../moon-link-labels';
       <ul class="m-0 flex list-none flex-col gap-1.5 p-0 text-[length:var(--app-text-sm)]" *transloco="let t; prefix: 'moonSync.links'">
         @for (link of links(); track link.bookFileId) {
           <li class="flex flex-wrap items-center gap-x-1.5 gap-y-1">
-            <span class="font-semibold text-text">{{ label(link) }}</span>
+            <span class="font-semibold text-text">
+              {{ $count > 1 ? t('labelWithFormat', {format: format(link)}) : t('label') }}
+            </span>
             <app-tag size="sm" [color]="colors[link.state]" [label]="t('state.' + link.state)" />
             @if (link.moonFileName && link.strategy) {
               <span class="min-w-0 break-words text-text-secondary">
@@ -38,9 +40,7 @@ export class MoonBookLinksComponent {
   protected readonly colors = MOON_LINK_COLORS;
   protected readonly links = computed(() => this.query.data() ?? []);
 
-  /** Names the format where a book has more than one. */
-  protected label(link: MoonBookLink): string {
-    const format = link.fileName.split('.').pop()?.toUpperCase();
-    return this.links().length > 1 && format ? `Moon+ (${format}):` : 'Moon+:';
+  protected format(link: MoonBookLink): string {
+    return link.fileName.slice(link.fileName.lastIndexOf('.') + 1).toUpperCase();
   }
 }

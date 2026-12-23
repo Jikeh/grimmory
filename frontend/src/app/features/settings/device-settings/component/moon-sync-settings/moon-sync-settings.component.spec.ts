@@ -102,7 +102,7 @@ describe('MoonSyncSettingsComponent', () => {
     expect(switches()).toHaveLength(15);
     expect(switches().filter(input => input.checked)).toEqual([]);
     expect(control('Enable Moon+ sync').disabled).toBe(true);
-    expect(text()).toContain('Choose the linked user and the Drive folder and save them first.');
+    expect(text()).toContain('Choose the linked user and the Drive folder and save the connection first.');
     expect(control('Service account key file').placeholder).toBe('/run/secrets/moon.json');
     expect(text()).not.toContain('Linked books');
   });
@@ -132,6 +132,45 @@ describe('MoonSyncSettingsComponent', () => {
 
     expect(first).toEqual({...CONNECTED, progress: {...CONNECTED.progress, enabled: true}});
     expect(second).toEqual({...first, highlights: {...first.highlights, toGrimmory: true}});
+  });
+
+  it('keeps a switch that waits while the one before it is saved', async () => {
+    await show(CONNECTED);
+
+    control('Sync progress').click();
+    await flushQueryAsync(2);
+    control('Moon+ to Grimmory').click();
+    await save();
+    expect(control('Moon+ to Grimmory').checked).toBe(true);
+    control('Dry run').click();
+    await save();
+    const last = await save();
+
+    expect(last).toEqual({
+      ...CONNECTED,
+      progress: {...CONNECTED.progress, enabled: true},
+      highlights: {...CONNECTED.highlights, toGrimmory: true},
+      running: {...CONNECTED.running, dryRun: true},
+    });
+  });
+
+  it('is turned on only with the connection that is saved', async () => {
+    await show(CONNECTED);
+    type('Drive folder', 'folder2');
+    await flushQueryAsync();
+
+    expect(control('Enable Moon+ sync').disabled).toBe(true);
+  });
+
+  it('keeps what is typed in the connection when sync is turned off', async () => {
+    await show({...CONNECTED, connection: {...CONNECTED.connection, enabled: true}});
+    type('Drive folder', 'folder2');
+    await flushQueryAsync();
+
+    control('Enable Moon+ sync').click();
+
+    expect((await save()).connection).toEqual(CONNECTED.connection);
+    expect(control('Drive folder').value).toBe('folder2');
   });
 
   it('keeps what is typed in the connection while a switch is saved', async () => {
@@ -186,7 +225,8 @@ describe('MoonSyncSettingsComponent', () => {
     const request = await test();
     expect(request.request.body).toEqual({enabled: false, linkedUserId: 7, driveFolderId: 'folder2', serviceAccountFile: null});
     request.flush({
-      folder: {account: 'sync@example.com', folderName: 'Books', writable: false, positionFiles: 12, notesFiles: 4},
+      account: 'sync@example.com',
+      folder: {folderName: 'Books', writable: false, positionFiles: 12, notesFiles: 4},
       problem: null,
     } satisfies MoonConnectionTest);
     await answer();
@@ -202,10 +242,20 @@ describe('MoonSyncSettingsComponent', () => {
   ] as const)('says what is wrong when the test finds %s', async (problem, message) => {
     await show(CONNECTED);
 
-    (await test()).flush({folder: null, problem} satisfies MoonConnectionTest);
+    (await test()).flush({account: null, folder: null, problem} satisfies MoonConnectionTest);
     await answer();
 
     expect(text()).toContain(message);
+    expect(text()).not.toContain('The service account is');
+  });
+
+  it('names the account the folder must be shared with when the test fails', async () => {
+    await show(CONNECTED);
+
+    (await test()).flush({account: 'sync@example.com', folder: null, problem: 'FOLDER_NOT_SHARED'} satisfies MoonConnectionTest);
+    await answer();
+
+    expect(text()).toContain('The service account is sync@example.com.');
   });
 
   it('lists the linked books and those of Moon+ that are not', async () => {

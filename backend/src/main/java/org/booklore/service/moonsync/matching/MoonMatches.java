@@ -17,6 +17,8 @@ public record MoonMatches(List<MoonMatch> found, Map<String, Reason> unmatched) 
         /** Several are about as alike, and guessing could sync the wrong book. */
         AMBIGUOUS,
         /** Another Moon+ file is the same book file and has the newer position. */
-        OLDER_COPY
+        OLDER_COPY,
+        /** The book file most like it belongs to another Moon+ file, by its name or from an earlier run. */
+        ALREADY_LINKED
     }
 }

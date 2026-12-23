@@ -60,6 +60,8 @@ final class FakeDrive extends HttpClient {
     record Answer(int status, Map<String, List<String>> headers, byte[] body) {
     }
 
+    private static final Answer STALLED = new Answer(200, Map.of(), new byte[0]);
+
     static final class File {
         final String id;
         final String name;
@@ -103,6 +105,11 @@ final class FakeDrive extends HttpClient {
         return (_, _) -> new Answer(status, Map.of("Retry-After", List.of(Long.toString(seconds))), new byte[0]);
     }
 
+    /** The answer begins and never ends. */
+    static Failure stalled() {
+        return (_, _) -> STALLED;
+    }
+
     static Failure noAnswer() {
         return (_, _) -> {
             throw new IOException("connection reset");
@@ -114,6 +121,18 @@ final class FakeDrive extends HttpClient {
         return (drive, request) -> {
             drive.apply(request);
             throw new IOException("connection reset");
+        };
+    }
+
+    static Failure none() {
+        return Function::apply;
+    }
+
+    /** Drive fails, and meanwhile someone else does something. */
+    static Failure errorWhile(int status, Runnable meanwhile) {
+        return (drive, request) -> {
+            meanwhile.run();
+            return error(status, "backendError").answer(drive, request);
         };
     }
 
@@ -129,13 +148,18 @@ final class FakeDrive extends HttpClient {
 
     @Override
     @SuppressWarnings("unchecked")
-    public <T> HttpResponse<T> send(HttpRequest request, HttpResponse.BodyHandler<T> handler) throws IOException {
+    public <T> CompletableFuture<HttpResponse<T>> sendAsync(HttpRequest request, HttpResponse.BodyHandler<T> handler) {
         requests.add(request);
         boolean token = request.uri().toString().equals(DriveClient.TOKEN_URL);
         Failure failure = (token ? tokenFailures : failures).poll();
         Function<HttpRequest, Answer> drive = token ? this::giveToken : this::answer;
-        Answer answer = failure == null ? drive.apply(request) : failure.answer(drive, request);
-        return (HttpResponse<T>) new Response(request, answer);
+        try {
+            Answer answer = failure == null ? drive.apply(request) : failure.answer(drive, request);
+            return answer == STALLED ? new CompletableFuture<>()
+                    : CompletableFuture.completedFuture((HttpResponse<T>) new Response(request, answer));
+        } catch (IOException e) {
+            return CompletableFuture.failedFuture(e);
+        }
     }
 
     private Answer giveToken(HttpRequest request) {
@@ -311,7 +335,7 @@ final class FakeDrive extends HttpClient {
     }
 
     @Override
-    public <T> CompletableFuture<HttpResponse<T>> sendAsync(HttpRequest request, HttpResponse.BodyHandler<T> handler) {
+    public <T> HttpResponse<T> send(HttpRequest request, HttpResponse.BodyHandler<T> handler) {
         throw new UnsupportedOperationException();
     }
 

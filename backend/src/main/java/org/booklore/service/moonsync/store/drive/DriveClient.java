@@ -15,12 +15,19 @@ import java.net.http.HttpRequest;
 import java.net.http.HttpRequest.BodyPublishers;
 import java.net.http.HttpResponse;
 import java.net.http.HttpResponse.BodyHandlers;
+import java.net.http.HttpTimeoutException;
 import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
+import java.util.function.BooleanSupplier;
 import java.util.stream.Collectors;
 
 /**
@@ -39,7 +46,7 @@ final class DriveClient {
     static final String TOKEN_URL = "https://oauth2.googleapis.com/token";
     private static final String SCOPE = "https://www.googleapis.com/auth/drive";
 
-    private static final Duration REQUEST_TIMEOUT = Duration.ofSeconds(30);
+    static final Duration REQUEST_TIMEOUT = Duration.ofSeconds(30);
     private static final int ATTEMPTS = 4;
     private static final Duration FIRST_WAIT = Duration.ofSeconds(1);
     /** Someone may be waiting for the answer: when Google asks for more than this, give up and say so. */
@@ -47,6 +54,7 @@ final class DriveClient {
     /** A token this close to its end may not last until the request arrives. */
     private static final Duration TOKEN_MARGIN = Duration.ofMinutes(1);
 
+    private static final BooleanSupplier ALWAYS = () -> true;
     private static final Set<Integer> TEMPORARY = Set.of(408, 500, 502, 503, 504);
     private static final Set<String> RATE_LIMITS = Set.of("rateLimitExceeded", "userRateLimitExceeded");
 
@@ -54,55 +62,63 @@ final class DriveClient {
     private final ObjectMapper objectMapper;
     private final Clock clock;
     private final Sleeper sleeper;
+    private final Duration requestTimeout;
     private final String serviceAccountFile;
 
     private String token;
     private Instant tokenExpiry = Instant.MIN;
 
-    DriveClient(HttpClient httpClient, ObjectMapper objectMapper, Clock clock, Sleeper sleeper, String serviceAccountFile) {
+    DriveClient(HttpClient httpClient, ObjectMapper objectMapper, Clock clock, Sleeper sleeper, Duration requestTimeout, String serviceAccountFile) {
         this.httpClient = httpClient;
         this.objectMapper = objectMapper;
         this.clock = clock;
         this.sleeper = sleeper;
+        this.requestTimeout = requestTimeout;
         this.serviceAccountFile = serviceAccountFile;
     }
 
-    String serviceAccountEmail() {
-        return ServiceAccountKey.read(serviceAccountFile, objectMapper).email();
-    }
-
     byte[] get(String url, Map<String, String> parameters) {
-        return send(HttpRequest.newBuilder(uri(url, parameters)).GET());
+        return send(HttpRequest.newBuilder(uri(url, parameters)).GET(), ALWAYS).orElseThrow();
     }
 
     JsonNode getJson(String url, Map<String, String> parameters) {
         return json(get(url, parameters));
     }
 
-    JsonNode sendJson(String method, String url, Map<String, String> parameters, String contentType, byte[] body) {
+    /**
+     * @param sendAgain asked each time before the request is sent again, after the wait: whether it should be
+     * @return the answer, or empty when {@code sendAgain} said no
+     */
+    Optional<JsonNode> sendJson(String method, String url, Map<String, String> parameters, String contentType, byte[] body,
+                                BooleanSupplier sendAgain) {
         HttpRequest.Builder request = HttpRequest.newBuilder(uri(url, parameters))
                 .method(method, BodyPublishers.ofByteArray(body));
         if (contentType != null) {
             request.header("Content-Type", contentType);
         }
-        return json(send(request));
+        return send(request, sendAgain).map(this::json);
     }
 
     byte[] toJson(Object value) {
         return objectMapper.writeValueAsBytes(value);
     }
 
-    private byte[] send(HttpRequest.Builder request) {
-        HttpResponse<byte[]> response = withRetries(request.copy().header("Authorization", "Bearer " + token()));
-        if (response.statusCode() == 401) {
+    private Optional<byte[]> send(HttpRequest.Builder request, BooleanSupplier sendAgain) {
+        Optional<HttpResponse<byte[]>> response = withRetries(authorized(request), sendAgain);
+        if (response.isPresent() && response.get().statusCode() == 401) {
             // Google can withdraw a token before its time.
             forgetToken();
-            response = withRetries(request.copy().header("Authorization", "Bearer " + token()));
+            HttpRequest.Builder again = authorized(request);
+            response = sendAgain.getAsBoolean() ? withRetries(again, sendAgain) : Optional.empty();
         }
-        if (response.statusCode() / 100 != 2) {
-            throw failure(response);
-        }
-        return response.body();
+        response.filter(answer -> answer.statusCode() / 100 != 2).ifPresent(answer -> {
+            throw failure(answer);
+        });
+        return response.map(HttpResponse::body);
+    }
+
+    private HttpRequest.Builder authorized(HttpRequest.Builder request) {
+        return request.copy().header("Authorization", "Bearer " + token());
     }
 
     private synchronized String token() {
@@ -114,7 +130,7 @@ final class DriveClient {
                     .header("Content-Type", "application/x-www-form-urlencoded")
                     .POST(BodyPublishers.ofString(form(Map.of(
                             "grant_type", "urn:ietf:params:oauth:grant-type:jwt-bearer",
-                            "assertion", key.signedRequest(SCOPE, TOKEN_URL, now))))));
+                            "assertion", key.signedRequest(SCOPE, TOKEN_URL, now))))), ALWAYS).orElseThrow();
             if (response.statusCode() != 200) {
                 throw tokenFailure(response, key);
             }
@@ -129,18 +145,18 @@ final class DriveClient {
         token = null;
     }
 
-    /** The answer, once it is one that sending the request again wouldn't change. */
-    private HttpResponse<byte[]> withRetries(HttpRequest.Builder builder) {
-        HttpRequest request = builder.timeout(REQUEST_TIMEOUT).build();
+    /** The answer, once it is one that sending the request again wouldn't change; empty when it shouldn't be sent again. */
+    private Optional<HttpResponse<byte[]>> withRetries(HttpRequest.Builder builder, BooleanSupplier sendAgain) {
+        HttpRequest request = builder.build();
         Duration wait = FIRST_WAIT;
         for (int attempt = 1; ; attempt++) {
             Duration asked = Duration.ZERO;
             MoonStoreException failure;
             try {
-                HttpResponse<byte[]> response = httpClient.send(request, BodyHandlers.ofByteArray());
+                HttpResponse<byte[]> response = exchange(request);
                 boolean rateLimited = isRateLimited(response);
                 if (!rateLimited && !TEMPORARY.contains(response.statusCode())) {
-                    return response;
+                    return Optional.of(response);
                 }
                 asked = retryAfter(response);
                 failure = new MoonStoreException(rateLimited ? Problem.RATE_LIMITED : Problem.UNREACHABLE,
@@ -161,6 +177,25 @@ final class DriveClient {
                 throw interrupted(e);
             }
             wait = wait.multipliedBy(2);
+            if (!sendAgain.getAsBoolean()) {
+                return Optional.empty();
+            }
+        }
+    }
+
+    /** With a time limit for the whole answer: {@link HttpRequest#timeout()} ends once the headers are there. */
+    private HttpResponse<byte[]> exchange(HttpRequest request) throws IOException, InterruptedException {
+        CompletableFuture<HttpResponse<byte[]>> answer = httpClient.sendAsync(request, BodyHandlers.ofByteArray());
+        try {
+            return answer.get(requestTimeout.toMillis(), TimeUnit.MILLISECONDS);
+        } catch (TimeoutException _) {
+            answer.cancel(true);
+            throw new HttpTimeoutException("no complete answer within " + requestTimeout);
+        } catch (InterruptedException e) {
+            answer.cancel(true);
+            throw e;
+        } catch (ExecutionException e) {
+            throw e.getCause() instanceof IOException io ? io : new IOException(e.getCause());
         }
     }
 

@@ -170,7 +170,30 @@ class MoonBookMatcherTest {
                 file(1, "Dune.epub", "Dune", "Frank Herbert"));
 
         assertThat(matches.found()).containsExactly(new MoonMatch("Dune.epub", 1, FILE_NAME, 1.0));
-        assertThat(matches.unmatched()).containsEntry("Dune Messiah - Frank Herbert.epub", Reason.NO_CANDIDATE);
+        assertThat(matches.unmatched()).containsEntry("Dune Messiah - Frank Herbert.epub", Reason.ALREADY_LINKED);
+    }
+
+    @Test
+    void anotherCopyDoesNotGoToTheNextBestBook() {
+        // On its title alone "Dune" is 0.93 like "Dune Messiah".
+        MoonMatches matches = match(List.of(moon("Dune.epub", MONDAY), moon("Dune - Frank Herbert.epub", TUESDAY)),
+                file(1, "Dune.epub", "Dune", "Frank Herbert"),
+                file(2, "Dune Messiah.epub", "Dune Messiah", "Frank Herbert"));
+
+        assertThat(matches.found()).containsExactly(new MoonMatch("Dune.epub", 1, FILE_NAME, 1.0));
+        assertThat(matches.unmatched()).containsExactly(Map.entry("Dune - Frank Herbert.epub", Reason.ALREADY_LINKED));
+    }
+
+    @Test
+    void anotherCopyDoesNotGoToTheNextBestBookInALaterRunEither() {
+        MoonMatches matches = MoonBookMatcher.match(
+                List.of(moon("Dune - Frank Herbert.epub", TUESDAY), moon("Dune - Frank Herbert_2.epub", MONDAY)),
+                List.of(file(1, "herbert-1.epub", "Dune", "Frank Herbert"),
+                        file(2, "herbert-2.epub", "Dune Messiah", "Frank Herbert")),
+                List.of(new MoonMatch("Dune - Frank Herbert.epub", 1, TITLE_AUTHOR, 1.0)));
+
+        assertThat(matches.found()).isEmpty();
+        assertThat(matches.unmatched()).containsExactly(Map.entry("Dune - Frank Herbert_2.epub", Reason.ALREADY_LINKED));
     }
 
     @Test
@@ -203,7 +226,7 @@ class MoonBookMatcherTest {
                 List.of(new MoonMatch("Dune.epub", 1, FILE_NAME, 1.0)));
 
         assertThat(matches.found()).isEmpty();
-        assertThat(matches.unmatched()).containsEntry("Dune - Frank Herbert.epub", Reason.NO_CANDIDATE);
+        assertThat(matches.unmatched()).containsEntry("Dune - Frank Herbert.epub", Reason.ALREADY_LINKED);
     }
 
     @Test

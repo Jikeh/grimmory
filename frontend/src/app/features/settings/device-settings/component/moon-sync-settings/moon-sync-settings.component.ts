@@ -58,6 +58,7 @@ export class MoonSyncSettingsComponent {
   protected readonly formats = FORMATS;
 
   protected readonly settings = computed(() => this.query.data()?.settings);
+  /** Turning sync on or off isn't a change to them, so it leaves what is typed alone. */
   private readonly saved = computed(() => this.settings()?.connection, {equal: sameConnection});
 
   protected readonly userId = linkedSignal(() => this.saved()?.linkedUserId ?? null);
@@ -74,12 +75,12 @@ export class MoonSyncSettingsComponent {
 
   protected readonly connectionChanged = computed(() => {
     const saved = this.saved();
-    return !!saved && !sameConnection(saved, this.draft(saved.enabled));
+    return !!saved && !sameConnection(saved, this.draft(false));
   });
-  /** Turned on already, it can always be turned off. */
+  /** Turned on already, it can always be turned off. It is turned on with what is saved, so with nothing left to save. */
   protected readonly canEnable = computed(() => {
-    const saved = this.saved();
-    return !!saved && (saved.enabled || (saved.linkedUserId !== null && !!saved.driveFolderId));
+    const saved = this.settings()?.connection;
+    return !!saved && (saved.enabled || (!this.connectionChanged() && saved.linkedUserId !== null && !!saved.driveFolderId));
   });
 
   protected saveConnection(): void {
@@ -138,6 +139,6 @@ export class MoonSyncSettingsComponent {
 }
 
 function sameConnection(a: MoonConnection | undefined, b: MoonConnection | undefined): boolean {
-  return a?.enabled === b?.enabled && a?.linkedUserId === b?.linkedUserId
+  return a?.linkedUserId === b?.linkedUserId
     && a?.driveFolderId === b?.driveFolderId && a?.serviceAccountFile === b?.serviceAccountFile;
 }

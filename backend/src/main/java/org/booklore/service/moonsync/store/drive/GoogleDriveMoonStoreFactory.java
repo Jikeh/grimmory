@@ -36,18 +36,22 @@ public class GoogleDriveMoonStoreFactory implements MoonStoreFactory {
     }
 
     @Override
+    public String account(MoonConnection connection) {
+        return ServiceAccountKey.read(serviceAccountFile(connection), objectMapper).email();
+    }
+
+    @Override
     public FolderInfo inspect(MoonConnection connection) {
         GoogleDriveMoonStore store = new GoogleDriveMoonStore(newClient(serviceAccountFile(connection)), connection.folderId());
-        String account = store.serviceAccountEmail();
         GoogleDriveMoonStore.Folder folder = store.folder();
         List<String> names = store.list().stream().map(MoonFile::name).toList();
-        return new FolderInfo(account, folder.name(), folder.writable(),
+        return new FolderInfo(folder.name(), folder.writable(),
                 (int) names.stream().filter(MoonFile::isPosition).count(),
                 (int) names.stream().filter(MoonFile::isNotes).count());
     }
 
     private DriveClient newClient(String serviceAccountFile) {
-        return new DriveClient(httpClient, objectMapper, Clock.systemUTC(), Thread::sleep, serviceAccountFile);
+        return new DriveClient(httpClient, objectMapper, Clock.systemUTC(), Thread::sleep, DriveClient.REQUEST_TIMEOUT, serviceAccountFile);
     }
 
     private String serviceAccountFile(MoonConnection connection) {

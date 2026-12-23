@@ -1,6 +1,6 @@
 -- Which of Moon+ Reader's books is which book file, for the user Moon+ sync is linked to.
 -- Names are compared exactly: Drive can hold names that differ only by case, accents or a trailing space.
-CREATE TABLE moon_book_match
+CREATE TABLE IF NOT EXISTS moon_book_match
 (
     id             BIGINT AUTO_INCREMENT                                       NOT NULL,
     user_id        BIGINT                                                      NOT NULL,

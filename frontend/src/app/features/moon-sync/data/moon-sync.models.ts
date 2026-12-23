@@ -58,8 +58,9 @@ export type MoonStoreProblem =
   | 'UNEXPECTED';
 
 export interface MoonConnectionTest {
+  /** Whom the folder must be shared with; null when the credentials are the problem. */
+  readonly account: string | null;
   readonly folder: {
-    readonly account: string;
     readonly folderName: string;
     readonly writable: boolean;
     readonly positionFiles: number;
@@ -70,7 +71,7 @@ export interface MoonConnectionTest {
 
 export type MoonLinkState = 'LINKED' | 'NOT_LINKED' | 'MOON_FILE_MISSING' | 'NO_ACCESS' | 'FOLDER_UNAVAILABLE';
 export type MoonMatchStrategy = 'ISBN' | 'FILE_NAME' | 'TITLE_AUTHOR' | 'FUZZY_TITLE_AUTHOR';
-export type MoonUnmatchedReason = 'NO_CANDIDATE' | 'AMBIGUOUS' | 'OLDER_COPY';
+export type MoonUnmatchedReason = 'NO_CANDIDATE' | 'AMBIGUOUS' | 'OLDER_COPY' | 'ALREADY_LINKED';
 
 export interface MoonBookLink {
   readonly bookId: number;

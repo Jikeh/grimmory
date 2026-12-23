@@ -3,6 +3,9 @@ package org.booklore.service.moonsync;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
 import org.booklore.BookloreApplication;
+import org.booklore.controller.MoonSyncController;
+import org.booklore.exception.APIException;
+import org.booklore.mapper.custom.BookLoreUserTransformer;
 import org.booklore.model.dto.BookLoreUser;
 import org.booklore.model.dto.moonsync.MoonBookLink;
 import org.booklore.model.dto.moonsync.MoonLinkOverview;
@@ -34,6 +37,7 @@ import org.booklore.service.moonsync.store.MoonStoreException.Problem;
 import org.booklore.service.moonsync.store.MoonStoreFactory;
 import org.booklore.service.task.TaskCronService;
 import org.booklore.test.DatabaseTest;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -43,6 +47,9 @@ import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
 import org.springframework.context.annotation.Primary;
+import org.springframework.security.access.AccessDeniedException;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.test.context.TestPropertySource;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -101,6 +108,10 @@ class MoonBookLinkDatabaseTest {
     private MoonBookMatchRepository matchRepository;
     @Autowired
     private ApplicationEventPublisher eventPublisher;
+    @Autowired
+    private MoonSyncController controller;
+    @Autowired
+    private BookLoreUserTransformer userTransformer;
     @PersistenceContext
     private EntityManager em;
 
@@ -122,6 +133,11 @@ class MoonBookLinkDatabaseTest {
         settings.getConnection().setLinkedUserId(userId);
         // The folder's listing is remembered per connection, and the tests share the service.
         settings.getConnection().setDriveFolderId("folder-" + System.nanoTime());
+    }
+
+    @AfterEach
+    void signOut() {
+        SecurityContextHolder.clearContext();
     }
 
     @Test
@@ -325,6 +341,33 @@ class MoonBookLinkDatabaseTest {
 
     private void link() {
         linkService.linkNewBooks(settings);
+    }
+
+    @Test
+    void onlyAdminsSeeAndChangeTheSettings() {
+        signIn(user(userId, false));
+
+        assertThatThrownBy(() -> controller.getSettings()).isInstanceOf(AccessDeniedException.class);
+        assertThatThrownBy(() -> controller.saveSettings(settings)).isInstanceOf(AccessDeniedException.class);
+        assertThatThrownBy(() -> controller.testConnection(settings.getConnection())).isInstanceOf(AccessDeniedException.class);
+        assertThatThrownBy(() -> controller.getLinks()).isInstanceOf(AccessDeniedException.class);
+
+        signIn(user(userId, true));
+        assertThat(controller.getSettings().settings().getConnection().isEnabled()).isFalse();
+    }
+
+    @Test
+    void aBooksLinksAreOnlyForWhoCanOpenTheBook() {
+        BookEntity dune = persistBook(library, "Dune", "Frank Herbert", "Dune.epub");
+        BookEntity emma = persistBook(otherLibrary, "Emma", "Jane Austen", "Emma.epub");
+        signIn(userTransformer.toDTO(em.find(BookLoreUserEntity.class, userId)));
+
+        assertThat(controller.getBookLinks(dune.getId())).isEmpty();
+        assertThatThrownBy(() -> controller.getBookLinks(emma.getId())).isInstanceOf(APIException.class);
+    }
+
+    private static void signIn(BookLoreUser user) {
+        SecurityContextHolder.getContext().setAuthentication(new UsernamePasswordAuthenticationToken(user, null, List.of()));
     }
 
     private MoonLinkOverview overview() {

@@ -26,7 +26,7 @@ class GoogleDriveSandboxTest {
     private static final String FILE = "SANDBOX.epub.po";
 
     private final GoogleDriveMoonStore store = new GoogleDriveMoonStore(
-            new DriveClient(HttpClient.newHttpClient(), JsonMapper.builder().build(), Clock.systemUTC(), Thread::sleep,
+            new DriveClient(HttpClient.newHttpClient(), JsonMapper.builder().build(), Clock.systemUTC(), Thread::sleep, DriveClient.REQUEST_TIMEOUT,
                     System.getenv("MOON_SANDBOX_KEY_FILE")),
             System.getenv("MOON_SANDBOX_FOLDER_ID"));
 
