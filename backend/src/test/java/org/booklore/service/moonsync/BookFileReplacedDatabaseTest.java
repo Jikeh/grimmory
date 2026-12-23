@@ -3,15 +3,27 @@ package org.booklore.service.moonsync;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
 import org.booklore.BookloreApplication;
+import org.booklore.model.MetadataUpdateContext;
+import org.booklore.model.MetadataUpdateWrapper;
+import org.booklore.model.dto.BookLoreUser;
+import org.booklore.model.dto.BookMetadata;
+import org.booklore.model.dto.settings.AppSettingKey;
+import org.booklore.model.dto.settings.MetadataPersistenceSettings;
+import org.booklore.model.dto.settings.MetadataPersistenceSettings.FormatSettings;
+import org.booklore.model.dto.settings.MetadataPersistenceSettings.SaveToOriginalFile;
 import org.booklore.model.entity.BookEntity;
 import org.booklore.model.entity.BookFileEntity;
 import org.booklore.model.entity.BookLoreUserEntity;
+import org.booklore.model.entity.BookMetadataEntity;
 import org.booklore.model.entity.LibraryEntity;
 import org.booklore.model.entity.LibraryPathEntity;
 import org.booklore.model.entity.MoonBookMatchEntity;
 import org.booklore.model.enums.BookFileType;
+import org.booklore.model.enums.MetadataReplaceMode;
 import org.booklore.repository.MoonBookMatchRepository;
+import org.booklore.service.appsettings.AppSettingService;
 import org.booklore.service.file.FileFingerprint;
+import org.booklore.service.metadata.BookMetadataUpdater;
 import org.booklore.service.moonsync.matching.MoonMatchStrategy;
 import org.booklore.service.watcher.BookFileTransactionalHandler;
 import org.booklore.test.DatabaseTest;
@@ -22,6 +34,8 @@ import org.junit.jupiter.api.io.TempDir;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Import;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.test.context.TestPropertySource;
 import org.springframework.transaction.support.TransactionTemplate;
 
@@ -31,9 +45,14 @@ import java.nio.file.Path;
 import java.time.Instant;
 import java.time.LocalDateTime;
 import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipOutputStream;
 
+import static java.nio.charset.StandardCharsets.UTF_8;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
@@ -60,6 +79,10 @@ class BookFileReplacedDatabaseTest {
 
     @Autowired
     private BookFileTransactionalHandler watcher;
+    @Autowired
+    private BookMetadataUpdater metadataUpdater;
+    @Autowired
+    private AppSettingService appSettingService;
     @Autowired
     private MoonBookMatchRepository matchRepository;
     @Autowired
@@ -130,6 +153,74 @@ class BookFileReplacedDatabaseTest {
 
         assertThat(matchRepository.findByUserIdOrderByMoonFileName(userId)).hasSize(1);
         assertThat(storedHash()).isEqualTo(FileFingerprint.generateHash(file));
+    }
+
+    /** As when sidecar files are imported or a library's metadata is refreshed: every book goes through the updater. */
+    @Test
+    void aFileWhoseMetadataIsUpdatedInALongTransactionKeepsItsLink() throws Exception {
+        writeEpub();
+        String before = FileFingerprint.generateHash(file);
+        transactionTemplate.executeWithoutResult(_ -> {
+            BookFileEntity bookFile = em.find(BookFileEntity.class, bookFileId);
+            bookFile.setCurrentHash(before);
+            em.persist(BookMetadataEntity.builder().book(bookFile.getBook()).bookId(bookFile.getBook().getId()).title("Dune").build());
+        });
+        MetadataPersistenceSettings settings = appSettingService.getAppSettings().getMetadataPersistenceSettings();
+        try {
+            saveSettings(MetadataPersistenceSettings.builder()
+                    .saveToOriginalFile(SaveToOriginalFile.builder().epub(new FormatSettings(true, 100)).build()).build());
+
+            CompletableFuture<Void> watching = transactionTemplate.execute(_ -> {
+                BookEntity book = em.find(BookFileEntity.class, bookFileId).getBook();
+                metadataUpdater.setBookMetadata(MetadataUpdateContext.builder().bookEntity(book)
+                        .metadataUpdateWrapper(MetadataUpdateWrapper.builder().metadata(BookMetadata.builder().title("Dune, revised").build()).build())
+                        .replaceMode(MetadataReplaceMode.REPLACE_WHEN_PROVIDED).build());
+                assertThat(FileFingerprint.generateHash(file)).as("the file was written").isNotEqualTo(before);
+                CompletableFuture<Void> seen = CompletableFuture.runAsync(() -> watcher.handleNewBookFile(libraryId, file));
+                assertThat(seen).as("waits for the transaction").failsWithin(2, TimeUnit.SECONDS);
+                return seen;
+            });
+            watching.get(30, TimeUnit.SECONDS);
+        } finally {
+            saveSettings(settings);
+        }
+
+        assertThat(matchRepository.findByUserIdOrderByMoonFileName(userId)).hasSize(1);
+        assertThat(storedHash()).isEqualTo(FileFingerprint.generateHash(file));
+    }
+
+    private void saveSettings(MetadataPersistenceSettings settings) {
+        BookLoreUser admin = new BookLoreUser();
+        admin.setUsername("admin");
+        admin.setPermissions(new BookLoreUser.UserPermissions());
+        admin.getPermissions().setAdmin(true);
+        SecurityContextHolder.getContext().setAuthentication(new UsernamePasswordAuthenticationToken(admin, null, List.of()));
+        try {
+            appSettingService.updateSetting(AppSettingKey.METADATA_PERSISTENCE_SETTINGS, settings);
+        } finally {
+            SecurityContextHolder.clearContext();
+        }
+    }
+
+    private void writeEpub() throws IOException {
+        try (ZipOutputStream zip = new ZipOutputStream(Files.newOutputStream(file))) {
+            for (Map.Entry<String, String> entry : Map.of(
+                    "META-INF/container.xml", """
+                            <?xml version="1.0"?>
+                            <container version="1.0" xmlns="urn:oasis:names:tc:opendocument:xmlns:container">
+                              <rootfiles><rootfile full-path="book.opf" media-type="application/oebps-package+xml"/></rootfiles>
+                            </container>""",
+                    "book.opf", """
+                            <?xml version="1.0"?>
+                            <package version="3.0" xmlns="http://www.idpf.org/2007/opf">
+                              <metadata xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:title>Dune</dc:title></metadata>
+                              <manifest/><spine/>
+                            </package>""").entrySet()) {
+                zip.putNextEntry(new ZipEntry(entry.getKey()));
+                zip.write(entry.getValue().getBytes(UTF_8));
+                zip.closeEntry();
+            }
+        }
     }
 
     private void grimmoryWrites(String content) {

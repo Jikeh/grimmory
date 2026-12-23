@@ -157,7 +157,9 @@ public class BookMetadataUpdater {
                             : FileFingerprint.generateHash(bookEntity.getFullFilePath());
                     bookEntity.setMetadataForWriteUpdatedAt(Instant.now());
                     primaryFile.setCurrentHash(newHash);
-                    bookRepository.save(bookEntity);
+                    // Flushed, because this can be one of many books in a transaction: the row's lock then tells whoever
+                    // finds the file changed on disk to wait for its hash.
+                    bookRepository.saveAndFlush(bookEntity);
                 } catch (Exception e) {
                     log.warn("Failed to write metadata for book ID {}: {}", bookId, e.getMessage());
                 }
