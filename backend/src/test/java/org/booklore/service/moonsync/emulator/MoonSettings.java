@@ -12,11 +12,9 @@ package org.booklore.service.moonsync.emulator;
  * @param webView           Moon+'s WebView reading mode, which saves a scroll offset next to the position
  * @param largeLineSpacing  line spacing so large that Moon+ saves the start of the page's second line instead of its
  *                          first (seen on the device at line spacing 12)
- * @param indentParagraph   "Indent paragraph", written in the {@code .an} header
- * @param trimBlankSpace    "Trim blank space", written in the {@code .an} header
  */
 public record MoonSettings(Version version, boolean syncManually, boolean ignoreOwnDeviceId, boolean webView,
-                           boolean largeLineSpacing, boolean indentParagraph, boolean trimBlankSpace) {
+                           boolean largeLineSpacing) {
 
     public enum Version {
         /** Keeps the deleted-notes list until the app restarts, so records reach other books' files. */
@@ -27,26 +25,26 @@ public record MoonSettings(Version version, boolean syncManually, boolean ignore
 
     /** Moon+ 10.8 set up like the phone the device findings come from. */
     public static MoonSettings likeThePhone() {
-        return new MoonSettings(Version.V10_8, false, true, false, false, true, true);
+        return new MoonSettings(Version.V10_8, false, true, false, false);
     }
 
     public MoonSettings withVersion(Version newVersion) {
-        return new MoonSettings(newVersion, syncManually, ignoreOwnDeviceId, webView, largeLineSpacing, indentParagraph, trimBlankSpace);
+        return new MoonSettings(newVersion, syncManually, ignoreOwnDeviceId, webView, largeLineSpacing);
     }
 
     public MoonSettings withSyncManually(boolean newSyncManually) {
-        return new MoonSettings(version, newSyncManually, ignoreOwnDeviceId, webView, largeLineSpacing, indentParagraph, trimBlankSpace);
+        return new MoonSettings(version, newSyncManually, ignoreOwnDeviceId, webView, largeLineSpacing);
     }
 
     public MoonSettings withIgnoreOwnDeviceId(boolean newIgnoreOwnDeviceId) {
-        return new MoonSettings(version, syncManually, newIgnoreOwnDeviceId, webView, largeLineSpacing, indentParagraph, trimBlankSpace);
+        return new MoonSettings(version, syncManually, newIgnoreOwnDeviceId, webView, largeLineSpacing);
     }
 
     public MoonSettings withWebView(boolean newWebView) {
-        return new MoonSettings(version, syncManually, ignoreOwnDeviceId, newWebView, largeLineSpacing, indentParagraph, trimBlankSpace);
+        return new MoonSettings(version, syncManually, ignoreOwnDeviceId, newWebView, largeLineSpacing);
     }
 
     public MoonSettings withLargeLineSpacing(boolean newLargeLineSpacing) {
-        return new MoonSettings(version, syncManually, ignoreOwnDeviceId, webView, newLargeLineSpacing, indentParagraph, trimBlankSpace);
+        return new MoonSettings(version, syncManually, ignoreOwnDeviceId, webView, newLargeLineSpacing);
     }
 }

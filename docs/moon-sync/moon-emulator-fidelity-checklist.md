@@ -45,7 +45,7 @@ both do nothing, the default becomes Grimmory's own id.
 | 3a | Close, open and close without moving, within 5 minutes. | the `.po` isn't written again | `Sync.uploadCloudPositionFile`; [device] |
 | 3b | The same, more than 5 minutes after the last upload. | it **is** written again: new modified time, same content | same; not seen on a device |
 | 3c | Force-stop Moon+, open and close without moving, within 5 minutes. | it is written again | `Sync.lastUploadedText` isn't kept |
-| 3d | Delete the book's `.po` in Drive, open and close without a note change. | both files are written | `Sync.dealDownloadedCloudPosition` |
+| 3d | A book with notes, more than 5 minutes after its last upload: delete its `.po` in Drive, open and close without a note change. | both files are written | `Sync.dealDownloadedCloudPosition` |
 | 3e | Close at a page. Within 5 minutes, write another position, open, answer Cancel, close. | the `.po` keeps the other position | the 5-minute rule doesn't look at the cloud |
 
 ## 4. Notes
@@ -62,5 +62,5 @@ both do nothing, the default becomes Grimmory's own id.
 
 | # | Do | The emulator says | Source |
 |---|---|---|---|
-| 5a | EPUB: close on a page whose status line shows two decimals' worth of difference (such as 0.39%). | the percent is cut to one decimal, not rounded | `T.getPercentStr`; [device] for PDF only |
+| 5a | EPUB, with page numbers for the whole book off (Moon+ then counts pages and writes whole percents): close on a page whose status line shows two decimals' worth of difference (such as 0.39%). | the percent is cut to one decimal, not rounded | `T.getPercentStr`; [device] for PDF only |
 | 5b | WebView mode: read on within a chapter, close. | the `.po` ends in `\|` and the scroll offset, and its text offset is the chapter's start | `ActivityTxt.saveLastPostion`; never seen on a device |

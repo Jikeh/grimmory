@@ -16,15 +16,9 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
 
-import java.io.ByteArrayInputStream;
-import java.io.ByteArrayOutputStream;
-import java.io.IOException;
-import java.io.UncheckedIOException;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
-import java.util.zip.DeflaterOutputStream;
-import java.util.zip.InflaterInputStream;
 
 import static java.nio.charset.StandardCharsets.UTF_8;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -73,11 +67,11 @@ class EmulatedMoonReaderTest {
     }
 
     private String an(MoonBook book) {
-        return store.read(MoonFile.notesName(book.fileName())).map(EmulatedMoonReaderTest::inflate).orElse(null);
+        return store.read(MoonFile.notesName(book.fileName())).map(EmulatedMoonReader::decompress).orElse(null);
     }
 
     private void putAn(MoonBook book, String text) {
-        store.write(MoonFile.notesName(book.fileName()), deflate(text));
+        store.write(MoonFile.notesName(book.fileName()), EmulatedMoonReader.compress(text));
     }
 
     private Instant modified(String name) {
@@ -94,24 +88,6 @@ class EmulatedMoonReaderTest {
 
     private List<MoonAnnotationRecord> records(MoonBook book) {
         return MoonAnnotationFile.parseText(an(book)).records();
-    }
-
-    private static String inflate(byte[] bytes) {
-        try (InflaterInputStream in = new InflaterInputStream(new ByteArrayInputStream(bytes))) {
-            return new String(in.readAllBytes(), UTF_8);
-        } catch (IOException e) {
-            throw new UncheckedIOException(e);
-        }
-    }
-
-    private static byte[] deflate(String text) {
-        ByteArrayOutputStream out = new ByteArrayOutputStream();
-        try (DeflaterOutputStream deflater = new DeflaterOutputStream(out)) {
-            deflater.write(text.getBytes(UTF_8));
-        } catch (IOException e) {
-            throw new UncheckedIOException(e);
-        }
-        return out.toByteArray();
     }
 
     /** An {@code .an} record as another device would upload it. */
@@ -261,6 +237,7 @@ class EmulatedMoonReaderTest {
             assertThat(po(BOOK)).isEqualTo(PHONE + "*1@0#1762:0.3%");
         }
 
+        /** Device: only chapter jumps and turning back gave a stale upload. */
         @Test
         void turningForwardSavesThePage() {
             moon.open(BOOK);
@@ -269,6 +246,18 @@ class EmulatedMoonReaderTest {
             moon.syncUp();
 
             assertThat(po(BOOK)).isEqualTo(PHONE + "*2@0#1368:0.9%");
+        }
+
+        /** The rule above doesn't depend on the line spacing. */
+        @Test
+        void withLargeLineSpacingTurningBackAChapterStillSavesItsStart() {
+            moon.changeSettings(MoonSettings.likeThePhone().withLargeLineSpacing(true));
+            moon.open(BOOK);
+            moon.readTo(CHAPTER_2);
+            moon.turn(TurnDirection.PREV, CHAPTER_1_PAGE_2.withSecondLineOffset(1800));
+            moon.syncUp();
+
+            assertThat(po(BOOK)).isEqualTo(PHONE + "*1@0#0:0.3%");
         }
 
         /** Device: pride {@code po-inv1-ch2-p2}, line spacing 12. */
@@ -404,6 +393,20 @@ class EmulatedMoonReaderTest {
                     .containsExactly(
                             tuple("2", "", START_MILLIS),
                             tuple("3", "new", START_MILLIS + 120_000));
+        }
+
+        /** {@code ActivityTxt.do_edit_note} compares the text first. */
+        @Test
+        void savingANoteUnchangedIsNoChange() {
+            moon.open(BOOK);
+            moon.addHighlight(BINGLEY, "same");
+            moon.close();
+            minutesPass(10);
+            moon.open(BOOK);
+            moon.editNote(BINGLEY, "same");
+            moon.close();
+
+            assertThat(anModified()).isEqualTo(START);
         }
 
         /** {@code A.updateBookmark} keeps the time and records no deletion. */
@@ -599,7 +602,7 @@ class EmulatedMoonReaderTest {
             });
         }
 
-        /** Without a further change the file stays as it is, records included. */
+        /** {@code Sync.uploadCloudNoteFile}: without a further change the file stays as it is, records included. */
         @Test
         void reopeningWithoutAChangeLeavesTheRecordInTheCloud() {
             haveHighlights(BINGLEY);
@@ -640,6 +643,7 @@ class EmulatedMoonReaderTest {
             assertThat(records(OTHER_BOOK)).extracting(MoonAnnotationRecord::isDeleted).containsExactly(false, true);
         }
 
+        /** {@code ActivityTxt.initExtras} (10.8). */
         @Test
         void in108RecordsDoNotLeakIntoOtherBooks() {
             haveHighlights(BINGLEY);
@@ -683,10 +687,28 @@ class EmulatedMoonReaderTest {
             assertThat(moon.highlights()).filteredOn(note -> note.position() == 396).singleElement().satisfies(note -> {
                 assertThat(note.note()).isEqualTo(" two\nlines ");
                 assertThat(note.path()).isEqualTo(BOOK.path());
-                assertThat(note.book()).isEqualTo(BOOK.fileName());
+                assertThat(note.title()).isEqualTo(BOOK.fileName());
                 assertThat(note.time()).isEqualTo(1_700_000_000_001L);
                 assertThat(note.squiggly()).isTrue();
             });
+        }
+
+        /** {@code BookDb.insertNote}: a note without a time gets the current one. */
+        @Test
+        void aCloudNoteWithoutATimeGetsTheCurrentOne() {
+            putAn(BOOK, header(700_000) + record(2, 0, 396, 39, "", "", BINGLEY.text(), "0").replace("1700000000001", "0"));
+            moon.open(BOOK);
+
+            assertThat(moon.highlights()).extracting(MoonNote::time).containsExactly(START_MILLIS);
+        }
+
+        /** {@code Sync.dealDownloadedCloudNote} skips a file without content. */
+        @Test
+        void anEmptyFileIsIgnored() {
+            store.write(MoonFile.notesName(BOOK.fileName()), new byte[0]);
+            moon.open(BOOK);
+
+            assertThat(moon.highlights()).isEmpty();
         }
 
         /** Nothing in {@code BookDb.importNotesFromText} removes a note the file doesn't name. */
@@ -922,6 +944,7 @@ class EmulatedMoonReaderTest {
             assertThat(moon.isPromptShown()).isEqualTo(prompts);
         }
 
+        /** {@code ActivityTxt.saveLastPostion} takes the offset from the screen again. */
         @Test
         void aPositionTooCloseToPromptLeavesTheScreenAlone() {
             readTo(CHAPTER_1_PAGE_2);
@@ -1052,6 +1075,24 @@ class EmulatedMoonReaderTest {
             assertThat(moon.isPromptShown()).isTrue();
         }
 
+        /** {@code ActivityTxt.pdfSaveLastPosition} does save then, over the page Moon+ was about to jump to. */
+        @Test
+        void leavingAPdfWhileAskingMakesOkStayOnThePage() {
+            moon.open(PDF);
+            moon.readTo(MoonPage.pdf(3, 338));
+            moon.close();
+            minutesPass(10);
+            putPo(PDF, OTHER_DEVICE + "*9:2.9%");
+            moon.open(PDF);
+
+            moon.pauseAndResume();
+            assertThat(po(PDF)).isEqualTo(PHONE + "*3:1.1%");
+            assertThat(moon.isPromptShown()).isTrue();
+            moon.answerPrompt(PromptAnswer.OK);
+
+            assertThat(moon.page().offset()).isEqualTo(3);
+        }
+
         /** The dialog is modal ({@code setCancelable(false)}). */
         @Test
         void nothingElseWorksWhileAsking() {
@@ -1110,6 +1151,39 @@ class EmulatedMoonReaderTest {
             moon.open(BOOK);
 
             assertThat(moon.isPromptShown()).isEqualTo(prompts);
+        }
+
+        /**
+         * {@code ActivityTxt.showHintForCloudPositionSync} returns with the cloud's chapter and offset in {@code A.last*}, and
+         * {@code saveLastPostion} writes those.
+         */
+        @ParameterizedTest
+        @CsvSource({"9@0#5000:80.0%|2400", "9@0#5000:80.0%"})
+        void withoutAPromptTheCloudsChapterIsAdopted(String position) {
+            moon.open(BOOK);
+            moon.readTo(MoonPage.of(2, 0, 1368, 0.9).withScrollY(2400));
+            moon.close();
+            minutesPass(10);
+            putPo(BOOK, OTHER_DEVICE + "*" + position);
+
+            moon.open(BOOK);
+            moon.close();
+
+            assertThat(po(BOOK)).isEqualTo(PHONE + "*9@0#5000:80.0%|2400");
+        }
+
+        /** {@code ActivityTxt.initExtras} starts at -1, so even scroll offset 0 is another one; once saved it is 0. */
+        @Test
+        void aBookNeverReadPromptsForAnyScrollOffset() {
+            putPo(BOOK, OTHER_DEVICE + "*5@0#0:20.0%|0");
+            moon.open(BOOK);
+            assertThat(moon.isPromptShown()).isTrue();
+
+            moon.answerPrompt(PromptAnswer.CANCEL);
+            moon.close();
+            moon.open(OTHER_BOOK);
+            moon.close();
+            assertThat(po(OTHER_BOOK)).isEqualTo(PHONE + "*0@0#0:0.0%|0");
         }
 
         /** {@code Sync.uploadCloudPositionFile} adds the saved scroll offset whatever the mode is now. */

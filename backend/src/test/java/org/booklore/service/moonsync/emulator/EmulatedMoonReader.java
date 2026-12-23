@@ -31,8 +31,9 @@ import static java.nio.charset.StandardCharsets.UTF_8;
  * has a test per rule. None of Moon+'s code is here.
  *
  * <p>Simplifications: uploads and downloads finish at once and never fail, the app is never paused within 1.5 seconds
- * of resuming (Moon+ then skips the upload), and pages have no layout, so jumping to a position shows a page that starts
- * exactly there, where Moon+ shows the line it is in.
+ * of resuming (Moon+ then skips the upload), and pages have no layout. So jumping to a position shows a page that starts
+ * exactly there, where Moon+ shows the line it is in; and the chapter start saved on turning back into a chapter has
+ * the percent of the page shown, where Moon+ writes the chapter start's.
  */
 public final class EmulatedMoonReader implements MoonReader {
 
@@ -292,13 +293,13 @@ public final class EmulatedMoonReader implements MoonReader {
         if (open.isPdf()) {
             return;
         }
-        String text = notes.export(open, settings);
+        String text = notes.export(open);
         if (text.length() > SHORTEST_NOTES) {
             store.write(MoonFile.notesName(open.fileName()), compress(text));
         }
     }
 
-    /** {@code Sync.downloadCloudPositionFile}, {@code dealDownloadedCloudPosition}, {@code downloadCloudNoteFile}. */
+    /** {@code Sync.downloadCloudPositionFile}, {@code dealDownloadedCloudPosition}, {@code dealDownloadedCloudNote}. */
     private void download(MoonBook open, boolean forced) {
         Optional<byte[]> position = store.read(MoonFile.positionName(open.fileName()));
         if (position.isPresent()) {
@@ -307,7 +308,8 @@ public final class EmulatedMoonReader implements MoonReader {
             notesChanged = true;
         }
         if (!open.isPdf()) {
-            store.read(MoonFile.notesName(open.fileName())).ifPresent(content -> notes.importText(open, decompress(content)));
+            store.read(MoonFile.notesName(open.fileName())).filter(content -> content.length > 0)
+                    .ifPresent(content -> notes.importText(open, decompress(content)));
         }
     }
 
@@ -331,6 +333,8 @@ public final class EmulatedMoonReader implements MoonReader {
     /**
      * {@code ActivityTxt.showHintForCloudPositionSync}. A cloud position at 0/0/0 is ignored. WebView mode compares only
      * the scroll offset, a PDF the page, and everything else asks for more than 80 characters or another chapter or chunk.
+     * When it doesn't ask, Moon+ still takes the cloud's chapter, chunk and offset as current. The next save reads the
+     * offset from the screen again, except in WebView mode, so there the cloud's place is adopted without a word.
      */
     private void askToJump(MoonBook open) {
         MoonPage local = cloudPage != null ? cloudPage : page;
@@ -340,49 +344,58 @@ public final class EmulatedMoonReader implements MoonReader {
         }
         long distance = Math.abs(savedOffset(local) - cloud.offset());
         boolean isElsewhere;
-        if (settings.webView() && !open.isPdf()) {
+        if (isWebView(open)) {
             isElsewhere = local.scrollY() != cloud.scrollY();
         } else {
             isElsewhere = !local.isInSameChunkAs(cloud) || distance > (open.isPdf() ? 0 : PROMPT_DISTANCE);
         }
-        if (isElsewhere) {
+        if (isElsewhere || cloudPage != null) {
             cloudPage = cloud;
+        } else if (isWebView(open)) {
+            page = cloud;
         }
     }
 
     /** In WebView mode only the scroll offset follows the screen; the text offset is set when a chapter opens. */
     private void show(MoonPage newPage) {
-        boolean keepsTextOffset = settings.webView() && !requireBook().isPdf();
-        page = keepsTextOffset ? newPage.withOffset(page.isInSameChunkAs(newPage) ? page.offset() : 0) : newPage;
+        page = isWebView(requireBook()) ? newPage.withOffset(page.isInSameChunkAs(newPage) ? page.offset() : 0) : newPage;
     }
 
     private void savePosition(MoonBook open) {
         savePosition(open, page);
     }
 
-    /** {@code ActivityTxt.saveLastPostion}, {@code pdfSaveLastPosition}: not while Moon+ asks, except for a PDF. */
+    /**
+     * {@code ActivityTxt.saveLastPostion}, {@code pdfSaveLastPosition}: not while Moon+ asks, except for a PDF. There the
+     * page shown also replaces the one offered, since both are {@code A.lastPosition}.
+     */
     private void savePosition(MoonBook open, MoonPage toSave) {
         if (open.isPdf()) {
             savedPositions.put(open.key(), toSave.offset() + ":" + percentText(toSave.percent()));
+            if (cloudPage != null) {
+                cloudPage = toSave;
+            }
         } else if (cloudPage == null) {
             savedPositions.put(open.key(), toSave.chapter() + "@" + toSave.split() + "#" + savedOffset(toSave) + ":" + percentText(toSave.percent()));
-            if (settings.webView()) {
-                savedScrolls.put(open.key(), toSave.scrollY());
+            if (isWebView(open)) {
+                page = page.withScrollY(Math.max(page.scrollY(), 0));
+                savedScrolls.put(open.key(), page.scrollY());
             }
         }
     }
 
     /** {@code ActivityTxt.getReadingPosition}. */
     private MoonPage savedPage(MoonBook open) {
-        String saved = savedPositions.get(open.key());
-        if (saved == null) {
-            return MoonPage.of(0, 0, 0, 0);
-        }
+        String saved = savedPositions.getOrDefault(open.key(), "0@0#0:0.0%");
         MoonPage savedPage = switch (MoonPosition.parse(deviceId + "*" + saved)) {
             case MoonPosition.Epub epub -> MoonPage.of(epub.chapter(), epub.split(), epub.offset(), epub.percent());
             case MoonPosition.Pdf pdf -> MoonPage.of(0, 0, pdf.page(), pdf.percent());
         };
-        return settings.webView() ? savedPage.withScrollY(savedScrolls.getOrDefault(open.key(), 0)) : savedPage;
+        return isWebView(open) ? savedPage.withScrollY(savedScrolls.getOrDefault(open.key(), -1)) : savedPage;
+    }
+
+    private boolean isWebView(MoonBook open) {
+        return settings.webView() && !open.isPdf();
     }
 
     private long savedOffset(MoonPage shown) {
@@ -427,7 +440,7 @@ public final class EmulatedMoonReader implements MoonReader {
         return open;
     }
 
-    private static byte[] compress(String text) {
+    static byte[] compress(String text) {
         ByteArrayOutputStream out = new ByteArrayOutputStream();
         try (DeflaterOutputStream deflater = new DeflaterOutputStream(out)) {
             deflater.write(text.getBytes(UTF_8));
@@ -437,7 +450,7 @@ public final class EmulatedMoonReader implements MoonReader {
         return out.toByteArray();
     }
 
-    private static String decompress(byte[] content) {
+    static String decompress(byte[] content) {
         try (InflaterInputStream in = new InflaterInputStream(new ByteArrayInputStream(content))) {
             return new String(in.readAllBytes(), UTF_8);
         } catch (IOException e) {

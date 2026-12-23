@@ -1,9 +1,11 @@
 package org.booklore.service.moonsync.emulator;
 
+import org.booklore.service.moonsync.store.MoonStore;
+
 /**
  * Moon+ Reader on a phone, as far as cloud sync is concerned. {@link EmulatedMoonReader} is the test double; the
  * same scenarios can drive the real app through {@code tools/moon-device}, whose commands have the names used here.
- * What Moon+ uploaded is read from the {@link org.booklore.service.moonsync.store.MoonStore}.
+ * What Moon+ uploaded is read from the {@link MoonStore}.
  *
  * <p>One book is open at a time, and every action but {@link #open}, {@link #restart} and {@link #forceStop} needs one.
  */

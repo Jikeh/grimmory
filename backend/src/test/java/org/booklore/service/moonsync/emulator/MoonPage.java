@@ -10,7 +10,7 @@ import org.jspecify.annotations.Nullable;
  * @param offset           rendered-text offset of the first visible character; for a PDF, the 0-based page
  * @param percent          how far into the book the page is, 0 to 100; 100 only at the end of the book
  * @param secondLineOffset offset of the page's second line, for {@link MoonSettings#largeLineSpacing()}
- * @param scrollY          scroll offset, for {@link MoonSettings#webView()}
+ * @param scrollY          scroll offset, for {@link MoonSettings#webView()}; -1 in a book whose scroll offset was never saved
  */
 public record MoonPage(int chapter, int split, long offset, double percent, @Nullable Long secondLineOffset, int scrollY) {
 
@@ -23,8 +23,9 @@ public record MoonPage(int chapter, int split, long offset, double percent, @Nul
         return of(0, 0, page, 100.0 * (page + 1) / pages);
     }
 
-    public MoonPage withOffset(long newOffset) {
-        return new MoonPage(chapter, split, newOffset, percent, secondLineOffset, scrollY);
+    /** The page with another start, which says nothing about its second line. */
+    MoonPage withOffset(long newOffset) {
+        return new MoonPage(chapter, split, newOffset, percent, null, scrollY);
     }
 
     public MoonPage withSecondLineOffset(long newSecondLineOffset) {

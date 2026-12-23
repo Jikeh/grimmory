@@ -1,5 +1,7 @@
 package org.booklore.service.moonsync.emulator;
 
+import org.booklore.service.moonsync.position.format.MoonAnnotationRecord;
+
 import java.time.Clock;
 import java.util.ArrayList;
 import java.util.List;
@@ -16,7 +18,9 @@ import java.util.function.Predicate;
 final class MoonNotes {
 
     private static final String LINE_BREAK = "<BR>";
-    private static final String DELETED = "*DELETED*";
+    /** "Indent paragraph" and "trim blank space", as set on the phone the device findings come from. */
+    private static final String INDENT = "indent:true";
+    private static final String TRIM = "trim:true";
     private static final int RECORD_LINES = 16;
     private static final int SIZE_TOLERANCE = 100_000;
 
@@ -73,7 +77,7 @@ final class MoonNotes {
     void renameBookmark(MoonNote bookmark, String name) {
         MoonNote changed = bookmark.withBookmark(name);
         bookmarks.set(bookmarks.indexOf(bookmark), changed);
-        table.removeIf(row -> row.isBookmark() && isSameSpot(row, bookmark));
+        removeBookmarkRow(bookmark);
         insert(changed);
     }
 
@@ -87,25 +91,25 @@ final class MoonNotes {
     /** {@code A.removeBookmark}. */
     void removeBookmark(MoonNote bookmark) {
         bookmarks.remove(bookmark);
-        table.removeIf(row -> row.isBookmark() && isSameSpot(row, bookmark));
+        removeBookmarkRow(bookmark);
         deleted.add(bookmark);
     }
 
     /** {@code BookDb.exportNotesToText}, then {@code BookDb.deletedNotesToText}. */
-    String export(MoonBook book, MoonSettings settings) {
+    String export(MoonBook book) {
         StringBuilder text = new StringBuilder();
         List<MoonNote> rows = rows(book, note -> true);
         if (!rows.isEmpty()) {
-            appendLines(text, book.sizeBytes(), "indent:" + settings.indentParagraph(), "trim:" + settings.trimBlankSpace());
+            appendLines(text, book.sizeBytes(), INDENT, TRIM);
         }
         for (MoonNote row : rows) {
-            appendLines(text, "#", row.id(), escape(row.book()), escape(row.path()), escape(book.key()), row.chapter(), row.split(),
+            appendLines(text, "#", row.id(), escape(row.title()), escape(row.path()), escape(book.key()), row.chapter(), row.split(),
                     row.position(), row.length(), row.color(), row.time(), escape(row.bookmark()), escape(row.note()),
                     escape(row.original()), flag(row.underline()), flag(row.strikethrough()), flag(row.squiggly()));
         }
         for (MoonNote note : deleted) {
             appendLines(text, "#", 0, 0, 0, 0, note.chapter(), note.split(), note.position(), 0, 0, note.time(), note.bookmark(),
-                    note.note(), 0, 0, 0, DELETED);
+                    note.note(), 0, 0, 0, MoonAnnotationRecord.DELETED_MARKER);
         }
         return text.toString();
     }
@@ -145,7 +149,7 @@ final class MoonNotes {
                 unescape(lines.get(start + 11)), unescape(lines.get(start + 12)), unescape(lines.get(start + 13)),
                 Integer.parseInt(lines.get(start + 14)) > 0, Integer.parseInt(lines.get(start + 15)) > 0,
                 lines.get(start + 16).startsWith("1"));
-        boolean isDeletion = lines.get(start + 16).equals(DELETED);
+        boolean isDeletion = lines.get(start + 16).equals(MoonAnnotationRecord.DELETED_MARKER);
         // A bookmark is only compared with bookmarks, but a highlight with whatever is there first, bookmark or not.
         Predicate<MoonNote> isThere = row -> isSameSpot(row, cloud) && (!cloud.isBookmark() || row.isBookmark());
         MoonNote local = table.stream().filter(isThere).findFirst().orElse(null);
@@ -187,6 +191,11 @@ final class MoonNotes {
         if (!table.removeIf(row -> isSameSpot(row, highlight) && row.original().equals(highlight.original()))) {
             table.removeIf(row -> isSameSpot(row, highlight));
         }
+    }
+
+    /** {@code BookDb.removeBookmark}. */
+    private void removeBookmarkRow(MoonNote bookmark) {
+        table.removeIf(row -> row.isBookmark() && isSameSpot(row, bookmark));
     }
 
     private static boolean isSameSpot(MoonNote one, MoonNote other) {

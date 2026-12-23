@@ -3,24 +3,26 @@ package org.booklore.service.moonsync.emulator;
 /**
  * One row of Moon+'s {@code notes} table: a highlight, or a bookmark when {@code bookmark} isn't empty
  * ({@code BookDb.NoteInfo}). Text is as the user sees it, with real line breaks.
+ *
+ * @param title the book's title on highlights made on the phone, its file name on bookmarks and imported notes
  */
-public record MoonNote(int id, String book, String path, int chapter, int split, long position, int length, int color, long time,
+public record MoonNote(int id, String title, String path, int chapter, int split, long position, int length, int color, long time,
                        String bookmark, String note, String original, boolean underline, boolean strikethrough, boolean squiggly) {
 
     MoonNote withId(int newId) {
-        return new MoonNote(newId, book, path, chapter, split, position, length, color, time, bookmark, note, original, underline, strikethrough, squiggly);
+        return new MoonNote(newId, title, path, chapter, split, position, length, color, time, bookmark, note, original, underline, strikethrough, squiggly);
     }
 
     MoonNote withTime(long newTime) {
-        return new MoonNote(id, book, path, chapter, split, position, length, color, newTime, bookmark, note, original, underline, strikethrough, squiggly);
+        return new MoonNote(id, title, path, chapter, split, position, length, color, newTime, bookmark, note, original, underline, strikethrough, squiggly);
     }
 
     MoonNote withBookmark(String newBookmark) {
-        return new MoonNote(id, book, path, chapter, split, position, length, color, time, newBookmark, note, original, underline, strikethrough, squiggly);
+        return new MoonNote(id, title, path, chapter, split, position, length, color, time, newBookmark, note, original, underline, strikethrough, squiggly);
     }
 
     MoonNote withNote(String newNote) {
-        return new MoonNote(id, book, path, chapter, split, position, length, color, time, bookmark, newNote, original, underline, strikethrough, squiggly);
+        return new MoonNote(id, title, path, chapter, split, position, length, color, time, bookmark, newNote, original, underline, strikethrough, squiggly);
     }
 
     boolean isBookmark() {
