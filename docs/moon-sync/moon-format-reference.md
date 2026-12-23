@@ -318,8 +318,11 @@ the real position. [device: ulysses `po-forced-sync-stale-after-jump`, `po-force
 [decompiled `Sync.notifyNewCloudPosition`, `ActivityTxt.showHintForCloudPositionSync`; both versions]
 
 - An automatic download (opening the book, resuming) ignores a position with the phone's own device id; "Sync from
-  cloud" doesn't. The first half is contradicted by experience with readsync, see the
-  [fidelity checklist](moon-emulator-fidelity-checklist.md).
+  cloud" doesn't. A position with another id is asked about in all three cases. [device, 2026-12-23, see the
+  [fidelity checklist](moon-emulator-fidelity-checklist.md)] Why positions readsync wrote with the phone's id were applied
+  is not known.
+- After a jump Moon+ uploads its own percent for the place, not the one it was sent: `5.0%` came back as `4.6%`. [device,
+  2026-12-23]
 - Moon+ saves the position as its own first, and then asks whether to jump when it is more than 80 characters away or in
   another chapter or chunk; for a PDF, on any other page; in WebView mode, at another scroll offset. At the
   same scroll offset, WebView mode takes over the cloud's chapter and offset without asking and uploads them as its own

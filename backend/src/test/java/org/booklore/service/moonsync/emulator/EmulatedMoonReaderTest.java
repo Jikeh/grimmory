@@ -1107,7 +1107,7 @@ class EmulatedMoonReaderTest {
             assertThat(moon.isPromptShown()).isTrue();
         }
 
-        /** {@code Sync.notifyNewCloudPosition} skips this phone's own device id. */
+        /** {@code Sync.notifyNewCloudPosition} skips this phone's own device id; device: fidelity checklist 1a. */
         @Test
         void anAutomaticSyncIgnoresAPositionWithThePhonesOwnId() {
             readTo(CHAPTER_1_PAGE_2);
@@ -1118,7 +1118,7 @@ class EmulatedMoonReaderTest {
             assertThat(moon.isPromptShown()).isFalse();
         }
 
-        /** {@code ActivityTxt.onResume} downloads by the same rule as opening. */
+        /** {@code ActivityTxt.onResume} downloads by the same rule as opening; device: fidelity checklist 1c, 1d. */
         @ParameterizedTest
         @CsvSource({PHONE + ", false", OTHER_DEVICE + ", true"})
         void aPositionWrittenWhileInAnotherAppPromptsUnlessItHasThePhonesOwnId(String device, boolean prompts) {
@@ -1131,7 +1131,7 @@ class EmulatedMoonReaderTest {
             assertThat(moon.isPromptShown()).isEqualTo(prompts);
         }
 
-        /** The toggle: device experience with readsync's borrowed id contradicts the code. */
+        /** The toggle: positions readsync wrote with a borrowed id have been applied, against the code and checklist 1a. */
         @Test
         void withTheOwnIdRuleOffAnAutomaticSyncPromptsForIt() {
             moon.changeSettings(MoonSettings.likeThePhone().withIgnoreOwnDeviceId(false));

@@ -12,22 +12,24 @@ by its Drive file id, until it hasn't used it for 10 minutes (`Gdrive.getGdriveF
 
 ## 1. Device id: does Moon+ take a position that carries its own id?
 
-This decides the switch "Moon+ device ID for written positions".
+**Settled on 2026-12-23: no.** All four matched the emulator (Pride and Prejudice, phone in chapter 2). So the switch "Moon+
+device ID for written positions" defaults to Grimmory's own id: a position with a borrowed id is ignored until the user
+presses "Sync from cloud".
 
 - **Emulator:** an automatic download (opening the book, coming back to Moon+) ignores a position with this phone's own
   id; "Sync from cloud" doesn't (`Sync.notifyNewCloudPosition`). The setting `ignoreOwnDeviceId` turns the rule off.
-- **Why it is open:** positions written by readsync with the phone's id have been applied in practice.
+- **Not explained:** positions written by readsync with the phone's id have been applied in practice.
 - **Known:** "Sync from cloud" asks about a position with the phone's own id [device].
 
-| # | Do | The emulator says |
-|---|---|---|
-| 1a | Close the book. Write a `.po` with the **phone's own** id, two chapters further on. Open the book. | nothing happens |
-| 1b | The same with **another** numeric id. | Moon+ asks; OK jumps there |
-| 1c | With the book open, switch to another app. Write a `.po` with the **phone's own** id. Switch back. | nothing happens |
-| 1d | The same with **another** id. | Moon+ asks |
+| # | Do | The emulator says | On the phone |
+|---|---|---|---|
+| 1a | Close the book. Write a `.po` with the **phone's own** id, two chapters further on. Open the book. | nothing happens | same |
+| 1b | The same with **another** numeric id. | Moon+ asks; OK jumps there | asks on opening; OK jumped there (after "Sync from cloud") |
+| 1c | With the book open, switch to another app. Write a `.po` with the **phone's own** id. Switch back. | nothing happens | same |
+| 1d | The same with **another** id. | Moon+ asks | same |
 
-If 1a or 1c asks, or jumps, the default stays "borrow" and the emulator's scenarios run with `ignoreOwnDeviceId` off. If
-both do nothing, the default becomes Grimmory's own id.
+For 1c and 1d the files of 1a and 1b were still in Drive when the book was left and opened again; nothing new was written
+while away.
 
 ## 2. When Moon+ asks to jump
 
@@ -38,7 +40,7 @@ both do nothing, the default becomes Grimmory's own id.
 | 2c | The same offset in the next chapter. | asks | same |
 | 2d | PDF: the next page. | asks | same |
 | 2e | `…*0@0#0:0.0%` while the phone is in chapter 2. | doesn't ask and stays in chapter 2 | same |
-| 2f | EPUB: while it asks, force-stop Moon+ and open the book again. | opens at the cloud's position without asking | `Sync.notifyNewCloudPosition` saves it first |
+| 2f | EPUB: while it asks, force-stop Moon+ and open the book again. | opens at the cloud's position without asking | `Sync.notifyNewCloudPosition` saves it first; [device, 2026-12-23] |
 | 2g | PDF: the same. | opens at the phone's own page and asks again | `ActivityTxt.pdfLoadLastPositionHandler` |
 
 ## 3. When Moon+ uploads

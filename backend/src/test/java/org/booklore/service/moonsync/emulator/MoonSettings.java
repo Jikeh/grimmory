@@ -6,8 +6,8 @@ package org.booklore.service.moonsync.emulator;
  * @param syncManually      Moon+'s "Sync via cloud buttons on reader bar manually only": nothing is uploaded on
  *                          close or downloaded on open ({@code ActivityTxt.onPause}, {@code ActivityTxt.loadNotes})
  * @param ignoreOwnDeviceId whether an automatic download ignores a position with this phone's own device id. The
- *                          code does ({@code Sync.notifyNewCloudPosition}), but positions readsync wrote with a
- *                          borrowed id have been applied in practice, so tests can turn it off
+ *                          code does ({@code Sync.notifyNewCloudPosition}) and so did the phone, but positions readsync
+ *                          wrote with a borrowed id have been applied in practice, so tests can turn it off
  * @param webView           Moon+'s WebView reading mode, which saves a scroll offset next to the position
  * @param largeLineSpacing  line spacing so large that Moon+ saves the start of the page's second line instead of its
  *                          first (seen on the device at line spacing 12)
