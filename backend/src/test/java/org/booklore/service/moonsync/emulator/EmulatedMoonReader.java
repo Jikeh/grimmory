@@ -47,6 +47,8 @@ import static java.nio.charset.StandardCharsets.UTF_8;
  *     and on pausing or closing. Only a forced sync up or a force-stop right after turning can tell.
  * <li>With page numbers for the whole book on, Moon+ writes an EPUB's percent rounded to a whole number. That setting
  *     isn't emulated.
+ * <li>In WebView mode, a second "Sync from cloud" while the reader bar stays open asks again, where Moon+ still has the
+ *     cloud's scroll offset from the first and takes over the cloud's chapter without asking.
  * <li>It asks once at a time, where Moon+ puts a second question on top of the first when another position arrives
  *     meanwhile.
  * </ul>
@@ -62,9 +64,11 @@ public final class EmulatedMoonReader implements MoonReader {
     private final String deviceId;
     private MoonSettings settings;
 
-    // Kept on the phone: A.POSITION_FILE (the position, and the WebView scroll offset under its own key) and the notes table.
+    // Kept on the phone: A.POSITION_FILE (the position and, under keys of their own, the WebView scroll offset and a PDF's
+    // page) and the notes table.
     private final Map<String, String> savedPositions = new HashMap<>();
     private final Map<String, Integer> savedScrolls = new HashMap<>();
+    private final Map<String, MoonPage> savedPdfPages = new HashMap<>();
     private final MoonNotes notes;
 
     // Lost when the app ends: Sync.lastUploadedText and lastUploadedTime, A.hasNewNoteForUpload.
@@ -107,7 +111,10 @@ public final class EmulatedMoonReader implements MoonReader {
         return notes.bookmarks();
     }
 
-    /** {@code ActivityTxt.initExtras}, then {@code loadNotes}. */
+    /**
+     * {@code ActivityTxt.initExtras}, then {@code loadNotes}; a PDF goes to its own saved page first
+     * ({@code pdfLoadLastPositionHandler}).
+     */
     @Override
     public void open(MoonBook newBook) {
         if (book != null) {
@@ -115,7 +122,7 @@ public final class EmulatedMoonReader implements MoonReader {
         }
         notes.clearDeleted();
         book = newBook;
-        page = savedPage(newBook, -1);
+        page = savedPdfPages.getOrDefault(newBook.key(), savedPage(newBook, -1));
         notes.load(newBook);
         if (!settings.syncManually()) {
             download(newBook, false);
@@ -220,7 +227,11 @@ public final class EmulatedMoonReader implements MoonReader {
     @Override
     public void deleteHighlight(MoonPassage passage, DeleteWay way) {
         MoonBook open = requireNotesBook();
-        if (!notes.removeHighlight(highlightOn(passage))) {
+        MoonNote highlight = highlightOn(passage);
+        if (way == DeleteWay.NOTE_POPUP && highlight.note().isEmpty()) {
+            throw new IllegalStateException("The note popup has no Delete button for a highlight without a note");
+        }
+        if (!notes.removeHighlight(highlight)) {
             notes.rewriteHighlights(open);
         }
         notesChanged = true;
@@ -410,6 +421,7 @@ public final class EmulatedMoonReader implements MoonReader {
     private void savePosition(MoonBook open, MoonPage toSave) {
         if (open.isPdf()) {
             savedPositions.put(open.key(), toSave.offset() + ":" + percentText(toSave.percent()));
+            savedPdfPages.put(open.key(), toSave);
             if (cloudPage != null) {
                 cloudPage = toSave;
             }

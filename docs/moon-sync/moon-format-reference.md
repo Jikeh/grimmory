@@ -321,8 +321,8 @@ the real position. [device: ulysses `po-forced-sync-stale-after-jump`, `po-force
   [fidelity checklist](moon-emulator-fidelity-checklist.md).
 - Moon+ saves the position as its own first, and then asks whether to jump when it is more than 80 characters away or in
   another chapter or chunk; for a PDF, on any other page; in WebView mode, at another scroll offset. At the
-  same scroll offset, or when the file has none, WebView mode takes over the cloud's chapter and offset without asking and
-  uploads them as its own on close.
+  same scroll offset, WebView mode takes over the cloud's chapter and offset without asking and uploads them as its own
+  on close. A file without a scroll offset counts as having the one the phone last saved.
 - **It never asks for chapter 0, chunk 0, offset 0** (a PDF's first page too): it stays where it is and uploads that on
   close, unless it uploaded the same position less than 5 minutes ago. So Moon+ can't be sent back to the very start of
   a book. A phone that is itself at 0/0/0 is asked like any other.

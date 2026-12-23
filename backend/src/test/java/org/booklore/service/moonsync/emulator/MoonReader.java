@@ -13,7 +13,12 @@ public interface MoonReader {
 
     enum TurnDirection { NEXT, PREV }
 
-    enum DeleteWay { TRASH_BIN, NOTE_POPUP }
+    enum DeleteWay {
+        /** The trash bin in the small popup on a highlight. */
+        TRASH_BIN,
+        /** The Delete button of the note popup, which only a highlight with a note has. */
+        NOTE_POPUP
+    }
 
     enum SyncDownMode {
         /** The reader bar's "Sync from cloud". */

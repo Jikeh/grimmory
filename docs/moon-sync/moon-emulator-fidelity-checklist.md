@@ -38,7 +38,8 @@ both do nothing, the default becomes Grimmory's own id.
 | 2c | The same offset in the next chapter. | asks | same |
 | 2d | PDF: the next page. | asks | same |
 | 2e | `…*0@0#0:0.0%` while the phone is in chapter 2. | doesn't ask and stays in chapter 2 | same |
-| 2f | While it asks, force-stop Moon+ and open the book again. | opens at the cloud's position without asking | `Sync.notifyNewCloudPosition` saves it first |
+| 2f | EPUB: while it asks, force-stop Moon+ and open the book again. | opens at the cloud's position without asking | `Sync.notifyNewCloudPosition` saves it first |
+| 2g | PDF: the same. | opens at the phone's own page and asks again | `ActivityTxt.pdfLoadLastPositionHandler` |
 
 ## 3. When Moon+ uploads
 

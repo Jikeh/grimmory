@@ -905,6 +905,36 @@ class EmulatedMoonReaderTest {
                     .containsExactly(tuple(3, false), tuple(2, true));
         }
 
+        /** {@code A.refreshNotes} keeps the first of several highlights with the same position and length. */
+        @Test
+        void restoringWipedHighlightsDropsDuplicates() {
+            moon.open(BOOK);
+            moon.readTo(MoonPage.of(2, 0, BINGLEY.offset(), 1));
+            moon.addBookmark("at 2");
+            moon.addHighlight(BINGLEY, "first");
+            moon.addHighlight(BINGLEY, "second");
+            moon.readTo(MoonPage.of(3, 0, CHAPTER_3_PASSAGE.offset(), 1));
+            moon.addBookmark("at 3");
+            moon.addHighlight(CHAPTER_3_PASSAGE, "");
+            moon.pauseAndResume();
+            assertThat(moon.highlights()).hasSize(3);
+
+            moon.deleteHighlight(CHAPTER_3_PASSAGE, DeleteWay.TRASH_BIN);
+
+            assertThat(moon.highlights()).extracting(MoonNote::note).containsExactly("first");
+        }
+
+        /** {@code BookDb.removeNote}: with no row of the same text, whatever is at the position goes. */
+        @Test
+        void deletingAWipedHighlightTakesABookmarkAtItsPosition() {
+            haveBookmarkedHighlightsWipedByAnImport();
+            moon.addBookmark("again at 3");
+            moon.deleteHighlight(CHAPTER_3_PASSAGE, DeleteWay.TRASH_BIN);
+            moon.close();
+
+            assertThat(records(BOOK)).allSatisfy(record -> assertThat(record.isDeleted()).isTrue());
+        }
+
         /** {@code PrefChapters}' Delete calls {@code A.removeNote} alone. */
         @Test
         void deletingAWipedHighlightFromThePanelRestoresNothing() {
@@ -1143,6 +1173,27 @@ class EmulatedMoonReaderTest {
             assertThat(moon.page().chapter()).isEqualTo(7);
         }
 
+        /**
+         * {@code ActivityTxt.pdfLoadLastPositionHandler} goes to the page {@code pdfSaveLastPosition} noted next to the
+         * position, which the cloud's position doesn't replace.
+         */
+        @Test
+        void killedWhileAskingAPdfOpensAtItsOwnPageAndAsksAgain() {
+            moon.open(PDF);
+            moon.readTo(MoonPage.pdf(3, 338));
+            moon.close();
+            minutesPass(10);
+            putPo(PDF, OTHER_DEVICE + "*9:2.9%");
+            moon.open(PDF);
+
+            moon.restart(PDF);
+
+            assertThat(moon.page().offset()).isEqualTo(3);
+            assertThat(moon.isPromptShown()).isTrue();
+            moon.answerPrompt(PromptAnswer.OK);
+            assertThat(moon.page().offset()).isEqualTo(9);
+        }
+
         /** {@code ActivityTxt.saveLastPostion} does nothing while {@code inCloudSyncing}. */
         @Test
         void leavingTheAppWhileAskingUploadsTheCloudsPositionAsThePhonesOwn() {
@@ -1356,6 +1407,14 @@ class EmulatedMoonReaderTest {
             assertThatIllegalStateException().isThrownBy(() -> moon.deleteHighlight(BINGLEY, DeleteWay.TRASH_BIN));
             assertThatIllegalStateException().isThrownBy(() -> moon.editBookmark("none", "x"));
             assertThatIllegalStateException().isThrownBy(() -> moon.deleteListed("none"));
+        }
+
+        /** {@code PrefEditNote} hides its Delete button when the note is empty. */
+        @Test
+        void aHighlightWithoutANoteCannotBeDeletedFromTheNotePopup() {
+            moon.open(BOOK);
+            moon.addHighlight(BINGLEY, "");
+            assertThatIllegalStateException().isThrownBy(() -> moon.deleteHighlight(BINGLEY, DeleteWay.NOTE_POPUP));
         }
 
         /** PDF notes have a format of their own, which Grimmory doesn't sync. */
