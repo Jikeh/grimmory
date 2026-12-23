@@ -232,6 +232,7 @@ class MetadataManagementServiceTest {
         Files.createFile(tempFile);
 
         BookFileEntity bookFile = BookFileEntity.builder()
+                .id(100L)
                 .fileName("test.epub")
                 .fileSubPath("sub")
                 .bookType(BookFileType.EPUB)

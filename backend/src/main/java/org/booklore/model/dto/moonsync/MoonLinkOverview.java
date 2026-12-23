@@ -17,7 +17,7 @@ public record MoonLinkOverview(List<MoonBookLink> linked, List<UnlinkedMoonBook>
     public static final MoonLinkOverview EMPTY = new MoonLinkOverview(List.of(), List.of(), null, false);
     public static final MoonLinkOverview LINKING = new MoonLinkOverview(List.of(), List.of(), null, true);
 
-    /** @param reason null when it hasn't been looked at since Grimmory started */
+    /** @param reason null when the last run didn't get to it, or there was none since Grimmory started */
     public record UnlinkedMoonBook(String moonFileName, MoonMatches.Reason reason) {
     }
 }

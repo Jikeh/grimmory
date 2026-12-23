@@ -100,6 +100,7 @@ class LibraryProcessingServiceTest {
         BookEntity existingBook = new BookEntity();
         existingBook.setLibraryPath(pathEntity);
         BookFileEntity existingBookFile = new BookFileEntity();
+        existingBookFile.setId(100L);
         existingBookFile.setBook(existingBook);
         existingBook.setBookFiles(Set.of(existingBookFile));
         existingBook.getPrimaryBookFile().setFileSubPath("");
@@ -163,6 +164,7 @@ class LibraryProcessingServiceTest {
         BookEntity existingBook = new BookEntity();
         existingBook.setLibraryPath(pathEntity);
         BookFileEntity existingBookFile = new BookFileEntity();
+        existingBookFile.setId(100L);
         existingBookFile.setBook(existingBook);
         existingBook.setBookFiles(Set.of(existingBookFile));
         existingBook.getPrimaryBookFile().setFileSubPath("");
@@ -444,6 +446,7 @@ class LibraryProcessingServiceTest {
         existingBook.setId(1L);
         existingBook.setLibraryPath(pathEntity);
         BookFileEntity existingBookFile = new BookFileEntity();
+        existingBookFile.setId(100L);
         existingBookFile.setBook(existingBook);
         existingBook.setBookFiles(Set.of(existingBookFile));
         existingBook.getPrimaryBookFile().setFileSubPath("");
@@ -483,6 +486,7 @@ class LibraryProcessingServiceTest {
         existingBook.setId(1L);
         existingBook.setLibraryPath(pathEntity);
         BookFileEntity existingBookFile = new BookFileEntity();
+        existingBookFile.setId(100L);
         existingBookFile.setBook(existingBook);
         existingBook.setBookFiles(Set.of(existingBookFile));
         existingBook.getPrimaryBookFile().setFileSubPath("");
@@ -617,6 +621,7 @@ class LibraryProcessingServiceTest {
         existingBook.setId(1L);
         existingBook.setLibraryPath(pathEntity);
         BookFileEntity existingBookFile = new BookFileEntity();
+        existingBookFile.setId(100L);
         existingBookFile.setBook(existingBook);
         existingBookFile.setFileSubPath("");
         existingBookFile.setFileName("book1.epub");
@@ -670,6 +675,7 @@ class LibraryProcessingServiceTest {
         existingBook.setId(1L);
         existingBook.setLibraryPath(pathEntity);
         BookFileEntity existingBookFile = new BookFileEntity();
+        existingBookFile.setId(100L);
         existingBookFile.setBook(existingBook);
         existingBookFile.setFileSubPath("");
         existingBookFile.setFileName("book1.epub");
@@ -724,6 +730,7 @@ class LibraryProcessingServiceTest {
         existingBook.setId(1L);
         existingBook.setLibraryPath(pathEntity);
         BookFileEntity existingBookFile = new BookFileEntity();
+        existingBookFile.setId(100L);
         existingBookFile.setBook(existingBook);
         existingBookFile.setFileSubPath("");
         existingBookFile.setFileName("audiobook");
@@ -785,6 +792,7 @@ class LibraryProcessingServiceTest {
         badBook.setId(1L);
         badBook.setLibraryPath(pathEntity);
         BookFileEntity badBookFile = new BookFileEntity();
+        badBookFile.setId(100L);
         badBookFile.setBook(badBook);
         badBookFile.setFileSubPath("");
         badBookFile.setFileName("bad-audiobook");
@@ -797,6 +805,7 @@ class LibraryProcessingServiceTest {
         goodBook.setId(2L);
         goodBook.setLibraryPath(pathEntity);
         BookFileEntity goodBookFile = new BookFileEntity();
+        goodBookFile.setId(200L);
         goodBookFile.setBook(goodBook);
         goodBookFile.setFileSubPath("");
         goodBookFile.setFileName("book1.epub");
@@ -863,6 +872,7 @@ class LibraryProcessingServiceTest {
         existingBook.setId(1L);
         existingBook.setLibraryPath(pathEntity);
         BookFileEntity existingBookFile = new BookFileEntity();
+        existingBookFile.setId(100L);
         existingBookFile.setBook(existingBook);
         existingBookFile.setFileSubPath("");
         existingBookFile.setFileName("book1.epub");
@@ -906,6 +916,7 @@ class LibraryProcessingServiceTest {
         existingBook.setId(1L);
         existingBook.setLibraryPath(pathEntity);
         BookFileEntity existingBookFile = new BookFileEntity();
+        existingBookFile.setId(100L);
         existingBookFile.setBook(existingBook);
         existingBook.setBookFiles(Set.of(existingBookFile));
         existingBook.getPrimaryBookFile().setFileSubPath("");

@@ -29,7 +29,7 @@ public class MoonSyncSettings {
 
     @Data
     public static class Connection {
-        /** The switch over all others: off, nothing is read from Drive or written anywhere. */
+        /** The switch over all others: off, nothing is read from Drive or written anywhere, except to test the connection. */
         private boolean enabled;
         /** Whose books, progress and highlights are synced. */
         private Long linkedUserId;

@@ -83,13 +83,14 @@ should have been changed just now.
 ## Which books are linked
 
 A Moon+ book is linked to one **file** in Grimmory, always of the same format: Moon+'s `Dune.epub` is never linked to
-the PDF of *Dune*. The first of these that finds a file decides:
+the PDF of *Dune*. Only EPUB, MOBI, AZW3 and PDF files are linked. When a book has several files of the format, its
+primary file is taken, unless another one has the name. The first of these that finds a file decides:
 
 1. **File name.** Case, repeated spaces and the number some of Moon+'s copies end in (`Dune_230.epub`) don't matter. A
    file with the same number comes first: `Naruto_2.epub` is a copy of `Naruto.epub` only when Grimmory has no
-   `Naruto_2.epub`.
+   `Naruto_2.epub`. So a second volume with such a name, read later than the first, takes over the link of the first.
 2. **Title and author**, from a Moon+ file name like `Title - Author.epub`, without case, accents and punctuation. A
-   Moon+ file name without an author only needs the title.
+   Moon+ file name without an author, or a book in Grimmory without one, only needs the title.
 3. **Similar title and author**, at 90% or more.
 
 - When two books are about equally similar (within 2%), neither is linked.

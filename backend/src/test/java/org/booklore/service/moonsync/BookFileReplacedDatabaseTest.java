@@ -222,6 +222,18 @@ class BookFileReplacedDatabaseTest {
     }
 
     @Test
+    void itLosesItsLinkAlsoWhenThatJobFailsAndIsRolledBack() throws IOException {
+        Files.writeString(file, "another book");
+
+        transactionTemplate.executeWithoutResult(status -> {
+            metadataManagementService.consolidateMetadata(MergeMetadataType.publishers, List.of("Ace"), List.of("Ace Books"));
+            status.setRollbackOnly();
+        });
+
+        assertThat(linkedFiles()).isEmpty();
+    }
+
+    @Test
     void aFileOverwrittenInPlaceLosesItsLinkWhenItIsSavedInTheViewer() throws IOException {
         long bookId = transactionTemplate.execute(_ -> em.find(BookFileEntity.class, bookFileId).getBook().getId());
         Files.writeString(file, "another book");

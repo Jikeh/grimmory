@@ -220,10 +220,11 @@ public class MoonBookLinkService {
 
     /**
      * A replaced file can be another edition, or another book: positions in the old one mean nothing in it. Done after
-     * the transaction that noticed it, which can be the scan of a whole library and would keep the links locked. A link
+     * the transaction that noticed it, which can be the scan of a whole library and would keep the links locked; also when
+     * that is rolled back, because the file was replaced all the same. A link
      * made since, or before anyone noticed, can be to the new content already: that one stays.
      */
-    @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT, fallbackExecution = true)
+    @TransactionalEventListener(phase = TransactionPhase.AFTER_COMPLETION, fallbackExecution = true)
     @Transactional(propagation = Propagation.REQUIRES_NEW)
     public void onBookFileReplaced(BookFileReplacedEvent event) {
         if (matchRepository.deleteForOtherContent(event.bookFileId(), event.contentHash()) > 0) {

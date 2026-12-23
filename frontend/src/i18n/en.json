@@ -5005,7 +5005,7 @@
         "FUZZY_TITLE_AUTHOR": "matched by similar title and author"
       },
       "reason": {
-        "NO_CANDIDATE": "No book of this format has a similar name or title.",
+        "NO_CANDIDATE": "No book of this format has a similar name or title. Only EPUB, MOBI, AZW3 and PDF books are linked.",
         "AMBIGUOUS": "Several books are equally similar.",
         "OLDER_COPY": "Another copy of this book was read more recently.",
         "ALREADY_LINKED": "The most similar book is linked to another Moon+ file.",

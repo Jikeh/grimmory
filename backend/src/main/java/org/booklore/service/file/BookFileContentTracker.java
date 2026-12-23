@@ -12,7 +12,9 @@ import org.springframework.stereotype.Component;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
+import java.util.Map;
 import java.util.Optional;
+import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * Every new content of a book file goes through here, to tell one that was replaced from outside from one Grimmory wrote
@@ -34,6 +36,9 @@ public class BookFileContentTracker {
 
     private final Cache<Content, Boolean> written = Caffeine.newBuilder().maximumSize(100_000).expireAfterWrite(KEEP).build();
 
+    /** The files Grimmory is writing right now, which can take several steps, and how many jobs are at it. */
+    private final Map<Long, Integer> writing = new ConcurrentHashMap<>();
+
     private record Content(Long bookFileId, String hash) {
     }
 
@@ -54,8 +59,14 @@ public class BookFileContentTracker {
     /** Lets Grimmory change the file. The change may rename it, if the entity says so afterwards; the caller saves that. */
     public void write(BookFileEntity file, Runnable change) {
         aboutToWrite(file);
-        change.run();
-        hashOnDisk(file).ifPresent(hash -> writtenByGrimmory(file, hash));
+        writing.merge(file.getId(), 1, Integer::sum);
+        try {
+            change.run();
+        } finally {
+            // Also when it failed, which can be after the first of several steps.
+            hashOnDisk(file).ifPresent(hash -> writtenByGrimmory(file, hash));
+            writing.computeIfPresent(file.getId(), (_, writers) -> writers == 1 ? null : writers - 1);
+        }
     }
 
     /**
@@ -79,8 +90,18 @@ public class BookFileContentTracker {
     public void foundOnDisk(BookFileEntity file, String hash) {
         String storedHash = file.getCurrentHash();
         file.setCurrentHash(hash);
-        if (storedHash != null && !storedHash.equals(hash) && written.getIfPresent(new Content(file.getId(), hash)) == null) {
-            eventPublisher.publishEvent(new BookFileReplacedEvent(file.getId(), hash));
+        if (storedHash == null || storedHash.equals(hash) || isGrimmorys(file, hash)) {
+            return;
         }
+        // Grimmory may have been writing when it was read, and be done by now.
+        String hashNow = hashOnDisk(file).orElse(hash);
+        file.setCurrentHash(hashNow);
+        if (!storedHash.equals(hashNow) && !isGrimmorys(file, hashNow)) {
+            eventPublisher.publishEvent(new BookFileReplacedEvent(file.getId(), hashNow));
+        }
+    }
+
+    private boolean isGrimmorys(BookFileEntity file, String hash) {
+        return writing.containsKey(file.getId()) || written.getIfPresent(new Content(file.getId(), hash)) != null;
     }
 }

@@ -89,7 +89,7 @@ export interface MoonLinkOverview {
   readonly linked: readonly MoonBookLink[];
   readonly unlinked: readonly {
     readonly moonFileName: string;
-    /** Null when it hasn't been looked at since the server started. */
+    /** Null when the last run didn't get to it, or there was none since the server started. */
     readonly reason: MoonUnmatchedReason | null;
   }[];
   readonly problem: MoonStoreProblem | null;
