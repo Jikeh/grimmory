@@ -60,6 +60,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Consumer;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipOutputStream;
@@ -219,17 +220,27 @@ class BookFileReplacedDatabaseTest {
     void aBookUploadedSlowlyByTheViewerIsNeverSeenHalf() throws IOException {
         long bookId = transactionTemplate.execute(_ -> em.find(BookFileEntity.class, bookFileId).getBook().getId());
         byte[] before = Files.readAllBytes(file);
-        InputStream slow = new ByteArrayInputStream("with my annotations".getBytes(UTF_8)) {
+        InputStream content = new ByteArrayInputStream("with my annotations".getBytes(UTF_8));
+        AtomicInteger pieces = new AtomicInteger();
+        // Not a FilterInputStream or the like: those can hand over everything at once.
+        InputStream slow = new InputStream() {
             @Override
-            public synchronized int read(byte[] buffer, int offset, int length) {
+            public int read() throws IOException {
+                return content.read();
+            }
+
+            @Override
+            public int read(byte[] buffer, int offset, int length) throws IOException {
                 assertThat(TransactionSynchronizationManager.isActualTransactionActive()).isFalse();
                 assertThat(file).hasBinaryContent(before);
-                return super.read(buffer, offset, Math.min(length, 5));
+                pieces.incrementAndGet();
+                return content.read(buffer, offset, Math.min(length, 5));
             }
         };
 
         bookService.replaceBookContent(bookId, null, slow);
 
+        assertThat(pieces).hasValueGreaterThan(3);
         assertThat(file).hasContent("with my annotations");
         assertThat(directory).isDirectoryContaining(path -> path.equals(file)).isDirectoryNotContaining(path -> !path.equals(file));
     }

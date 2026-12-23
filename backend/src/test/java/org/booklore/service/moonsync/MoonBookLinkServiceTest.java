@@ -3,6 +3,8 @@ package org.booklore.service.moonsync;
 import org.booklore.mapper.MoonBookLinkMapper;
 import org.booklore.mapper.custom.BookLoreUserTransformer;
 import org.booklore.model.dto.BookLoreUser;
+import org.booklore.model.dto.moonsync.MoonLinkOverview;
+import org.booklore.model.dto.moonsync.MoonLinkOverview.UnlinkedMoonBook;
 import org.booklore.model.dto.settings.MoonSyncSettings;
 import org.booklore.model.entity.BookEntity;
 import org.booklore.model.entity.BookFileEntity;
@@ -15,13 +17,11 @@ import org.booklore.repository.BookRepository;
 import org.booklore.repository.MoonBookMatchRepository;
 import org.booklore.repository.UserRepository;
 import org.booklore.service.book.BookAccessService;
+import org.booklore.service.moonsync.matching.MoonMatches.Reason;
+import org.booklore.service.moonsync.store.FakeMoonStoreFactory;
 import org.booklore.service.moonsync.store.InMemoryMoonStore;
-import org.booklore.service.moonsync.store.MoonConnection;
 import org.booklore.service.moonsync.store.MoonFolderListing;
-import org.booklore.service.moonsync.store.MoonStore;
-import org.booklore.service.moonsync.store.MoonStoreException;
 import org.booklore.service.moonsync.store.MoonStoreException.Problem;
-import org.booklore.service.moonsync.store.MoonStoreFactory;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -62,7 +62,7 @@ class MoonBookLinkServiceTest {
     @Mock private PlatformTransactionManager transactionManager;
 
     private final InMemoryMoonStore store = new InMemoryMoonStore(Clock.systemUTC());
-    private final SlowGoogle google = new SlowGoogle();
+    private final FakeMoonStoreFactory google = new FakeMoonStoreFactory(store);
     private final MoonSyncSettings settings = new MoonSyncSettings();
     private MoonBookLinkService service;
 
@@ -105,15 +105,24 @@ class MoonBookLinkServiceTest {
 
     @Test
     void linkingInTheBackgroundKeepsNobodyWaitingButTheOverview() throws Exception {
-        google.answers = new CountDownLatch(1);
+        // The folder has been read by then, so only the wait for the matching itself can hold the overview up.
+        CountDownLatch matching = new CountDownLatch(1);
+        CountDownLatch goOn = new CountDownLatch(1);
+        lenient().when(bookRepository.findAllWithMetadata()).thenAnswer(_ -> {
+            matching.countDown();
+            assertThat(goOn.await(10, TimeUnit.SECONDS)).isTrue();
+            return List.of();
+        });
+        store.write("Dune.epub.po", "1".getBytes(UTF_8));
 
         service.linkNewBooksInBackground(settings);
-        CompletableFuture<?> overview = CompletableFuture.supplyAsync(() -> service.overview(settings));
+        assertThat(matching.await(10, TimeUnit.SECONDS)).isTrue();
+        CompletableFuture<MoonLinkOverview> overview = CompletableFuture.supplyAsync(() -> service.overview(settings));
+        assertThat(overview).failsWithin(300, TimeUnit.MILLISECONDS);
+        goOn.countDown();
 
-        assertThat(google.asked.await(10, TimeUnit.SECONDS)).isTrue();
-        assertThat(overview).isNotDone();
-        google.answers.countDown();
-        assertThat(overview).succeedsWithin(10, TimeUnit.SECONDS);
+        assertThat(overview).succeedsWithin(10, TimeUnit.SECONDS).extracting(MoonLinkOverview::unlinked)
+                .isEqualTo(List.of(new UnlinkedMoonBook("Dune.epub", Reason.NO_CANDIDATE)));
     }
 
     @Test
@@ -130,37 +139,5 @@ class MoonBookLinkServiceTest {
         book.setBookFiles(Set.of(BookFileEntity.builder().id(id).book(book).fileName(title + ".epub").fileSubPath("")
                 .isBookFormat(true).bookType(BookFileType.EPUB).build()));
         return book;
-    }
-
-    /** Google, which answers when it is told to. */
-    private final class SlowGoogle implements MoonStoreFactory {
-
-        private final CountDownLatch asked = new CountDownLatch(1);
-        private CountDownLatch answers = new CountDownLatch(0);
-        private Problem failure;
-
-        @Override
-        public MoonStore open(MoonConnection connection) {
-            asked.countDown();
-            try {
-                answers.await();
-            } catch (InterruptedException e) {
-                throw new IllegalStateException(e);
-            }
-            if (failure != null) {
-                throw new MoonStoreException(failure, "The test asked for " + failure);
-            }
-            return store;
-        }
-
-        @Override
-        public String account(MoonConnection connection) {
-            throw new UnsupportedOperationException();
-        }
-
-        @Override
-        public FolderInfo inspect(MoonConnection connection) {
-            throw new UnsupportedOperationException();
-        }
     }
 }
