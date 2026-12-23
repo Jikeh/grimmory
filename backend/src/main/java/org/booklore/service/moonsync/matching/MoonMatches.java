@@ -8,8 +8,9 @@ import java.util.Map;
  *
  * @param found     new matches; one for a book file that had another Moon+ file replaces it
  * @param unmatched the names of Moon+'s books left without a match, and why
+ * @param outdated  matches of earlier runs that no longer hold; they have to go before {@code found} is stored
  */
-public record MoonMatches(List<MoonMatch> found, Map<String, Reason> unmatched) {
+public record MoonMatches(List<MoonMatch> found, Map<String, Reason> unmatched, List<MoonMatch> outdated) {
 
     public enum Reason {
         /** No book file has this name. */

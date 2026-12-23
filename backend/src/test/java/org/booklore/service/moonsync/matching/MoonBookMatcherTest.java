@@ -140,6 +140,57 @@ class MoonBookMatcherTest {
 
         assertThat(matches.found()).isEmpty();
         assertThat(matches.unmatched()).isEmpty();
+        assertThat(matches.outdated()).isEmpty();
+    }
+
+    @Test
+    void aFileWithTheNumberThatCameLaterTakesTheMoonBookOver() {
+        MoonMatch wrong = new MoonMatch("Naruto_2.epub", 1);
+
+        MoonMatches matches = MoonBookMatcher.match(
+                List.of(moon("Naruto.epub", MONDAY), moon("Naruto_2.epub", TUESDAY)),
+                List.of(file(1, "Naruto.epub"), file(2, "Naruto_2.epub")), List.of(wrong));
+
+        assertThat(matches.outdated()).containsExactly(wrong);
+        assertThat(matches.found()).containsExactlyInAnyOrder(new MoonMatch("Naruto.epub", 1), new MoonMatch("Naruto_2.epub", 2));
+        assertThat(matches.unmatched()).isEmpty();
+    }
+
+    @Test
+    void aWrongMatchIsUndoneAlsoWhenTheUserCannotOpenTheRightFile() {
+        MoonMatch wrong = new MoonMatch("Naruto_2.epub", 1);
+
+        MoonMatches matches = MoonBookMatcher.match(List.of(moon("Naruto_2.epub")),
+                List.of(file(1, "Naruto.epub"), hidden(file(2, "Naruto_2.epub"))), List.of(wrong));
+
+        assertThat(matches.outdated()).containsExactly(wrong);
+        assertThat(matches.found()).isEmpty();
+        assertThat(matches.unmatched()).containsExactly(Map.entry("Naruto_2.epub", Reason.NO_ACCESS));
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+            // Nothing has the number: still a copy.
+            "Dune.epub, Other_230.epub",
+            // The linked file was renamed: it was linked by its whole name, or by one nobody knows any more.
+            "Renamed.epub, Dune_230.epub",
+    })
+    void aCopysMatchStaysOtherwise(String linkedFile, String otherFile) {
+        MoonMatches matches = MoonBookMatcher.match(List.of(moon("Dune_230.epub")),
+                List.of(file(1, linkedFile), file(2, otherFile)), List.of(new MoonMatch("Dune_230.epub", 1)));
+
+        assertThat(matches.outdated()).isEmpty();
+        assertThat(matches.found()).isEmpty();
+    }
+
+    @Test
+    void aLinkedBookStillCountsWhenANameIsAmbiguous() {
+        MoonMatches matches = MoonBookMatcher.match(
+                List.of(moon("Dune.epub", MONDAY), moon("Dune_230.epub", TUESDAY)),
+                List.of(file(1, "Dune.epub"), file(2, "Dune.epub")), List.of(new MoonMatch("Dune.epub", 1)));
+
+        assertThat(matches.found()).isEmpty();
+        assertThat(matches.unmatched()).containsExactly(Map.entry("Dune_230.epub", Reason.AMBIGUOUS));
     }
 
     @Test

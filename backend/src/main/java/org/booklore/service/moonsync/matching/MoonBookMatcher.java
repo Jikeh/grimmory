@@ -18,7 +18,7 @@ import java.util.stream.Collectors;
  * linked to the wrong file. readsync also compares titles and authors, which takes <i>Dune Messiah</i> for <i>Dune</i>.
  * <ul>
  *   <li>The names have to be equal to the letter, except that the phone's may end in a number: {@code Dune_230.epub} is
- *       {@code Dune.epub}, unless Grimmory has a {@code Dune_230.epub}.</li>
+ *       {@code Dune.epub}, unless Grimmory has a {@code Dune_230.epub}. A match made before that file came is undone.</li>
  *   <li>A name that several books have is not matched.</li>
  *   <li>A file the linked user can't open is never matched, but it keeps the Moon+ book of its name: volume 2 isn't
  *       volume 1 because it is in another library.</li>
@@ -44,8 +44,9 @@ public final class MoonBookMatcher {
 
     private final Map<String, MoonBookFile> moonBooks;
     private final Map<String, List<GrimmoryBookFile>> bookFilesByName;
-    /** Confirmed matches, by book file. They stay, whatever the files are called by now. */
+    /** Confirmed matches that still hold, by book file. They stay, whatever the files are called by now. */
     private final Map<Long, MoonMatch> known;
+    private final List<MoonMatch> outdated;
 
     private final Map<Long, MoonMatch> found = new LinkedHashMap<>();
     private final Map<String, Reason> unmatched = new LinkedHashMap<>();
@@ -53,7 +54,11 @@ public final class MoonBookMatcher {
     private MoonBookMatcher(Collection<MoonBookFile> moonBooks, Collection<GrimmoryBookFile> bookFiles, Collection<MoonMatch> known) {
         this.moonBooks = moonBooks.stream().collect(Collectors.toMap(MoonBookFile::name, Function.identity()));
         this.bookFilesByName = bookFiles.stream().collect(Collectors.groupingBy(GrimmoryBookFile::fileName));
-        this.known = known.stream().collect(Collectors.toMap(MoonMatch::bookFileId, Function.identity()));
+        Map<Long, String> namesById = bookFiles.stream().collect(Collectors.toMap(GrimmoryBookFile::bookFileId, GrimmoryBookFile::fileName));
+        Map<Boolean, List<MoonMatch>> byOutdated = known.stream()
+                .collect(Collectors.partitioningBy(match -> isOutdated(match, namesById.get(match.bookFileId()))));
+        this.outdated = byOutdated.get(true);
+        this.known = byOutdated.get(false).stream().collect(Collectors.toMap(MoonMatch::bookFileId, Function.identity()));
     }
 
     /**
@@ -70,7 +75,14 @@ public final class MoonBookMatcher {
                 .filter(book -> !matchedNames.contains(book.name()))
                 .sorted(NEWEST_FIRST)
                 .forEach(this::decide);
-        return new MoonMatches(List.copyOf(found.values()), unmatched);
+        return new MoonMatches(List.copyOf(found.values()), unmatched, outdated);
+    }
+
+    /** Whether the match ignored the number of the phone's file, and Grimmory has the file with that number by now. */
+    private boolean isOutdated(MoonMatch match, String bookFileName) {
+        String withoutNumber = withoutCopyNumber(match.moonFileName());
+        return !withoutNumber.equals(match.moonFileName()) && withoutNumber.equals(bookFileName)
+                && bookFilesByName.containsKey(match.moonFileName());
     }
 
     private void decide(MoonBookFile book) {
@@ -100,8 +112,11 @@ public final class MoonBookMatcher {
     /** {@code Dune_2.epub} is the file of that name if there is one, and only otherwise a copy of {@code Dune.epub}. */
     private List<GrimmoryBookFile> filesNamedLike(String moonFileName) {
         List<GrimmoryBookFile> sameName = bookFilesByName.get(moonFileName);
-        return sameName != null ? sameName
-                : bookFilesByName.getOrDefault(COPY_NUMBER.matcher(moonFileName).replaceFirst(""), List.of());
+        return sameName != null ? sameName : bookFilesByName.getOrDefault(withoutCopyNumber(moonFileName), List.of());
+    }
+
+    private static String withoutCopyNumber(String fileName) {
+        return COPY_NUMBER.matcher(fileName).replaceFirst("");
     }
 
     /** Two files of one book can have one name, in different folders. The primary one stands for the book, or else the oldest. */

@@ -100,7 +100,7 @@ public class MoonBookLinkService {
 
     /**
      * Looks through Moon+'s folder for books that aren't linked yet and links those it recognizes. Links there are stay,
-     * except those of deleted books.
+     * except those of deleted books and those to a copy whose own file is in Grimmory by now.
      *
      * @throws MoonStoreException when Moon+'s folder can't be read
      */
@@ -161,7 +161,7 @@ public class MoonBookLinkService {
         Optional<BookLoreUser> user = findUser(userId);
         if (user.isEmpty()) {
             log.warn("Moon+ sync: the linked user {} no longer exists", userId);
-            return new MoonMatches(List.of(), Map.of());
+            return new MoonMatches(List.of(), Map.of(), List.of());
         }
         // One by one: a single statement for all would also lock the files it looks at.
         Map<Boolean, List<MoonBookMatchEntity>> byDeleted = matchRepository.findByUserIdOrderByMoonFileName(userId).stream()
@@ -175,6 +175,8 @@ public class MoonBookLinkService {
         }
 
         MoonMatches matches = MoonBookMatcher.match(moonBooks, matchable, known);
+        Set<Long> outdated = matches.outdated().stream().map(MoonMatch::bookFileId).collect(Collectors.toSet());
+        matchRepository.deleteAll(byDeleted.get(false).stream().filter(match -> outdated.contains(match.getBookFile().getId())).toList());
         matches.unmatched().forEach((name, reason) -> log.debug("Moon+ sync: '{}' stays without a match: {}", name, reason));
         return matches;
     }

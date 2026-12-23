@@ -49,7 +49,7 @@ describe('MoonBookLinksComponent', () => {
       .map(item => [...item.children].map(part => part.textContent.trim()).join(' '));
   }
 
-  it('shows the state, the Moon+ file and how it was matched', async () => {
+  it('shows the state and the name of the Moon+ file', async () => {
     expect(await show([LINKED])).toEqual(['Moon+: Linked Dune_12.epub']);
   });
 

@@ -176,6 +176,24 @@ class MoonBookLinkDatabaseTest {
     }
 
     @Test
+    void aVolumeAddedLaterGetsItsMoonBookFromTheOneThatHadIt() {
+        BookEntity first = persistBook(library, "Naruto 1", null, "Naruto.epub");
+        moonHas("Naruto_2.epub.po");
+        link();
+        assertThat(linksOf(first)).extracting(MoonBookLink::moonFileName).containsExactly("Naruto_2.epub");
+
+        BookEntity second = persistBook(library, "Naruto 2", null, "Naruto_2.epub");
+        link();
+        assertThat(linksOf(first)).extracting(MoonBookLink::state).containsExactly(MoonLinkState.NOT_LINKED);
+        assertThat(linksOf(second)).extracting(MoonBookLink::moonFileName).containsExactly("Naruto_2.epub");
+
+        moonHas("Naruto.epub.po");
+        link();
+        assertThat(linksOf(first)).extracting(MoonBookLink::moonFileName).containsExactly("Naruto.epub");
+        assertThat(linksOf(second)).extracting(MoonBookLink::moonFileName).containsExactly("Naruto_2.epub");
+    }
+
+    @Test
     void neverLinksABookTheUserCannotOpen() {
         persistBook(otherLibrary, "Dune", "Frank Herbert", "Dune.epub");
         restrictTag("secret");

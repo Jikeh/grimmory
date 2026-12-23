@@ -17,8 +17,10 @@ should have been changed just now.
 ## Before you run this version on your real Grimmory
 
 Moon+ sync isn't in the official Grimmory, only in this fork, and it adds a table to the database. **Back up the database
-first**, and restore that backup if you go back to the official version. Without it, a later official version can leave out
-a change to the database that has the same number (V151) as this one, without saying so.
+first**, and restore that backup if you go back to the official version; what was done since, like reading progress and
+added books, is lost then. Without the backup, a later official version can leave out a change to the database that has
+the same number (V151) as this one, without saying so. The same can happen when this fork takes over such an official
+version: look at what it says about V151 before updating.
 
 ## Set up the connection
 
@@ -96,13 +98,14 @@ One thing is ignored: a number at the end of the name on the phone, as in `Dune_
 file that has the number too comes first.
 
 **Mind books that are numbered like that themselves.** When Grimmory has `Naruto.epub` but no `Naruto_2.epub`, the
-phone's `Naruto_2.epub` is taken for a copy of `Naruto.epub`, and takes over its link when it was read later.
+phone's `Naruto_2.epub` is taken for a copy of `Naruto.epub`, and takes over its link when it was read later. Once
+Grimmory has a `Naruto_2.epub`, that is put right the next time books are linked.
 
-- When several books have a file of that name, none is linked. When one book has several, in different folders, its
-  primary file is taken.
+- When several books that the linked user can open have a file of that name, none is linked. When one book has several,
+  in different folders, its primary file is taken, or else the oldest.
 - When two Moon+ files belong to one file (`Dune.epub` and `Dune_230.epub`), the one read last is linked, also when the
   other was linked before.
-- When the file of that name is in a book the linked user can't open, nothing is linked.
+- When the linked user can't open any book with a file of that name, nothing is linked.
 - A link stays when the title changes, when Grimmory renames the file, and when a watched library sees it being renamed.
   Renamed while Grimmory isn't watching, the file comes back as a new book with the next scan, without its link.
 - A link goes when the file in Grimmory is deleted or its content is replaced from outside Grimmory. Metadata that
