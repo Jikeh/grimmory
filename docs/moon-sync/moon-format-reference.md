@@ -26,6 +26,11 @@ phone a long-press opens the user's dictionary app, and that alone made Moon+ sy
 toasts), so **every text selection causes an upload**. [device] The `.an` is only uploaded when a note
 changed; the `.po` only when the position changed, except on a forced "Sync to cloud". [device, ticket 00]
 
+Moon+ remembers each file's Drive id: for 5 minutes without checking, and for 10 minutes if Drive still returns a file for
+it. [decompiled `Gdrive.getGdriveFile`, `hasCachePref`] It doesn't ask Drive whether that file is in the trash, so after
+a file is deleted and created again under the same name, Moon+ may go on using the deleted one [from the code, not
+tested]. **Replace a file's content, never the file.**
+
 ## `.po`: reading position
 
 ### Grammar

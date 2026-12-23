@@ -1162,6 +1162,17 @@ class EmulatedMoonReaderTest {
             assertThatIllegalStateException().isThrownBy(() -> moon.readTo(CHAPTER_2));
         }
 
+        /** {@code Sync.notifyNewCloudPosition}: -1 stands for no scroll offset. */
+        @Test
+        void aScrollOffsetOfMinusOneIsNotKept() {
+            putPo(BOOK, OTHER_DEVICE + "*5@0#0:20.0%|-1");
+            moon.open(BOOK);
+            moon.answerPrompt(PromptAnswer.OK);
+            moon.close();
+
+            assertThat(po(BOOK)).isEqualTo(PHONE + "*5@0#0:20.0%");
+        }
+
         /** {@code Sync.notifyNewCloudPosition} drops text without a {@code *}. */
         @Test
         void aFileThatIsNoPositionIsIgnored() {

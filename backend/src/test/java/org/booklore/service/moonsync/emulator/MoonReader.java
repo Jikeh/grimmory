@@ -45,7 +45,7 @@ public interface MoonReader {
     /** Goes to the page's chapter through the chapter list, then turns pages until the page shows. */
     void readTo(MoonPage page);
 
-    /** Turns pages one way until the page shows. */
+    /** Turns one page, after which the given page shows. */
     void turn(TurnDirection direction, MoonPage page);
 
     /** Highlights a passage in the current style; an empty note means none. */

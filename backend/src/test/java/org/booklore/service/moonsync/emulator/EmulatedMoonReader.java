@@ -31,7 +31,8 @@ import static java.nio.charset.StandardCharsets.UTF_8;
  * comes from (10.6 is the same), or the device run that showed it; {@code EmulatedMoonReaderTest}
  * has a test per rule. None of Moon+'s code is here.
  *
- * <p>Simplifications: uploads and downloads finish at once and never fail, the app is never paused within 1.5 seconds
+ * <p>Simplifications: uploads and downloads finish at once and never fail, a file deleted from the folder is gone at once
+ * (Moon+ remembers Drive's file ids for up to 10 minutes), the app is never paused within 1.5 seconds
  * of resuming (Moon+ then skips the upload), and pages have no layout. So jumping to a position shows a page that starts
  * exactly there, where Moon+ shows the line it is in; and the chapter start saved on turning back into a chapter has
  * the percent of the page shown, where Moon+ writes the chapter start's. With page numbers for the whole book on, Moon+
@@ -331,8 +332,9 @@ public final class EmulatedMoonReader implements MoonReader {
         }
         int scrollStart = content.indexOf('|', deviceEnd);
         savedPositions.put(open.key(), content.substring(deviceEnd + 1, scrollStart < 0 ? content.length() : scrollStart));
-        if (scrollStart >= 0) {
-            savedScrolls.put(open.key(), Integer.parseInt(content.substring(scrollStart + 1)));
+        int scroll = scrollStart < 0 ? -1 : Integer.parseInt(content.substring(scrollStart + 1));
+        if (scroll != -1) {
+            savedScrolls.put(open.key(), scroll);
         }
         askToJump(open);
     }

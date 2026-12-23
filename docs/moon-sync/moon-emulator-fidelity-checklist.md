@@ -6,7 +6,9 @@ rules that no device run has settled, most important first. It is a draft: it mo
 written.
 
 Use only the test books (`tools/moon-device/test_books.txt`), with Moon+'s sync set to automatic. "Write a `.po`"
-means having Grimmory push, or replacing the file in the Drive folder by hand; the device driver never writes to Drive.
+means having Grimmory push, or uploading a new version of the same file in Drive by hand ("Manage versions"); the device
+driver never writes to Drive. Don't delete the file and upload another: for up to 10 minutes Moon+ may go on using the
+deleted one, by its Drive file id (`Gdrive.getGdriveFile`).
 
 ## 1. Device id: does Moon+ take a position that carries its own id?
 
@@ -45,7 +47,7 @@ both do nothing, the default becomes Grimmory's own id.
 | 3a | Close, open and close without moving, within 5 minutes. | the `.po` isn't written again | `Sync.uploadCloudPositionFile`; [device] |
 | 3b | The same, more than 5 minutes after the last upload. | it **is** written again: new modified time, same content | same; not seen on a device |
 | 3c | Force-stop Moon+, open and close without moving, within 5 minutes. | it is written again | `Sync.lastUploadedText` isn't kept |
-| 3d | A book with notes, more than 5 minutes after its last upload: delete its `.po` in Drive, open and close without a note change. | both files are written | `Sync.dealDownloadedCloudPosition` |
+| 3d | A book with notes, more than 10 minutes after Moon+ last synced it (it remembers Drive's file ids that long): delete its `.po` in Drive, open and close without a note change. | both files are written | `Sync.dealDownloadedCloudPosition` |
 | 3e | Close at a page. Within 5 minutes, write another position, open, answer Cancel, close. | the `.po` keeps the other position | the 5-minute rule doesn't look at the cloud |
 
 ## 4. Notes
