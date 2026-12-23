@@ -1,0 +1,123 @@
+# Moon+ sync: switches guide
+
+For the admin who connects Grimmory to Moon+ Reader. The settings are under **Settings → Devices → Moon+ Reader Sync**
+and only admins see them. Every switch starts off.
+
+Moon+ sync is being built in steps. A switch marked *not built yet* is stored but does nothing.
+
+## Before you start: Moon+ must sync by itself
+
+Moon+ has to sync with **Google Drive, automatically**. In Moon+, open the cloud sync settings, choose Google Drive and
+make sure *sync manually* is **off**. With it on, Moon+ uploads nothing when you close a book and downloads nothing
+when you open one, so Grimmory never sees your progress and Moon+ never sees Grimmory's.
+
+To check: read a few pages in Moon+, close the book, and look at Moon+'s folder in Google Drive. The book's `.po` file
+should have been changed just now.
+
+## Set up the connection
+
+1. **Make a service account.** In the [Google Cloud console](https://console.cloud.google.com/), choose or create a
+   project, turn on the **Google Drive API**, create a **service account** (it needs no roles) and add a **JSON key** to
+   it. The downloaded file is a password: keep it out of repositories and chats.
+2. **Share Moon+'s folder** in Google Drive with the service account's address, the `client_email` in the key file. As
+   **Viewer**, Grimmory can link books and read. As **Editor**, it can also send positions and highlights to Moon+.
+3. **Give the server the key file.** Mount it read-only and name its path:
+
+   ```yaml
+   services:
+     grimmory:
+       environment:
+         - MOON_SYNC_SERVICE_ACCOUNT_FILE=/run/secrets/moon-sync.json
+       volumes:
+         - ./moon-sync.json:/run/secrets/moon-sync.json:ro
+   ```
+
+   The path can also be entered in the settings, which then wins. Grimmory stores the path, never the key.
+4. In the settings, choose the **linked user**, enter the **Drive folder** (its ID or its link) and press **Test
+   connection**. It reads the folder and writes nothing. When it works, press **Save connection** and turn on **Enable
+   Moon+ sync**.
+
+## Connection
+
+| Setting | Default | What it does | How to check it |
+|---|---|---|---|
+| Enable Moon+ sync | off | The switch over all others. Off, Grimmory never contacts Google Drive (except for **Test connection**) and nothing is linked, read or written. Turning it on links Moon+'s books. | **Linked books** appears below the settings. |
+| Linked user | none | Whose books, progress and highlights are synced. Only books this user can open are linked: a library they aren't assigned to, or a content restriction, keeps a book out. Another user gets links of their own. | A book this user can't open is under *In Moon+ but not linked*, or shows *No access for the linked user* if it was linked before. |
+| Drive folder | none | The folder Moon+ syncs to. | **Test connection** shows its name and how many files Moon+ has in it. |
+| Service account key file | empty | Path of the key file on the server. Empty uses `MOON_SYNC_SERVICE_ACCOUNT_FILE`. | **Test connection** shows the account's address. |
+
+## Progress
+
+*Not built yet.*
+
+| Switch | Default | What it does | How to check it on a phone |
+|---|---|---|---|
+| Sync progress | off | Moon+'s progress comes to Grimmory, and Grimmory's goes back for the formats chosen under *Exact position in Moon+*. | Read on the phone, close the book, open its page in Grimmory: the progress follows. |
+| Exact position in Grimmory: EPUB, MOBI and AZW3, PDF | off | Grimmory opens the book where Moon+ left off. Off for a format, only the percentage is updated. | Close a book in the middle of a page you recognize and open it in Grimmory's reader. |
+| Exact position in Moon+: EPUB, MOBI and AZW3, PDF | off | Grimmory's position goes to Moon+. Off for a format, **nothing** is sent for it: a percentage alone would leave Moon+'s old position in the file and send the phone back to it. | Read in Grimmory, close, open the book on the phone: Moon+ asks whether to jump. |
+| Device ID in written positions | Grimmory's own | Which device a position sent to Moon+ says it is from. Moon+ ignores one with its own ID when it opens a book, so *borrowed* only works with Moon+'s own *Sync from cloud*. It is there to compare with readsync. | See [check 1](moon-emulator-fidelity-checklist.md#1-device-id-does-moon-take-a-position-that-carries-its-own-id), settled on Moon+ 11.0. |
+
+## Highlights
+
+*Not built yet.* EPUB only.
+
+| Switch | Default | What it does | How to check it on a phone |
+|---|---|---|---|
+| Moon+ to Grimmory | off | Highlights made in Moon+, with their notes and colours, are added to Grimmory. | Highlight a sentence, close the book, open its page in Grimmory. |
+| Grimmory to Moon+ | off | Highlights made in Grimmory are added to Moon+. | Highlight in Grimmory, close, open the book on the phone. |
+| Delete in Grimmory | off | A highlight deleted in Moon+ is deleted here. | Delete a synced highlight on the phone and close the book. |
+| Delete in Moon+ | off | A highlight deleted here is removed from Moon+'s file. Moon+ keeps its own copy of notes it already has. | Delete a synced highlight here and look at the book's `.an` file. |
+| Create highlight files (experimental) | off | Sends highlights for a book that has none in Moon+ yet. Moon+ only takes them when the phone has the same file. Off, you make the first highlight on the phone. | Highlight in Grimmory in a book without highlights, then open it on the phone. |
+
+## Running
+
+*Not built yet.*
+
+| Setting | Default | What it does | How to check it |
+|---|---|---|---|
+| Dry run | off | Everything is worked out and recorded, but nothing in Grimmory or on Drive changes. Books are still linked. | The history has entries marked as dry run, and the files on Drive keep their modified times. |
+| Background sync | off | Syncs every linked book at an interval, not only when a book is opened or closed. | The history has entries for books nobody opened. |
+| Background sync interval | 60 minutes | From 5 minutes to 7 days. | |
+| Wait before opening a book | 3 seconds | How long Grimmory's reader waits for Moon+'s position before it opens anyway. From 1 to 30 seconds. | |
+
+## Which books are linked
+
+A Moon+ book is linked to one **file** in Grimmory, always of the same format: Moon+'s `Dune.epub` is never linked to
+the PDF of *Dune*. The first of these that finds a file decides:
+
+1. **File name.** Case, repeated spaces and the number some of Moon+'s copies end in (`Dune_230.epub`) don't matter.
+2. **Title and author**, from a Moon+ file name like `Title - Author.epub`, without case, accents and punctuation. A
+   Moon+ file name without an author only needs the title.
+3. **Similar title and author**, at 90% or more.
+
+- When two books are about equally similar (within 2%), neither is linked.
+- When two Moon+ files are the same book, the one read last is linked.
+- A link stays, whatever is renamed afterwards. It goes when the file in Grimmory is deleted or its content is replaced
+  from outside Grimmory. Metadata that Grimmory writes into the file doesn't count.
+- A link rests, and nothing is synced, while Moon+'s file is missing or the linked user can't open the book.
+
+Books are linked when sync is turned on and when the connection changes. The book's page shows its link and how it was
+found. To link a book that wasn't, give its file in Grimmory the name it has on the phone, then turn sync off and on.
+
+## When it doesn't work
+
+**Test connection** and **Linked books** say what is wrong. The server's log has the details, in lines starting with
+`Moon+ sync:`; which book was linked to what, and why others weren't, is logged at `DEBUG` for
+`org.booklore.service.moonsync`.
+
+After a failure Grimmory tries again a few times on its own, waiting longer each time or as long as Google asks.
+
+## Checks on a real phone
+
+What Moon+ does is imitated in the automated tests. What a phone still has to confirm is in the
+[fidelity checklist](moon-emulator-fidelity-checklist.md).
+
+## Drive sandbox
+
+For developers. `just api test-moon-drive-sandbox` runs the Drive code against Google itself, in a folder made for it.
+**Never use Moon+'s own folder.** The test writes; it stops before that when the folder holds any file but its own.
+
+1. Make a new, empty folder in your Google Drive and share it with a service account as **Editor**.
+2. Upload a file named `SANDBOX.epub.po` with any text in it. It has to be yours: a service account has no storage of
+   its own, so Google lets it change your files but not add new ones to your folder.
+3. Set `MOON_SANDBOX_KEY_FILE` (path of the key file) and `MOON_SANDBOX_FOLDER_ID`, and run the command.

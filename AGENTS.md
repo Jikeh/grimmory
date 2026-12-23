@@ -27,6 +27,12 @@ Sync scenarios run against an emulated Moon+ (`EmulatedMoonReader`, backend test
 in-memory `MoonStore`: `just api test-moon-emulator`. A rule changes only with a decompiled or device source, named in its
 test. What a phone still has to confirm: `docs/moon-sync/moon-emulator-fidelity-checklist.md`.
 
+### Moon+ sync settings and Drive
+
+What every Moon+ setting does, how books are linked and how to connect: `docs/moon-sync/switches-guide.md`; keep it
+current when a switch changes. Database tests: `just api test-moon-database`. Against Google Drive itself, in a folder
+made for it and never Moon+'s own: `just api test-moon-drive-sandbox`.
+
 ### Differential harness against readsync
 
 To check the Java Moon+ position library against readsync (the reference), use `tools/moon-harness/` (read its

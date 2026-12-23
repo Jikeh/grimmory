@@ -3,7 +3,7 @@
 The sync tests run against an emulated Moon+ (`EmulatedMoonReader` in the backend's tests). Its rules come from the
 decompiled Moon+ 10.8 (11.0 is the same) and from device runs; `EmulatedMoonReaderTest` names the source of each. This
 list holds the rules that no device run has settled, most important first, and a few seen once that are worth repeating
-([device]). It is a draft: it moves into the switches guide when that is written.
+([device]). The [switches guide](switches-guide.md) says what each setting does.
 
 Use only the test books (`tools/moon-device/test_books.txt`), with Moon+'s sync set to automatic. "Write a `.po`"
 means having Grimmory push, or uploading a new version of the same file in Drive by hand ("Manage versions"); the device
