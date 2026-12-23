@@ -39,8 +39,17 @@ public interface MoonReader {
         open(book);
     }
 
-    /** Leaves the open book for another app and comes back, as a dictionary opened by a long-press does: syncs up, then down. */
-    void pauseAndResume();
+    /** Leaves the open book for another app: syncs up, unless sync is manual. */
+    void pause();
+
+    /** Comes back from the other app: syncs down, unless sync is manual. */
+    void resume();
+
+    /** {@link #pause}, then {@link #resume}, as a dictionary opened by a long-press does. */
+    default void pauseAndResume() {
+        pause();
+        resume();
+    }
 
     /** Goes to the page's chapter through the chapter list, then turns pages until the page shows. */
     void readTo(MoonPage page);

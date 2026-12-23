@@ -43,6 +43,8 @@ import static java.nio.charset.StandardCharsets.UTF_8;
  *     position the emulator keeps the cloud's percent, where Moon+ works out its own on the next save; where that
  *     matters, read to the page with its real percent after answering. The chapter start saved on turning back into a
  *     chapter has the percent of the page shown, where Moon+ writes the chapter start's.
+ * <li>A PDF saves every page it shows, where Moon+ does so at most every 10 seconds ({@code PDFReader.afterPageChanged})
+ *     and on pausing or closing. Only a forced sync up or a force-stop right after turning can tell.
  * <li>With page numbers for the whole book on, Moon+ writes an EPUB's percent rounded to a whole number. That setting
  *     isn't emulated.
  * <li>It asks once at a time, where Moon+ puts a second question on top of the first when another position arrives
@@ -74,6 +76,7 @@ public final class EmulatedMoonReader implements MoonReader {
     private @Nullable MoonBook book;
     private MoonPage page = MoonPage.of(0, 0, 0, 0);
     private @Nullable MoonPage cloudPage;
+    private boolean paused;
 
     public EmulatedMoonReader(MoonStore store, Clock clock, String deviceId, MoonSettings settings) {
         this.store = store;
@@ -133,6 +136,7 @@ public final class EmulatedMoonReader implements MoonReader {
     @Override
     public void forceStop() {
         book = null;
+        paused = false;
         cloudPage = null;
         lastUploaded = null;
         lastUploadedAt = Instant.MIN;
@@ -140,23 +144,38 @@ public final class EmulatedMoonReader implements MoonReader {
         notes.clearDeleted();
     }
 
-    /** {@code ActivityTxt.onPause}, then {@code onResume}; works while Moon+ asks. */
+    /** {@code ActivityTxt.onPause}; works while Moon+ asks. */
     @Override
-    public void pauseAndResume() {
+    public void pause() {
         MoonBook open = requireBook();
         savePosition(open);
         if (!settings.syncManually()) {
             upload(open, false);
-            download(open, false);
+        }
+        paused = true;
+    }
+
+    /** {@code ActivityTxt.onResume}. */
+    @Override
+    public void resume() {
+        if (!paused) {
+            throw new IllegalStateException("Moon+ isn't paused");
+        }
+        paused = false;
+        if (!settings.syncManually()) {
+            download(requireBook(), false);
         }
     }
 
-    /** Device: a jump by the chapter list isn't saved until a page is turned or the reader pauses. */
+    /**
+     * Device: a jump by the chapter list isn't saved until a page is turned or the reader pauses. In WebView mode a turned
+     * page isn't either ({@code ActivityTxt.webViewPageDown}).
+     */
     @Override
     public void readTo(MoonPage newPage) {
         MoonBook open = requireNoPrompt();
         show(newPage);
-        if (open.isPdf() || !newPage.startsChapter()) {
+        if (open.isPdf() || !isWebView(open) && !newPage.startsChapter()) {
             savePosition(open);
         }
     }
@@ -167,6 +186,9 @@ public final class EmulatedMoonReader implements MoonReader {
         MoonBook open = requireNoPrompt();
         boolean entersEarlierChunk = direction == TurnDirection.PREV && !page.isInSameChunkAs(newPage);
         show(newPage);
+        if (isWebView(open)) {
+            return;
+        }
         if (entersEarlierChunk) {
             savePosition(open, page.withOffset(0));
         } else {
@@ -271,11 +293,12 @@ public final class EmulatedMoonReader implements MoonReader {
      */
     @Override
     public void answerPrompt(PromptAnswer answer) {
+        MoonBook open = requireBook();
         if (cloudPage == null) {
             throw new IllegalStateException("Moon+ isn't asking anything");
         }
         if (answer == PromptAnswer.OK) {
-            page = isWebView(requireBook()) ? cloudPage.withScrollY(0) : cloudPage;
+            page = isWebView(open) ? cloudPage.withScrollY(0) : cloudPage;
         }
         cloudPage = null;
     }
@@ -441,6 +464,9 @@ public final class EmulatedMoonReader implements MoonReader {
     private MoonBook requireBook() {
         if (book == null) {
             throw new IllegalStateException("No book is open");
+        }
+        if (paused) {
+            throw new IllegalStateException("Another app is in front; resume first");
         }
         return book;
     }

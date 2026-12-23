@@ -261,7 +261,7 @@ class EmulatedMoonReaderTest {
             assertThat(po(BOOK)).isEqualTo(PHONE + "*2@0#1368:0.9%");
         }
 
-        /** Assumed, not seen: the rule above doesn't depend on the line spacing, as no line has been read from the screen yet. */
+        /** The saved 0 means {@code ActivityTxt.saveLastPostion} ran before the page was scrolled, where any spacing gives line 0. */
         @Test
         void withLargeLineSpacingTurningBackAChapterStillSavesItsStart() {
             moon.changeSettings(MoonSettings.likeThePhone().withLargeLineSpacing(true));
@@ -606,7 +606,7 @@ class EmulatedMoonReaderTest {
             assertThat(records(BOOK)).hasSize(2);
         }
 
-        /** {@code BookDb.exportNotesToText} writes no header without rows; device: steps 9 to 11 of ticket 00. */
+        /** {@code BookDb.exportNotesToText} writes no header without rows; device: ulysses {@code del-U1}. */
         @Test
         void withNoLiveNotesLeftTheFileIsOnlyDeletedRecords() {
             haveHighlights(BINGLEY);
@@ -1073,9 +1073,21 @@ class EmulatedMoonReaderTest {
             putPo(BOOK, PHONE + "*7@1#4281:41.5%");
 
             moon.open(BOOK);
+
             assertThat(moon.isPromptShown()).isFalse();
-            moon.pauseAndResume();
-            assertThat(moon.isPromptShown()).isFalse();
+        }
+
+        /** {@code ActivityTxt.onResume} downloads by the same rule as opening. */
+        @ParameterizedTest
+        @CsvSource({PHONE + ", false", OTHER_DEVICE + ", true"})
+        void aPositionWrittenWhileInAnotherAppPromptsUnlessItHasThePhonesOwnId(String device, boolean prompts) {
+            moon.open(BOOK);
+            moon.readTo(CHAPTER_1_PAGE_2);
+            moon.pause();
+            putPo(BOOK, device + "*7@1#4281:41.5%");
+            moon.resume();
+
+            assertThat(moon.isPromptShown()).isEqualTo(prompts);
         }
 
         /** The toggle: device experience with readsync's borrowed id contradicts the code. */
@@ -1219,6 +1231,20 @@ class EmulatedMoonReaderTest {
             assertThat(po(BOOK)).isEqualTo(PHONE + "*2@0#0:0.9%|2400");
         }
 
+        /** {@code ActivityTxt.webViewPageDown}, {@code webViewPageUp}, {@code do_next_chapter} save nothing; {@code onPause} does. */
+        @Test
+        void turningPagesSavesNothingUntilThePause() {
+            moon.open(BOOK);
+            moon.readTo(MoonPage.of(2, 0, 0, 0.7).withScrollY(100));
+            moon.pauseAndResume();
+            moon.turn(TurnDirection.NEXT, MoonPage.of(2, 0, 1368, 0.9).withScrollY(2400));
+            moon.syncUp();
+            assertThat(po(BOOK)).isEqualTo(PHONE + "*2@0#0:0.7%|100");
+
+            moon.pause();
+            assertThat(po(BOOK)).isEqualTo(PHONE + "*2@0#0:0.9%|2400");
+        }
+
         /** {@code ActivityTxt.showHintForCloudPositionSync} compares {@code A.lastWebY} only. */
         @ParameterizedTest
         @CsvSource({"9@0#5000:80.0%|2400, false", "2@0#0:0.9%|2401, true", "9@0#5000:80.0%, false"})
@@ -1318,6 +1344,9 @@ class EmulatedMoonReaderTest {
             assertThatIllegalStateException().isThrownBy(moon::close);
             moon.open(BOOK);
             assertThatIllegalStateException().isThrownBy(() -> moon.open(OTHER_BOOK));
+            assertThatIllegalStateException().isThrownBy(moon::resume);
+            moon.pause();
+            assertThatIllegalStateException().isThrownBy(() -> moon.readTo(CHAPTER_2));
         }
 
         @Test

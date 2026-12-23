@@ -24,7 +24,9 @@ One pair per book in the sync folder, named after the book's **file name** on th
 Moon+ uploads both when the reader is paused: closing the book, but also switching to another app. On this
 phone a long-press opens the user's dictionary app, and that alone made Moon+ sync (the user saw its sync
 toasts), so **every text selection causes an upload**. [device] The `.an` is only uploaded when a note
-changed; the `.po` only when the position changed, except on a forced "Sync to cloud". [device, ticket 00]
+changed; the `.po` only when the position changed, except on a forced "Sync to cloud". [device, ticket 00] By the code,
+an unchanged `.po` is only held back for 5 minutes after its last upload and written again after that, so **a newer
+modified time doesn't prove new reading**. [decompiled `Sync.uploadCloudPositionFile`; not yet seen on the device]
 
 Moon+ remembers each file's Drive id: for 5 minutes without checking, and for 10 minutes if Drive still returns a file for
 it. Both start again whenever it checks or uploads the file, so with regular use there is no upper limit. [decompiled `Gdrive.getGdriveFile`, `hasCachePref`] It doesn't ask Drive whether that file is in the trash, so after

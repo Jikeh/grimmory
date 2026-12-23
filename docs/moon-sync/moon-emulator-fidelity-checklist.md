@@ -2,7 +2,7 @@
 
 The sync tests run against an emulated Moon+ (`EmulatedMoonReader` in the backend's tests). Its rules come from the
 decompiled Moon+ 10.8 and from device runs; `EmulatedMoonReaderTest` names the source of each. This list holds the
-rules that no device run has settled, most important first. It is a draft: it moves into the switches guide when that is
+rules that no device run has settled, most important first, and a few seen once that are worth repeating ([device]). It is a draft: it moves into the switches guide when that is
 written.
 
 Use only the test books (`tools/moon-device/test_books.txt`), with Moon+'s sync set to automatic. "Write a `.po`"
