@@ -250,6 +250,12 @@ class MobiLimitsTest {
     }
 
     @Test
+    void aTextWithACarriageReturnIsNotExact() {
+        MobiBook book = read(kf8("", xhtml("", "<p>one&#13;\ntwo</p>"), xhtml("", "<p>one</p>&#13;\n<p>two</p>")));
+        assertThat(book.sections()).extracting(book::isExact).containsExactly(false, true);
+    }
+
+    @Test
     void aDrawingIsInTheEncodingItsSectionSays() {
         String declaration = "<?xml version=\"1.0\" encoding=\"windows-1252\"?>";
         MobiBook book = read(kf8(DRAWING.formatted("<text>Caf\u00E9</text>"), xhtml(declaration, IMAGE), xhtml(declaration, "ASCII")));

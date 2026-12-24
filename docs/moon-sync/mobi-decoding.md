@@ -52,7 +52,7 @@ differ, often by the whole chapter list: in 6 of 8 others, libmobi finds only a 
 
 ## Known gaps
 
-None of the 53 books has any of these. For the first seven, `MobiBook.isExact(section)` says so, and a position in such a
+None of the 53 books has any of these. For the first nine, `MobiBook.isExact(section)` says so, and a position in such a
 section should count as unresolvable.
 
 - **A KF8 file that isn't well-formed XML.** Once the reader has opened one, it takes everything it opens later as HTML
@@ -68,6 +68,11 @@ section should count as unresolvable.
   well, Java doesn't read it.
 - **`<noscript>` in a section read as HTML.** The reader's frame allows scripts, so its browser takes the content as
   text, and Java takes it as elements. This also goes for EPUB files read as HTML.
+- **A reference to a carriage return (`&#13;`) in a text**, next to other characters. The reader writes the parsed section out
+  again with the character itself, and the browser then makes one line break of it and the one after it. The same goes for
+  EPUBs. Between two elements, where converters leave them, it does no harm.
+- **More than 500 elements inside each other in a section read as HTML**, in EPUBs as well. A browser and jsoup both move
+  what is deeper, but not from the same element on.
 - **The address of a resource in the text itself** (`kindle:flow:…`, `kindle:embed:…`, say in a manual about Kindle books).
   The reader replaces it there as well.
 - **A KF8 book with a fixed layout** (EXTH 122, as comics and picture books have). The reader shows whole pages of it: its

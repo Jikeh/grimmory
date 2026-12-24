@@ -105,8 +105,8 @@ public final class MobiBook {
      *       later as HTML too, and nobody knows what it opened before. Only sections that are the same in both ways are
      *       exact, and not too large to find out;</li>
      *   <li>where the browser has other text than what is written ({@link ReaderText#exact}): a section that says it is in
-     *       another encoding than UTF-8, an XHTML name for a character that the browser doesn't know, or a
-     *       {@code <noscript>} in HTML;</li>
+     *       another encoding than UTF-8, an XHTML name for a character that the browser doesn't know, a
+     *       reference to a carriage return in a text, or in HTML a {@code <noscript>} or very deep nesting;</li>
      *   <li>with a drawing (SVG) that isn't well-formed, of which the browser shows a part and an error message, or that has
      *       other text there for the same reasons as a section or because it defines entities;</li>
      *   <li>with a drawing that is a file of its own in the book ({@code kindle:embed}), which isn't read here;</li>

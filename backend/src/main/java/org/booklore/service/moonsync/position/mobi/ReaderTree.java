@@ -45,7 +45,8 @@ final class ReaderTree {
         if (asHtml) {
             return MoonHtml.parse(written(document));
         }
-        // XML comes out as it was, except where a moved drawing leaves two pieces of text side by side.
+        // XML comes out as it was, except where a moved drawing leaves two pieces of text side by side, and for a carriage
+        // return, with which the text isn't exact (ReaderText).
         return drawings.isEmpty() ? document : ReaderText.of(written(document), ReaderText.XHTML).text().document();
     }
 

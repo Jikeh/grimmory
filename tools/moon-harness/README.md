@@ -129,8 +129,8 @@ device are never "fixed" to match readsync. The comparison declares them and the
   readsync's notes"). Cases affected must be exempted, and covered by the device fixtures
   (`device/alice-mobi.json`, `device/alice-azw.json`) instead.
 
-- **MOBI books that Java refuses or calls inexact** (`docs/moon-sync/mobi-decoding.md`, "Known gaps": DRM, a KF8 text of the
-  wrong length, books made to exhaust memory): the reader's decoder gives something for those it refuses. Not exempt, as no
+- **MOBI books that Java refuses** (`docs/moon-sync/mobi-decoding.md`, "Known gaps": DRM, a KF8 text of the
+  wrong length, books made to exhaust memory): the reader's decoder gives something for them. Not exempt, as no
   book at hand is one: it would be reported.
 
 ## Adding a comparison

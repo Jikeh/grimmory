@@ -6,6 +6,7 @@ import org.jsoup.nodes.Node;
 import org.jsoup.nodes.Range;
 import org.jsoup.nodes.TextNode;
 import org.jsoup.parser.Parser;
+import org.jsoup.select.NodeTraversor;
 import org.jspecify.annotations.Nullable;
 
 import java.util.List;
@@ -35,12 +36,18 @@ import java.util.stream.Stream;
  *                believes it: the XML declaration of a file it reads as XML, any {@code <meta>} of one it reads as HTML.
  *                Or because of a {@code <noscript>} in a file it reads as HTML, whose content is text to a browser that
  *                lets scripts run, as the reader has it.
+ *                Or because of a reference to a carriage return ({@code &#13;}) in a text. The reader writes the parsed file
+ *                out again with the character itself, and the browser that reads the result makes one line break of it
+ *                and the one after it.
+ *                Or because a file it reads as HTML is nested so deep that a parser moves elements up.
  * @param saysOtherEncoding whether it says that it is in another encoding than UTF-8, even if all it has is ASCII, which is
  *                          then still exact
  */
 public record ReaderText(ChapterText text, WrittenText written, boolean xml, boolean exact, boolean saysOtherEncoding) {
 
     public static final String XHTML = "application/xhtml+xml";
+    /** A browser and jsoup both put an end to deeper nesting in HTML, at about 512, but not at the same element. */
+    private static final int MAX_SAME_DEPTH = 500;
     private static final String BYTE_ORDER_MARK = "\uFEFF";
     private static final Pattern DECLARED = Pattern.compile("^<\\?xml\\s[^>]*?encoding\\s*=\\s*[\"']([^\"']*)");
     private static final Pattern CHARSET = Pattern.compile("charset\\s*=\\s*[\"']?([^\\s;\"']+)", Pattern.CASE_INSENSITIVE);
@@ -85,7 +92,8 @@ public record ReaderText(ChapterText text, WrittenText written, boolean xml, boo
         return new ReaderText(text, new WrittenText(content, runs.stream()
                 .map(run -> run.start() < 0 ? run : new MoonHtml.TextRun(run.start() + dropped, run.end() + dropped, run.text())).toList()),
                 xml, reading != WellFormedXhtml.Reading.XML_WITH_OTHER_TEXT && !isGarbled(text.document(), otherEncodings)
-                && (xml || text.document().getElementsByTag("noscript").isEmpty()),
+                && !hasCarriageReturn(text)
+                && (xml || text.document().getElementsByTag("noscript").isEmpty() && !isDeep(text.document())),
                 !otherEncodings.isEmpty());
     }
 
@@ -98,6 +106,18 @@ public record ReaderText(ChapterText text, WrittenText written, boolean xml, boo
     private static boolean isGarbled(Document document, List<String> others) {
         return others.stream().anyMatch(encoding -> WITHOUT_ASCII.matcher(encoding).matches())
                 || !others.isEmpty() && !document.nodeStream().allMatch(ReaderText::isAscii);
+    }
+
+    /** Whether one is in a text with anything else in it. CFIs count in each text by itself. */
+    private static boolean hasCarriageReturn(ChapterText text) {
+        return text.segments().stream().map(segment -> segment.node().getWholeText())
+                .anyMatch(content -> content.indexOf('\r') >= 0 && !content.isBlank());
+    }
+
+    private static boolean isDeep(Document document) {
+        boolean[] deep = {false};
+        NodeTraversor.traverse((_, depth) -> deep[0] |= depth > MAX_SAME_DEPTH, document);
+        return deep[0];
     }
 
     /** The encodings a file says it is in that a browser doesn't take for UTF-8. */

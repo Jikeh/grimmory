@@ -240,6 +240,25 @@ class ReaderTextTest {
         assertThat(ReaderText.of(xml, "text/html").exact()).isFalse();
     }
 
+    /** The reader writes it out as it is, and the browser that reads the result takes it for a part of the line's end. */
+    @ParameterizedTest
+    @ValueSource(strings = {XHTML, "text/html"})
+    void aReferenceToACarriageReturnInATextIsOtherText(String mediaType) {
+        assertThat(ReaderText.of(titled("<p>one&#13;\ntwo</p>"), mediaType).exact()).isFalse();
+        assertThat(ReaderText.of(titled("<p>one&#xD;two</p>"), mediaType).exact()).isFalse();
+        // CFIs count in each text by itself.
+        assertThat(ReaderText.of(titled("<p>one</p>&#13;\n<p>two\r\nthree</p>"), mediaType).exact()).isTrue();
+    }
+
+    /** A browser and jsoup each move what is deeper than some 500 elements in HTML, but not from the same one on. */
+    @Test
+    void aVeryDeepTreeIsNotExactInHtml() {
+        assertThat(ReaderText.of(titled("<div>".repeat(400) + "x" + "</div>".repeat(400)), "text/html").exact()).isTrue();
+        String deep = titled("<div>".repeat(510) + "<p>x</p>" + "</div>".repeat(510));
+        assertThat(ReaderText.of(deep, "text/html").exact()).isFalse();
+        assertThat(ReaderText.of(deep, XHTML).exact()).isTrue();
+    }
+
     @Test
     void aByteOrderMarkDoesNotMakeAFileHtml() {
         assertThat(ReaderText.isXml("\uFEFF" + titled("<p>one</p>"))).isTrue();
