@@ -35,8 +35,10 @@ import java.util.stream.Stream;
  *                believes it: the XML declaration of a file it reads as XML, any {@code <meta>} of one it reads as HTML.
  *                Or because of a {@code <noscript>} in a file it reads as HTML, whose content is text to a browser that
  *                lets scripts run, as the reader has it.
+ * @param saysOtherEncoding whether it says that it is in another encoding than UTF-8, even if all it has is ASCII, which is
+ *                          then still exact
  */
-public record ReaderText(ChapterText text, WrittenText written, boolean xml, boolean exact) {
+public record ReaderText(ChapterText text, WrittenText written, boolean xml, boolean exact, boolean saysOtherEncoding) {
 
     public static final String XHTML = "application/xhtml+xml";
     private static final String BYTE_ORDER_MARK = "\uFEFF";
@@ -79,10 +81,12 @@ public record ReaderText(ChapterText text, WrittenText written, boolean xml, boo
             text = ChapterText.of(html);
             runs = MoonHtml.textRuns(html);
         }
+        List<String> otherEncodings = otherEncodings(text.document(), xml, html);
         return new ReaderText(text, new WrittenText(content, runs.stream()
                 .map(run -> run.start() < 0 ? run : new MoonHtml.TextRun(run.start() + dropped, run.end() + dropped, run.text())).toList()),
-                xml, reading != WellFormedXhtml.Reading.XML_WITH_OTHER_TEXT && !isGarbled(text.document(), xml, html)
-                && (xml || text.document().getElementsByTag("noscript").isEmpty()));
+                xml, reading != WellFormedXhtml.Reading.XML_WITH_OTHER_TEXT && !isGarbled(text.document(), otherEncodings)
+                && (xml || text.document().getElementsByTag("noscript").isEmpty()),
+                !otherEncodings.isEmpty());
     }
 
     /** The browser drops a byte-order mark before it parses. Kept, it would open the body before the head. */
@@ -91,8 +95,7 @@ public record ReaderText(ChapterText text, WrittenText written, boolean xml, boo
     }
 
     /** Whether the browser takes the file for one in another encoding, and that makes a difference to it. */
-    private static boolean isGarbled(Document document, boolean xml, String content) {
-        List<String> others = otherEncodings(document, xml, content);
+    private static boolean isGarbled(Document document, List<String> others) {
         return others.stream().anyMatch(encoding -> WITHOUT_ASCII.matcher(encoding).matches())
                 || !others.isEmpty() && !document.nodeStream().allMatch(ReaderText::isAscii);
     }
@@ -103,11 +106,6 @@ public record ReaderText(ChapterText text, WrittenText written, boolean xml, boo
                 : document.getElementsByTag("meta").stream().flatMap(meta -> meta.hasAttr("charset")
                         ? Stream.of(meta.attr("charset").strip()) : encodings(CHARSET, meta.attr("content")));
         return encodings.filter(encoding -> !TAKEN_FOR_UTF_8.matcher(encoding).matches()).toList();
-    }
-
-    /** Whether {@code content}, which this was read from, says that it is in another encoding, if it matters now or not. */
-    public boolean saysOtherEncoding(String content) {
-        return !otherEncodings(text.document(), xml, withoutByteOrderMark(content)).isEmpty();
     }
 
     private static Stream<String> encodings(Pattern pattern, String text) {

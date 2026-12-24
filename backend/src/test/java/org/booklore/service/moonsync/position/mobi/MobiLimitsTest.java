@@ -124,6 +124,11 @@ class MobiLimitsTest {
      * @param drawing flow 1
      */
     private static byte[] kf8(String drawing, String... files) {
+        return kf8(drawing, 1, files);
+    }
+
+    /** @param flows how many flows are that drawing */
+    private static byte[] kf8(String drawing, int flows, String... files) {
         String text = String.join("", files);
         int start = 0;
         List<byte[]> skeletonEntries = new ArrayList<>();
@@ -135,12 +140,15 @@ class MobiLimitsTest {
             start += length;
         }
         byte[] all = (text + drawing).getBytes(StandardCharsets.UTF_8);
-        byte[] flows = ByteBuffer.allocate(28).put("FDST".getBytes(StandardCharsets.US_ASCII)).putInt(12).putInt(2)
-                .putInt(0).putInt(start).putInt(start).putInt(all.length).array();
+        ByteBuffer fdst = ByteBuffer.allocate(20 + 8 * flows).put("FDST".getBytes(StandardCharsets.US_ASCII)).putInt(12)
+                .putInt(1 + flows).putInt(0).putInt(start);
+        for (int i = 0; i < flows; i++) {
+            fdst.putInt(start).putInt(all.length);
+        }
         byte[] header = ByteBuffer.allocate(300).put(TestMobis.header(1, 1, 0)).putInt(20, 248).putInt(36, 8).putInt(128, 0x40)
                 .putInt(192, 6).putInt(248, 4).putInt(252, 2)
                 .put(264, "EXTH".getBytes(StandardCharsets.US_ASCII)).putInt(268, 12).putInt(272, 0).array();
-        return TestMobis.ofRecords(header, all, indexHeader(1), index(skeletonEntries), indexHeader(1), index(fragmentEntries), flows);
+        return TestMobis.ofRecords(header, all, indexHeader(1), index(skeletonEntries), indexHeader(1), index(fragmentEntries), fdst.array());
     }
 
     /** One value under tag 1 and two under tag 6. */
@@ -207,6 +215,14 @@ class MobiLimitsTest {
         String images = IntStream.range(1, 200).mapToObj(i -> IMAGE.replace("0001", "0".repeat(i) + "1")).collect(Collectors.joining());
         byte[] book = kf8(DRAWING.formatted("<text>" + "x".repeat(1_000_000) + "</text>"), xhtml("", images));
         assertThatThrownBy(() -> read(book)).isInstanceOf(MobiContentException.class).hasMessageContaining("too much text in its files");
+    }
+
+    @Test
+    void manyDrawingsAreInsertedInOneGo() {
+        int count = 60_000;
+        String images = IntStream.rangeClosed(1, count).mapToObj(i -> IMAGE.replace("0001", Integer.toString(i, 32))).collect(Collectors.joining());
+        MobiBook book = read(kf8(DRAWING.formatted(""), count, xhtml("", images)));
+        assertThat(book.sections().getFirst().text().document().select("svg")).hasSize(count);
     }
 
     @Test

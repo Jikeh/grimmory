@@ -76,8 +76,8 @@ def files(roots: Roots, root_name: str, suffix: str) -> Iterator[Path]:
         return iter(())
     # Saved regression cases live under the default samples folder; they are inputs already, not new samples.
     return iter(sorted(
-        p for p in root.rglob(f"*{suffix}")
-        if p.is_file() and REGRESSIONS_DIR not in p.relative_to(root).parent.as_posix()
+        p for p in root.rglob("*")
+        if p.suffix.lower() == suffix and p.is_file() and REGRESSIONS_DIR not in p.relative_to(root).parent.as_posix()
     ))
 
 

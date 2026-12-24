@@ -296,10 +296,10 @@ def _write_small_mobi(path: Path, text: bytes) -> None:
 
 
 def test_mobi_sections_cases_are_every_mobi_type(roots: Roots) -> None:
-    for name in ("a.mobi", "b.azw", "c.azw3", "d.epub"):
+    for name in ("a.mobi", "b.azw", "C.AZW3", "d.epub"):
         (roots.corpus / name).write_bytes(b"")
     ids = [case.id for case in mobi_sections.cases(roots)]
-    assert ids == ["corpus/a.mobi", "corpus/b.azw", "corpus/c.azw3"]
+    assert ids == ["corpus/a.mobi", "corpus/b.azw", "corpus/C.AZW3"]
 
 
 @IN_IMAGE

@@ -16,6 +16,7 @@ import org.jsoup.parser.Parser;
 import org.jsoup.select.NodeTraversor;
 import org.jsoup.select.NodeVisitor;
 
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -36,7 +37,7 @@ final class ReaderTree {
 
     static Document of(String html, boolean asHtml, Map<String, String> drawings) {
         Document document = asHtml ? MoonHtml.parse(html) : ReaderText.of(html, ReaderText.XHTML).text().document();
-        drawings.forEach((address, drawing) -> insert(document, address, drawing));
+        insert(document, drawings);
         if (asHtml) {
             return MoonHtml.parse(written(document));
         }
@@ -56,16 +57,20 @@ final class ReaderTree {
      * A drawing with a picture in it takes the place of the {@code <img>} that shows it, since a browser loads no picture
      * into an image. It is one element, so with two such {@code <img>} only the last one's place has it.
      */
-    private static void insert(Document document, String address, String drawing) {
-        if (!ReaderText.isXml(drawing)) {
-            return;
-        }
-        Element svg = ReaderText.of(drawing, ReaderText.XHTML).text().document().firstElementChild();
-        boolean hasPicture = svg != null && svg.stream().anyMatch(element -> element.tag().localName().equals("image")
-                && Parser.NamespaceSvg.equals(element.tag().namespace()));
-        if (hasPicture) {
-            document.getElementsByTag("img").stream().filter(img -> img.attr("src").equals(address)).toList()
-                    .forEach(img -> img.replaceWith(svg));
+    private static void insert(Document document, Map<String, String> drawings) {
+        Map<String, Element> withPicture = new HashMap<>();
+        drawings.forEach((address, drawing) -> {
+            Element svg = ReaderText.isXml(drawing) ? ReaderText.of(drawing, ReaderText.XHTML).text().document().firstElementChild() : null;
+            if (svg != null && svg.stream().anyMatch(element -> element.tag().localName().equals("image")
+                    && Parser.NamespaceSvg.equals(element.tag().namespace()))) {
+                withPicture.put(address, svg);
+            }
+        });
+        for (Element img : withPicture.isEmpty() ? List.<Element>of() : List.copyOf(document.getElementsByTag("img"))) {
+            Element svg = withPicture.get(img.attr("src"));
+            if (svg != null) {
+                img.replaceWith(svg);
+            }
         }
     }
 

@@ -4,6 +4,9 @@ import org.booklore.service.moonsync.position.mobi.MobiBook.Format;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
+import java.io.IOException;
+import java.io.RandomAccessFile;
+import java.io.UncheckedIOException;
 import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
@@ -45,6 +48,26 @@ class MobiBookTest {
         byte[] book = TestMobis.bytes(TestMobis.JOINT);
         ByteBuffer.wrap(book).putInt(TestMobis.start(book, 66) + 16, 0); // "MOBI"
         assertThat(read(book).format()).isEqualTo(Format.MOBI6);
+    }
+
+    @Test
+    void aJointFileWithADamagedSecondHeaderIsRefused() {
+        byte[] book = TestMobis.bytes(TestMobis.JOINT);
+        ByteBuffer buffer = ByteBuffer.wrap(book);
+        int header = TestMobis.start(book, 66);
+        int exth = header + 16 + buffer.getInt(header + 20);
+        buffer.putInt(exth + 16, 0); // the length of the first entry
+        assertThatThrownBy(() -> read(book)).isInstanceOf(MobiContentException.class).hasMessageContaining("EXTH");
+    }
+
+    @Test
+    void aFileThatCantBeReadIsNotADamagedBook() throws IOException {
+        MobiRecords records;
+        try (RandomAccessFile file = new RandomAccessFile(TestMobis.path(TestMobis.JOINT).toFile(), "r")) {
+            records = MobiRecords.of(file);
+        }
+        // Else a failing disk would pass for a file without a KF8 half.
+        assertThatThrownBy(() -> records.record(66)).isInstanceOf(UncheckedIOException.class);
     }
 
     // ---- MOBI6 ----

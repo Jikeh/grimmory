@@ -2,6 +2,7 @@ package org.booklore.service.moonsync.position.mobi;
 
 import java.io.IOException;
 import java.io.RandomAccessFile;
+import java.io.UncheckedIOException;
 
 /**
  * The records of a Palm database, the container of every MOBI file. The second half of a joint MOBI6+KF8 file counts its
@@ -39,15 +40,21 @@ record MobiRecords(RandomAccessFile file, long[] starts, int first) {
         return new MobiRecords(file, starts, record);
     }
 
+    boolean has(long index) {
+        return index >= 0 && first + index < starts.length - 1;
+    }
+
+    /** @throws UncheckedIOException when the file can't be read */
     byte[] record(long index) {
-        long record = first + index;
-        if (index < 0 || record >= starts.length - 1) {
+        if (!has(index)) {
             throw new MobiContentException("no record " + index);
         }
+        long record = first + index;
         try {
             return read(file, starts[(int) record], starts[(int) record + 1]);
         } catch (IOException e) {
-            throw new MobiContentException("can't read record " + index, e);
+            // Not a damaged book: nothing may be concluded from it, such as that a half of the book can't be read.
+            throw new UncheckedIOException(e);
         }
     }
 

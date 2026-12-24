@@ -6,18 +6,21 @@ import org.jspecify.annotations.Nullable;
  * What record 0 of a book, or of the KF8 half of a joint file, says about how to decode the text.
  *
  * @param isProtected   whether the text is encrypted
- * @param compression   1 none, 2 PalmDOC, 17480 Huffman
+ * @param compression   {@link #NOT_COMPRESSED}, {@link #PALM_DOC} or {@link #HUFF_CDIC}
  * @param textRecords   how many records of text follow
  * @param encoding      the text's code page
- * @param version       8 or more is KF8
  * @param huffman       the records with the Huffman tables
  * @param trailingFlags what is appended to each text record ({@link MobiTextRecords})
  * @param kf8Record     in a joint file's first half, where the KF8 half starts; else {@code null}
  * @param hasExth       whether there are extended headers
  * @param kf8           what only a KF8 header has, else {@code null}
  */
-record MobiHeader(boolean isProtected, int compression, int textRecords, long encoding, long version, Huffman huffman,
+record MobiHeader(boolean isProtected, int compression, int textRecords, long encoding, Huffman huffman,
                   long trailingFlags, @Nullable Integer kf8Record, boolean hasExth, @Nullable Kf8 kf8) {
+
+    static final int NOT_COMPRESSED = 1;
+    static final int PALM_DOC = 2;
+    static final int HUFF_CDIC = 17480;
 
     private static final int KF8_VERSION = 8;
     private static final int EXTH_FLAG = 0x40;
@@ -31,14 +34,18 @@ record MobiHeader(boolean isProtected, int compression, int textRecords, long en
     record Kf8(long flows, long fragments, long skeletons) {
     }
 
+    static boolean isHeader(byte[] record) {
+        return MobiBytes.hasMagic(record, 16, "MOBI");
+    }
+
     static MobiHeader of(byte[] record) {
-        if (!MobiBytes.hasMagic(record, 16, "MOBI")) {
+        if (!isHeader(record)) {
             throw new MobiContentException("no MOBI header");
         }
         long version = MobiBytes.uint32(record, 36);
         boolean hasExth = (MobiBytes.uint32(record, 128) & EXTH_FLAG) != 0;
         return new MobiHeader(MobiBytes.uint16(record, 12) != 0,
-                MobiBytes.uint16(record, 0), MobiBytes.uint16(record, 8), MobiBytes.uint32(record, 28), version,
+                MobiBytes.uint16(record, 0), MobiBytes.uint16(record, 8), MobiBytes.uint32(record, 28),
                 new Huffman(MobiBytes.uint32(record, 112), MobiBytes.uint32(record, 116)), MobiBytes.uint32(record, 240),
                 hasExth ? kf8Record(record, 16 + MobiBytes.size(record, 20)) : null, hasExth,
                 version < KF8_VERSION ? null

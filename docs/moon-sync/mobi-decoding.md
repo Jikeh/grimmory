@@ -34,9 +34,9 @@ differ, often by the whole chapter list: in 6 of 8 others, libmobi finds only a 
 
 - **Moon+'s side.** Moon+ has libmobi unpack the book into HTML files and an NCX, and goes on as with an EPUB. With those
   files, the EPUB code (`MoonChapterAssembly`, `MoonChapterText`) gives the phone's offsets without any change
-  (`MoonMobiDeviceTest`, on libmobi's output for Alice AZW and on the decoder's sections of both Alices). So Moon+'s position needs a port of the parts of libmobi
-  that write the HTML and the NCX, not new offset rules. `mobitool -e <book>` (Debian package `libmobi-tools`) writes the
-  same files as an EPUB, to compare the port with.
+  (`MoonMobiDeviceTest`, on libmobi's output for Alice AZW and on the decoder's sections of both Alices). So Moon+'s
+  position needs a port of the parts of libmobi that write the HTML and the NCX, not new offset rules.
+  `mobitool -e <book>` (Debian package `libmobi-tools`) writes the same files as an EPUB, to compare the port with.
 - **From one side to the other.** In a KF8 book, libmobi's file *i* is the reader's *i*-th section that isn't skipped. In a
   MOBI6 book, libmobi has one file, whose text is that of all sections one after the other. The decoder's sections, put in
   the place of libmobi's files, give the phone's offsets too, if a picture in MOBI6 gets an address as from libmobi (`src`
@@ -55,7 +55,8 @@ None of the 53 books has any of these. For the first five, `MobiBook.isExact(sec
 section should count as unresolvable.
 
 - **A KF8 file that isn't well-formed XML.** Once the reader has opened one, it takes everything it opens later as HTML
-  as well, so the tree of the other sections depends on what was opened before.
+  as well, so the tree of the other sections depends on what was opened before. Those that are the same either way stay
+  exact, up to 20,000 tags: larger ones aren't compared.
 - **A section that says it is in another encoding than UTF-8**, in its XML declaration or in a `<meta>`, and isn't all
   ASCII. The reader passes it on in UTF-8, and the browser reads it in the encoding it names. EPUB files have the same
   problem, and `ReaderText.exact` now says so for them as well.
@@ -64,7 +65,7 @@ section should count as unresolvable.
 - **`<noscript>` in a section read as HTML.** The reader's frame allows scripts, so its browser takes the content as
   text, and Java takes it as elements. This also goes for EPUB files read as HTML.
 - **A section the reader can't open**, because it refers to a picture or another part that the file doesn't have. Java decodes
-  it, but there is no place in it to go to.
+  it and calls it exact, but there is no place in it to go to: ticket 08 has to look for such references.
 - **Books with DRM** are refused (`MobiContentException`). Grimmory's reader doesn't notice the encryption and shows
   gibberish.
 - **Books made to exhaust memory or time** mostly are refused too: more than 32 MB of text, 500,000 tags in a section, more
@@ -74,7 +75,8 @@ section should count as unresolvable.
   the first damaged part.
 - **Huffman compression and Windows-1252** are only covered by a synthetic book (`edge-cases-mobi6.mobi`): no real one
   was at hand.
-- **A joint file whose KF8 header can't be read.** Grimmory's reader, and Java, fall back to the MOBI6 half; what Moon+ does
-  then is unknown. Damage further on in the KF8 half makes the book unreadable in both.
+- **A joint file without a header where its KF8 half should start.** Grimmory's reader, and Java, fall back to the MOBI6
+  half; what Moon+ does then is unknown. If the header is there but damaged, Java refuses the book, while the reader may
+  open either half.
 
 Reading a book takes 20 to 250 ms, up to 0.8 s for the largest (Shakespeare's complete works, 5.7 MB).

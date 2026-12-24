@@ -5,6 +5,7 @@ import org.jspecify.annotations.Nullable;
 
 import java.io.IOException;
 import java.io.RandomAccessFile;
+import java.io.UncheckedIOException;
 import java.nio.file.Path;
 import java.util.List;
 
@@ -48,18 +49,21 @@ public final class MobiBook {
                 throw new MobiContentException("the second half of the book isn't KF8");
             }
             return of(records.from(second), kf8);
-        } catch (IOException | ArithmeticException e) {
+        } catch (IOException | UncheckedIOException | ArithmeticException e) {
             throw new MobiContentException("can't read " + path.getFileName(), e);
         }
     }
 
-    /** The reader falls back to the first half when the second one's header can't be read. */
+    /**
+     * The reader falls back to the first half when the second one's header can't be read. That is certain where there is
+     * no header. With a damaged one, it depends on what the reader looks at, and the book is refused.
+     */
     private static @Nullable MobiHeader kf8Half(MobiRecords records, int record) {
-        try {
-            return MobiHeader.of(records.record(record));
-        } catch (MobiContentException e) {
+        if (!records.has(record)) {
             return null;
         }
+        byte[] header = records.record(record);
+        return MobiHeader.isHeader(header) ? MobiHeader.of(header) : null;
     }
 
     private static MobiBook of(MobiRecords records, MobiHeader header) {
@@ -90,7 +94,7 @@ public final class MobiBook {
      * <ul>
      *   <li>in a book with a KF8 file that isn't well-formed: once the reader has opened that one, it takes all it opens
      *       later as HTML too, and nobody knows what it opened before. Only sections that are the same in both ways are
-     *       exact;</li>
+     *       exact, and not too large to find out;</li>
      *   <li>where the browser has other text than what is written ({@link ReaderText#exact}): a section that says it is in
      *       another encoding than UTF-8, an XHTML name for a character that the browser doesn't know, or a
      *       {@code <noscript>} in HTML;</li>
@@ -112,6 +116,6 @@ public final class MobiBook {
     /** The text of a drawing is put into the section, and is then in the encoding that the section says as well. */
     private static boolean isExact(MobiSection section, @Nullable String mediaType) {
         ReaderText text = ReaderText.of(section.html(), mediaType);
-        return text.exact() && (section.drawings().isEmpty() || !text.saysOtherEncoding(section.html()));
+        return text.exact() && (section.drawings().isEmpty() || !text.saysOtherEncoding());
     }
 }
