@@ -17,7 +17,7 @@ The decoder is `org.booklore.service.moonsync.position.mobi`: `MobiBook.read(pat
 | the reader's own CFIs in Chromium: every text of every section that is exact (`MobiReaderCaptureTest`) | the same | no difference; all sections of real books are exact |
 | the files libmobi, Moon+'s MOBI library, makes of the book: HTML, stylesheets, table of contents (`LibmobiFilesTest`) | the same | the same bytes, except the names of fonts in stylesheets |
 | readsync: which section and text each chapter of a MOBI6 book starts at (harness, `mobi6-chapters`) | the same; readsync resolves 23 of them | the same sections; the same text wherever the reader has an anchor at the chapter's start. Numbers and places that readsync is known to have wrong aren't compared (the harness's README) |
-| Moon+ positions all over the book as CFIs and back (`MobiRoundTripTest`) | the 53 local ones and the valid edge cases, 19,160 positions | 95% are exact, and each of these leads to its text and back to the same position, or with only blanks, pictures and Moon+'s own lines in between; the others, mostly behind tables that Moon+ pads, have a CFI that says it isn't exact |
+| Moon+ positions all over the book as CFIs and back (`MobiRoundTripTest`) | the 53 local ones and the valid edge cases, 19,160 positions | 95% are exact, and each of these leads to its text and back to the same position, or with only blanks, pictures and Moon+'s own lines in between; the others, mostly behind tables that Moon+ pads, have a CFI that says it isn't exact. In the real books, the only positions without a CFI have no more text after them, or are in a chapter that is just the title Moon+ gives it |
 | Moon+ on the phone: `alice-azw.json` and `alice-mobi.json` | both Alices | every probe, whose text was captured, is exactly at its offset, and so are the starts of chapters. Every position, these included, becomes a CFI and comes back (`MoonMobiDeviceTest`, `MoonCfiConverterDeviceTest`); the text at the other `.po` positions wasn't captured |
 
 The local books are 21 conversions by Calibre (7 EPUBs as MOBI6, KF8 and joint), 28 of Project Gutenberg's own files (14
@@ -95,6 +95,10 @@ None of the 53 books has any of these. A position is unresolvable in a section w
 - **A dictionary.** libmobi adds to its text; the book is refused.
 - **A page break written with blanks** (`< PageBreak >`): Moon+ shows it as text, the reader takes it out. A position on it is
   unresolvable, one behind it isn't.
+- **Contents with characters that XML doesn't allow** (control characters in a label, or an id cut in the middle of a
+  character). libmobi writes them all the same. Whether Android's XML parser takes them isn't known, and Moon+ numbers the
+  chapters by the files if not, so no position in the book converts.
+- **A reference to half of a character pair** (`&#xD800;`): the paragraph it is in is unresolvable.
 - **Books with DRM** are refused (`MobiContentException`). Grimmory's reader doesn't notice the encryption and shows
   gibberish.
 - **Books made to exhaust memory or time** mostly are refused too: more than 32 MB of text, 500,000 tags in a section, 100,000

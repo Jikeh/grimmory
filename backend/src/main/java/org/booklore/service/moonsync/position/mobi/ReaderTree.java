@@ -56,7 +56,7 @@ final class ReaderTree {
         if (isKept(asHtml, drawings)) {
             return document;
         }
-        String written = written(document, _ -> { });
+        String written = written(document);
         return asHtml ? MoonHtml.parse(written) : ReaderText.of(written, ReaderText.XHTML).text().document();
     }
 
@@ -164,9 +164,9 @@ final class ReaderTree {
     }
 
     /** The document as a browser's {@code XMLSerializer} writes it, without the namespaces, which HTML has no use for. */
-    private static String written(Document document, Consumer<TextNode> beforeText) {
+    private static String written(Document document) {
         StringBuilder out = new StringBuilder();
-        write(document, out, beforeText);
+        write(document, out, _ -> { });
         return out.toString();
     }
 

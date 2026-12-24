@@ -152,14 +152,15 @@ final class LibmobiMarkup {
         List<Edit> links = new ArrayList<>();
         for (Found link = kf8Link(html, 0, stylesheet, KINDLE); link != null; link = kf8Link(html, link.start(), stylesheet, KINDLE)) {
             String address = address(link.value(), targets);
-            if (address == null) {
+            String quoted = address == null ? null : written("\"" + address + "\"");
+            if (quoted == null) {
                 continue;
             }
             if (!links.isEmpty() && link.start() < links.getLast().to()) {
                 throw new MobiContentException("a link that overlaps the one before it");
             }
             boolean url = link.start() > 0 && html.charAt(link.start() - 1) == '(';
-            links.add(new Edit(link.start(), link.end(), url ? address : "\"" + address + "\""));
+            links.add(new Edit(link.start(), link.end(), url ? quoted.substring(1, quoted.length() - 1) : quoted));
         }
         return text.with(links);
     }
@@ -193,7 +194,17 @@ final class LibmobiMarkup {
                 address = resource == null ? null : targets.resource(resource - 1);
             }
         }
-        return address == null || address.length() + 2 > MAX_VALUE ? null : address;
+        return address;
+    }
+
+    /**
+     * What {@code snprintf} makes of an address: libmobi has room for {@value #MAX_VALUE} characters, but takes one more for all
+     * of it, which is cut off.
+     *
+     * @return {@code null} for a longer one, which it doesn't write
+     */
+    static @Nullable String written(String address) {
+        return address.length() > MAX_VALUE + 1 ? null : address.substring(0, Math.min(MAX_VALUE, address.length()));
     }
 
     /** {@code mobi_find_attrvalue}: the next value with {@code needle} in it, with its quotes. */

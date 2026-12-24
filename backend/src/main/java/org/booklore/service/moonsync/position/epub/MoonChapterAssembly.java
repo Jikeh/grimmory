@@ -44,7 +44,8 @@ import java.util.stream.Stream;
  *       becomes its title ({@code ifContentEmpty}). With an untrusted NCX Moon+ takes the
  *       titles from elsewhere (a contents page, the file's {@code <title>}, the book's name); they aren't known here, so
  *       such a chapter keeps its HTML. It has no text, so no position depends on it.</li>
- *   <li>Untrusted NCX ({@link EpubPackage#ncxTrusted()} false): chapter <i>n</i> is spine file <i>n</i>.</li>
+ *   <li>Untrusted NCX ({@link EpubPackage#ncxTrusted()} false): chapter <i>n</i> is spine file <i>n</i>, and the only chapter
+ *       of a book is split at its links ({@code trySplitChapters}).</li>
  * </ul>
  * Each spine file contributes its {@code <body>} content ({@code T.getHtmlBody}).
  *
@@ -440,7 +441,11 @@ public final class MoonChapterAssembly {
             return "the NCX has a shape Moon+ reads differently (a navPoint outside navMap/navPoint, several contents, "
                     + "a content with other attributes but no src, or a %23 in a src)";
         }
-        if (epub.isMobi() || epub.ncxTrusted()) {
+        if (epub.isMobi()) {
+            return epub.navPoints().isEmpty() && epub.moonNcxNavPoints() > 0
+                    ? "the table of contents isn't XML here; Moon+ may read it (Android's parser differs)" : null;
+        }
+        if (epub.ncxTrusted()) {
             return null;
         }
         if (epub.moonNcxNavPoints() > 1) {

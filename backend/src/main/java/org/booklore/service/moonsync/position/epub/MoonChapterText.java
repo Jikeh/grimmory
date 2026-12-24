@@ -22,6 +22,8 @@ import java.util.stream.IntStream;
  * there, through the assembly's {@link MappedHtml.Piece}s, to the same text in the spine file it was copied from
  * ({@link WrittenText}). Text Moon+ inserted itself (an empty chapter's title) maps to no file.
  *
+ * <p>"Spine file" here is a section of Grimmory's reader ({@link SyncedBook}): in an EPUB the two are the same.
+ *
  * <p>Not thread-safe: chunks are rendered and mapped on first use.
  */
 public final class MoonChapterText {

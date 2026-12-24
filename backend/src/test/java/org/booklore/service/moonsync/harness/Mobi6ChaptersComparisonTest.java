@@ -1,10 +1,14 @@
 package org.booklore.service.moonsync.harness;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
+import java.io.IOException;
 import java.net.URISyntaxException;
+import java.nio.ByteBuffer;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Objects;
 
@@ -53,6 +57,18 @@ class Mobi6ChaptersComparisonTest {
         assertThat(COMPARISON.exemption(input("edge-cases-mobi6.mobi"), resolved, invalid)).isPresent();
         assertThat(COMPARISON.exemption(input("edge-cases-mobi6.mobi"), JSON.readTree("{\"error\": \"\"}"), invalid)).isEmpty();
         assertThat(COMPARISON.exemption(input("alice-azw.azw"), resolved, run("alice-azw.azw"))).isEmpty();
+    }
+
+    @Test
+    void aBookRefusedForAnotherReasonIsADifference(@TempDir Path folder) throws IOException {
+        byte[] book = Files.readAllBytes(input("edge-cases-mobi6-valid.mobi").path());
+        ByteBuffer buffer = ByteBuffer.wrap(book);
+        buffer.putInt(buffer.getInt(78) + 40, 1); // the index of a dictionary's words
+        Path dictionary = Files.write(folder.resolve("dictionary.mobi"), book);
+        HarnessInput input = new HarnessInput(JSON.createObjectNode().put("file", "corpus/dictionary.mobi"), _ -> dictionary);
+        JsonNode refused = COMPARISON.run(input);
+        assertThat(refused.get(JsonDiff.ERROR).asString()).contains("dictionary");
+        assertThat(COMPARISON.exemption(input, JSON.readTree("{\"order\": [0], \"chapters\": []}"), refused)).isEmpty();
     }
 
     @Test

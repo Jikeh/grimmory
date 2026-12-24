@@ -2,6 +2,7 @@ package org.booklore.service.moonsync.position.mobi;
 
 import org.jspecify.annotations.Nullable;
 
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.function.Function;
@@ -41,6 +42,7 @@ final class LibmobiContents {
     /**
      * @param index where the book's index of its contents is; without one, or without labels, the table is empty
      * @param kf8   where places in a KF8 book are; {@code null} for MOBI6
+     * @return UTF-8, one character for each byte, unless the ids in the book are in another encoding: libmobi writes them as they are
      * @throws MobiContentException when libmobi can't write it, and Moon+ can't open the book
      */
     static String xml(MobiRecords records, @Nullable Long index, LibmobiMarkup.@Nullable Kf8Targets kf8) {
@@ -49,7 +51,7 @@ final class LibmobiContents {
         if (labels != null) {
             Function<MobiIndex.Entry, String> target = kf8 == null
                     ? entry -> "part00000.html#%010d".formatted(entry.value(FILEPOS, 0))
-                    : entry -> kf8.place(entry.value(KF8_PLACE, 0), entry.value(KF8_PLACE, 1));
+                    : entry -> target(kf8.place(entry.value(KF8_PLACE, 0), entry.value(KF8_PLACE, 1)));
             List<MobiIndex.Entry> all = MobiIndex.read(records, index);
             for (MobiIndex.Entry entry : all) {
                 for (int relative : List.of(PARENT, FIRST_CHILD, LAST_CHILD)) {
@@ -58,7 +60,7 @@ final class LibmobiContents {
                         throw new MobiContentException("the table of contents refers to entry " + number + ", which doesn't exist");
                     }
                 }
-                entries.add(new Entry(labels.at(entry.value(LABEL, 0)), target.apply(entry), entry.value(LEVEL, 0),
+                entries.add(new Entry(bytes(labels.at(entry.value(LABEL, 0))), target.apply(entry), entry.value(LEVEL, 0),
                         entry.optional(FIRST_CHILD), entry.optional(LAST_CHILD)));
             }
             if (entries.isEmpty()) {
@@ -66,6 +68,16 @@ final class LibmobiContents {
             }
         }
         return new LibmobiContents(entries).write();
+    }
+
+    /** The address of a place as it fits: one byte too many is cut off, and with more the id is left out. */
+    static String target(String address) {
+        String written = LibmobiMarkup.written(address);
+        return written == null ? address.substring(0, address.indexOf('#')) : written;
+    }
+
+    private static String bytes(String text) {
+        return new String(text.getBytes(StandardCharsets.UTF_8), StandardCharsets.ISO_8859_1);
     }
 
     private String write() {

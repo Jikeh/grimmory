@@ -50,6 +50,7 @@ public final class SyncedMobi implements SyncedBook {
     private final EpubPackage moonFiles;
     private final List<EditedBytes> moonHtml;
     private final List<Place> places;
+    private final List<Part> parts;
     /** Of a MOBI6 book, whose sections are all in it. */
     private final @Nullable String onlyFile;
     private final Map<Integer, Boolean> hasPlaces = new HashMap<>();
@@ -63,6 +64,7 @@ public final class SyncedMobi implements SyncedBook {
         this.onlyFile = reader.format() == MobiBook.Format.MOBI6 ? moonFiles.spineContent(0) : null;
         this.places = onlyFile == null ? reader.sections().stream().map(section -> new Place(section.index(), 0, Part.whole(section.index()))).toList()
                 : placesIn(onlyFile);
+        this.parts = places.stream().map(Place::part).toList();
     }
 
     /**
@@ -101,7 +103,7 @@ public final class SyncedMobi implements SyncedBook {
 
     @Override
     public List<Part> partsOf(int file) {
-        return onlyFile == null ? List.of(places.get(file).part()) : places.stream().map(Place::part).toList();
+        return onlyFile == null ? List.of(parts.get(file)) : parts;
     }
 
     @Override
@@ -144,7 +146,7 @@ public final class SyncedMobi implements SyncedBook {
         List<Shared> shared = shared(section, place, moon, inReader);
         ReaderTree.Traced traced = ReaderTree.traced(section.html(), !section.xml(), section.drawings());
         List<MoonHtml.TextRun> runs = traced.runs().stream().flatMap(run -> inMoon(run, inReader, shared).stream()).toList();
-        return Optional.of(new Section(traced.text(), new WrittenText(moon, runs), true));
+        return Optional.of(new Section(traced.text(), new WrittenText(moon, runs), hasPlaces(number)));
     }
 
     /** What of a section's HTML is from the same bytes of the book as some of Moon+'s. */

@@ -86,15 +86,33 @@ public final class MappedHtml {
                 out.pieces.add(piece);
                 continue;
             }
-            for (SyncedBook.Part part : partsOfFile.apply(piece.spineIndex())) {
+            List<SyncedBook.Part> parts = partsOfFile.apply(piece.spineIndex());
+            int pieceEnd = piece.sourceStart() + piece.length();
+            for (int i = firstAfter(parts, piece.sourceStart()); i < parts.size() && parts.get(i).start() < pieceEnd; i++) {
+                SyncedBook.Part part = parts.get(i);
                 int start = Math.max(piece.sourceStart(), part.start());
-                int end = Math.min(piece.sourceStart() + piece.length(), part.end());
+                int end = Math.min(pieceEnd, part.end());
                 if (start < end) {
                     out.pieces.add(new Piece(piece.at() + start - piece.sourceStart(), end - start, part.section(), start - part.start()));
                 }
             }
         }
         return out;
+    }
+
+    /** The first part that ends after a place: a book made for it has 100,000 parts and as many pieces. */
+    private static int firstAfter(List<SyncedBook.Part> parts, int place) {
+        int low = 0;
+        int high = parts.size();
+        while (low < high) {
+            int middle = (low + high) >>> 1;
+            if (parts.get(middle).end() <= place) {
+                low = middle + 1;
+            } else {
+                high = middle;
+            }
+        }
+        return low;
     }
 
     private void copyRange(MappedHtml out, int from, int to) {

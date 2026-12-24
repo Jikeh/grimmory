@@ -1,5 +1,7 @@
 package org.booklore.service.moonsync.position.mobi;
 
+import org.booklore.service.moonsync.position.epub.MoonCfiConverter;
+import org.booklore.service.moonsync.position.epub.MoonRenderMode;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.api.io.TempDir;
@@ -128,6 +130,13 @@ class MobiLimitsTest {
         assertThat(read(TestMobis.ofText("<body><p>x</p>" + "</body><p>y</p>".repeat(200))).sections()).isNotEmpty();
         assertThatThrownBy(() -> read(TestMobis.ofText("<body><p>x</p>" + "</body><p>y</p>".repeat(100_000))))
                 .isInstanceOf(MobiContentException.class).hasMessageContaining("too many ends");
+    }
+
+    @Test
+    void aPositionInAChapterOfManySectionsIsFoundInOneGo() {
+        byte[] book = TestMobis.ofText("<p>x</p><mbp:pagebreak/>".repeat(60_000));
+        MoonCfiConverter converter = new MoonCfiConverter(SyncedMobi.read(TestMobis.write(folder, book)), MoonRenderMode.DEFAULT);
+        assertThat(converter.toCfi(0, 0, 0)).map(MoonCfiConverter.ReaderPosition::cfi).contains("epubcfi(/6/2!/4/2/1:0)");
     }
 
     @Test

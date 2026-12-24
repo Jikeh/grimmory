@@ -55,7 +55,7 @@ final class LibmobiFiles implements BookFiles {
         }
         // Drawings stay in the book's encoding.
         flows.forEach((name, flow) -> written.put(name, name.endsWith(".css") ? utf8(flow, encoding) : flow.toBytes()));
-        written.put(CONTENTS, contents.getBytes(StandardCharsets.UTF_8));
+        written.put(CONTENTS, contents.getBytes(StandardCharsets.ISO_8859_1));
         written.put(PACKAGE, packageDocument(html.size()).getBytes(StandardCharsets.UTF_8));
         this.resources = new HashMap<>();
         resourceNames.forEach((number, name) -> resources.put(name, new Resource(source.file().start(firstResource + number),

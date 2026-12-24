@@ -161,6 +161,22 @@ class SyncedMobiTest {
     }
 
     @Test
+    void theContentsNameAnIdInAnyScript() {
+        byte[] book = replaced(validKf8(), "id=\"open\"", "id=\"op\u00C3\u00A0\""); // UTF-8
+        assertThat(read(book).book().moonFiles().navPoints().orElseThrow().get(1).fragment()).isEqualTo("op\u00E0");
+    }
+
+    /** What Android's XML parser makes of such contents isn't known: Moon+ numbers the chapters by them, or by the files. */
+    @Test
+    void aBookWhoseContentsArentXmlHasNoPositions() {
+        assertThat(read(validKf8()).assembly().unsupportedReason()).isEmpty();
+        Read book = read(replaced(validKf8(), "\u0088Drawings", "\u0088Dra\u0001ings"));
+        assertThat(book.assembly().unsupportedReason()).isPresent();
+        assertThat(book.converter().toCfi(0, 0, 0)).isEmpty();
+        assertThat(book.converter().toMoon("epubcfi(/6/2!/4/4/1:0)")).isEmpty();
+    }
+
+    @Test
     void aSectionTheReaderCantShowHasNoPlaces() {
         assertThat(read(validKf8()).book().hasPlaces(0)).isTrue();
         assertThat(read(validKf8()).book().hasPlaces(4)).as("without content").isFalse();
@@ -215,7 +231,7 @@ class SyncedMobiTest {
 
     @Test
     void theShareOfTheBookBeforeAPlaceIsCountedInBytes() {
-        // Sections of 10 and 30 bytes, the page break included.
+        // Sections of 10 and 31 bytes, the second with the page break.
         Read book = read(TestMobis.ofText("<p>One</p><mbp:pagebreak/><p>12345678</p>"));
         assertThat(book.converter().fraction("epubcfi(/6/2!/4/2/1:0)")).hasValue(0);
         assertThat(book.converter().fraction("epubcfi(/6/4!/4/2/1:0)")).hasValue(10.0 / 41);
@@ -224,8 +240,9 @@ class SyncedMobiTest {
 
     // ---- readsync's tests (test_moon_mobi_util.py, mobi_cfi.test.js) on its fixture ----
     // Not here, as there is nothing like it: a .po without a chapter (a PDF's), and a negative length for the CFI to cover
-    // (readsync's charSpan). A KF8 book, and a book without contents, are unresolvable in readsync; here they are resolved, as
-    // the tests above show. A file that is no MOBI book is above, too.
+    // (readsync's charSpan). A range from the anchor at 70819 on isn't made here either; one is read below. A KF8 book, and a
+    // book without contents, are unresolvable in readsync; here they are resolved, as the tests above show. A file that is no
+    // MOBI book is above, too.
 
     private static Read hitchhikersGuide() {
         String fixtures = System.getenv("MOON_READSYNC_FIXTURES");

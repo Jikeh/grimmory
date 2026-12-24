@@ -3,6 +3,7 @@ package org.booklore.service.moonsync.harness;
 import org.booklore.service.moonsync.position.epub.ChapterCfi;
 import org.booklore.service.moonsync.position.epub.ChapterText;
 import org.booklore.service.moonsync.position.epub.EpubCfi;
+import org.booklore.service.moonsync.position.epub.EpubContentException;
 import org.booklore.service.moonsync.position.epub.MoonCfiConverter;
 import org.booklore.service.moonsync.position.epub.MoonChapterAssembly;
 import org.booklore.service.moonsync.position.epub.MoonRenderMode;
@@ -15,6 +16,7 @@ import tools.jackson.databind.node.ArrayNode;
 import tools.jackson.databind.node.JsonNodeFactory;
 import tools.jackson.databind.node.ObjectNode;
 
+import java.nio.charset.CharacterCodingException;
 import java.util.List;
 import java.util.Map;
 import java.util.NavigableMap;
@@ -50,7 +52,7 @@ final class Mobi6ChaptersComparison implements HarnessComparison {
             try {
                 book = SyncedMobi.read(input.path());
             } catch (MobiContentException e) {
-                return out.put(JsonDiff.ERROR, INVALID);
+                return out.put(JsonDiff.ERROR, hasInvalidBytes(e) ? INVALID : e.getMessage());
             }
             List<NavPoint> navPoints = book.moonFiles().navPoints().orElse(List.of());
             if (navPoints.isEmpty()) {
@@ -61,6 +63,11 @@ final class Mobi6ChaptersComparison implements HarnessComparison {
             return out.put(JsonDiff.ERROR, e.getMessage());
         }
         return out;
+    }
+
+    /** Whether that is why a book is refused, and nothing else. */
+    private static boolean hasInvalidBytes(MobiContentException e) {
+        return e.getCause() instanceof EpubContentException unread && unread.getCause() instanceof CharacterCodingException;
     }
 
     private static void chapters(ObjectNode out, SyncedMobi book, List<NavPoint> navPoints) {

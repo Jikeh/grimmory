@@ -15,6 +15,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.function.Function;
+import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 import java.util.stream.Stream;
@@ -24,8 +25,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 /**
  * Moon+ positions all over MOBI books, as CFIs and back. The CFI leads to the text Moon+ has there, and comes back to the
  * same position, or to another one with nothing but blanks, pictures and Moon+'s own lines in between: a CFI starts at a
- * character that Grimmory's reader shows. Only a position without any text of the book has no CFI. A position whose CFI isn't
- * exact, as behind a table that Moon+ pads, only has to have one.
+ * character that Grimmory's reader shows. A position whose CFI isn't exact, as behind a table that Moon+ pads, only has to
+ * have one. No CFI has only one with no more text after it, or in a chapter that is nothing but the title Moon+ gives it; which
+ * these are is told by Moon+'s text and HTML alone, not by where they lead.
  *
  * <p>Books that aren't committed run when {@code MOON_READER_CAPTURES} names a folder with them.
  */
@@ -40,8 +42,13 @@ class MobiRoundTripTest {
     private static final int READ = 1000;
     /** Text that a stylesheet hides can come first where the position is on a blank before it. */
     private static final int HIDDEN = 40;
+    /** {@code ifContentEmpty}, and a chapter whose id isn't found ({@link MoonChapterAssembly}). */
+    private static final Pattern ONLY_TITLE = Pattern.compile("(<center>)?<h2>[^<]*</h2>(</center>)?");
 
-    private record Result(int positions, int inexact, List<String> problems) {
+    /** In the edge cases' section that says it is in Windows-1252 ({@code docs/moon-sync/mobi-decoding.md}, "Known gaps"). */
+    private static final Map<String, Integer> WITHOUT_CFI = Map.of("edge-cases-mobi6-valid.mobi", 2);
+
+    private record Result(int positions, int inexact, List<MoonPoint> withoutCfi, List<String> problems) {
     }
 
     @TestFactory
@@ -59,6 +66,7 @@ class MobiRoundTripTest {
         return books.stream().map(book -> DynamicTest.dynamicTest(book.getFileName().toString(), () -> {
             Result result = results.get(book);
             assertThat(result.problems()).as("%d positions", result.positions()).isEmpty();
+            assertThat(result.withoutCfi()).hasSize(WITHOUT_CFI.getOrDefault(book.getFileName().toString(), 0));
             assertThat(result.positions()).isGreaterThan(result.inexact());
         }));
     }
@@ -75,6 +83,7 @@ class MobiRoundTripTest {
         private final List<String> problems = new ArrayList<>();
         private int positions;
         private int inexact;
+        private final List<MoonPoint> withoutCfi = new ArrayList<>();
 
         Trip(SyncedMobi book) {
             this.book = book;
@@ -85,13 +94,14 @@ class MobiRoundTripTest {
             MoonChapterAssembly assembly = MoonChapterAssembly.of((SyncedBook) book);
             int chapters = (int) IntStream.iterate(0, i -> assembly.chapter(i).isPresent(), i -> i + 1).count();
             for (int number = 0; number < chapters; number += Math.max(1, chapters / CHAPTERS)) {
-                check(number, MoonChapterText.of(assembly.chapter(number).orElseThrow(), book.moonFiles(), MoonRenderMode.DEFAULT,
+                MoonChapterAssembly.ChapterHtml html = assembly.chapter(number).orElseThrow();
+                check(number, ONLY_TITLE.matcher(html.html()).matches(), MoonChapterText.of(html, book.moonFiles(), MoonRenderMode.DEFAULT,
                         section -> section(section).written()));
             }
-            return new Result(positions, inexact, problems);
+            return new Result(positions, inexact, withoutCfi, problems);
         }
 
-        private void check(int number, MoonChapterText chapter) {
+        private void check(int number, boolean onlyTitle, MoonChapterText chapter) {
             for (int split = 0; split < chapter.chunkCount(); split += Math.max(1, chapter.chunkCount() / CHUNKS)) {
                 String text = chapter.rendered(split).text();
                 // Moon+ ends each chunk but the last with its number.
@@ -99,7 +109,12 @@ class MobiRoundTripTest {
                 for (int offset = 0; offset < shown.length(); offset += Math.max(1, shown.length() / POSITIONS)) {
                     positions++;
                     MoonPoint point = new MoonPoint(number, split, offset, true);
-                    String problem = problemWith(chapter, point, shown);
+                    ReaderPosition reader = converter.toCfi(number, split, offset).orElse(null);
+                    boolean hasText = !onlyTitle && (split < chapter.chunkCount() - 1 || !visible(shown.substring(offset)).isEmpty());
+                    if (reader == null && hasText) {
+                        withoutCfi.add(point);
+                    }
+                    String problem = reader == null ? null : problemWith(chapter, point, reader, shown);
                     if (problem != null) {
                         problems.add(point + ": " + problem);
                     }
@@ -107,13 +122,7 @@ class MobiRoundTripTest {
             }
         }
 
-        private @Nullable String problemWith(MoonChapterText chapter, MoonPoint point, String shown) {
-            ReaderPosition reader = converter.toCfi(point.chapter(), point.split(), point.offset()).orElse(null);
-            if (reader == null) {
-                boolean hasText = chapter.toSpine(point.split(), point.offset())
-                        .filter(place -> book.hasPlaces(place.spineIndex()) && !visible(textFrom(place.spineIndex(), 0)).isEmpty()).isPresent();
-                return hasText ? "unresolvable" : null;
-            }
+        private @Nullable String problemWith(MoonChapterText chapter, MoonPoint point, ReaderPosition reader, String shown) {
             if (!reader.exact()) {
                 inexact++;
                 return null;

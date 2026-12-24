@@ -31,7 +31,7 @@ public interface SyncedBook {
 
     EpubPackage moonFiles();
 
-    /** The parts of one of Moon+'s files, in order. */
+    /** The parts of one of Moon+'s files, in order, each starting where the one before it ends. */
     List<Part> partsOf(int file);
 
     int sectionCount();

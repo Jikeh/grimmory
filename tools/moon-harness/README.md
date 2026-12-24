@@ -139,7 +139,7 @@ device are never "fixed" to match readsync. The comparison declares them and the
   anchor, or if there is no anchor. The section is always compared.
 - **A MOBI chapter with nothing but a picture**: readsync gives the section's start, Java nothing.
 - **MOBI books with bytes that are no characters**: Java gives no positions (`docs/moon-sync/mobi-decoding.md`). Whole case
-  exempt from `mobi6-chapters`.
+  exempt from `mobi6-chapters`; a book that Java refuses for any other reason is reported.
 - **MOBI books that Java refuses** (`docs/moon-sync/mobi-decoding.md`, "Known gaps": DRM, a KF8 text of the
   wrong length, books made to exhaust memory): the reader's decoder gives something for them. Not exempt, as no
   book at hand is one: it would be reported.
