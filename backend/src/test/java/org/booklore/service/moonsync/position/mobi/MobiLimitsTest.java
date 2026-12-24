@@ -5,6 +5,7 @@ import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import java.io.ByteArrayOutputStream;
 import java.io.RandomAccessFile;
@@ -21,10 +22,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /** Books made to take far more memory or time than their size: they are refused, or read as quickly as others. */
-@Timeout(20)
+@Timeout(value = 20, threadMode = Timeout.ThreadMode.SEPARATE_THREAD) // a search through a text takes no notice of an interrupt
 class MobiLimitsTest {
-
-    private static final int HUFFMAN = 17480;
 
     @TempDir
     private Path folder;
@@ -66,7 +65,7 @@ class MobiLimitsTest {
 
     @Test
     void phrasesOfPhrasesAreRead() {
-        byte[] book = TestMobis.ofRecords(TestMobis.header(HUFFMAN, 1, 2), codes(2, 0), tables(),
+        byte[] book = TestMobis.ofRecords(TestMobis.header(MobiHeader.HUFF_CDIC, 1, 2), codes(2, 0), tables(),
                 dictionary("one ", "two ", new int[] {0, 1, 1}));
         assertThat(read(book).sections()).singleElement().extracting(MobiSection::html).isEqualTo("one two two one ");
     }
@@ -74,7 +73,7 @@ class MobiLimitsTest {
     @Test
     void aPhraseThatContainsItselfIsRefused() {
         for (Object[] circle : new Object[][] {{new int[] {0}}, {new int[] {2}, "x", new int[] {0}}, {new int[] {1}, new int[] {0}}}) {
-            byte[] book = TestMobis.ofRecords(TestMobis.header(HUFFMAN, 1, 2), codes(circle.length - 1), tables(), dictionary(circle));
+            byte[] book = TestMobis.ofRecords(TestMobis.header(MobiHeader.HUFF_CDIC, 1, 2), codes(circle.length - 1), tables(), dictionary(circle));
             assertThatThrownBy(() -> read(book)).isInstanceOf(MobiContentException.class).hasMessageContaining("contain each other");
         }
     }
@@ -86,7 +85,7 @@ class MobiLimitsTest {
 
     @Test
     void aRecordOfMoreThanAMegabyteIsRefused() {
-        byte[] book = TestMobis.ofRecords(TestMobis.header(HUFFMAN, 1, 2), codes(24), tables(), dictionary(doubled(25)));
+        byte[] book = TestMobis.ofRecords(TestMobis.header(MobiHeader.HUFF_CDIC, 1, 2), codes(24), tables(), dictionary(doubled(25)));
         assertThatThrownBy(() -> read(book)).isInstanceOf(MobiContentException.class).hasMessageContaining("a record of more than");
     }
 
@@ -94,7 +93,7 @@ class MobiLimitsTest {
     void smallRecordsThatTogetherMakeGigabytesAreRefused() {
         byte[][] records = new byte[3003][];
         Arrays.fill(records, codes(20));
-        records[0] = TestMobis.header(HUFFMAN, 3000, 2);
+        records[0] = TestMobis.header(MobiHeader.HUFF_CDIC, 3000, 2);
         records[3001] = tables();
         records[3002] = dictionary(doubled(21));
         assertThatThrownBy(() -> read(TestMobis.ofRecords(records))).isInstanceOf(MobiContentException.class)
@@ -110,10 +109,17 @@ class MobiLimitsTest {
 
     /** Each makes the reader's own patterns look through the whole rest of the text from every place. */
     @ParameterizedTest
-    @CsvSource({"'<pagebreak'", "'<a filepos=1 '", "'<a filepos=1 filepos=1'", "'1'", "'<'", "'< '", "'<a>filepos=1'", "'<pagebreak>'"})
+    @CsvSource({"'<pagebreak'", "'<a filepos=1 '", "'<a filepos=1 filepos=1'", "'1'", "'<'", "'< '", "'<a>filepos=1'"})
     void aTextWithoutEndsIsReadInOneGo(String repeated) {
         String text = "<p>x</p><a filepos=" + repeated.repeat(Math.min(400_000, 2_000_000 / repeated.length()));
         assertThat(read(TestMobis.ofText(text)).sections()).isNotEmpty();
+    }
+
+    @Test
+    void tooManySectionsAreRefused() {
+        assertThat(read(TestMobis.ofText("<pagebreak>".repeat(50_000))).sections()).hasSize(50_001);
+        assertThatThrownBy(() -> read(TestMobis.ofText("<pagebreak>".repeat(100_000)))).isInstanceOf(MobiContentException.class)
+                .hasMessageContaining("sections");
     }
 
     // ---- KF8 ----
@@ -200,6 +206,23 @@ class MobiLimitsTest {
     void aDamagedDrawingIsNotExactInHtmlEither() {
         MobiBook book = read(kf8(DRAWING.formatted("<broken>"), xhtml("", "<p>one<br>" + IMAGE + "</p>"), xhtml("", "<p>two</p>")));
         assertThat(book.sections()).extracting(MobiSection::xml).containsExactly(false, true);
+        assertThat(book.sections()).extracting(book::isExact).containsExactly(false, true);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+            "<!DOCTYPE svg PUBLIC \"-//W3C//DTD SVG 1.1//EN\" \"http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd\">"
+                    + "<svg xmlns=\"http://www.w3.org/2000/svg\"><image/><text>a&nbsp;b</text></svg>",
+            "<!DOCTYPE svg [<!ENTITY ns_svg \"http://www.w3.org/2000/svg\">]><svg xmlns=\"&ns_svg;\"><image/><text>Drawn</text></svg>"})
+    void aDrawingWithOtherTextInTheBrowserIsNotExact(String drawing) {
+        MobiBook book = read(kf8(drawing, xhtml("", "<p>one" + IMAGE + "</p>"), xhtml("", "<p>two</p>")));
+        assertThat(book.sections()).extracting(book::isExact).containsExactly(false, true);
+    }
+
+    @Test
+    void aDrawingThatIsAFileOfItsOwnIsNotExact() {
+        String embedded = IMAGE.replace("flow", "embed");
+        MobiBook book = read(kf8("", xhtml("", embedded), xhtml("", embedded.replace("svg+xml", "png"))));
         assertThat(book.sections()).extracting(book::isExact).containsExactly(false, true);
     }
 

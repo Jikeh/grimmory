@@ -34,6 +34,9 @@ final class Mobi6Sections {
     private static final Pattern PAGE_BREAK = Pattern.compile("<" + SPACE + "*(?:mbp:)?pagebreak", Pattern.CASE_INSENSITIVE);
     private static final Pattern LINK_TARGET = Pattern.compile("filepos=['\"]?([0-9]++)", Pattern.CASE_INSENSITIVE);
 
+    /** Of the books at hand, the one with the most has 327. */
+    private static final int MAX_SECTIONS = 100_000;
+
     /** A link's target: as written, which is its anchor's id, and the place it means. */
     private record Target(String filepos, long place) {
     }
@@ -57,6 +60,9 @@ final class Mobi6Sections {
         List<Integer> starts = new ArrayList<>(List.of(0));
         pageBreaks(bytes).forEach(pageBreak -> starts.add(pageBreak.start()));
         starts.add(text.length);
+        if (starts.size() > MAX_SECTIONS) {
+            throw new MobiContentException("the book has " + starts.size() + " sections");
+        }
         return new Mobi6Sections(text, decoder, starts.stream().mapToInt(Integer::intValue).toArray()).all(targets(bytes));
     }
 

@@ -22,10 +22,13 @@ import static org.assertj.core.api.Assumptions.assumeThat;
 /**
  * MOBI positions captured on the phone. Moon+ reads a MOBI-family book as the HTML files and the NCX that the library
  * libmobi makes of it, and everything after that is what it does with an EPUB. So here such books are made into EPUBs, in
- * which every capture must be exactly where the code for EPUBs says: by libmobi itself ({@code alice-azw.libmobi.epub}),
+ * which the captures must be exactly where the code for EPUBs says: by libmobi itself ({@code alice-azw.libmobi.epub}),
  * and with the sections {@link MobiBook} decodes.
  *
- * <p>They say nothing about which half of the joint file Moon+ reads: for this book, both give the same text.
+ * <p>Not checked is {@code po-chapter0-start}: it is open whether Moon+ adds the cover to chapter 0
+ * ({@code docs/moon-sync/mobi-decoding.md}).
+ *
+ * <p>The captures say nothing about which half of the joint file Moon+ reads: for this book, both give the same text.
  */
 class MoonMobiDeviceTest {
 

@@ -25,6 +25,7 @@ public record MobiSection(int index, String html, int size, boolean xml, Map<Str
     private static final int MAX_TAGS = 500_000;
 
     public MobiSection {
+        drawings = Map.copyOf(drawings);
         if (tags(html, drawings) > MAX_TAGS) {
             throw new MobiContentException("section " + index + " has too many tags");
         }
@@ -35,7 +36,7 @@ public record MobiSection(int index, String html, int size, boolean xml, Map<Str
     }
 
     static MobiSection xhtml(int index, String html, int size, Map<String, String> drawings) {
-        return new MobiSection(index, html, size, ReaderText.isXml(html), Map.copyOf(drawings), true);
+        return new MobiSection(index, html, size, ReaderText.isXml(html), drawings, true);
     }
 
     static MobiSection skipped(int index) {

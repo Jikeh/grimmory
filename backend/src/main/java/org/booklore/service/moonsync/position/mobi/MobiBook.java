@@ -8,6 +8,7 @@ import java.io.RandomAccessFile;
 import java.io.UncheckedIOException;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.regex.Pattern;
 
 /**
  * A MOBI-family book ({@code .mobi}, {@code .azw}, {@code .azw3}) as Grimmory's reader has it: a port of the parts of
@@ -24,6 +25,8 @@ public final class MobiBook {
 
     /** Comparing a section's two trees takes time by the square of its tags. */
     private static final int MAX_COMPARED_TAGS = 20_000;
+
+    private static final Pattern EMBEDDED_DRAWING = Pattern.compile("kindle:embed:\\w+\\?mime=image/svg\\+xml");
 
     private final Format format;
     private final List<MobiSection> sections;
@@ -98,12 +101,14 @@ public final class MobiBook {
      *   <li>where the browser has other text than what is written ({@link ReaderText#exact}): a section that says it is in
      *       another encoding than UTF-8, an XHTML name for a character that the browser doesn't know, or a
      *       {@code <noscript>} in HTML;</li>
-     *   <li>with a drawing (SVG) that isn't well-formed, of which the browser shows a part and an error message.</li>
+     *   <li>with a drawing (SVG) that isn't well-formed, of which the browser shows a part and an error message, or that has
+     *       other text there for the same reasons as a section or because it defines entities;</li>
+     *   <li>with a drawing that is a file of its own in the book ({@code kindle:embed}), which isn't read here.</li>
      * </ul>
      * None of the real books the decoder was compared on has such a section ({@code docs/moon-sync/mobi-decoding.md}).
      */
     public boolean isExact(MobiSection section) {
-        if (!section.drawings().values().stream().allMatch(ReaderText::isXml)) {
+        if (EMBEDDED_DRAWING.matcher(section.html()).find() || !section.drawings().values().stream().allMatch(MobiBook::isExact)) {
             return false;
         }
         if (!section.xml()) {
@@ -111,6 +116,11 @@ public final class MobiBook {
         }
         return isExact(section, ReaderText.XHTML) && (allXml || section.tags() <= MAX_COMPARED_TAGS && isExact(section, null)
                 && ReaderTree.places(section.tree(true)).equals(ReaderTree.places(section.tree(false))));
+    }
+
+    private static boolean isExact(String drawing) {
+        ReaderText text = ReaderText.of(drawing, ReaderText.XHTML);
+        return text.xml() && text.exact() && !drawing.contains("<!ENTITY");
     }
 
     /** The text of a drawing is put into the section, and is then in the encoding that the section says as well. */

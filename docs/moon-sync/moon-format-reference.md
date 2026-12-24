@@ -508,8 +508,11 @@ record 66, EXTH 121), from Project Gutenberg #19033. [file headers; fixtures `al
   (`INDX`) records. In the AZW, the copyright entry is the last INDX record but a child of "SAM'L GABRIEL
   SONS…", and Moon+ lists it 4th, so "I—DOWN THE RABBIT-HOLE" is chapter 5. [device: alice-azw
   `po-chapter-i-start`]
-- **Images count** in MOBI text as in EPUB: chapter 0 opening with a cover image is `0@0#1`, and the first
-  line after an illustration is 3 characters further than a naive count. [device: alice-azw]
+- **Images count** in MOBI text as in EPUB: the first line after an illustration is 3 characters further than a naive
+  count. [device: alice-azw]
+- [unknown] **Whether Moon+ adds the cover to chapter 0.** The phone showed Alice AZW's cover there, at `0@0#1`, but the
+  file libmobi makes starts with a line break and text, which gives the same offset. [device: alice-azw
+  `po-chapter0-start`] A highlight in that chapter would tell.
 - **Of a joint MOBI6+KF8 file, Moon+ reads the KF8 half.** Its native loader is the open-source library libmobi, set up
   with KF8 preferred. [disassembled: `libmloader.so`, the same file in 10.6 and 11.0] The fixture can't confirm it: in
   Alice AZW both halves give the same text in every chapter.

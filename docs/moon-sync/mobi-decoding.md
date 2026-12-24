@@ -51,7 +51,7 @@ differ, often by the whole chapter list: in 6 of 8 others, libmobi finds only a 
 
 ## Known gaps
 
-None of the 53 books has any of these. For the first five, `MobiBook.isExact(section)` says so, and a position in such a
+None of the 53 books has any of these. For the first six, `MobiBook.isExact(section)` says so, and a position in such a
 section should count as unresolvable.
 
 - **A KF8 file that isn't well-formed XML.** Once the reader has opened one, it takes everything it opens later as HTML
@@ -61,15 +61,18 @@ section should count as unresolvable.
   ASCII. The reader passes it on in UTF-8, and the browser reads it in the encoding it names. EPUB files have the same
   problem, and `ReaderText.exact` now says so for them as well.
 - **A character reference (`&…;`) that a browser doesn't know in XHTML.** As in EPUBs.
-- **A drawing (SVG) that isn't well-formed.** The browser shows a part of it and an error message.
+- **A drawing (SVG) that isn't well-formed**, of which the browser shows a part and an error message, or that has unknown
+  character references or entities of its own.
+- **A drawing that is a file of its own** (`kindle:embed`), not a part of the text. The reader puts it into the section as
+  well, Java doesn't read it.
 - **`<noscript>` in a section read as HTML.** The reader's frame allows scripts, so its browser takes the content as
   text, and Java takes it as elements. This also goes for EPUB files read as HTML.
 - **A section the reader can't open**, because it refers to a picture or another part that the file doesn't have. Java decodes
   it and calls it exact, but there is no place in it to go to: ticket 08 has to look for such references.
 - **Books with DRM** are refused (`MobiContentException`). Grimmory's reader doesn't notice the encryption and shows
   gibberish.
-- **Books made to exhaust memory or time** mostly are refused too: more than 32 MB of text, 500,000 tags in a section, more
-  in an index or a dictionary than any real book has (`MobiBudget`), or records that overlap. That isn't a guarantee: HTML
+- **Books made to exhaust memory or time** mostly are refused too: more than 32 MB of text, 500,000 tags in a section, 100,000
+  sections, more in an index or a dictionary than any real book has (`MobiBudget`), or records that overlap. That isn't a guarantee: HTML
   can also be made to give a large tree from little text, and the code for EPUBs has no limits at all.
 - **A KF8 book whose text isn't as long as it says** is refused as a whole. Grimmory's reader still opens the sections before
   the first damaged part.
