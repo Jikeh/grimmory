@@ -4,6 +4,7 @@ import org.booklore.service.moonsync.position.epub.ChapterCfi;
 import org.booklore.service.moonsync.position.epub.ChapterText;
 import org.booklore.service.moonsync.position.epub.MoonHtml;
 import org.booklore.service.moonsync.position.epub.ReaderText;
+import org.booklore.service.moonsync.position.epub.WrittenText;
 import org.jsoup.nodes.Attribute;
 import org.jsoup.nodes.Comment;
 import org.jsoup.nodes.DataNode;
@@ -16,11 +17,17 @@ import org.jsoup.parser.Parser;
 import org.jsoup.select.NodeTraversor;
 import org.jsoup.select.NodeVisitor;
 
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.Comparator;
 import java.util.HashMap;
+import java.util.IdentityHashMap;
 import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.Consumer;
+import java.util.stream.Collectors;
 
 /**
  * The tree a section of a MOBI book has in Grimmory's reader. The reader parses the section, writes the result out again as
@@ -39,15 +46,74 @@ final class ReaderTree {
     private ReaderTree() {
     }
 
+    /** A text of the first tree in what the reader writes out: it is written there in {@code [start, end)}. */
+    private record WrittenOut(int start, int end, int plainStart) {
+    }
+
     static Document of(String html, boolean asHtml, Map<String, String> drawings) {
         Document document = asHtml ? MoonHtml.parse(html) : ReaderText.of(html, ReaderText.XHTML).text().document();
         insert(document, drawings);
-        if (asHtml) {
-            return MoonHtml.parse(written(document));
+        if (isKept(asHtml, drawings)) {
+            return document;
         }
-        // XML comes out as it was, except where a moved drawing leaves two pieces of text side by side, and for a carriage
-        // return, with which the text isn't exact (ReaderText).
-        return drawings.isEmpty() ? document : ReaderText.of(written(document), ReaderText.XHTML).text().document();
+        String written = written(document, _ -> { });
+        return asHtml ? MoonHtml.parse(written) : ReaderText.of(written, ReaderText.XHTML).text().document();
+    }
+
+    /**
+     * XML comes out as it was, except where a moved drawing leaves two pieces of text side by side, and for a carriage return,
+     * with which the text isn't exact ({@link ReaderText}).
+     */
+    private static boolean isKept(boolean asHtml, Map<String, String> drawings) {
+        return !asHtml && drawings.isEmpty();
+    }
+
+    /**
+     * @param text of the tree
+     * @param runs the same in pieces, each with the place in the section's HTML where it is written, or {@code -1} for that of
+     *             a drawing, and where it can't be told. Places are those of HTML with a line feed for each line end.
+     */
+    record Traced(ChapterText text, List<MoonHtml.TextRun> runs) {
+    }
+
+    /** The text of the tree that {@link #of} gives. */
+    static Traced traced(String html, boolean asHtml, Map<String, String> drawings) {
+        ReaderText first = ReaderText.of(html, asHtml ? null : ReaderText.XHTML);
+        if (isKept(asHtml, drawings)) {
+            return new Traced(first.text(), first.written().runs(0, first.text().length()));
+        }
+        Map<Node, Integer> plainStarts = new IdentityHashMap<>();
+        first.text().segments().forEach(segment -> plainStarts.put(segment.node(), segment.start()));
+        insert(first.text().document(), drawings);
+        List<WrittenOut> texts = new ArrayList<>();
+        StringBuilder out = new StringBuilder();
+        write(first.text().document(), out, text -> {
+            Integer plainStart = plainStarts.get(text);
+            if (plainStart != null) {
+                texts.add(new WrittenOut(out.length(), out.length() + escaped(text.getWholeText()).length(), plainStart));
+            }
+        });
+        String written = out.toString();
+        ReaderText last = ReaderText.of(written, asHtml ? null : ReaderText.XHTML);
+        return new Traced(last.text(), last.written().runs(0, last.text().length()).stream()
+                .flatMap(run -> inFirst(run, written, texts, first.written()).stream()).toList());
+    }
+
+    /** A piece of the last tree's text, as pieces of the first one's. */
+    private static List<MoonHtml.TextRun> inFirst(MoonHtml.TextRun run, String written, List<WrittenOut> texts, WrittenText first) {
+        List<MoonHtml.TextRun> runs = new ArrayList<>();
+        int found = Collections.binarySearch(texts, new WrittenOut(run.start(), 0, 0), Comparator.comparingInt(WrittenOut::start));
+        for (int i = Math.max(0, found < 0 ? -found - 2 : found); i < texts.size() && texts.get(i).start() < run.end(); i++) {
+            WrittenOut text = texts.get(i);
+            int from = Math.max(run.start(), text.start());
+            int to = Math.min(run.end(), text.end());
+            if (from < to) {
+                int start = text.plainStart() + unescaped(written.substring(text.start(), from)).length();
+                runs.addAll(first.runs(start, start + unescaped(written.substring(from, to)).length()));
+            }
+        }
+        boolean same = runs.stream().map(MoonHtml.TextRun::text).collect(Collectors.joining()).equals(run.text());
+        return same ? runs : List.of(new MoonHtml.TextRun(-1, -1, run.text()));
     }
 
     /**
@@ -98,8 +164,13 @@ final class ReaderTree {
     }
 
     /** The document as a browser's {@code XMLSerializer} writes it, without the namespaces, which HTML has no use for. */
-    private static String written(Document document) {
+    private static String written(Document document, Consumer<TextNode> beforeText) {
         StringBuilder out = new StringBuilder();
+        write(document, out, beforeText);
+        return out.toString();
+    }
+
+    private static void write(Document document, StringBuilder out, Consumer<TextNode> beforeText) {
         NodeTraversor.traverse(new NodeVisitor() {
             @Override
             public void head(Node node, int depth) {
@@ -107,7 +178,10 @@ final class ReaderTree {
                     case Document _ -> { }
                     case DocumentType type -> out.append(type.outerHtml());
                     case Element element -> start(element);
-                    case TextNode text -> out.append(escaped(text.getWholeText()));
+                    case TextNode text -> {
+                        beforeText.accept(text);
+                        out.append(escaped(text.getWholeText()));
+                    }
                     case DataNode data -> out.append(escaped(data.getWholeData()));
                     case Comment comment -> out.append("<!--").append(comment.getData()).append("-->");
                     default -> { }
@@ -130,7 +204,6 @@ final class ReaderTree {
                 }
             }
         }, document);
-        return out.toString();
     }
 
     private static boolean isEmpty(Element element) {
@@ -140,5 +213,10 @@ final class ReaderTree {
 
     private static String escaped(String text) {
         return text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;");
+    }
+
+    /** A part of what {@link #escaped} gives. */
+    private static String unescaped(String text) {
+        return text.replace("&lt;", "<").replace("&gt;", ">").replace("&amp;", "&");
     }
 }

@@ -13,18 +13,14 @@ import javax.xml.parsers.ParserConfigurationException;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
-import java.io.InputStream;
 import java.math.BigInteger;
 import java.nio.ByteBuffer;
 import java.nio.charset.CharacterCodingException;
-import java.nio.charset.Charset;
 import java.nio.charset.CodingErrorAction;
 import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
-import java.util.Collections;
 import java.util.Comparator;
 import java.util.Deque;
 import java.util.LinkedHashMap;
@@ -38,12 +34,10 @@ import java.util.function.ToLongFunction;
 import java.util.function.UnaryOperator;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
-import java.util.zip.ZipEntry;
-import java.util.zip.ZipException;
-import java.util.zip.ZipFile;
 
 /**
- * An EPUB's package structure as Moon+ sync needs it: the spine (in reading order, as manifest hrefs), the NCX
+ * An EPUB's package structure, or that of the files Moon+'s library makes of a MOBI-family book ({@link #of}), as Moon+ sync
+ * needs it: the spine (in reading order, as manifest hrefs), the NCX
  * navPoints, and each spine item's content. A port of readsync's {@code EpubContentCache}
  * ({@code connectors/grimmory/epub_content.py}), which the differential harness compares it against
  * ({@code epub-structure}); its rules are kept as they are, including where they are lenient, except how a spine file is
@@ -63,8 +57,7 @@ import java.util.zip.ZipFile;
  *       NCX's own href isn't resolved that way here either. An NCX href matches a spine href when both are equal after
  *       percent-decoding.</li>
  * </ul>
- * Zip entry names without the UTF-8 flag are read as CP437, as Python's {@code zipfile} does. Spine content must be
- * UTF-8.
+ * Spine content must be UTF-8.
  */
 public final class EpubPackage {
 
@@ -75,7 +68,6 @@ public final class EpubPackage {
     /** {@code BaseEBook.Chapter}: a label longer than the first keeps as many characters as the second. */
     private static final int LONGEST_LABEL = 403;
     private static final int CUT_LABEL = 400;
-    private static final Charset ZIP_NAME_FALLBACK = Charset.forName("IBM437");
     /** A {@code navPoint} start tag, with or without a prefix, in lower-cased text. */
     private static final Pattern NAV_POINT_TAG = Pattern.compile("<(?:[a-z0-9_.-]+:)?navpoint[\\s>/]");
     /** Python's {@code int()}: optional surrounding whitespace and sign, decimal digits, single underscores between. */
@@ -87,12 +79,12 @@ public final class EpubPackage {
     private static final Comparator<String> MOON_FILE_ORDER =
             Comparator.comparing(EpubPackage::dirname).thenComparing(n -> n.toLowerCase(Locale.ROOT));
 
-    private final Path file;
+    private final BookFiles files;
+    private final boolean mobi;
     private final String opfDir;
     private final List<SpineItem> spine;
     private final @Nullable List<NavPoint> navPoints;
     private final boolean moonNavDocument;
-    private final List<String> entryNames;
     private final @Nullable String ncxEntry;
     private final @Nullable String moonNcx;
     private final int moonNavPoints;
@@ -101,16 +93,15 @@ public final class EpubPackage {
     private final boolean navUnreadable;
     private final boolean navTruncated;
 
-    private EpubPackage(Path file, String opfDir, List<SpineItem> spine, @Nullable List<NavPoint> navPoints,
-                        boolean moonNavDocument, List<String> entryNames, @Nullable String ncxEntry,
-                        @Nullable String moonNcx, int moonNavPoints, boolean irregularNcx,
-                        NavRead nav) {
-        this.file = file;
+    private EpubPackage(BookFiles files, boolean mobi, String opfDir, List<SpineItem> spine, @Nullable List<NavPoint> navPoints,
+                        boolean moonNavDocument, @Nullable String ncxEntry, @Nullable String moonNcx, int moonNavPoints,
+                        boolean irregularNcx, NavRead nav) {
+        this.files = files;
+        this.mobi = mobi;
         this.opfDir = opfDir;
         this.spine = spine;
         this.navPoints = navPoints;
         this.moonNavDocument = moonNavDocument;
-        this.entryNames = entryNames;
         this.ncxEntry = ncxEntry;
         this.moonNcx = moonNcx;
         this.moonNavPoints = moonNavPoints;
@@ -126,26 +117,51 @@ public final class EpubPackage {
      * @throws EpubContentException when the zip, the container or the package document can't be read
      */
     public static EpubPackage read(Path file) {
-        try (ZipFile zip = open(file)) {
-            String opfPath = findOpfPath(zip);
-            String opfDir = dirname(opfPath);
-            byte[] opfBytes = readEntry(zip, opfPath);
-            Document opf = parseXml(opfBytes);
-            List<String> names = Collections.list(zip.entries()).stream().map(ZipEntry::getName).toList();
-            List<SpineItem> spine = parseSpine(opf, href -> entryPath(zip, opfDir, href), path -> entrySize(zip, path));
-            String ncxHref = findNcxHref(opf);
-            ZipEntry ncx = ncxHref == null ? null : findEntry(zip, resolveRelative(opfDir, ncxHref));
-            NcxRead read = ncx == null ? new NcxRead(null, false) : readNcx(zip, ncx);
-            List<NavPoint> navPoints = read.navPoints();
-            ZipEntry navEntry = moonNavEntry(zip, new String(opfBytes, StandardCharsets.UTF_8), names);
-            String moonNcx = moonNcxEntry(names);
-            int moonNavPoints = moonNcx == null ? 0 : countNavPointTags(zip, moonNcx);
-            return new EpubPackage(file, opfDir, spine, navPoints, navEntry != null, names,
-                    ncx == null ? null : ncx.getName(), moonNcx, moonNavPoints, read.irregular(),
-                    navEntry == null ? new NavRead(List.of(), false, false) : readNavToc(zip, navEntry, names));
+        try {
+            BookFiles files = ZipBookFiles.of(file);
+            return read(files, findOpfPath(files), false);
         } catch (IOException | SAXException e) {
-            throw new EpubContentException("failed to parse EPUB structure of " + file.getFileName() + ": " + e.getMessage(), e);
+            throw unreadable(file.getFileName(), e);
         }
+    }
+
+    /**
+     * The package structure of what Moon+'s library makes of a MOBI-family book.
+     *
+     * @param opfPath the name of the package document
+     * @throws EpubContentException when the package document can't be read
+     */
+    public static EpubPackage ofMobi(BookFiles files, String opfPath) {
+        try {
+            return read(files, opfPath, true);
+        } catch (IOException | SAXException e) {
+            throw unreadable(files, e);
+        }
+    }
+
+    private static EpubContentException unreadable(Object book, Exception e) {
+        return new EpubContentException("failed to parse EPUB structure of " + book + ": " + e.getMessage(), e);
+    }
+
+    private static EpubPackage read(BookFiles files, String opfPath, boolean mobi) throws IOException, SAXException {
+        String opfDir = dirname(opfPath);
+        byte[] opfBytes = readEntry(files, opfPath);
+        Document opf = parseXml(opfBytes);
+        List<String> names = files.names();
+        List<SpineItem> spine = parseSpine(opf, href -> entryPath(files, opfDir, href), path -> entrySize(files, path));
+        String ncxHref = findNcxHref(opf);
+        String ncx = ncxHref == null ? null : findEntry(files, resolveRelative(opfDir, ncxHref));
+        NcxRead read = ncx == null ? new NcxRead(null, false) : readNcx(files.read(ncx));
+        String nav = moonNavEntry(new String(opfBytes, StandardCharsets.UTF_8), names);
+        String moonNcx = moonNcxEntry(names);
+        int moonNavPoints = moonNcx == null ? 0 : countNavPointTags(files.read(moonNcx));
+        return new EpubPackage(files, mobi, opfDir, spine, read.navPoints(), nav != null, ncx, moonNcx, moonNavPoints,
+                read.irregular(), nav == null ? new NavRead(List.of(), false, false) : readNavToc(files.read(nav), names));
+    }
+
+    /** Whether it is what Moon+ makes of a MOBI-family book, which it treats a bit differently from an EPUB. */
+    boolean isMobi() {
+        return mobi;
     }
 
     /** The package document's folder in the zip ({@code ""} when it sits at the root). */
@@ -214,8 +230,8 @@ public final class EpubPackage {
     public String spineContent(int spineIndex) {
         String path = spinePath(spineIndex);
         byte[] bytes;
-        try (ZipFile zip = open(file)) {
-            bytes = readEntry(zip, path);
+        try {
+            bytes = readEntry(files, path);
         } catch (IOException e) {
             throw new EpubContentException("failed to read spine content " + path + ": " + e.getMessage(), e);
         }
@@ -255,7 +271,7 @@ public final class EpubPackage {
      * readsync does), or none can be told: a zip with {@code .ncx} files but no single one Moon+ would pick.
      */
     public boolean moonReadsAnotherNcx() {
-        boolean anyNcx = entryNames.stream().anyMatch(EpubPackage::isNcxName);
+        boolean anyNcx = files.names().stream().anyMatch(EpubPackage::isNcxName);
         return anyNcx ? !Objects.equals(moonNcx, ncxEntry) : ncxEntry != null;
     }
 
@@ -333,7 +349,7 @@ public final class EpubPackage {
     }
 
     /** {@code Epub.getTocFilenameEpub3}: the entry named by the tag holding the literal {@code properties="nav"}. */
-    private static @Nullable ZipEntry moonNavEntry(ZipFile zip, String opf, List<String> names) {
+    private static @Nullable String moonNavEntry(String opf, List<String> names) {
         int at = opf.indexOf("properties=\"nav\"");
         int tagStart = at < 0 ? -1 : opf.lastIndexOf('<', at);
         int tagEnd = at < 0 ? -1 : opf.indexOf('>', at);
@@ -347,9 +363,7 @@ public final class EpubPackage {
         if (hrefEnd < 0) {
             return null;
         }
-        String href = tag.substring(hrefAt + 6, hrefEnd);
-        String name = navFileEntry(names, href);
-        return name == null ? null : zip.getEntry(name);
+        return navFileEntry(names, tag.substring(hrefAt + 6, hrefEnd));
     }
 
     /**
@@ -383,10 +397,10 @@ public final class EpubPackage {
         return null;
     }
 
-    private static NavRead readNavToc(ZipFile zip, ZipEntry entry, List<String> names) throws IOException {
+    private static NavRead readNavToc(byte[] document, List<String> names) throws IOException {
         Document nav;
         try {
-            nav = parseXml(read(zip, entry), PLAIN_XML);
+            nav = parseXml(document, PLAIN_XML);
         } catch (SAXException e) {
             return new NavRead(List.of(), true, false);
         }
@@ -471,8 +485,8 @@ public final class EpubPackage {
         return name.toLowerCase(Locale.ROOT).endsWith(".ncx");
     }
 
-    private static int countNavPointTags(ZipFile zip, String name) throws IOException {
-        String text = new String(readEntry(zip, name), StandardCharsets.UTF_8).toLowerCase(Locale.ROOT);
+    private static int countNavPointTags(byte[] ncx) {
+        String text = new String(ncx, StandardCharsets.UTF_8).toLowerCase(Locale.ROOT);
         return (int) NAV_POINT_TAG.matcher(text).results().count();
     }
 
@@ -499,10 +513,10 @@ public final class EpubPackage {
         if (name == null) {
             return Optional.empty();
         }
-        try (ZipFile zip = open(file)) {
-            return Optional.of(readEntry(zip, name));
+        try {
+            return Optional.of(files.read(name));
         } catch (IOException e) {
-            throw new EpubContentException("failed to read " + name + " in " + file.getFileName() + ": " + e.getMessage(), e);
+            throw new EpubContentException("failed to read " + name + " in " + files + ": " + e.getMessage(), e);
         }
     }
 
@@ -512,37 +526,37 @@ public final class EpubPackage {
      */
     List<byte[]> filesNamed(String baseName) {
         String decoded = baseName(percentDecode(baseName));
-        List<String> names = entryNames.stream()
+        List<String> names = files.names().stream()
                 .filter(n -> baseName(n).equalsIgnoreCase(baseName) || baseName(n).equalsIgnoreCase(decoded)).toList();
         List<byte[]> found = new ArrayList<>();
-        try (ZipFile zip = open(file)) {
+        try {
             for (String name : names) {
-                found.add(readEntry(zip, name));
+                found.add(files.read(name));
             }
         } catch (IOException e) {
-            throw new EpubContentException("failed to read " + baseName + " in " + file.getFileName() + ": " + e.getMessage(), e);
+            throw new EpubContentException("failed to read " + baseName + " in " + files + ": " + e.getMessage(), e);
         }
         return found;
     }
 
     private @Nullable String singleFileEntry(String path) {
-        List<String> sameName = entryNames.stream().filter(n -> !n.endsWith("/") && baseName(n).equals(baseName(path))).toList();
+        List<String> sameName = files.names().stream().filter(n -> !n.endsWith("/") && baseName(n).equals(baseName(path))).toList();
         if (sameName.size() == 1) {
             return sameName.getFirst();
         }
         String lower = path.toLowerCase(Locale.ROOT);
-        return entryNames.stream()
+        return files.names().stream()
                 .filter(n -> n.toLowerCase(Locale.ROOT).equals(lower) || n.toLowerCase(Locale.ROOT).endsWith("/" + lower))
                 .min(MOON_FILE_ORDER)
                 .orElse(null);
     }
 
-    /** The EPUB file's size in bytes (Moon+ decides some chapter handling by it). */
+    /** The book's size in bytes (Moon+ decides some chapter handling by it). */
     public long fileSize() {
         try {
-            return Files.size(file);
+            return files.bookSize();
         } catch (IOException e) {
-            throw new EpubContentException("can't read the size of " + file.getFileName(), e);
+            throw new EpubContentException("can't read the size of " + files, e);
         }
     }
 
@@ -553,7 +567,7 @@ public final class EpubPackage {
     public boolean containsFile(String href) {
         String decoded = percentDecode(href);
         String name = baseName(decoded);
-        return hasFileNamed(entryNames, name);
+        return hasFileNamed(files.names(), name);
     }
 
     /** The spine index of an NCX href (fragment already removed), comparing both sides percent-decoded. */
@@ -567,16 +581,8 @@ public final class EpubPackage {
         return OptionalInt.empty();
     }
 
-    private static ZipFile open(Path file) throws IOException {
-        try {
-            return new ZipFile(file.toFile(), ZIP_NAME_FALLBACK);
-        } catch (ZipException e) {
-            throw new EpubContentException("not a zip file: " + file.getFileName(), e);
-        }
-    }
-
-    private static String findOpfPath(ZipFile zip) throws IOException, SAXException {
-        Document container = parseXml(readEntry(zip, "META-INF/container.xml"));
+    private static String findOpfPath(BookFiles files) throws IOException, SAXException {
+        Document container = parseXml(readEntry(files, "META-INF/container.xml"));
         Element rootfile = firstDescendant(container.getDocumentElement(), CONTAINER_NS, "rootfile");
         if (rootfile == null) {
             throw new EpubContentException("META-INF/container.xml has no <rootfile> element");
@@ -666,10 +672,10 @@ public final class EpubPackage {
     private record NcxRead(@Nullable List<NavPoint> navPoints, boolean irregular) {
     }
 
-    private static NcxRead readNcx(ZipFile zip, ZipEntry entry) throws IOException {
+    private static NcxRead readNcx(byte[] document) throws IOException {
         Document ncx;
         try {
-            ncx = parseXml(read(zip, entry));
+            ncx = parseXml(document);
         } catch (SAXException e) {
             return new NcxRead(null, false);
         }
@@ -799,9 +805,9 @@ public final class EpubPackage {
         return baseDir.isEmpty() ? href : baseDir + "/" + href;
     }
 
-    private static String entryPath(ZipFile zip, String baseDir, String href) {
+    private static String entryPath(BookFiles files, String baseDir, String href) {
         String written = resolveRelative(baseDir, href);
-        if (findEntry(zip, written) != null) {
+        if (findEntry(files, written) != null) {
             return written;
         }
         Deque<String> folders = new ArrayDeque<>();
@@ -813,39 +819,32 @@ public final class EpubPackage {
             }
         }
         String resolved = String.join("/", folders);
-        return findEntry(zip, resolved) != null ? resolved : written;
+        return findEntry(files, resolved) != null ? resolved : written;
     }
 
-    /** Exact name first, then the first entry (in central-directory order) whose name matches ignoring case. */
-    private static @Nullable ZipEntry findEntry(ZipFile zip, String path) {
-        ZipEntry entry = zip.getEntry(path);
-        if (entry != null) {
-            return entry;
+    /** Exact name first (a folder also without its slash), then the first entry whose name matches ignoring case. */
+    private static @Nullable String findEntry(BookFiles files, String path) {
+        List<String> names = files.names();
+        for (String exact : List.of(path, path + "/")) {
+            if (names.contains(exact)) {
+                return exact;
+            }
         }
         String lower = path.toLowerCase(Locale.ROOT);
-        return Collections.list(zip.entries()).stream()
-                .filter(e -> e.getName().toLowerCase(Locale.ROOT).equals(lower))
-                .findFirst()
-                .orElse(null);
+        return names.stream().filter(name -> name.toLowerCase(Locale.ROOT).equals(lower)).findFirst().orElse(null);
     }
 
-    private static long entrySize(ZipFile zip, String path) {
-        ZipEntry entry = findEntry(zip, path);
-        return entry == null ? 0 : Math.max(0, entry.getSize());
+    private static long entrySize(BookFiles files, String path) {
+        String entry = findEntry(files, path);
+        return entry == null ? 0 : files.size(entry);
     }
 
-    private static byte[] readEntry(ZipFile zip, String path) throws IOException {
-        ZipEntry entry = findEntry(zip, path);
+    private static byte[] readEntry(BookFiles files, String path) throws IOException {
+        String entry = findEntry(files, path);
         if (entry == null) {
             throw new MissingEntryException(path);
         }
-        return read(zip, entry);
-    }
-
-    private static byte[] read(ZipFile zip, ZipEntry entry) throws IOException {
-        try (InputStream in = zip.getInputStream(entry)) {
-            return in.readAllBytes();
-        }
+        return files.read(entry);
     }
 
     private static Document parseXml(byte[] xml) throws IOException, SAXException {

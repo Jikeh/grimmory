@@ -1,9 +1,9 @@
 package org.booklore.service.moonsync.position.mobi;
 
 import org.booklore.service.moonsync.position.epub.MoonHtml;
+import org.booklore.service.moonsync.position.mobi.EditedBytes.Edit;
 import org.jsoup.nodes.Element;
 
-import java.io.ByteArrayOutputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -44,26 +44,27 @@ final class Mobi6Sections {
     private record Range(int start, int end) {
     }
 
-    private final byte[] text;
+    /** One character per byte. */
+    private final String text;
     private final MobiTextDecoder decoder;
     /** Where each section starts, and at the end the text's length. */
     private final int[] starts;
 
-    private Mobi6Sections(byte[] text, MobiTextDecoder decoder, int[] starts) {
+    private Mobi6Sections(String text, MobiTextDecoder decoder, int[] starts) {
         this.text = text;
         this.decoder = decoder;
         this.starts = starts;
     }
 
     static List<MobiSection> of(byte[] text, MobiTextDecoder decoder) {
-        String bytes = new String(text, StandardCharsets.ISO_8859_1); // one character per byte
+        String bytes = new String(text, StandardCharsets.ISO_8859_1);
         List<Integer> starts = new ArrayList<>(List.of(0));
         pageBreaks(bytes).forEach(pageBreak -> starts.add(pageBreak.start()));
         if (starts.size() > MAX_SECTIONS) {
             throw new MobiContentException("the book has " + starts.size() + " sections");
         }
         starts.add(text.length);
-        return new Mobi6Sections(text, decoder, starts.stream().mapToInt(Integer::intValue).toArray()).all(targets(bytes));
+        return new Mobi6Sections(bytes, decoder, starts.stream().mapToInt(Integer::intValue).toArray()).all(targets(bytes));
     }
 
     private static List<Range> pageBreaks(String text) {
@@ -115,7 +116,7 @@ final class Mobi6Sections {
 
     private List<MobiSection> all(List<Target> targets) {
         List<MobiSection> sections = new ArrayList<>();
-        sections.add(MobiSection.html(0, html(0, List.of()), starts[1]));
+        sections.add(section(0, List.of()));
         int contents = contents(sections.getFirst().html());
         int target = 0;
         while (target < targets.size() && targets.get(target).place() < starts[1]) {
@@ -126,30 +127,28 @@ final class Mobi6Sections {
             while (target < targets.size() && targets.get(target).place() < starts[i + 1]) {
                 target++;
             }
-            String html = html(i, i == contents ? List.of() : targets.subList(from, target));
-            sections.add(MobiSection.html(i, html, starts[i + 1] - starts[i]));
+            sections.add(section(i, i == contents ? List.of() : targets.subList(from, target)));
         }
         return sections;
     }
 
-    private String html(int section, List<Target> targets) {
-        ByteArrayOutputStream bytes = new ByteArrayOutputStream();
-        int from = starts[section];
-        for (Target target : targets) {
-            int place = (int) target.place();
-            bytes.write(text, from, place - from);
-            bytes.writeBytes(("<a id=\"filepos" + target.filepos() + "\"></a>").getBytes(StandardCharsets.US_ASCII));
-            from = place;
-        }
-        bytes.write(text, from, starts[section + 1] - from);
-        String html = decoder.decode(bytes.toByteArray());
+    private MobiSection section(int section, List<Target> targets) {
+        int start = starts[section];
+        EditedBytes bytes = EditedBytes.of(text, start, starts[section + 1]).with(targets.stream()
+                .map(target -> Edit.insert((int) target.place() - start, "<a id=\"filepos" + target.filepos() + "\"></a>")).toList());
+        String html = decoder.decode(bytes.toBytes());
+        List<Edit> removed = new ArrayList<>();
+        TextBytes places = new TextBytes(html, decoder);
         StringBuilder kept = new StringBuilder(html.length());
         int at = 0;
         for (Range pageBreak : pageBreaks(html)) {
             kept.append(html, at, pageBreak.start());
             at = pageBreak.end();
+            int from = places.positionOf(pageBreak.start());
+            removed.add(Edit.remove(from, places.positionOf(pageBreak.end())));
         }
-        return kept.append(html, at, html.length()).toString();
+        kept.append(html, at, html.length());
+        return MobiSection.html(section, kept.toString(), starts[section + 1] - start, decoder.decoded(bytes).with(removed).copies());
     }
 
     /** The section the guide in the first one says the table of contents is in; {@code -1} when it names none. */

@@ -50,7 +50,9 @@ map has to survive (nested navPoints, percent-encoded and non-ASCII hrefs, a mis
 missing or non-numeric `playOrder`, several chapters in one file, a file Moon+ splits). Rebuild it with
 `python tools/moon-harness/edge-cases/make_epub.py` (deterministic). `edge-cases-mobi6.mobi` and `edge-cases-kf8.azw3`,
 built by `edge-cases/make_mobi.py`, are the same for the MOBI family: Huffman compression, Windows-1252, links into the
-middle of a tag, empty sections, KF8 fragments inside each other, a file that isn't well-formed, SVG drawings. Samples are every `*.po` and `*.an` file under the
+middle of a tag, empty sections, KF8 fragments inside each other, a file that isn't well-formed, SVG drawings.
+`edge-cases-mobi6-valid.mobi` is the first of them without a byte that is no character, which keeps Java from giving
+positions, and without compression. Samples are every `*.po` and `*.an` file under the
 samples folder plus the captures in device fixtures (`device/*.json`, ticket 00b): `po` captures, `probe`
 captures (one highlight record, with the file's header recorded beside it) and `deleted` captures.
 
@@ -72,6 +74,7 @@ and so does a comparison with no cases (e.g. a samples override holding no match
 | `epub-moon-render` | the bridge's `describeMoonSplitMap`, `renderMoonChunk`, `mapSourceOffsetToMoonOffset`, `mapMoonOffsetToSourceOffset` | `MoonSplit.readsyncSplitMap`, `MoonRender` with `Rules.READSYNC` | per spine file: the split map (raw and plain chunk bounds, part labels); per chunk, in four render modes (trimming on/off × indent on/off): the rendered text's length and digest, sampled plain → rendered and rendered → plain offsets |
 | `epub-cfi` | the bridge's `generatePointCfi`, `generateRangeCfi`, `resolveCfi` (`lib/cfi.js`), via `reference/harness/cfi_samples.js` | `ChapterCfi`, `EpubCfi` | per spine file, at sampled offsets: the CFI of each and of each range between two neighbours, and the offsets each side reads its own CFIs back as |
 | `mobi-sections` | none: Grimmory's own copy of foliate (`mobi.js`) in Node, via `reference/harness/foliate_mobi.mjs` | `MobiBook` | per section of each `.mobi`, `.azw` and `.azw3`: size, decoded text, how the reader parses it, a digest of the resulting tree |
+| `mobi6-chapters` | `moon_mobi_util.mobi6_chapter_fileposes` and the bridge's `generateMobiCfi`, followed to its text by `reference/harness/mobi6_chapters.mjs` | `SyncedMobi`, `MoonCfiConverter` | per MOBI6 book: the chapters' places in the book's text (`filepos`), in the order of their numbers; for up to 12 chapters, the section and the text that the CFI of the chapter's start leads to |
 
 `epub-cfi` compares both on the tree readsync uses, an HTML parser's. Grimmory's reader parses most files as XML, so
 production counts in that tree instead (`ReaderText`); it is checked against the reader's own CFIs
@@ -86,7 +89,11 @@ off; those are proven against the device fixtures instead (`MoonChapterTextDevic
 `mobi-sections` runs the reader's decoder with jsdom as the browser. The reader's CFIs in a real browser are checked by
 `MobiReaderCaptureTest` (captures from `tools/reader-cfi`).
 
-Tickets 08 (MOBI6 forward only), 13, 16, 19 and 20 each add one.
+`mobi6-chapters` only covers what readsync resolves: starts of chapters in books that are MOBI6 only. Everything else about
+MOBI positions is checked by `MoonCfiConverterDeviceTest` (positions from a phone), `MobiRoundTripTest`, and `LibmobiFilesTest`
+(the files Moon+'s library makes).
+
+Tickets 13, 16, 19 and 20 each add one.
 
 **Diagnosing a parser-parity difference**: the digest only says *that* the trees differ. Print both event sequences for
 the spine file and diff them: on the Java side `TreeSignature.events(MoonHtml.parse(html))`, on the
@@ -123,12 +130,16 @@ device are never "fixed" to match readsync. The comparison declares them and the
   offset, which Grimmory's reader writes, is the first text in or after it (readsync: the start or end of the file); an
   offset past the end of a text, or a step to nothing, is unresolvable (readsync: some place before it, or an error); a
   range with an empty part (`/4/2,,/2/1:16`) is read (readsync fails).
-- **MOBI chapter → `filepos`** (for ticket 08's comparison): readsync's `resolve_mobi_chapter_filepos` is off by
-  one where front matter precedes the first NCX entry, and `mobi6_chapter_fileposes` uses INDX record order
-  instead of the NCX tree in document order (`docs/moon-sync/moon-format-reference.md`, "Differences from
-  readsync's notes"). Cases affected must be exempted, and covered by the device fixtures
-  (`device/alice-mobi.json`, `device/alice-azw.json`) instead.
-
+- **MOBI chapter numbers**: readsync's `resolve_mobi_chapter_filepos` is off by one where front matter precedes the first
+  NCX entry, and `mobi6_chapter_fileposes` uses INDX record order instead of the NCX tree in document order
+  (`docs/moon-sync/moon-format-reference.md`, "Differences from readsync's notes"). The order of the chapters is exempt
+  where both sides have the same ones; the device fixtures (`device/alice-mobi.json`, `device/alice-azw.json`) prove Java's.
+- **Where a MOBI chapter starts in its section**: readsync gives the start of the element that holds the place, or of the
+  section when Grimmory's reader has no anchor there. The text is only exempt if Java's is the one behind the reader's
+  anchor, or if there is no anchor. The section is always compared.
+- **A MOBI chapter with nothing but a picture**: readsync gives the section's start, Java nothing.
+- **MOBI books with bytes that are no characters**: Java gives no positions (`docs/moon-sync/mobi-decoding.md`). Whole case
+  exempt from `mobi6-chapters`.
 - **MOBI books that Java refuses** (`docs/moon-sync/mobi-decoding.md`, "Known gaps": DRM, a KF8 text of the
   wrong length, books made to exhaust memory): the reader's decoder gives something for them. Not exempt, as no
   book at hand is one: it would be reported.

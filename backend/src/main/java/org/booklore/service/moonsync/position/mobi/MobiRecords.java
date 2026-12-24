@@ -58,6 +58,24 @@ record MobiRecords(RandomAccessFile file, long[] starts, int first) {
         }
     }
 
+    /** Where a record that there is starts in the file. */
+    long start(long index) {
+        return starts[(int) (first + index)];
+    }
+
+    int length(long index) {
+        return Math.toIntExact(starts[(int) (first + index) + 1] - start(index));
+    }
+
+    /** The first {@code length} bytes of a record that there is, or all of a shorter one. */
+    byte[] start(long index, int length) {
+        try {
+            return read(file, start(index), start(index) + Math.min(length, length(index)));
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+    }
+
     /** What the file has of {@code [from, to)}. */
     private static byte[] read(RandomAccessFile file, long from, long to) throws IOException {
         long end = Math.min(to, file.length());

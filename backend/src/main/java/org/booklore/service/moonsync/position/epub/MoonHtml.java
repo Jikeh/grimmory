@@ -119,7 +119,7 @@ public final class MoonHtml {
      * newline-normalized HTML, {@code -1} when jsoup doesn't say. Text after {@code </body>} is an empty stretch where
      * that tag starts, since other markup can be in between.
      */
-    record TextRun(int start, int end, String text) {
+    public record TextRun(int start, int end, String text) {
     }
 
     public static Document parse(String html) {
@@ -138,7 +138,7 @@ public final class MoonHtml {
     }
 
     /** The plain text of {@link #parse}'s tree, in order, piece by piece. */
-    static List<TextRun> textRuns(String html) {
+    public static List<TextRun> textRuns(String html) {
         Unmerged parsed = parseUnmerged(html);
         List<TextRun> runs = new ArrayList<>();
         NodeTraversor.traverse((node, depth) -> {
@@ -241,7 +241,7 @@ public final class MoonHtml {
     }
 
     /** The WHATWG input stream's newline normalization. */
-    static String normalizeNewlines(String html) {
+    public static String normalizeNewlines(String html) {
         if (html.indexOf('\r') < 0) {
             return html;
         }

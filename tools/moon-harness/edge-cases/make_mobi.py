@@ -1,17 +1,19 @@
-"""Builds ``edge-cases-mobi6.mobi`` and ``edge-cases-kf8.azw3`` in ``backend/src/test/resources/moonsync/books/``: synthetic
+"""Builds ``edge-cases-mobi6.mobi``, ``edge-cases-mobi6-valid.mobi`` and ``edge-cases-kf8.azw3`` in ``backend/src/test/resources/moonsync/books/``: synthetic
 books (original content, free to commit) with what ordinary MOBI books rarely have, so that every harness run covers it.
 
 - MOBI6: Huffman compression, Windows-1252 text, links to every kind of place, HTML that is only right in quirks mode or
-  that changes when it is written out and parsed again.
+  that changes when it is written out and parsed again. The valid one is the same without what makes positions impossible.
 - KF8: several fragments in a skeleton, a file without any, drawings, a file that isn't well-formed, damaged UTF-8.
 
-Run from the repo root: ``python tools/moon-harness/edge-cases/make_mobi.py``. The output is deterministic.
+Run from the repo root: ``python tools/moon-harness/edge-cases/make_mobi.py``. The output is deterministic. With a
+folder as argument, it writes the first and the last one there instead, in a form that libmobi can read.
 """
 
 from __future__ import annotations
 
 import re
 import struct
+import sys
 from pathlib import Path
 
 BOOKS = Path(__file__).resolve().parents[3] / "backend/src/test/resources/moonsync/books"
@@ -45,7 +47,8 @@ def header_record(*, title: str, compression: int, text_length: int, text_record
     exth_record = struct.pack(">LL", 503, 8 + len(data)) + data
     exth = struct.pack(">4sLL", b"EXTH", 12 + len(exth_record), 1) + exth_record
     exth += bytes(-len(exth) % 4)
-    for at in (112, 192, 244, 248, 252, 260):
+    # 40 to 80: indexes, the first of which makes the book a dictionary.
+    for at in (*range(40, 84, 4), 112, 192, 244, 248, 252, 260):
         struct.pack_into(">L", record, at, NONE)
     for at, value in {84: length + len(exth), 88: len(data), 128: 0x40, **fields}.items():
         struct.pack_into(">L", record, at, value)
@@ -122,9 +125,11 @@ MOBI6 = """<html><head><guide><reference type="cover" title="Cover" filepos={cov
 <xmp><b>raw & text</b></xmp><textarea>\n\nx</textarea><p>{filler}</p><center>Last[[end]]</center></body></html>"""
 
 
-def mobi6_text() -> bytes:
+def mobi6_text(*, valid: bool) -> bytes:
     filler = " ".join(f"Sentence {i} of a long paragraph, which takes the text into another record." for i in range(90))
     text = MOBI6.replace("{filler}", filler)
+    if valid:
+        text = text.replace("\x81", "x").replace("< PageBreak >", "<mbp:pagebreak>")
     marks = re.compile(r"\[\[([\w-]+)]]")
     links = re.compile(r"\{([\w-]+)(:unpadded)?}")
     # Links are as long as what they are replaced with, so that the places don't move: 10 digits, or 3.
@@ -139,19 +144,34 @@ def mobi6_text() -> bytes:
     return filled.encode("latin-1")
 
 
-def mobi6() -> bytes:
-    text = mobi6_text()
+def mobi6_contents(text: bytes) -> list[bytes]:
+    """A table of contents whose entries, sorted by level as in real books, aren't in the order of the text."""
+    places = [text.index(b"<h1>"), text.index(b"<h2>Two"), text.index(b"<h2>One"), text.index(b"In the middle") + 7]
+    labels = ["Edge cases", "Two \u2013 & last", "One", "The middle"]
+    # Place, label, level, and where these are: parent, first child, last child.
+    return contents([1], [(0x07, [places[0], 0, 0]), (0x07, [places[1], 1, 0]), (0x3F, [places[2], 2, 0, 0, 3, 3]),
+                          (0x0F, [places[3], 3, 1, 2])], labels)
+
+
+def mobi6(*, compressed: bool = True, valid: bool = False) -> bytes:
+    """``compressed=False`` is for libmobi, which can't read this Huffman table. ``valid=True`` leaves out what keeps places
+    from being converted: the byte that is no character (what Moon+ makes of it isn't known, so there are no positions in a
+    book with one), and the page break written so that it is text in Moon+ and nothing in Grimmory's reader."""
+    text = mobi6_text(valid=valid)
     words = [b" paragraph", b"Sentence ", b" of a long", b"record.", b" ", b"which takes "]
     single = [bytes([i]) for i in range(256)]
     # Phrases of phrases: " of a long paragraph" and, of that one, " of a long paragraph" twice.
     huffman = Huffman([*words, *single, [2, 0], [4, 4], b", ", b"into another "])
-    records = [huffman.compress(text[i:i + RECORD_SIZE]) + b"\x01\x02\x83" for i in range(0, len(text), RECORD_SIZE)]
+    records = [(huffman.compress(part) if compressed else part) + b"\x01\x02\x83"
+               for part in (text[i:i + RECORD_SIZE] for i in range(0, len(text), RECORD_SIZE))]
     tables = huffman.records()
+    ncx = mobi6_contents(text)
     first = 1 + len(records)
-    header = header_record(title="Edge cases MOBI6", compression=17480, text_length=len(text), text_records=len(records),
-                           encoding=1252, version=6,
-                           fields={108: first + len(tables), 112: first, 116: len(tables), 240: 0b10})
-    return palm_database("Edge_cases_MOBI6", [header, *records, *tables, PNG])
+    at_ncx = first + len(tables)
+    header = header_record(title="Edge cases MOBI6", compression=17480 if compressed else 1, text_length=len(text),
+                           text_records=len(records), encoding=1252, version=6,
+                           fields={108: at_ncx + len(ncx), 112: first, 116: len(tables), 240: 0b10, 244: at_ncx})
+    return palm_database("Edge_cases_MOBI6", [header, *records, *tables, *ncx, PNG])
 
 
 # ---- KF8 ----
@@ -180,6 +200,19 @@ def index(tags: list[tuple[int, int, int]], entries: list[tuple[str, int, bytes]
     return [main, indx(192 + len(body), len(entries), body + b"IDXT" + places)] + ([labels] if labels else [])
 
 
+def contents(place: list[int], entries: list[tuple[int, list[int]]], labels: list[str]) -> list[bytes]:
+    """A table of contents. ``place`` is the tag of a place, and how many numbers it has if more than one. The numbers of an
+    entry are the place, the number of the label, the level, parent, first and last child, as its control byte says."""
+    stored, starts = b"", []
+    for label in labels:
+        starts.append(len(stored))
+        stored += number(len(label.encode())) + label.encode()
+    each = place[1] if len(place) > 1 else 1
+    tags = [(place[0], each, 0x01), (3, 1, 0x02), (4, 1, 0x04), (21, 1, 0x08), (22, 1, 0x10), (23, 1, 0x20)]
+    return index(tags, [(f"{i:03X}", control, b"".join(map(number, [*values[:each], starts[values[each]], *values[each + 1:]])))
+                        for i, (control, values) in enumerate(entries)], stored)
+
+
 def page(title: str, body: str, encoding: str = "UTF-8") -> str:
     return (f'<?xml version="1.0" encoding="{encoding}"?><!DOCTYPE html><html xmlns="http://www.w3.org/1999/xhtml"><head>'
             f"<title>{title}</title>"
@@ -198,7 +231,9 @@ FILES: list[tuple[str, list[bytes]]] = [
         'A picture: <img src="kindle:embed:0001?mime=image/png"/>.</p>'.encode()]),
     (page("Fragments", "<div>{}</div><p>After them.</p>"), [
         "<p id=\"a\">The first – with “more” bytes than characters.</p><section>{}</section>".encode(),
-        b"<p>The second is inside the first.</p>{}", b"<p>The third.</p>"]),
+        b'<p>The second is inside <a href="kindle:pos:fid:0001:off:0000000001">the first</a>, which is in '
+        b'<a href="kindle:pos:fid:0001:off:0000000000" title="kindle:pos:fid:0004:off:0000000000">this file</a>.</p>{}',
+        b"<p>The third.</p>"]),
     (page("Says it is in Windows-1252", "{}", "windows-1252"), ["<p>It is in UTF-8 – as all files.</p>".encode()]),
     (page("Damaged drawing", "{}"), [b'<p>Before <img src="kindle:flow:0004?mime=image/svg+xml"/> after</p>']),
     (page("Without fragments", ""), []),
@@ -251,15 +286,23 @@ def kf8() -> bytes:
     label = b"P-//*[@aid='0']"
     frag = index([(2, 1, 1), (3, 1, 2), (4, 1, 4), (6, 2, 8)], fragments, number(len(label)) + label)
     fdst = struct.pack(">4sLL", b"FDST", 12, len(ends) - 1) + b"".join(struct.pack(">LL", *pair) for pair in zip(ends, ends[1:]))
+    # Fragment 6 has an anchor after the place that is meant. The entry after it is on another level, and before it in the text.
+    ncx = contents([6, 2], [(0x07, [0, 0, 0, 0]), (0x37, [6, 1, 1, 0, 2, 2]), (0x0F, [1, 1, 2, 1, 1])],
+                   ["Drawings", "Not well-formed", "Fragments"])
     first = 1 + len(records)
     at_frag, at_fdst = first + len(skel), first + len(skel) + len(frag)
     header = header_record(title="Edge cases KF8", compression=1, text_length=len(text), text_records=len(records),
                            encoding=65001, version=8,
-                           fields={108: at_fdst + 1, 192: at_fdst, 196: len(ends) - 1, 240: 0b11, 248: at_frag, 252: first})
-    return palm_database("Edge_cases_KF8", [header, *records, *skel, *frag, fdst, PNG])
+                           fields={108: at_fdst + 1, 192: at_fdst, 196: len(ends) - 1, 240: 0b11, 244: at_fdst + 2, 248: at_frag, 252: first})
+    return palm_database("Edge_cases_KF8", [header, *records, *skel, *frag, fdst, PNG, *ncx])
 
 
 if __name__ == "__main__":
-    for name, book in {"edge-cases-mobi6.mobi": mobi6(), "edge-cases-kf8.azw3": kf8()}.items():
+    if len(sys.argv) > 1:  # a folder for what libmobi can read
+        Path(sys.argv[1], "edge-cases-mobi6.mobi").write_bytes(mobi6(compressed=False))
+        Path(sys.argv[1], "edge-cases-kf8.azw3").write_bytes(kf8())
+        sys.exit()
+    for name, book in {"edge-cases-mobi6.mobi": mobi6(), "edge-cases-mobi6-valid.mobi": mobi6(compressed=False, valid=True),
+                       "edge-cases-kf8.azw3": kf8()}.items():
         (BOOKS / name).write_bytes(book)
         print(f"{BOOKS / name}: {len(book)} bytes")

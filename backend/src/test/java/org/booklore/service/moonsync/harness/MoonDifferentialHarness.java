@@ -41,7 +41,8 @@ final class MoonDifferentialHarness {
     /** Every comparison, by name. Adding one: implement {@link HarnessComparison} and list it here (README). */
     static final Map<String, HarnessComparison> COMPARISONS = registry(new PoRoundTripComparison(), new AnRoundTripComparison(),
             new EpubStructureComparison(), new EpubParserParityComparison(), new EpubChapterMapComparison(),
-            new EpubMoonRenderComparison(), new EpubCfiComparison(), new MobiSectionsComparison());
+            new EpubMoonRenderComparison(), new EpubCfiComparison(), new MobiSectionsComparison(),
+            new Mobi6ChaptersComparison());
 
     /** Written by the reference side beside its outputs when only some comparisons were asked for. */
     static final String SELECTION_FILE = "selection.txt";

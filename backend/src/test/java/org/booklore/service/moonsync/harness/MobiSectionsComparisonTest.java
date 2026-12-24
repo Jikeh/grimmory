@@ -37,9 +37,9 @@ class MobiSectionsComparisonTest {
                 .containsExactly("application/xhtml+xml", "application/xhtml+xml", "application/xhtml+xml", "application/xhtml+xml",
                         "text/html", "text/html");
         JsonNode second = out.get("sections").get(1);
-        assertThat(second.get("size").asInt()).as("bytes").isEqualTo(408);
-        assertThat(second.get("html").get("length").asInt()).as("characters").isEqualTo(402);
-        assertThat(second.get("tree").get("elements").asInt()).isEqualTo(11);
+        assertThat(second.get("size").asInt()).as("bytes").isEqualTo(572);
+        assertThat(second.get("html").get("length").asInt()).as("characters").isEqualTo(566);
+        assertThat(second.get("tree").get("elements").asInt()).isEqualTo(13);
     }
 
     @Test

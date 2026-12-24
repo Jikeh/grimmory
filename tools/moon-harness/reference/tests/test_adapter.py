@@ -20,6 +20,7 @@ from harness import (
     epub_moon_render,
     epub_parser_parity,
     epub_structure,
+    mobi6_chapters,
     mobi_sections,
     po_roundtrip,
 )
@@ -312,6 +313,37 @@ def test_mobi_sections_runs_grimmorys_reader(roots: Roots) -> None:
     assert first["size"] == len("<p>oné</p>".encode())
     assert second["html"]["length"] == len("<p>two</p>")
     assert first["tree"]["digest"] != second["tree"]["digest"]
+
+
+def test_mobi6_chapters_samples_have_the_first_and_the_last() -> None:
+    assert mobi6_chapters.samples([1, 2, 3]) == [1, 2, 3]
+    sampled = mobi6_chapters.samples(list(range(100)))
+    assert (sampled[0], sampled[-1], len(sampled)) == (0, 99, mobi6_chapters.SAMPLES)
+
+
+@IN_IMAGE
+def test_mobi6_chapters_follows_readsyncs_cfis(roots: Roots, monkeypatch: pytest.MonkeyPatch) -> None:
+    text = b"<p>one <a filepos=0000000000>to four</a></p><mbp:pagebreak/><p>two</p><p>three</p><p>four</p>"
+    linked, unlinked = text.index(b"<p>four"), text.index(b"<p>three")
+    _write_small_mobi(roots.corpus / "Small.mobi", text.replace(b"0000000000", b"%010d" % linked))
+    monkeypatch.setattr(mobi6_chapters, "mobi6_chapter_fileposes", lambda _: [linked, unlinked, None, 0])
+    output = mobi6_chapters.run({"file": "corpus/Small.mobi"}, roots)
+    assert output == {
+        "order": [linked, unlinked, None, 0],
+        "chapters": [
+            {"filepos": 0, "section": 0, "text": "onetofour", "atPlace": None},
+            {"filepos": unlinked, "section": 1, "text": "twothreefour", "atPlace": None},
+            {"filepos": linked, "section": 1, "text": "twothreefour", "atPlace": "four"},
+        ],
+    }
+
+
+@IN_IMAGE
+def test_mobi6_chapters_of_a_book_without_contents_is_an_error(roots: Roots) -> None:
+    _write_small_mobi(roots.corpus / "Small.mobi", b"<p>one</p>")
+    (roots.corpus / "Broken.mobi").write_bytes(b"not a book")
+    assert "error" in mobi6_chapters.run({"file": "corpus/Small.mobi"}, roots)
+    assert "error" in mobi6_chapters.run({"file": "corpus/Broken.mobi"}, roots)
 
 
 @IN_IMAGE

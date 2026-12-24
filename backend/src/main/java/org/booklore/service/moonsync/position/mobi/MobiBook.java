@@ -5,12 +5,11 @@ import org.booklore.service.moonsync.position.epub.ReaderText;
 import org.jsoup.nodes.TextNode;
 import org.jspecify.annotations.Nullable;
 
-import java.io.IOException;
-import java.io.RandomAccessFile;
-import java.io.UncheckedIOException;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.Set;
 import java.util.regex.Pattern;
+import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
 /**
@@ -36,58 +35,32 @@ public final class MobiBook {
 
     private final Format format;
     private final List<MobiSection> sections;
+    private final boolean fixedLayout;
+    /** The numbers of the sections that refer to something the book doesn't have. */
+    private final Set<Integer> notOpened;
     private final boolean allXml;
 
-    private MobiBook(Format format, List<MobiSection> sections) {
+    private MobiBook(Format format, List<MobiSection> sections, boolean fixedLayout, Set<Integer> notOpened) {
         this.format = format;
         this.sections = List.copyOf(sections);
+        this.fixedLayout = fixedLayout;
+        this.notOpened = notOpened;
         this.allXml = sections.stream().allMatch(MobiSection::xml);
     }
 
     /** @throws MobiContentException when the book can't be decoded */
     public static MobiBook read(Path path) {
-        try (RandomAccessFile file = new RandomAccessFile(path.toFile(), "r")) {
-            MobiRecords records = MobiRecords.of(file);
-            MobiHeader header = MobiHeader.of(records.record(0));
-            Integer second = header.isKf8() ? null : header.kf8Record();
-            MobiHeader kf8 = second == null ? null : kf8Half(records, second);
-            if (kf8 == null) {
-                return of(records, header);
-            }
-            if (!kf8.isKf8()) {
-                throw new MobiContentException("the second half of the book isn't KF8");
-            }
-            return of(records.from(second), kf8);
-        } catch (IOException | UncheckedIOException | ArithmeticException e) {
-            throw new MobiContentException("can't read " + path.getFileName(), e);
-        }
+        return MobiSource.read(path, MobiBook::of);
     }
 
-    /**
-     * The reader falls back to the first half when the second one's header can't be read. That is certain where there is
-     * no header. With a damaged one, it depends on what the reader looks at, and the book is refused.
-     */
-    static @Nullable MobiHeader kf8Half(MobiRecords records, int record) {
-        if (!records.has(record)) {
-            return null;
+    static MobiBook of(MobiSource source) {
+        if (source.kf8() == null) {
+            return new MobiBook(Format.MOBI6, Mobi6Sections.of(source.text(), source.decoder()), false, Set.of());
         }
-        byte[] header = records.record(record);
-        return MobiHeader.isHeader(header) ? MobiHeader.of(header) : null;
-    }
-
-    private static MobiBook of(MobiRecords records, MobiHeader header) {
-        // Grimmory's reader doesn't look, and shows the encrypted text as it is.
-        if (header.isProtected()) {
-            throw new MobiContentException("the book is protected");
-        }
-        if (header.isKf8() && !header.hasExth()) {
-            throw new MobiContentException("a KF8 book without EXTH header, which Grimmory's reader can't open");
-        }
-        byte[] text = MobiTextRecords.read(records, header);
-        MobiTextDecoder decoder = MobiTextDecoder.of(header.encoding());
-        MobiHeader.Kf8 kf8 = header.kf8();
-        return kf8 == null ? new MobiBook(Format.MOBI6, Mobi6Sections.of(text, decoder))
-                : new MobiBook(Format.KF8, Kf8Sections.of(text, decoder, records, kf8));
+        List<MobiSection> sections = Kf8Sections.of(source.kf8(), source.decoder());
+        Kf8Resources resources = new Kf8Resources(source, source.kf8());
+        return new MobiBook(Format.KF8, sections, source.header().fixedLayout(), sections.stream()
+                .filter(section -> !resources.hasAllOf(section.html())).map(MobiSection::index).collect(Collectors.toSet()));
     }
 
     public Format format() {
@@ -96,6 +69,15 @@ public final class MobiBook {
 
     public List<MobiSection> sections() {
         return sections;
+    }
+
+    /**
+     * Whether a CFI in the section certainly leads to the same text in the reader as in {@link MobiSection#text}. It doesn't
+     * where that text isn't exact, in a section the reader skips or can't open, and in a book with a fixed layout, of which
+     * the reader shows whole pages and knows no place within one.
+     */
+    public boolean hasPlaces(MobiSection section) {
+        return section.shown() && !fixedLayout && !notOpened.contains(section.index()) && isExact(section);
     }
 
     /**

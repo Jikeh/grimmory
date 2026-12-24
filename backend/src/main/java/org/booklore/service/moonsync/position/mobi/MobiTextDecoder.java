@@ -36,6 +36,17 @@ enum MobiTextDecoder {
             }
             return text.toString();
         }
+
+        @Override
+        int length(char character) {
+            // Two for each half of a surrogate pair, which is one character of four bytes.
+            return character < 0x80 ? 1 : character < 0x800 || Character.isSurrogate(character) ? 2 : 3;
+        }
+
+        @Override
+        EditedBytes decoded(EditedBytes bytes) {
+            return bytes.withoutByteOrderMark();
+        }
     },
 
     WINDOWS_1252 {
@@ -49,6 +60,16 @@ enum MobiTextDecoder {
             }
             return new String(text);
         }
+
+        @Override
+        int length(char character) {
+            return 1;
+        }
+
+        @Override
+        EditedBytes decoded(EditedBytes bytes) {
+            return bytes;
+        }
     };
 
     private static final char REPLACEMENT = '\uFFFD';
@@ -59,4 +80,10 @@ enum MobiTextDecoder {
     }
 
     abstract String decode(byte[] bytes);
+
+    /** How many bytes a character of a decoded text was, if they were valid. */
+    abstract int length(char character);
+
+    /** Those of the bytes that {@link #decode} makes characters of. */
+    abstract EditedBytes decoded(EditedBytes bytes);
 }

@@ -2,6 +2,7 @@ package org.booklore.service.moonsync.position.epub;
 
 import org.booklore.service.moonsync.position.epub.MoonCfiConverter.MoonPoint;
 import org.booklore.service.moonsync.position.epub.MoonCfiConverter.ReaderPosition;
+import org.booklore.service.moonsync.position.mobi.SyncedMobi;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -37,7 +38,7 @@ class MoonCfiConverterDeviceTest {
             "pinocchio po-end-of-book", new MoonPoint(40, 2, 64704, false));
 
     @ParameterizedTest
-    @ValueSource(strings = {"pride-and-prejudice", "ulysses", "pinocchio"})
+    @ValueSource(strings = {"pride-and-prejudice", "ulysses", "pinocchio", "alice-azw", "alice-mobi"})
     void everyCapturedPositionConvertsToItsTextAndBack(String fixtureName) {
         Device device = Device.open(fixtureName);
         List<String> failures = new ArrayList<>();
@@ -87,13 +88,13 @@ class MoonCfiConverterDeviceTest {
     private static final class Device {
 
         private final JsonNode fixture;
-        private final EpubPackage epub;
+        private final SyncedBook book;
         private final MoonCfiConverter converter;
 
-        private Device(JsonNode fixture, EpubPackage epub) {
+        private Device(JsonNode fixture, SyncedBook book) {
             this.fixture = fixture;
-            this.epub = epub;
-            this.converter = new MoonCfiConverter(epub, MoonRenderMode.DEFAULT);
+            this.book = book;
+            this.converter = new MoonCfiConverter(book, MoonRenderMode.DEFAULT);
         }
 
         static Device open(String name) {
@@ -101,7 +102,7 @@ class MoonCfiConverterDeviceTest {
             Path book = TestEpubs.deviceBook(fixture).orElse(null);
             assumeThat(book).as("%s (not committed; set MOON_LOCAL_BOOKS to a folder holding it)",
                     fixture.at("/book/moonFileName").asString()).isNotNull();
-            return new Device(fixture, EpubPackage.read(book));
+            return new Device(fixture, name.startsWith("alice") ? SyncedMobi.read(book) : new SyncedEpub(EpubPackage.read(book)));
         }
 
         boolean isExact(Position position) {
@@ -118,7 +119,7 @@ class MoonCfiConverterDeviceTest {
             if (reader == null) {
                 return "unresolvable";
             }
-            MoonRendered moon = MoonChapterText.of(MoonChapterAssembly.of(epub).chapter(position.chapter()).orElseThrow(), epub,
+            MoonRendered moon = MoonChapterText.of(MoonChapterAssembly.of(book.moonFiles()).chapter(position.chapter()).orElseThrow(), book.moonFiles(),
                     MoonRenderMode.DEFAULT).rendered(position.split());
             boolean exact = position.offset() <= moon.exactLength();
             if (reader.exact() != exact) {
@@ -140,8 +141,9 @@ class MoonCfiConverterDeviceTest {
         }
 
         private String textAt(ReaderPosition reader) {
-            int spine = IntStream.range(0, epub.spineLength()).filter(i -> epub.spinePath(i).equals(reader.href())).findFirst().orElseThrow();
-            ChapterText text = ReaderText.of(epub, spine).text();
+            int section = IntStream.range(0, book.sectionCount()).filter(i -> reader.cfi().startsWith("epubcfi(" + book.cfi(i) + "!"))
+                    .findFirst().orElseThrow();
+            ChapterText text = book.section(section).orElseThrow().text();
             int offset = new ChapterCfi(text).offset(EpubCfi.parse(reader.cfi()).orElseThrow().start()).orElseThrow();
             StringBuilder all = new StringBuilder();
             text.segments().forEach(segment -> all.append(segment.node().getWholeText()));

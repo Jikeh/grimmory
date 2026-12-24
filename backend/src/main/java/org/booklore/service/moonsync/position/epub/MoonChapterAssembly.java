@@ -12,7 +12,9 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.OptionalInt;
 import java.util.Set;
+import java.util.function.IntFunction;
 import java.util.stream.IntStream;
+import java.util.stream.Stream;
 
 /**
  * The HTML of each Moon+ chapter, assembled the way Moon+ assembles it, so that Moon+'s chapter-relative offsets can
@@ -56,8 +58,13 @@ import java.util.stream.IntStream;
  * {@code deleteBrokenChapters} would drop. Chapters whose file is in the zip but not in the spine keep their numbers
  * but have no text here. When Moon+ takes the EPUB 3 nav over the NCX (a nav at least as long), its labels and
  * nesting are used; a nav whose entries differ from the NCX's, or that only Moon+ can repair and read, is reported
- * unsupported. Also not ported: finding files by name only, its tours and single-chapter splitting
+ * unsupported. Also not ported: finding files by name only, its tours and, for EPUBs, single-chapter splitting
  * ({@code trySplitChapters}).
+ *
+ * <p>A MOBI-family book is to Moon+ an EPUB that its library made ({@link EpubPackage#ofMobi}). readsync has no chapters for
+ * it, so here a chapter's number is always Moon+'s own. Moon+ treats such a book differently in two things that matter
+ * here ({@code Epub.isMobi}): the size up to which it reads all chapters at once, and {@code <mbp:pagebreak/>}, which it
+ * takes out of chapters that it reads by their ids.
  */
 public final class MoonChapterAssembly {
 
@@ -82,8 +89,9 @@ public final class MoonChapterAssembly {
 
     static final String PAGE_BREAK = "<hr2>";
     private static final int OUTSIDE_SPINE = -1;
-    /** {@code Epub.getMaxHtmlSize} for EPUB: below it, Moon+ preloads ID chapters and drops broken ones. */
+    /** {@code Epub.getMaxHtmlSize}: below it, Moon+ preloads ID chapters and drops broken ones. */
     private static final long PRELOAD_MAX_BOOK_SIZE = 1_000_000;
+    private static final long PRELOAD_MAX_MOBI_SIZE = 3_000_000;
     private static final int PRELOAD_MAX_CHAPTERS = 60;
     /** An anchor this far into a new file's body leaves the head before it to the previous chapter. */
     private static final int FAR_INTO_BODY = 500;
@@ -96,23 +104,38 @@ public final class MoonChapterAssembly {
     /** {@code ifContentEmpty}: only a chapter shorter than this can be replaced by its title. */
     private static final int EMPTY_CHAPTER_MAX = 200;
     private static final int TEXT_BEFORE_TAG_RAW = 80;
+    /** What {@code getChapterText} takes out of a MOBI book's chapters that are read by their ids, only as it is written here. */
+    private static final String MOBI_PAGE_BREAK = "<mbp:pagebreak/>";
+    /** {@code trySplitChapters}: more than 3 chapters, the one before the first link's target included. */
+    private static final int SPLIT_MIN_LINKS = 3;
+    private static final int SPLIT_LINKS_UNTIL = 40_000;
+    private static final int SPLIT_LINKS_FROM_END = 10_000;
+    private static final int NO_LIMIT = -1;
+    private static final String LINK = "href=\"#";
 
     private final EpubPackage epub;
+    private final IntFunction<List<SyncedBook.Part>> partsOfFile;
     private final Map<Integer, Optional<FileText>> files = new HashMap<>();
     /** Moon+'s chapter list, in Moon+'s order. */
     private final List<Chapter> chapters;
     private final @Nullable String unsupported;
     private final Map<Integer, Optional<ChapterHtml>> built = new HashMap<>();
 
-    private MoonChapterAssembly(EpubPackage epub) {
+    private MoonChapterAssembly(EpubPackage epub, IntFunction<List<SyncedBook.Part>> partsOfFile) {
         this.epub = epub;
+        this.partsOfFile = partsOfFile;
         List<Chapter> list = new ArrayList<>();
         this.chapters = list;
         this.unsupported = unsupportedReason(list);
     }
 
     public static MoonChapterAssembly of(EpubPackage epub) {
-        return new MoonChapterAssembly(epub);
+        return of(new SyncedEpub(epub));
+    }
+
+    /** The pieces of its chapters are from the sections of Grimmory's reader; the files a chapter uses are Moon+'s. */
+    static MoonChapterAssembly of(SyncedBook book) {
+        return new MoonChapterAssembly(book.moonFiles(), book::partsOf);
     }
 
     /** Why this book's chapters can't be assembled at all, if so. */
@@ -121,7 +144,7 @@ public final class MoonChapterAssembly {
     }
 
     /**
-     * Chapter {@code number} (readsync's numbering), or empty when the book is unsupported, there is no such chapter,
+     * Chapter {@code number} (readsync's numbering, in a MOBI book Moon+'s own), or empty when the book is unsupported, there is no such chapter,
      * its spine files can't be read, or Moon+ would number it differently.
      */
     public Optional<ChapterHtml> chapter(int number) {
@@ -147,22 +170,20 @@ public final class MoonChapterAssembly {
     }
 
     private Optional<ChapterHtml> build(int number) {
-        for (int i = 0; i < chapters.size(); i++) {
-            Chapter chapter = chapters.get(i);
-            if (chapter.number == number) {
-                if (i != number || chapter.spineIndex == OUTSIDE_SPINE) {
-                    return Optional.empty(); // Moon+ would call it chapter i, or its text isn't in the spine
-                }
-                try {
-                    MappedHtml text = text(i); // may still add to usedFiles, or clear it
-                    List<Integer> used = chapter.usedFiles.stream().filter(this::isReadable).toList();
-                    return Optional.of(new ChapterHtml(number, text, used));
-                } catch (MissingFileException e) {
-                    return Optional.empty();
-                }
-            }
+        if (number < 0 || number >= chapters.size()) {
+            return Optional.empty();
         }
-        return Optional.empty();
+        Chapter chapter = chapters.get(number);
+        if (chapter.number != number && !epub.isMobi() || chapter.spineIndex == OUTSIDE_SPINE) {
+            return Optional.empty(); // readsync has another number for it, or its text isn't in the spine
+        }
+        try {
+            MappedHtml text = text(number); // may still add to usedFiles, or clear it
+            List<Integer> used = chapter.usedFiles.stream().filter(this::isReadable).toList();
+            return Optional.of(new ChapterHtml(number, text.inSections(partsOfFile), used));
+        } catch (MissingFileException e) {
+            return Optional.empty();
+        }
     }
 
     // ---- Moon+'s chapter list (getChaptersFromToc, getChaptersFromOpf, recheckChapters) ----
@@ -217,14 +238,13 @@ public final class MoonChapterAssembly {
         if (unsupported != null) {
             return unsupported;
         }
-        if (!epub.ncxTrusted()) {
-            for (int i = 0; i < epub.spineLength(); i++) {
-                list.add(new Chapter(i, i, null, 0, ""));
-            }
+        if (!epub.isMobi() && !epub.ncxTrusted()) {
+            addSpineFiles(list);
             return null;
         }
-        List<NavPoint> navPoints = epub.navPoints().orElseThrow();
-        int leading = MoonChapterMap.leadingOffset(epub, navPoints.getFirst());
+        List<NavPoint> navPoints = epub.navPoints().orElse(List.of());
+        // readsync has no numbers for MOBI books, so there it is Moon+'s own that count.
+        int leading = epub.isMobi() ? 0 : MoonChapterMap.leadingOffset(epub, navPoints.getFirst());
         boolean treeToc = false;
         boolean hasIdStr = false;
         for (int position = 0; position < navPoints.size(); position++) {
@@ -238,6 +258,9 @@ public final class MoonChapterAssembly {
                     return "a navPoint ends in an empty '#': Moon+ reads it as an empty id, readsync as no fragment";
                 }
                 if (navPoint.labelless()) {
+                    if (epub.isMobi()) {
+                        continue;
+                    }
                     return "a navPoint's label has no text: Moon+ skips it, readsync numbers it";
                 }
                 // Moon+ decodes the whole content/@src (Uri.decode) before splitting off the id.
@@ -247,6 +270,13 @@ public final class MoonChapterAssembly {
                 chapter.tocEntry = EpubPackage.tocEntry(navPoint.href(), navPoint.fragment());
                 list.add(chapter);
             }
+        }
+        if (epub.isMobi() && (list.isEmpty() || list.size() < 2 && epub.spineLength() > 2)) {
+            // getChaptersFromOpf
+            list.clear();
+            addSpineFiles(list);
+            splitOnlyChapter(list);
+            return null;
         }
         if (list.stream().allMatch(c -> c.spineIndex == OUTSIDE_SPINE)) {
             return "no navPoint resolves to a spine file";
@@ -269,7 +299,7 @@ public final class MoonChapterAssembly {
                 treeToc |= nav.get(i).depth() > 0; // addEpub3NCXChapters sets treeTOC; the NCX's stays set too
             }
         }
-        if (list.size() < 2) {
+        if (list.size() < 2 && !epub.isMobi()) {
             // getChaptersFromOpf: with fewer than 2 NCX chapters found, Moon+ reads the spine (or keeps the one chapter).
             return "only one navPoint resolves: Moon+ numbers this book's chapters by the spine, readsync by the NCX";
         }
@@ -301,7 +331,7 @@ public final class MoonChapterAssembly {
                 }
             }
         }
-        if (inserted != (leading == 1)) {
+        if (!epub.isMobi() && inserted != (leading == 1)) {
             return inserted
                     ? "Moon+ makes the front matter chapter 0, readsync doesn't: every chapter number differs by one"
                     : "readsync counts front matter as chapter 0, Moon+ doesn't: every chapter number differs by one";
@@ -309,14 +339,92 @@ public final class MoonChapterAssembly {
         assignFoundIds(list);
         // recheckChapters preloads and drops broken chapters before it prepends the head chapter.
         List<Chapter> preloaded = list.subList(headChapter, list.size());
-        if (hasIdStr && preloaded.size() < PRELOAD_MAX_CHAPTERS && epub.fileSize() < PRELOAD_MAX_BOOK_SIZE) {
+        if (hasIdStr && preloaded.size() < PRELOAD_MAX_CHAPTERS && epub.fileSize() < (epub.isMobi() ? PRELOAD_MAX_MOBI_SIZE : PRELOAD_MAX_BOOK_SIZE)) {
             long broken = IntStream.range(0, preloaded.size()).filter(i -> isBroken(preloaded, i)).count();
             if (broken > 2 && broken < preloaded.size()) {
                 return "Moon+ drops " + broken + " chapters whose anchors it can't find (deleteBrokenChapters), "
                         + "renumbering the rest";
             }
         }
+        if (epub.isMobi()) {
+            splitOnlyChapter(list);
+        }
         return null;
+    }
+
+    private void addSpineFiles(List<Chapter> list) {
+        for (int i = 0; i < epub.spineLength(); i++) {
+            list.add(new Chapter(i, i, null, 0, ""));
+        }
+    }
+
+    /** A link in a chapter to another place in it. */
+    private record Link(String id, String label, int target) {
+    }
+
+    /**
+     * {@code trySplitChapters}: a book that is a single chapter is divided at the places its first links lead to, or those
+     * near its end, as a table of contents without an NCX has them. What comes before the first of them is chapter 0.
+     */
+    private void splitOnlyChapter(List<Chapter> list) {
+        if (list.size() != 1) {
+            return;
+        }
+        MappedHtml text = text(0);
+        String html = text.html();
+        List<Link> first = links(html, 0, SPLIT_LINKS_UNTIL);
+        List<Link> links = first != null && first.size() < SPLIT_MIN_LINKS - 1
+                ? links(html, html.length() - SPLIT_LINKS_FROM_END, NO_LIMIT) : first;
+        if (links == null || links.size() < SPLIT_MIN_LINKS
+                || IntStream.range(1, links.size()).anyMatch(k -> links.get(k).target() <= links.get(k - 1).target())) {
+            return;
+        }
+        int file = list.getFirst().spineIndex;
+        Chapter head = new Chapter(0, file, null, 0, "");
+        head.direct = text.without(links.getFirst().target(), text.length());
+        list.clear();
+        list.add(head);
+        links.forEach(link -> list.add(new Chapter(list.size(), file, link.id(), 0, link.label())));
+    }
+
+    /**
+     * {@code getSplitChapters}: the links from {@code from} on, up to the first one that leads nowhere.
+     *
+     * @param until where the last link can start; with {@link #NO_LIMIT} each target is looked for after the one before,
+     *              otherwise after its link
+     * @return null where Moon+ fails and leaves the chapter whole
+     */
+    private static @Nullable List<Link> links(String html, int from, int until) {
+        List<Link> links = new ArrayList<>();
+        String idFormat = null;
+        int after = 0;
+        int end;
+        for (int at = html.indexOf(LINK, from); at > 0 && (until == NO_LIMIT || at <= until); at = html.indexOf(LINK, end)) {
+            int start = at + LINK.length();
+            end = html.indexOf('"', start);
+            if (end == -1) {
+                return null;
+            }
+            String id = html.substring(start, end);
+            if (idFormat == null) {
+                idFormat = Stream.of("id=\"%s\"", "id = \"%s\"", "name=\"%s\"", "name = \"%s\"")
+                        .filter(format -> html.contains(format.replace("%s", id))).findFirst().orElse(null);
+            }
+            int found = idFormat == null ? -1 : html.indexOf(idFormat.replace("%s", id), until == NO_LIMIT ? after : end);
+            if (found == -1) {
+                break;
+            }
+            int target = html.lastIndexOf('<', found);
+            int label = html.indexOf('>', end) + 1;
+            int labelEnd = html.indexOf("</a", end);
+            if (target == -1 || labelEnd < label) {
+                return null;
+            }
+            String written = html.substring(label, labelEnd);
+            links.add(new Link(id, written.contains("<") ? AndroidHtml.text(written) : written, target));
+            after = found + 1;
+        }
+        return links;
     }
 
     /** Why Moon+ would read this book's chapter list from somewhere readsync doesn't, if it would. */
@@ -331,7 +439,7 @@ public final class MoonChapterAssembly {
             return "the NCX has a shape Moon+ reads differently (a navPoint outside navMap/navPoint, several contents, "
                     + "a content with other attributes but no src, or a %23 in a src)";
         }
-        if (epub.ncxTrusted()) {
+        if (epub.isMobi() || epub.ncxTrusted()) {
             return null;
         }
         if (epub.moonNcxNavPoints() > 1) {
@@ -488,7 +596,8 @@ public final class MoonChapterAssembly {
                 text.appendSynthetic(PAGE_BREAK).append(head);
             }
         }
-        return titleIfEmpty(chapter, text);
+        MappedHtml shown = titleIfEmpty(chapter, text);
+        return epub.isMobi() ? shown.without(MOBI_PAGE_BREAK) : shown;
     }
 
     private boolean nextHasIdTag(int i) {
@@ -751,11 +860,7 @@ public final class MoonChapterAssembly {
     }
 
     /** A spine file's whole text and where Moon+'s {@code T.getHtmlBody} finds its body. */
-    private record FileText(int spineIndex, String name, String full, BodyRange body) {
-
-        String bodyText() {
-            return full.substring(body.start(), body.end());
-        }
+    private record FileText(int spineIndex, String name, String full, BodyRange body, String bodyText) {
     }
 
     private FileText file(int spineIndex) {
@@ -776,7 +881,7 @@ public final class MoonChapterAssembly {
         String path = EpubPackage.percentDecode(epub.spinePath(spineIndex));
         String name = EpubPackage.baseName(path);
         BodyRange body = htmlBody(full);
-        return Optional.of(new FileText(spineIndex, name, full, body));
+        return Optional.of(new FileText(spineIndex, name, full, body, full.substring(body.start(), body.end())));
     }
 
     /** {@code T.getHtmlBody}: between {@code <body…>} and the next {@code </body>}, else inside {@code <html…>}, else all. */

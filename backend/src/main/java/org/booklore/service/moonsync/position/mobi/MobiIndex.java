@@ -1,5 +1,7 @@
 package org.booklore.service.moonsync.position.mobi;
 
+import org.jspecify.annotations.Nullable;
+
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -7,7 +9,7 @@ import java.util.Map;
 
 /**
  * One of a book's indexes ({@code INDX} records): a list of named entries, each with numbers under tags. KF8 lists the
- * pieces of its text in two of them. The labels an index can have ({@code CNCX} records) aren't read.
+ * pieces of its text in two of them, and a table of contents is one with {@link Labels}.
  */
 final class MobiIndex {
 
@@ -19,6 +21,35 @@ final class MobiIndex {
                 throw new MobiContentException("index entry " + name + " has no value " + number + " under tag " + tag);
             }
             return values.get(number);
+        }
+
+        /** The first value under a tag, {@code null} without one. */
+        @Nullable Integer optional(int tag) {
+            List<Integer> values = tags.getOrDefault(tag, List.of());
+            return values.isEmpty() ? null : values.getFirst();
+        }
+    }
+
+    /**
+     * The texts that entries of an index refer to by their place ({@code CNCX}). There can be several records of them, of
+     * which this is the first: Moon+'s library doesn't look at the others.
+     */
+    record Labels(byte[] record, MobiTextDecoder decoder) {
+
+        /** Up to the first zero byte, if it has one; nothing when there is no such place. */
+        String at(int place) {
+            int length = 0;
+            int at = place;
+            for (boolean last = false; !last && at < record.length && at < place + 4; at++) {
+                length = length << 7 | record[at] & 0x7F;
+                last = (record[at] & 0x80) != 0;
+            }
+            byte[] label = at + (long) length > record.length ? new byte[0] : MobiBytes.slice(record, at, at + length);
+            int end = 0;
+            while (end < label.length && label[end] != 0) {
+                end++;
+            }
+            return decoder.decode(MobiBytes.slice(label, 0, end));
         }
     }
 
@@ -34,6 +65,8 @@ final class MobiIndex {
     private static final int MAX_SIZE = 8_000_000;
     /** What an entry takes besides, counted in the same way. */
     private static final int ENTRY_OVERHEAD = 16;
+    /** The number of the code page. */
+    private static final long UTF_8 = 65001;
 
     private MobiIndex() {
     }
@@ -62,6 +95,16 @@ final class MobiIndex {
             }
         }
         return entries;
+    }
+
+    /** {@code null} for an index without labels. */
+    static @Nullable Labels labels(MobiRecords records, long index) {
+        byte[] header = indx(records.record(index));
+        if (MobiBytes.uint32(header, 52) == 0) {
+            return null;
+        }
+        return new Labels(records.record(index + 1 + MobiBytes.uint32(header, 24)),
+                MobiBytes.uint32(header, 28) == UTF_8 ? MobiTextDecoder.UTF_8 : MobiTextDecoder.WINDOWS_1252);
     }
 
     private static byte[] indx(byte[] record) {

@@ -15,7 +15,11 @@ final class TestMobis {
 
     static final String JOINT = "alice-azw.azw";
     static final String EDGE_CASES_MOBI6 = "edge-cases-mobi6.mobi";
+    /** The same book without what makes positions in it impossible. */
+    static final String EDGE_CASES_MOBI6_VALID = "edge-cases-mobi6-valid.mobi";
     static final String EDGE_CASES_KF8 = "edge-cases-kf8.azw3";
+
+    private static final int NONE = -1;
 
     private TestMobis() {
     }
@@ -72,6 +76,7 @@ final class TestMobis {
     static byte[] header(int compression, int textRecords, int huffmanRecords) {
         return ByteBuffer.allocate(248).putShort(0, (short) compression).putShort(8, (short) textRecords)
                 .put(16, "MOBI".getBytes(StandardCharsets.US_ASCII)).putInt(20, 232).putInt(28, 65001).putInt(36, 6)
+                .putInt(40, NONE).putInt(108, NONE).putInt(244, NONE) // words of a dictionary, resources, contents
                 .putInt(112, 1 + textRecords).putInt(116, huffmanRecords).array();
     }
 

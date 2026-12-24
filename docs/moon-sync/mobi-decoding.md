@@ -1,8 +1,9 @@
-# MOBI decoding: go or no-go for exact positions (ticket 07)
+# MOBI books: decoding, and exact positions (tickets 07 and 08)
 
 **Go.** Java decodes MOBI6 and KF8 books (`.mobi`, `.azw`, `.azw3`) into exactly the sections Grimmory's reader has, on
-every book we could find, and Moon+'s side of the conversion turns out to be what we already have for EPUBs. Ticket 08
-can start, as designed below.
+every book we could find, and Moon+'s side of the conversion is what we already have for EPUBs, on the files that Moon+'s
+MOBI library makes. `SyncedMobi.read(path)` gives both sides of a book, and `MoonCfiConverter` converts positions between
+them as it does for EPUBs.
 
 The decoder is `org.booklore.service.moonsync.position.mobi`: `MobiBook.read(path)` gives the format and the
 `MobiSection`s, each with its text (`ChapterText`) and the start of its CFIs. It decodes the way the reader's `mobi.js`
@@ -12,14 +13,16 @@ The decoder is `org.booklore.service.moonsync.position.mobi`: `MobiBook.read(pat
 
 | Against | Books | Result |
 |---|---|---|
-| foliate's own output in Node: decoded text, size, media type and tree of every section (harness, `mobi-sections`) | the 3 committed books, and 53 local ones (Alice AZW is in both) | no difference |
+| foliate's own output in Node: decoded text, size, media type and tree of every section (harness, `mobi-sections`) | the 4 committed books, and 53 local ones (Alice AZW is in both) | no difference |
 | the reader's own CFIs in Chromium: every text of every section that is exact (`MobiReaderCaptureTest`) | the same | no difference; all sections of real books are exact |
-| the text libmobi, Moon+'s MOBI library, makes of the book | the 53 local ones | the same text; in KF8 books, blanks between elements can differ |
-| Moon+ on the phone: every probe of `alice-azw.json` and `alice-mobi.json` | both Alices | every probe at exactly its captured offset |
+| the files libmobi, Moon+'s MOBI library, makes of the book: HTML, stylesheets, table of contents (`LibmobiFilesTest`) | the same | the same bytes, except the names of fonts in stylesheets |
+| readsync: which section and text each chapter of a MOBI6 book starts at (harness, `mobi6-chapters`) | the same; readsync resolves 23 of them | no difference, apart from the known ones in the harness's README |
+| Moon+ positions all over the book as CFIs and back (`MobiRoundTripTest`) | the 53 local ones and the valid edge cases | each leads to its text and back to the same position, or with only blanks, pictures and Moon+'s own lines in between |
+| Moon+ on the phone: every probe and position of `alice-azw.json` and `alice-mobi.json` | both Alices | every one at its text, exactly at its captured offset, and as a CFI and back (`MoonCfiConverterDeviceTest`) |
 
 The local books are 21 conversions by Calibre (7 EPUBs as MOBI6, KF8 and joint), 28 of Project Gutenberg's own files (14
-books in both formats) and 4 others. They aren't committed: not all are free. The comparison with libmobi's text was done
-once, by hand. The one with the phone is a test (`MoonMobiDeviceTest`; Alice MOBI6 only runs where `MOON_LOCAL_BOOKS` has it).
+books in both formats) and 4 others. They aren't committed: not all are free. Tests take them from a folder
+(`MOON_READER_CAPTURES`, `MOON_LIBMOBI_EPUBS`, `MOON_LOCAL_BOOKS`), and the harness from `MOON_HARNESS_CORPUS`.
 
 ## Which half of a joint file Moon+ reads
 
@@ -30,30 +33,32 @@ library's default, and never calls the function that switches to the MOBI6 half 
 The device fixture can't show it: in Alice AZW, both halves give the same text in all 15 chapters. In other joint files they
 differ, often by the whole chapter list: in 6 of 8 others, libmobi finds only a single chapter in the MOBI6 half.
 
-## What ticket 08 can build on
+## How a position gets from one side to the other
 
-- **Moon+'s side.** Moon+ has libmobi unpack the book into HTML files and an NCX, and goes on as with an EPUB. With those
-  files, the EPUB code (`MoonChapterAssembly`, `MoonChapterText`) gives the phone's offsets without any change
-  (`MoonMobiDeviceTest`, on libmobi's output for Alice AZW and on the decoder's sections of both Alices). So Moon+'s
-  position needs a port of the parts of libmobi that write the HTML and the NCX, not new offset rules.
-  `mobitool -e <book>` (Debian package `libmobi-tools`) writes the same files as an EPUB, to compare the port with.
-- **From one side to the other.** In a KF8 book, libmobi's file *i* is the reader's *i*-th section that isn't skipped. In a
-  MOBI6 book, libmobi has one file, whose text is that of all sections one after the other. The decoder's sections, put in
-  the place of libmobi's files, give the phone's offsets too, if a picture in MOBI6 gets an address as from libmobi (`src`
-  instead of `recindex`): Moon+ doesn't count one without.
-- **Moon+'s EPUB loader does three things only for MOBI books** (10.8, `Epub.java`, `isMobi`) [decompiled]: it takes
-  `<mbp:pagebreak/>` out of the text, it allows files of 3 MB instead of 1 MB before it stops reading all chapters at once,
-  and it doesn't add a file between two chapters again when it has been used.
-- **To find out: chapter 0.** On the phone, Alice AZW opened on its cover, at offset 1. libmobi's text has no picture
-  before chapter 1; it starts with a line break, so offset 1 is also its first word. If Moon+ adds the cover itself, offsets
-  in chapter 0 count it.
-- **Chapters** come from the book's compiled NCX (`INDX` records), which the decoder doesn't read yet: `MobiIndex` reads such
-  records, but without their labels.
+- **Moon+'s side.** Moon+ has libmobi unpack the book into HTML files, stylesheets and an NCX, and goes on as with an EPUB.
+  `LibmobiFiles` is a port of the parts of libmobi (0.12) that write these: links become `href="partNNNNN.html#…"`, pictures
+  `resourceNNNNN.…`, and a MOBI6 book gets an anchor wherever a link or the table of contents leads. The EPUB code
+  (`MoonChapterAssembly`, `MoonChapterText`) then gives the phone's offsets. `mobitool -e <book>` (Debian package
+  `libmobi-tools`) writes the same files as an EPUB, to compare the port with.
+- **The reader's side** is `MobiBook`, whose sections have other anchors in other places, and no page breaks.
+- **What they share is the book's text.** Both sides remember which byte of it each piece of their HTML was copied from
+  (`EditedBytes`), and `SyncedMobi` finds a place in one through these in the other. In a KF8 book, libmobi's file *i* is the
+  reader's section *i*, with the ones it skips counted. In a MOBI6 book, libmobi has one file, which is cut where the
+  reader's sections start.
+- **Moon+'s EPUB loader treats MOBI books differently** (10.8, `Epub.java`, `isMobi`) [decompiled]: it takes
+  `<mbp:pagebreak/>`, written just so, out of chapters that it reads by their ids, and reads all chapters at once up to 3 MB
+  instead of 1 MB. A book with a single chapter is cut into the chapters that its own links lead to
+  (`trySplitChapters`), if there are enough of them.
+- **Chapters** are the compiled NCX (`INDX` records) in the order of its tree, as libmobi writes it. Text before the first
+  one is chapter 0.
+- **Still open: the cover in chapter 0.** On the phone, Alice AZW opened on its cover, at offset 1. libmobi's text has no
+  picture before chapter 1; it starts with a line break, so offset 1 is also its first word, and that is where the position
+  leads. If Moon+ adds the cover itself, other positions in such a chapter 0 are a character or two off.
 
 ## Known gaps
 
-None of the 53 books has any of these. For the first ten, `MobiBook.isExact(section)` says so, and a position in such a
-section should count as unresolvable.
+None of the 53 books has any of these. A position is unresolvable in a section with one of the first ten
+(`MobiBook.isExact`), or that the reader can't open or shows as a whole page (`MobiBook.hasPlaces`).
 
 - **A KF8 file that isn't well-formed XML.** Once the reader has opened one, it takes everything it opens later as HTML
   as well, so the tree of the other sections depends on what was opened before. Those that are the same either way stay
@@ -81,10 +86,13 @@ section should count as unresolvable.
 - **The address of a resource in the text itself** (`kindle:flow:…`, `kindle:embed:…`, say in a manual about Kindle books).
   The reader replaces it there as well.
 - **A KF8 book with a fixed layout** (EXTH 122, as comics and picture books have). The reader shows whole pages of it: its
-  position is a section without a place in the text, and it doesn't go to such a place either. Java decodes the text and
-  calls it exact, and doesn't read that header: ticket 08 has to look for it.
-- **A section the reader can't open**, because it refers to a picture or another part that the file doesn't have. Java decodes
-  it and calls it exact, but there is no place in it to go to: ticket 08 has to look for such references.
+  position is a section without a place in the text, and it doesn't go to such a place either.
+- **A section the reader can't open**, because it refers to a picture or another part that the file doesn't have.
+- **Bytes that are no characters** in the book's encoding. libmobi passes them on, and what Moon+ then shows isn't known, so no
+  position in the whole book converts.
+- **A dictionary.** libmobi adds to its text; the book is refused.
+- **A page break written with blanks** (`< PageBreak >`): Moon+ shows it as text, the reader takes it out. A position on it is
+  unresolvable, one behind it isn't.
 - **Books with DRM** are refused (`MobiContentException`). Grimmory's reader doesn't notice the encryption and shows
   gibberish.
 - **Books made to exhaust memory or time** mostly are refused too: more than 32 MB of text, 500,000 tags in a section, 100,000
@@ -92,8 +100,8 @@ section should count as unresolvable.
   (`MobiBudget`), or records that overlap. That isn't a guarantee: HTML can also be made to give a large tree from little text, and the code for EPUBs has no limits at all.
 - **A KF8 book whose text isn't as long as it says** is refused as a whole. Grimmory's reader still opens the sections before
   the first damaged part.
-- **Huffman compression and Windows-1252** are only covered by a synthetic book (`edge-cases-mobi6.mobi`): no real one
-  was at hand.
+- **Huffman compression and Windows-1252** are only covered by synthetic books (`edge-cases-mobi6.mobi` and, without
+  Huffman compression, `edge-cases-mobi6-valid.mobi`): no real one was at hand.
 - **A joint file without a header where its KF8 half should start.** Grimmory's reader, and Java, fall back to the MOBI6
   half; what Moon+ does then is unknown. If the header is there but damaged, Java refuses the book, while the reader may
   open either half.

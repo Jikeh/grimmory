@@ -2,6 +2,7 @@ package org.booklore.service.moonsync.position.epub;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.function.IntFunction;
 
 /**
  * HTML assembled from pieces of spine files plus markup Moon+ inserts, remembering where every character came from.
@@ -12,7 +13,8 @@ public final class MappedHtml {
     /**
      * {@code length} characters at {@code at} in the assembled HTML, copied from spine file {@code spineIndex}
      * starting at {@code sourceStart} (an offset into that file's whole text), or inserted by Moon+ when
-     * {@code spineIndex} is {@value #SYNTHETIC}.
+     * {@code spineIndex} is {@value #SYNTHETIC}. In a chapter it is a section of Grimmory's reader instead of a spine
+     * file ({@link SyncedBook}), which in an EPUB is the same.
      */
     public record Piece(int at, int length, int spineIndex, int sourceStart) {
 
@@ -60,6 +62,38 @@ public final class MappedHtml {
         MappedHtml out = new MappedHtml();
         copyRange(out, 0, from);
         copyRange(out, to, html.length());
+        return out;
+    }
+
+    /** A copy without any {@code markup} in it. */
+    MappedHtml without(String markup) {
+        MappedHtml out = new MappedHtml();
+        int from = 0;
+        for (int at = html.indexOf(markup); at >= 0; at = html.indexOf(markup, from)) {
+            copyRange(out, from, at);
+            from = at + markup.length();
+        }
+        copyRange(out, from, html.length());
+        return out;
+    }
+
+    /** The same HTML with each piece where Grimmory's reader has it: in a section, instead of in one of Moon+'s files. */
+    MappedHtml inSections(IntFunction<List<SyncedBook.Part>> partsOfFile) {
+        MappedHtml out = new MappedHtml();
+        out.html.append(html);
+        for (Piece piece : pieces) {
+            if (piece.synthetic()) {
+                out.pieces.add(piece);
+                continue;
+            }
+            for (SyncedBook.Part part : partsOfFile.apply(piece.spineIndex())) {
+                int start = Math.max(piece.sourceStart(), part.start());
+                int end = Math.min(piece.sourceStart() + piece.length(), part.end());
+                if (start < end) {
+                    out.pieces.add(new Piece(piece.at() + start - piece.sourceStart(), end - start, part.section(), start - part.start()));
+                }
+            }
+        }
         return out;
     }
 

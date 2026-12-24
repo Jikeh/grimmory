@@ -28,7 +28,7 @@ class MobiReaderCaptureTest {
     @TestFactory
     Stream<DynamicTest> cfisAreTheReadersOwn() throws IOException {
         List<DynamicTest> tests = new ArrayList<>();
-        for (String book : List.of(TestMobis.JOINT, TestMobis.EDGE_CASES_MOBI6, TestMobis.EDGE_CASES_KF8)) {
+        for (String book : List.of(TestMobis.JOINT, TestMobis.EDGE_CASES_MOBI6, TestMobis.EDGE_CASES_MOBI6_VALID, TestMobis.EDGE_CASES_KF8)) {
             tests.add(test(TestMobis.resource("reader/" + book + ".json"), TestMobis.path(book)));
         }
         String folder = System.getenv("MOON_READER_CAPTURES");
@@ -49,7 +49,8 @@ class MobiReaderCaptureTest {
 
     /** The sections whose text isn't compared, because the reader's isn't certain. In a real book none is expected. */
     private static final Map<String, Set<Integer>> NOT_EXACT = Map.of(
-            TestMobis.EDGE_CASES_MOBI6, Set.of(4, 5), TestMobis.EDGE_CASES_KF8, Set.of(2, 3, 6));
+            TestMobis.EDGE_CASES_MOBI6, Set.of(4, 5), TestMobis.EDGE_CASES_MOBI6_VALID, Set.of(4, 5),
+            TestMobis.EDGE_CASES_KF8, Set.of(2, 3, 6));
 
     private static void check(JsonNode capture, MobiBook book, Set<Integer> notExact) {
         assertThat(capture).hasSize(book.sections().size());

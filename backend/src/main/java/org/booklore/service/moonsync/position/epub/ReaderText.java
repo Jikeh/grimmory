@@ -244,6 +244,7 @@ public record ReaderText(ChapterText text, WrittenText written, boolean xml, boo
         return text.chars().allMatch(c -> c < 0x80);
     }
 
+    /** Where the XML parser found a text. */
     private static MoonHtml.TextRun run(ChapterText.Segment segment) {
         Range written = segment.node().sourceRange();
         return new MoonHtml.TextRun(written.startPos(), written.endPos(), segment.node().getWholeText());

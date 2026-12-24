@@ -12,16 +12,15 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.OptionalDouble;
 import java.util.OptionalInt;
-import java.util.function.Function;
 import java.util.function.Supplier;
-import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 
 /**
- * Between Moon+'s positions in an EPUB (chapter, split, offset) and the CFIs of Grimmory's reader, both ways.
+ * Between Moon+'s positions in an EPUB or MOBI-family book (chapter, split, offset) and the CFIs of Grimmory's reader, both
+ * ways.
  *
- * <p>A Moon+ position goes through the chapter Moon+ assembled to the same character in a spine file, as Grimmory's
- * reader has the file ({@link MoonChapterText} over {@link ReaderText}), and from there to its steps
+ * <p>A Moon+ position goes through the chapter Moon+ assembled to the same character in a section of Grimmory's reader, in an
+ * EPUB a spine file ({@link MoonChapterText} over {@link SyncedBook.Section}), and from there to its steps
  * ({@link ChapterCfi}); a CFI goes the same way back. A picture has no character in the file: its place is the text
  * after it.
  *
@@ -39,7 +38,7 @@ public final class MoonCfiConverter {
     /**
      * A place in Grimmory's reader: what its EPUB progress is stored as.
      *
-     * @param href  the spine file's path from the zip root
+     * @param href  the spine file's path from the zip root, empty in a MOBI-family book
      * @param exact false where Moon+'s text isn't certain (see {@link MoonRendered}), or the reader's ({@link ReaderText}),
      *              so the place may be a bit off
      */
@@ -59,18 +58,40 @@ public final class MoonCfiConverter {
     }
 
     private static final int NO_CHAPTER = -1;
-    private static final String SVG = "image/svg+xml";
 
-    private final EpubPackage epub;
+    /** What doesn't depend on how Moon+ shows the book. */
+    private record Content(SyncedBook book, MoonChapterAssembly assembly, Map<Integer, Optional<SyncedBook.Section>> sections) {
+
+        static Content of(SyncedBook book) {
+            return new Content(book, MoonChapterAssembly.of(book), new HashMap<>());
+        }
+
+        Optional<SyncedBook.Section> section(int number) {
+            return sections.computeIfAbsent(number, book::section);
+        }
+
+        Optional<SyncedBook.Section> sectionWithPlaces(int number) {
+            return book.hasPlaces(number) ? section(number) : Optional.empty();
+        }
+    }
+
+    private final Content content;
+    private final SyncedBook book;
     private final MoonRenderMode mode;
-    private final MoonChapterAssembly assembly;
     private final Map<Integer, Optional<MoonChapterText>> chapters = new HashMap<>();
-    private final Map<Integer, Optional<ReaderText>> files = new HashMap<>();
 
     public MoonCfiConverter(EpubPackage epub, MoonRenderMode mode) {
-        this.epub = epub;
+        this(new SyncedEpub(epub), mode);
+    }
+
+    public MoonCfiConverter(SyncedBook book, MoonRenderMode mode) {
+        this(Content.of(book), mode);
+    }
+
+    private MoonCfiConverter(Content content, MoonRenderMode mode) {
+        this.content = content;
+        this.book = content.book();
         this.mode = mode;
-        this.assembly = MoonChapterAssembly.of(epub);
     }
 
     /**
@@ -80,8 +101,14 @@ public final class MoonCfiConverter {
      * @param records of the book's {@code .an}
      */
     public static MoonCfiConverter calibrated(EpubPackage epub, List<MoonAnnotationRecord> records, Instant now) {
-        Map<MoonRenderMode, MoonCfiConverter> byMode = MoonRenderMode.CANDIDATES.stream()
-                .collect(Collectors.toMap(Function.identity(), mode -> new MoonCfiConverter(epub, mode)));
+        return calibrated(new SyncedEpub(epub), records, now);
+    }
+
+    /** As {@link #calibrated(EpubPackage, List, Instant)}, for any book. */
+    public static MoonCfiConverter calibrated(SyncedBook book, List<MoonAnnotationRecord> records, Instant now) {
+        Content content = Content.of(book);
+        Map<MoonRenderMode, MoonCfiConverter> byMode = new HashMap<>();
+        MoonRenderMode.CANDIDATES.forEach(mode -> byMode.put(mode, new MoonCfiConverter(content, mode)));
         return byMode.get(MoonRenderModeInference.infer(records, (chapter, split, mode) -> byMode.get(mode).chapter(chapter)
                 .map(text -> text.rendered(split).text()), now).mode());
     }
@@ -104,9 +131,9 @@ public final class MoonCfiConverter {
     }
 
     private Optional<ReaderPosition> readerPosition(SpinePosition place) {
-        int spineIndex = place.spineIndex();
-        return fileWithPlaces(spineIndex).flatMap(file -> new ChapterCfi(file.text()).point(place.offset())
-                .map(steps -> new ReaderPosition(EpubCfi.write(epub.spineCfi(spineIndex), steps), epub.spinePath(spineIndex),
+        int section = place.spineIndex();
+        return content.sectionWithPlaces(section).flatMap(file -> new ChapterCfi(file.text()).point(place.offset())
+                .map(steps -> new ReaderPosition(EpubCfi.write(book.cfi(section), steps), book.href(section),
                         place.exact() && file.exact())));
     }
 
@@ -145,15 +172,15 @@ public final class MoonCfiConverter {
      */
     public OptionalDouble fraction(@Nullable String cfi) {
         Optional<SpinePosition> place = ifReadable(() -> EpubCfi.parse(cfi).flatMap(parsed -> place(parsed.spine(), parsed.start())));
-        double total = IntStream.range(0, epub.spineLength()).mapToLong(epub::spineSize).sum();
+        double total = IntStream.range(0, book.sectionCount()).mapToLong(book::size).sum();
         if (place.isEmpty() || total == 0) {
             return OptionalDouble.empty();
         }
         int spineIndex = place.get().spineIndex();
-        int length = file(spineIndex).orElseThrow().text().length();
+        int length = content.section(spineIndex).orElseThrow().text().length();
         double inFile = length == 0 ? 0 : (double) place.get().offset() / length;
-        double before = IntStream.range(0, spineIndex).mapToLong(epub::spineSize).sum();
-        return OptionalDouble.of((before + inFile * epub.spineSize(spineIndex)) / total);
+        double before = IntStream.range(0, spineIndex).mapToLong(book::size).sum();
+        return OptionalDouble.of((before + inFile * book.size(spineIndex)) / total);
     }
 
     /**
@@ -175,14 +202,14 @@ public final class MoonCfiConverter {
     }
 
     private Optional<SpinePosition> place(int spineIndex, List<EpubCfi.Step> steps) {
-        return fileWithPlaces(spineIndex).flatMap(file -> new ChapterCfi(file.text()).offset(steps)
+        return content.sectionWithPlaces(spineIndex).flatMap(file -> new ChapterCfi(file.text()).offset(steps)
                 .map(offset -> new SpinePosition(spineIndex, offset, file.exact())));
     }
 
     private OptionalInt spineIndex(List<EpubCfi.Step> steps) {
         StringBuilder path = new StringBuilder();
         steps.forEach(step -> path.append('/').append(step.index()));
-        return IntStream.range(0, epub.spineLength()).filter(i -> epub.spineCfi(i).contentEquals(path)).findFirst();
+        return IntStream.range(0, book.sectionCount()).filter(i -> book.cfi(i).contentEquals(path)).findFirst();
     }
 
     private Optional<MoonPoint> moonPoint(int spineIndex, List<EpubCfi.Step> steps, int lastChapter) {
@@ -191,7 +218,7 @@ public final class MoonCfiConverter {
 
     private Optional<MoonPoint> moonPoint(SpinePosition place, int lastChapter) {
         // One chapter after the other: preparing all of a file with hundreds takes seconds.
-        List<Integer> withFile = assembly.chaptersWith(place.spineIndex());
+        List<Integer> withFile = content.assembly().chaptersWith(place.spineIndex());
         return Optional.of(lastChapter).filter(withFile::contains)
                 .filter(number -> chapter(number).filter(text -> text.holds(place.spineIndex(), place.offset())).isPresent())
                 .flatMap(number -> moonPoint(number, place))
@@ -228,28 +255,13 @@ public final class MoonCfiConverter {
     }
 
     private Optional<MoonChapterText> chapter(int number) {
-        return chapters.computeIfAbsent(number, n -> assembly.chapter(n).flatMap(chapter -> {
+        return chapters.computeIfAbsent(number, n -> content.assembly().chapter(n).flatMap(chapter -> {
             try {
-                return Optional.of(MoonChapterText.of(chapter, epub, mode, i -> file(i)
-                        .orElseThrow(() -> new EpubContentException("can't read spine item " + i)).written()));
+                return Optional.of(MoonChapterText.of(chapter, book.moonFiles(), mode, i -> content.section(i)
+                        .orElseThrow(() -> new EpubContentException("can't read section " + i)).written()));
             } catch (IllegalArgumentException | EpubContentException e) {
                 return Optional.empty(); // Moon+ would fail to split it
             }
         }));
-    }
-
-    /** Not an SVG file: the reader's tree of it has no body, so its CFIs are counted in another way. */
-    private Optional<ReaderText> fileWithPlaces(int spineIndex) {
-        return epub.spineMediaType(spineIndex).filter(SVG::equals).isPresent() ? Optional.empty() : file(spineIndex);
-    }
-
-    private Optional<ReaderText> file(int spineIndex) {
-        return files.computeIfAbsent(spineIndex, i -> {
-            try {
-                return Optional.of(ReaderText.of(epub, i));
-            } catch (EpubContentException e) {
-                return Optional.empty();
-            }
-        });
     }
 }

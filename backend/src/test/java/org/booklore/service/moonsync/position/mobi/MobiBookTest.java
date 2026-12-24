@@ -67,7 +67,7 @@ class MobiBookTest {
             records = MobiRecords.of(file);
         }
         // Else a failing disk would pass for a file without a KF8 half.
-        assertThatThrownBy(() -> MobiBook.kf8Half(records, 66)).isInstanceOf(UncheckedIOException.class);
+        assertThatThrownBy(() -> MobiSource.kf8Half(records, 66)).isInstanceOf(UncheckedIOException.class);
     }
 
     // ---- MOBI6 ----
@@ -126,7 +126,7 @@ class MobiBookTest {
     void fragmentsGoIntoTheirSkeletonOneAfterTheOther() {
         MobiSection section = sections(TestMobis.EDGE_CASES_KF8).get(1);
         assertThat(section.html()).contains("<body aid=\"0\"><div><p id=\"a\">The first – with “more” bytes than characters.</p>"
-                + "<section><p>The second is inside the first.</p><p>The third.</p></section></div><p>After them.</p></body>");
+                + "<section><p>The second is inside <a href=").contains("</p><p>The third.</p></section></div><p>After them.</p></body>");
         assertThat(section.size()).isEqualTo(section.html().getBytes(StandardCharsets.UTF_8).length);
     }
 
