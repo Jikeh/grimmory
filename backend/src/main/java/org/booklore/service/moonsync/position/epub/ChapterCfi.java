@@ -88,6 +88,15 @@ public final class ChapterCfi {
         return last.element() ? elementOffset(parent, last) : characterOffset(parent, last);
     }
 
+    /** Whether {@code steps} lead to an element that has text in it, which can be a whole file. */
+    boolean isElementWithText(List<Step> steps) {
+        Element parent = text.document().firstElementChild();
+        for (Step step : steps) {
+            parent = parent != null && step.element() ? element(parent, step) : null;
+        }
+        return parent != null && text.visibleBefore(text.offsetAfter(parent)) > text.visibleBefore(text.offsetFrom(parent));
+    }
+
     // ---- Offset to steps ----
 
     private record Place(TextNode node, int offset) {

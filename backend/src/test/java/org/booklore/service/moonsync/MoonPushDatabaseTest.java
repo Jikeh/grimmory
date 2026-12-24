@@ -21,6 +21,12 @@ import org.booklore.service.moonsync.emulator.MoonBook;
 import org.booklore.service.moonsync.emulator.MoonPage;
 import org.booklore.service.moonsync.emulator.MoonReader.PromptAnswer;
 import org.booklore.service.moonsync.emulator.MoonSettings;
+import org.booklore.service.moonsync.position.epub.EpubPackage;
+import org.booklore.service.moonsync.position.epub.MoonCfiConverter;
+import org.booklore.service.moonsync.position.epub.MoonChapterAssembly;
+import org.booklore.service.moonsync.position.epub.MoonChapterText;
+import org.booklore.service.moonsync.position.epub.MoonRenderMode;
+import org.booklore.service.moonsync.position.format.MoonAnnotationFile;
 import org.booklore.service.moonsync.position.format.MoonPosition;
 import org.booklore.service.moonsync.store.MoonFile;
 import org.booklore.service.moonsync.store.MoonStore;
@@ -31,6 +37,8 @@ import org.assertj.core.data.Offset;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
@@ -214,6 +222,24 @@ class MoonPushDatabaseTest extends MoonSyncDatabaseTest {
         assertThat(sent().serialize()).endsWith("*24@0#1914:100%");
     }
 
+    @Test
+    void countsAsMoonsHighlightsInTheBookSayItDoes() {
+        MoonRenderMode untrimmed = new MoonRenderMode(false, false);
+        EpubPackage epub = EpubPackage.read(file);
+        int offset = new MoonCfiConverter(epub, untrimmed).startInMoon(cfi(LATER), 15).orElseThrow().offset();
+        assertThat(offset).isNotEqualTo(35533);
+        String shown = MoonChapterText.of(MoonChapterAssembly.of(epub).chapter(15).orElseThrow(), epub, untrimmed).rendered(0).text()
+                .substring(offset, offset + 20);
+        store.write(NOTES, MoonAnnotationFile.parseText(String.join("\n", "1000", "indent:true", "trim:true", "#", "1", "Ulysses", "/Ulysses.epub",
+                "/ulysses.epub", "15", "0", String.valueOf(offset), "20", "1996532479", String.valueOf(NOW.toEpochMilli()), "", "", shown,
+                "0", "0", "0", "")).toBytes());
+        synced(PLACE);
+        grimmoryIsAt(cfi(LATER), percent(LATER), SOON);
+
+        assertThat(syncOne().result()).isEqualTo(MoonSyncResult.APPLIED);
+        assertThat(placeSent()).isEqualTo("15@0#" + offset);
+    }
+
     // ---- When ----
 
     @Test
@@ -347,6 +373,23 @@ class MoonPushDatabaseTest extends MoonSyncDatabaseTest {
         assertThat(syncOne()).extracting(MoonSyncHistoryEntry::direction, MoonSyncHistoryEntry::result)
                 .containsExactly(MoonSyncDirection.TO_MOON, MoonSyncResult.STALE);
         assertThat(placeSent()).isEqualTo(EVEN_LATER);
+    }
+
+    /** With percentages alone, every place that was taken over would keep a page or two around it from being sent. */
+    @Test
+    void goingBackToWhereSeveralPullsAgoGrimmoryWasIsSent() {
+        settings.getProgress().getExactToGrimmory().setEpub(false);
+        saveSettings();
+        synced(PLACE);
+        moonIsAt("20@0#0", 60, SOON);
+        assertThat(pullOne().result()).isEqualTo(MoonSyncResult.APPLIED);
+        moonIsAt("21@0#0", 70, SOON.plusSeconds(60));
+        assertThat(pullOne().result()).isEqualTo(MoonSyncResult.APPLIED);
+        grimmoryIsAt(cfi(PLACE), percent(PLACE), LATER_ON);
+
+        assertThat(syncOne()).extracting(MoonSyncHistoryEntry::direction, MoonSyncHistoryEntry::result)
+                .containsExactly(MoonSyncDirection.TO_MOON, MoonSyncResult.APPLIED);
+        assertThat(placeSent()).isEqualTo(PLACE);
     }
 
     @Test
@@ -803,11 +846,13 @@ class MoonPushDatabaseTest extends MoonSyncDatabaseTest {
         assertThat(placeSent()).isEqualTo(FAR_BACK);
     }
 
-    @Test
-    void onlyOpeningABookForTheFirstTimeSendsNothing() {
+    /** The others are what the reader saves for a cover that is all there is on the page, or larger than the window. */
+    @ParameterizedTest
+    @ValueSource(strings = {FIRST_PAGE, "epubcfi(/6/2!/4/2[titlepage])", "epubcfi(/6/2!/4)"})
+    void onlyOpeningABookForTheFirstTimeSendsNothing(String firstPage) {
         moonIsAt(EVEN_LATER, 35.7, YESTERDAY);
         link();
-        readPage(userId, FIRST_PAGE, 0.04f);
+        readPage(userId, firstPage, 0.04f);
         runPlanned(MoonReadingListener.AFTER_LAST_PAGE);
 
         assertThat(placeSent()).isEqualTo(EVEN_LATER);

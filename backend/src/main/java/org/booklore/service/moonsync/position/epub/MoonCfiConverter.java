@@ -164,7 +164,7 @@ public final class MoonCfiConverter {
      * a page of Grimmory's reader.
      */
     public Optional<MoonPoint> startInMoon(String cfi, int lastChapter) {
-        return ifReadable(() -> EpubCfi.parse(cfi).flatMap(parsed -> moonPoint(parsed.spine(), parsed.start(), lastChapter)));
+        return startPlace(cfi).flatMap(place -> ifReadable(() -> moonPoint(place, lastChapter)));
     }
 
     private Optional<MoonRange> moonRange(EpubCfi cfi, int lastChapter) {
@@ -193,24 +193,38 @@ public final class MoonCfiConverter {
 
     /**
      * Whether a CFI starts where Grimmory's reader opens a book that wasn't read yet: at the start of its first file. Blanks
-     * come before the first thing that a page shows, and maybe a heading that a stylesheet hides.
+     * come before the first thing that a page shows, and maybe a heading that a stylesheet hides. Also when it leads nowhere
+     * in that file, as for a cover that is an SVG file or larger than the window.
      */
     public boolean isAtStart(@Nullable String cfi) {
-        return startPlace(cfi).filter(place -> isAtStartOf(0, place)).isPresent();
+        return startPlace(cfi).map(place -> isAtStartOf(0, place)).orElseGet(() -> namedFile(cfi).equals(OptionalInt.of(0)));
     }
 
     /**
-     * Whether a CFI starts where Grimmory's reader goes for {@code lost}, one of another file of the book that leads nowhere in
-     * this one: at the start of the spine file it names.
+     * Whether a CFI starts where Grimmory's reader goes for {@code lost}, one that leads nowhere, as it can when it was saved in
+     * another file of the book: at the start of the spine file it names.
      */
     public boolean isWhereReaderGoesFor(String lost, @Nullable String cfi) {
-        OptionalInt named = EpubCfi.parse(lost).map(parsed -> spineIndex(parsed.spine())).orElse(OptionalInt.empty());
+        OptionalInt named = namedFile(lost);
         return named.isPresent() && startPlace(lost).isEmpty()
                 && startPlace(cfi).filter(place -> isAtStartOf(named.getAsInt(), place)).isPresent();
     }
 
+    private OptionalInt namedFile(@Nullable String cfi) {
+        return EpubCfi.parse(cfi).map(parsed -> spineIndex(parsed.spine())).orElse(OptionalInt.empty());
+    }
+
     private Optional<SpinePosition> startPlace(@Nullable String cfi) {
-        return ifReadable(() -> EpubCfi.parse(cfi).flatMap(parsed -> place(parsed.spine(), parsed.start())));
+        return ifReadable(() -> EpubCfi.parse(cfi).flatMap(this::start));
+    }
+
+    /**
+     * Grimmory's reader names a single element for a page that only shows a picture. When that is larger than the window, it
+     * names the whole body ({@code /4}), wherever in the file the picture is: with text in there, this is no place.
+     */
+    private Optional<SpinePosition> start(EpubCfi cfi) {
+        return place(cfi.spine(), cfi.start()).filter(place -> cfi.range()
+                || !new ChapterCfi(content.section(place.spineIndex()).orElseThrow().text()).isElementWithText(cfi.start()));
     }
 
     private boolean isAtStartOf(int spineIndex, SpinePosition place) {
@@ -226,8 +240,8 @@ public final class MoonCfiConverter {
      */
     public boolean covers(@Nullable String page, @Nullable String cfi) {
         return ifReadable(() -> EpubCfi.parse(page).flatMap(shown -> EpubCfi.parse(cfi).flatMap(there ->
-                place(shown.spine(), shown.start()).flatMap(from -> place(shown.spine(), shown.end()).flatMap(to ->
-                        place(there.spine(), there.start()).map(at -> at.spineIndex() == from.spineIndex()
+                start(shown).flatMap(from -> place(shown.spine(), shown.end()).flatMap(to ->
+                        start(there).map(at -> at.spineIndex() == from.spineIndex()
                                 && at.offset() >= from.offset() && at.offset() <= to.offset())))))).orElse(false);
     }
 

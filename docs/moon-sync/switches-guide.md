@@ -143,10 +143,11 @@ What goes to Moon+:
 - **The first line of the page** in Grimmory's reader, as Moon+ gives its own place. Moon+ asks when you open the book, and
   only when that line is more than a line or two away from its own place. Answering *Cancel* keeps the
   phone where it is; once you read on there, that counts as reading in Moon+. For the very start of a book it never asks.
-- **Only when you read on here.** Moon+'s position is looked at first, and it is left alone if it is the newer one, or if it
-  changes while Grimmory is sending. A position of Moon+'s that was left alone for being more than 5% behind isn't written
+- **Only when you read on here.** Moon+'s position is looked at first, and it is left alone if it is the newer one. If it
+  changes while Grimmory is sending, it is looked at again. A position of Moon+'s that was left alone for being more than 5% behind isn't written
   over either, until you read on in Grimmory.
-- **Never a percentage alone.** When the place isn't found in Moon+'s text, nothing is sent and the history says so.
+- **Never a percentage alone.** When the place isn't found in Moon+'s text, nothing is sent and the history says so. That
+  can also be a picture larger than the window when you scroll instead of turning pages: go on to some text.
   One that can be a few words off is sent, and the history says that too.
 - **The percentage is Grimmory's here too**, for the first line of the page and cut to one decimal, as Moon+ does. On the
   last page it is 100%.

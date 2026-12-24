@@ -48,6 +48,7 @@ import java.util.OptionalDouble;
 import java.util.concurrent.locks.ReentrantLock;
 import java.util.function.Consumer;
 import java.util.function.Function;
+import java.util.stream.IntStream;
 
 /**
  * Reading progress between Moon+ and Grimmory.
@@ -215,7 +216,7 @@ class MoonProgressService {
             return new GrimmoryPlace(cfiOrNull(state.getGrimmoryPosition()), state.getGrimmoryPercent(), null);
         }
 
-        /** An early version of readsync stored Moon+'s own position here, which the reader can't open. */
+        /** An early version of readsync stored Moon+'s own position here, and KOReader's places can be far off. */
         private static @Nullable String cfiOrNull(@Nullable String position) {
             return position != null && position.startsWith("epubcfi(") && !EpubCfi.isFromKoreader(position) ? position : null;
         }
@@ -504,7 +505,7 @@ class MoonProgressService {
             if (grimmory.cfi() != null) {
                 // The reader went there by the percentage and saved the page it found, with the percentage at its end. That
                 // can be the page next to it, as the reader rounds, and it counts in pages where fraction() counts in text.
-                double start = fraction(grimmory.cfi()).orElse(1) * 100;
+                double start = fraction(grimmory.cfi()).orElse(grimmory.percent() / 100) * 100;
                 double tolerance = Math.max(PAGE_TOLERANCE, grimmory.percent() - start);
                 return before.percent() < start - tolerance || before.percent() > grimmory.percent() + tolerance;
             }
@@ -719,12 +720,17 @@ class MoonProgressService {
 
         /**
          * Whether Grimmory is back where it was before it took over Moon+'s position, be it a few times ago: a reader that was
-         * opened before that still shows its old place and saves it. Turning a page there does count as reading on.
+         * opened before that still shows its old place and saves it. Turning a page there does count as reading on. Without a
+         * CFI only the place before the last time counts: the reader saves one when it opens, so it was opened just then.
          */
         private boolean isFromBeforePull(GrimmoryPlace grimmory) {
-            return grimmory.exists() && state != null && state.isInStep()
-                    && history.takenOverSinceLastSent(link.userId(), link.bookFileId(), link.matchedAt()).stream()
-                    .map(GrimmoryPlace::before).anyMatch(before -> isBackAt(before, grimmory));
+            if (!grimmory.exists() || state == null || !state.isInStep()) {
+                return false;
+            }
+            List<GrimmoryPlace> before = history.takenOverSinceLastSent(link.userId(), link.bookFileId(), link.matchedAt()).stream()
+                    .map(GrimmoryPlace::before).toList();
+            return IntStream.range(0, before.size()).filter(i -> i == 0 || before.get(i).cfi() != null)
+                    .anyMatch(i -> isBackAt(before.get(i), grimmory));
         }
 
         private boolean isBackAt(GrimmoryPlace before, GrimmoryPlace grimmory) {

@@ -64,14 +64,14 @@ class EpubCfiTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"epubcfi(/6/8!/4/20:35)", "epubcfi(/6/8!/4/20:0)", "epubcfi(/6/8!/4/20)"})
-    void oneThatLeadsToAnElementIsFromKoreader(String cfi) {
+    @ValueSource(strings = {"epubcfi(/6/8!/4/20:35)", "epubcfi(/6/8!/4/20:0)"})
+    void oneWithAnOffsetIntoAnElementIsFromKoreader(String cfi) {
         assertThat(EpubCfi.isFromKoreader(cfi)).isTrue();
     }
 
     @ParameterizedTest
     @NullSource
-    @ValueSource(strings = {"epubcfi(/6/8!/4/20/1:35)", "epubcfi(/6/2!/4/2[titlepage],,/2)", "epubcfi(/6/8!/4,/20,/24)", "epubcfi(/6/8)", "1738*1@0#5:1%"})
+    @ValueSource(strings = {"epubcfi(/6/2!/4/2)", "epubcfi(/6/2!/4)", "epubcfi(/6/8!/4/20/1:35)", "epubcfi(/6/2!/4/2[titlepage],,/2)", "epubcfi(/6/8!/4,/20,/24)", "epubcfi(/6/8)", "1738*1@0#5:1%"})
     void grimmorysOwnAreNot(String cfi) {
         assertThat(EpubCfi.isFromKoreader(cfi)).isFalse();
     }

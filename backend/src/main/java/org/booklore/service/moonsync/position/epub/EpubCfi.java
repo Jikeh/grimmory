@@ -89,13 +89,13 @@ public record EpubCfi(List<Step> spine, List<Step> start, List<Step> end, boolea
     }
 
     /**
-     * Whether a CFI is one that Grimmory's KOReader sync made: it leads to an element, at times with an offset ({@code /4/20:35}),
-     * while Grimmory's reader has ranges and places in a text. Such a CFI is no place to go by. The element is often another
-     * than KOReader was at, thousands of characters off, and Grimmory's reader can't open most of those with an offset.
+     * Whether a CFI is one that Grimmory's KOReader sync made: it has an offset into an element ({@code /4/20:35}), which
+     * Grimmory's reader never writes. Such a CFI is no place to go by. The element is often another than KOReader was at,
+     * thousands of characters off, and Grimmory's reader can't open most of them.
      */
     public static boolean isFromKoreader(@Nullable String cfi) {
         return parse(cfi).filter(place -> !place.range()).map(place -> place.start().getLast())
-                .filter(step -> step.element() && !step.equals(FILE_START)).isPresent();
+                .filter(step -> step.element() && step.offset() != null).isPresent();
     }
 
     private static List<List<Step>> newPart() {
