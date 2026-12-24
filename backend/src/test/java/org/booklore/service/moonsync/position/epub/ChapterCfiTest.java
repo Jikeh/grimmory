@@ -188,6 +188,13 @@ class ChapterCfiTest {
         assertThat(resolve(TWO_PARAGRAPHS, steps)).isEqualTo(offset);
     }
 
+    /** As Grimmory's KOReader sync writes a character in a paragraph. */
+    @ParameterizedTest
+    @CsvSource({"/4/2:0, 0", "/4/2:3, 3", "/4/4:6, 11", "/4/4[b]:4, 9", "/4/4:99, 15", "/4/6:99, 21"})
+    void anOffsetIntoAnElementCountsFromItsFirstText(String steps, int offset) {
+        assertThat(resolve(TWO_PARAGRAPHS, steps)).isEqualTo(offset);
+    }
+
     @ParameterizedTest
     @ValueSource(strings = {"/4/2/1:6", "/4/6/1:99", "/4/99/1:3", "/4/20", "/4/9", "/4/1/2", "/8/2/1:0", "/4/2/4/1:0"})
     void stepsToNothingLeadNowhere(String steps) {

@@ -30,8 +30,15 @@ public record EpubCfi(List<Step> spine, List<Step> start, List<Step> end, boolea
         boolean element() {
             return index % 2 == 0;
         }
+
+        /** An offset into an element: how many characters it is from its start isn't defined. */
+        boolean isIntoElement() {
+            return element() && offset != null && offset > 0;
+        }
     }
 
+    /** Before the first element: there is one whether or not the file has a head. */
+    private static final Step FILE_START = new Step(0, null, null);
     private static final Pattern WHOLE = Pattern.compile("epubcfi\\((.*)\\)", Pattern.DOTALL);
     /** An assertion's content: any character but {@code ]}, or an escaped one. Possessive, or a long one overflows the stack. */
     private static final String ASSERTION = "\\[((?:\\^.|[^]^])*+)]";
@@ -42,7 +49,10 @@ public record EpubCfi(List<Step> spine, List<Step> start, List<Step> end, boolea
     /** The id at the start of an id assertion, before a parameter such as {@code ;s=b}. */
     private static final Pattern ID = Pattern.compile("(?:\\^.|[^^;])*+", Pattern.DOTALL);
 
-    /** Empty for anything that isn't a CFI into one spine file. */
+    /**
+     * Empty for anything that isn't a CFI into one spine file. One that only names the file, as Grimmory's reader has it for
+     * the pages of a book with a fixed layout, leads to its start.
+     */
     public static Optional<EpubCfi> parse(@Nullable String cfi) {
         Matcher whole = WHOLE.matcher(cfi == null ? "" : cfi.strip());
         if (!whole.matches()) {
@@ -69,6 +79,9 @@ public record EpubCfi(List<Step> spine, List<Step> start, List<Step> end, boolea
             }
         }
         boolean range = parts.size() == 3;
+        if (parts.size() == 1 && parts.getFirst().size() == 1 && !parts.getFirst().getFirst().isEmpty()) {
+            parts.getFirst().add(List.of(FILE_START));
+        }
         if (parts.size() != 1 && !range || parts.getFirst().size() != 2 || parts.stream().skip(1).anyMatch(p -> p.size() != 1)) {
             return Optional.empty();
         }
@@ -78,6 +91,11 @@ public record EpubCfi(List<Step> spine, List<Step> start, List<Step> end, boolea
         List<Step> end = range ? join(path, parts.get(2).getFirst()) : start;
         return start.isEmpty() || end.isEmpty() ? Optional.empty()
                 : Optional.of(new EpubCfi(List.copyOf(spine), start, end, range));
+    }
+
+    /** Whether it leads to one element, and not into a text. */
+    boolean isElement() {
+        return !range && start.getLast().element();
     }
 
     private static List<List<Step>> newPart() {

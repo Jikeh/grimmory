@@ -5,6 +5,7 @@ import org.booklore.model.dto.request.BookFileProgress;
 import org.booklore.model.dto.request.ReadProgressRequest;
 import org.booklore.model.dto.request.ReadingSessionRequest;
 import org.booklore.model.dto.settings.MoonSyncSettings.DeviceId;
+import org.booklore.model.entity.MoonSyncHistoryEntity;
 import org.booklore.model.enums.BookFileType;
 import org.booklore.model.enums.MoonSyncDirection;
 import org.booklore.model.enums.MoonSyncNote;
@@ -23,6 +24,7 @@ import org.booklore.service.moonsync.store.MoonStore;
 import org.booklore.service.moonsync.store.MoonStoreException;
 import org.booklore.service.moonsync.store.MoonStoreException.Problem;
 import org.booklore.test.DatabaseTest;
+import org.assertj.core.data.Offset;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -718,6 +720,62 @@ class MoonPushDatabaseTest extends MoonSyncDatabaseTest {
         assertThat(placeSent()).isEqualTo(PLACE);
     }
 
+    /** Grimmory gives it the start of the paragraph, and it saves the top of the page with that. */
+    @Test
+    void onlyOpeningABookInKoreaderSendsNothing() {
+        synced(PLACE);
+        readPage(userId, inKoreader(PLACE, -300), percent(PLACE));
+        runPlanned(MoonReadingListener.AFTER_LAST_PAGE);
+
+        assertThat(sent().deviceId()).isEqualTo(PHONE);
+        assertThat(sync()).isEmpty();
+    }
+
+    @Test
+    void whatIsReadInKoreaderIsSentAndSaidToBeAFewWordsOff() {
+        synced(PLACE);
+        readPage(userId, inKoreader(LATER, 20), percent(LATER));
+        runPlanned(MoonReadingListener.AFTER_LAST_PAGE);
+
+        MoonPosition.Epub sent = sent();
+        assertThat(sent.offset()).isCloseTo(35533 + 20, Offset.offset(30L));
+        assertThat(historyRepository.findAll()).last().extracting(MoonSyncHistoryEntity::getResult, MoonSyncHistoryEntity::getNote)
+                .containsExactly(MoonSyncResult.APPLIED, MoonSyncNote.INEXACT);
+    }
+
+    /** The reader opens every file of a book where the one read last is. */
+    @Test
+    void onlyOpeningAFileAfterReadingAnotherSendsNothing() {
+        synced(PLACE);
+        long other = addAnotherFile(BookFileType.MOBI);
+        readPage(userId, other, cfi(LATER), percent(LATER));
+        runPlanned(MoonReadingListener.AFTER_LAST_PAGE);
+        readPage(userId, page("15@0#33000", EVEN_LATER), percent(EVEN_LATER));
+        runPlanned(MoonReadingListener.AFTER_LAST_PAGE);
+        assertThat(sent().deviceId()).isEqualTo(PHONE);
+
+        read(userId, EVEN_LATER);
+        runPlanned(MoonReadingListener.AFTER_LAST_PAGE);
+        assertThat(placeSent()).as("a page turned").isEqualTo(EVEN_LATER);
+    }
+
+    @Test
+    void onlyOpeningAFileForTheFirstTimeAfterReadingAnotherSendsNothing() {
+        moonIsAt(FAR_BACK, 6, YESTERDAY);
+        link();
+        long other = addAnotherFile(BookFileType.MOBI);
+        // Leads nowhere in this file.
+        readPage(userId, other, cfi(LATER).replaceFirst("!.*", "!/4/9998/1:0)"), percent(LATER));
+        runPlanned(MoonReadingListener.AFTER_LAST_PAGE);
+        readPage(userId, page(CHAPTER_START, "15@0#2000"), percent("15@0#2000"));
+        runPlanned(MoonReadingListener.AFTER_LAST_PAGE);
+        assertThat(placeSent()).isEqualTo(FAR_BACK);
+
+        read(userId, PLACE);
+        runPlanned(MoonReadingListener.AFTER_LAST_PAGE);
+        assertThat(placeSent()).isEqualTo(PLACE);
+    }
+
     @Test
     void readingAnotherFileOfTheBookSendsNothing() {
         moonIsAt(FAR_BACK, 6, YESTERDAY);
@@ -908,6 +966,15 @@ class MoonPushDatabaseTest extends MoonSyncDatabaseTest {
         request.setFileProgress(new BookFileProgress(fileId, page, null, percent, null, null));
         readingProgressService.updateReadProgress(request);
         signIn(userId, false);
+    }
+
+    /** The place some characters after another one, as Grimmory's KOReader sync writes it: an offset into the paragraph. */
+    private String inKoreader(String place, int further) {
+        int hash = place.indexOf('#') + 1;
+        int offset = Integer.parseInt(place.substring(hash)) + further;
+        String paragraph = cfi(place.substring(0, hash) + offset).replaceFirst("/\\d+:\\d+\\)$", "");
+        int start = converter.toMoon(paragraph + ")").orElseThrow().start().offset();
+        return paragraph + ":" + (offset - start) + ")";
     }
 
     private void endSession(long readerId) {

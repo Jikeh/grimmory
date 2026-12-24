@@ -207,9 +207,11 @@ public class ReadingProgressService {
         Long userId = authenticationService.getAuthenticatedUser().getId();
         Optional<Long> bookFileId = readFile(request);
         BookReadEvent.Place before = bookFileId.map(id -> placeIn(userId, id)).orElse(BookReadEvent.Place.NONE);
+        BookReadEvent.Place sharedBefore = userBookProgressRepository.findByUserIdAndBookId(userId, request.getBookId())
+                .map(BookReadEvent.Place::shared).orElse(BookReadEvent.Place.NONE);
         updateReadProgress(userId, request, Instant.now());
         bookFileId.ifPresent(id -> eventPublisher.publishEvent(
-                new BookReadEvent(userId, request.getBookId(), id, before, placeIn(userId, id))));
+                new BookReadEvent(userId, request.getBookId(), id, before, sharedBefore, placeIn(userId, id))));
     }
 
     private BookReadEvent.Place placeIn(Long userId, Long bookFileId) {

@@ -1,15 +1,18 @@
 package org.booklore.service.event;
 
 import org.booklore.model.entity.UserBookFileProgressEntity;
+import org.booklore.model.entity.UserBookProgressEntity;
 import org.jspecify.annotations.Nullable;
 
 /**
  * A user's place in a book was saved, by Grimmory's reader, an app or KOReader. Not published for a place that came from
  * Moon+, nor for Kobo's, which is only a percentage. Also when the place is the same as before, as on opening a book.
  *
- * @param before the place in the file that {@code saved} replaced
+ * @param before       the place in the file that {@code saved} replaced
+ * @param sharedBefore the place that the book's EPUB, MOBI, AZW3 and FB2 files had in common before: that of the one read last,
+ *                     where Grimmory's reader opens any of them
  */
-public record BookReadEvent(long userId, long bookId, long bookFileId, Place before, Place saved) {
+public record BookReadEvent(long userId, long bookId, long bookFileId, Place before, Place sharedBefore, Place saved) {
 
     /**
      * @param position as it is stored
@@ -21,6 +24,10 @@ public record BookReadEvent(long userId, long bookId, long bookFileId, Place bef
 
         public static Place of(UserBookFileProgressEntity progress) {
             return new Place(progress.getPositionData(), progress.getProgressPercent());
+        }
+
+        public static Place shared(UserBookProgressEntity progress) {
+            return new Place(progress.getEpubProgress(), progress.getEpubProgressPercent());
         }
     }
 }

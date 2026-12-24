@@ -98,12 +98,13 @@ public class KoreaderService {
         UserBookProgressEntity userProgress = getOrCreateUserProgress(user, book);
         Float previousProgressPercent = userProgress.getKoreaderProgressPercent();
         ReadStatus previousReadStatus = userProgress.getReadStatus();
+        BookReadEvent.Place sharedBefore = BookReadEvent.Place.shared(userProgress);
         updateProgressData(userProgress, koProgress, book);
 
         progressRepository.save(userProgress);
 
         // Also save to file-level progress table (dual-write)
-        saveToFileProgress(user, book, userProgress);
+        saveToFileProgress(user, book, userProgress, sharedBefore);
 
         log.info("saveProgress: saved progress='{}' percentage={} for userId={} bookHash={}", koProgress.getProgress(), koProgress.getPercentage(), authDetails.getBookLoreUserId(), bookHash);
 
@@ -159,7 +160,7 @@ public class KoreaderService {
         }
     }
 
-    private void saveToFileProgress(BookLoreUserEntity user, BookEntity book, UserBookProgressEntity progress) {
+    private void saveToFileProgress(BookLoreUserEntity user, BookEntity book, UserBookProgressEntity progress, BookReadEvent.Place sharedBefore) {
         try {
             BookFileEntity primaryFile = book.getPrimaryBookFile();
             Optional<UserBookFileProgressEntity> before = fileProgressRepository.findByUserIdAndBookFileId(user.getId(), primaryFile.getId());
@@ -190,7 +191,7 @@ public class KoreaderService {
             }
 
             fileProgressRepository.save(fileProgress);
-            eventPublisher.publishEvent(new BookReadEvent(user.getId(), book.getId(), primaryFile.getId(), placeBefore,
+            eventPublisher.publishEvent(new BookReadEvent(user.getId(), book.getId(), primaryFile.getId(), placeBefore, sharedBefore,
                     BookReadEvent.Place.of(fileProgress)));
         } catch (Exception e) {
             log.warn("Failed to save file-level progress for book {}: {}", book.getId(), e.getMessage());

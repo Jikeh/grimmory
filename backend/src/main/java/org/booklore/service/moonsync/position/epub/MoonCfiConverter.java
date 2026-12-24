@@ -45,7 +45,7 @@ public final class MoonCfiConverter {
     public record ReaderPosition(String cfi, String href, boolean exact) {
     }
 
-    /** A Moon+ position; {@code exact} as in {@link ReaderPosition}. */
+    /** A Moon+ position; {@code exact} as in {@link ReaderPosition}, and false for one of KOReader's, which counts otherwise. */
     public record MoonPoint(int chapter, int split, int offset, boolean exact) {
     }
 
@@ -59,6 +59,9 @@ public final class MoonCfiConverter {
 
     /** In characters. A page is longer. */
     private static final int HIDDEN_AT_START = 100;
+
+    /** In characters: more than a page of KOReader holds. */
+    private static final int KOREADER_PAGE = 3000;
 
     /** For a book without a known Moon+ position. */
     public static final int NO_CHAPTER = -1;
@@ -179,7 +182,7 @@ public final class MoonCfiConverter {
      * the screen. Empty when the CFI leads nowhere.
      */
     public OptionalDouble fraction(@Nullable String cfi) {
-        Optional<SpinePosition> place = ifReadable(() -> EpubCfi.parse(cfi).flatMap(parsed -> place(parsed.spine(), parsed.start())));
+        Optional<SpinePosition> place = startPlace(cfi);
         double total = IntStream.range(0, book.sectionCount()).mapToLong(book::size).sum();
         if (place.isEmpty() || total == 0) {
             return OptionalDouble.empty();
@@ -196,9 +199,43 @@ public final class MoonCfiConverter {
      * come before the first thing that a page shows, and maybe a heading that a stylesheet hides.
      */
     public boolean isAtStart(@Nullable String cfi) {
-        return ifReadable(() -> EpubCfi.parse(cfi).flatMap(parsed -> place(parsed.spine(), parsed.start()))
-                .filter(place -> place.spineIndex() == 0)
-                .map(place -> content.section(0).orElseThrow().text().visibleBefore(place.offset()) <= HIDDEN_AT_START)).orElse(false);
+        return startPlace(cfi).filter(place -> isAtStartOf(0, place)).isPresent();
+    }
+
+    /**
+     * Whether a CFI starts where Grimmory's reader goes for {@code lost}, one of another file of the book that leads nowhere in
+     * this one: at the start of the spine file it names.
+     */
+    public boolean isWhereReaderGoesFor(String lost, @Nullable String cfi) {
+        OptionalInt named = EpubCfi.parse(lost).map(parsed -> spineIndex(parsed.spine())).orElse(OptionalInt.empty());
+        return named.isPresent() && startPlace(lost).isEmpty()
+                && startPlace(cfi).filter(place -> isAtStartOf(named.getAsInt(), place)).isPresent();
+    }
+
+    private Optional<SpinePosition> startPlace(@Nullable String cfi) {
+        return ifReadable(() -> EpubCfi.parse(cfi).flatMap(parsed -> place(parsed.spine(), parsed.start())));
+    }
+
+    private boolean isAtStartOf(int spineIndex, SpinePosition place) {
+        return place.spineIndex() == spineIndex
+                && content.section(spineIndex).orElseThrow().text().visibleBefore(place.offset()) <= HIDDEN_AT_START;
+    }
+
+    /**
+     * Whether KOReader can be at {@code place} only because it opened the book where Grimmory had it, at {@code cfi}. Grimmory
+     * gives it the start of the paragraph, and it then saves the top of the page that shows this. Never for a place that
+     * isn't KOReader's: those lead to an element, not into its text.
+     */
+    public boolean isWhereKoreaderOpens(@Nullable String place, @Nullable String cfi) {
+        if (EpubCfi.parse(place).filter(EpubCfi::isElement).isEmpty()) {
+            return false;
+        }
+        return startPlace(place).flatMap(top -> startPlace(cfi).map(there -> top.spineIndex() == there.spineIndex()
+                && top.offset() <= there.offset() && top.offset() >= paragraphStart(there) - KOREADER_PAGE)).orElse(false);
+    }
+
+    private int paragraphStart(SpinePosition place) {
+        return content.section(place.spineIndex()).orElseThrow().text().paragraphStart(place.offset());
     }
 
     /**
@@ -221,7 +258,7 @@ public final class MoonCfiConverter {
 
     private Optional<SpinePosition> place(int spineIndex, List<EpubCfi.Step> steps) {
         return content.sectionWithPlaces(spineIndex).flatMap(file -> new ChapterCfi(file.text()).offset(steps)
-                .map(offset -> new SpinePosition(spineIndex, offset, file.exact())));
+                .map(offset -> new SpinePosition(spineIndex, offset, file.exact() && !steps.getLast().isIntoElement())));
     }
 
     private OptionalInt spineIndex(List<EpubCfi.Step> steps) {

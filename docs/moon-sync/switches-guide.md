@@ -92,15 +92,19 @@ Only the dry run is built yet.
 ## How progress is synced
 
 Opening a book's page in Grimmory looks at Moon+'s position for the book. **Sync now** on that page does too, and then sends
-Grimmory's to Moon+ if you read on here and *exact position in Moon+* is on. Only the linked user and admins start this, and it is always the linked user's
-progress that is synced. The page says what was done, and the **Sync history** there and in the settings keeps it for 90
-days. With sync turned off, only the settings show it.
+Grimmory's to Moon+ if you read on here and *exact position in Moon+* is on. Only the linked user and admins start this,
+and it is always the linked user's progress that is synced. The page says what was done, and the **Sync history** there and
+in the settings keeps it for 90 days. With sync turned off, only the settings show it.
 
 Reading in Grimmory syncs the book by itself, for the formats that are sent to Moon+: about 2 minutes after the last page, or
 a few seconds after the reader was closed, if you read for at least half a minute. If Grimmory is restarted in between, or
-Google Drive can't be reached then, nothing is sent until you read on or press **Sync now**. Places from KOReader are sent as well, if Grimmory knows them exactly; only opening a book there can
-already send the start of its page. Kobo's are only a percentage, so they aren't. Only opening a book in Grimmory's reader and
-closing it sends nothing.
+Google Drive can't be reached then, nothing is sent until you read on or press **Sync now**. Kobo's places are only a
+percentage, so they aren't sent. Only opening a book in Grimmory's reader and closing it sends nothing, also when it opens
+where you were in another file of the book.
+
+Places from KOReader are sent as well, if Grimmory could find them in the book. They can be a few words off, and the history
+says so. KOReader opens a book at the start of the paragraph where Grimmory is, so a place up to about a page before that
+counts as only opened: going back that little in KOReader isn't sent.
 
 On a book's page, wait until **Sync now** has stopped loading before you open the reader; without a message there was
 nothing new. A reader opened earlier still shows the old place and saves it over Moon+'s in Grimmory. As long as you stay

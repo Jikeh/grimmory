@@ -19,13 +19,15 @@ import java.util.Optional;
  *
  * <p>The steps depend on the tree, so for Grimmory's reader it has to be the reader's ({@link ReaderText}).
  *
- * <p>Six things differ from readsync, which is wrong there:
+ * <p>Seven things differ from readsync, which is wrong there:
  * <ul>
  *   <li>A point in the blank after a file's last paragraph is the end of that paragraph. Grimmory's reader finds
  *       nothing to scroll to in readsync's CFI and opens the file at its start.</li>
  *   <li>A step to an element ({@code /4/20}, as Grimmory's reader ends a range when the page ends between two
  *       paragraphs) is the first text in it or after it. readsync gives the start of the file, or its end for a file's
  *       first element.</li>
+ *   <li>An offset on such a step ({@code /4/20:35}, as Grimmory writes KOReader's places) counts from there, but not past the
+ *       element. readsync ignores it.</li>
  *   <li>A step with an id that several elements have is the element at the step's number. readsync goes to the first
  *       with the id.</li>
  *   <li>A text that the tree has in two pieces counts as one, as CFIs have it. readsync miscounts there when it reads a
@@ -201,7 +203,8 @@ public final class ChapterCfi {
     private Optional<Integer> elementOffset(Element parent, Step step) {
         Element element = element(parent, step);
         if (element != null) {
-            return Optional.of(text.offsetFrom(element));
+            int start = text.offsetFrom(element);
+            return Optional.of(step.offset() == null ? start : Math.min(start + step.offset(), text.offsetAfter(element)));
         }
         // The CFI standard's places before the first child and after the last one.
         if (step.index() == 0) {

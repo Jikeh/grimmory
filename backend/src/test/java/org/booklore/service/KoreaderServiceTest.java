@@ -387,7 +387,10 @@ class KoreaderServiceTest {
         var user = new BookLoreUserEntity();
         user.setId(42L);
         when(userRepo.findById(42L)).thenReturn(Optional.of(user));
-        when(progressRepo.findByUserIdAndBookId(42L, 7L)).thenReturn(Optional.empty());
+        var shared = new UserBookProgressEntity();
+        shared.setEpubProgress("epubcfi(/6/4!/4)");
+        shared.setEpubProgressPercent(30F);
+        when(progressRepo.findByUserIdAndBookId(42L, 7L)).thenReturn(Optional.of(shared));
         var before = new UserBookFileProgressEntity();
         before.setPositionData("epubcfi(/6/2!/4)");
         before.setProgressPercent(10F);
@@ -397,7 +400,7 @@ class KoreaderServiceTest {
         service.saveProgress("h", KoreaderProgress.builder().document("h").progress("x").percentage(0.6F).device("d").device_id("id").build());
 
         verify(eventPublisher).publishEvent(new BookReadEvent(42L, 7L, 70L,
-                new BookReadEvent.Place("epubcfi(/6/2!/4)", 10F), new BookReadEvent.Place("epubcfi(/6/8!/4)", 60F)));
+                new BookReadEvent.Place("epubcfi(/6/2!/4)", 10F), new BookReadEvent.Place("epubcfi(/6/4!/4)", 30F), new BookReadEvent.Place("epubcfi(/6/8!/4)", 60F)));
     }
 
     @Test

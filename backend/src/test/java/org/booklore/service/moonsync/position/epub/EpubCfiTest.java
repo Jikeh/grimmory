@@ -54,6 +54,14 @@ class EpubCfiTest {
         assertThat(parse("epubcfi(/6/2!/4[" + EpubCfi.escape(id) + "]/1:0)").start().getFirst().id()).isEqualTo(id);
     }
 
+    /** What Grimmory's reader saves in a book with a fixed layout. */
+    @Test
+    void oneThatOnlyNamesTheFileIsItsStart() {
+        EpubCfi cfi = parse("epubcfi(/6/8)");
+        assertThat(cfi.spine()).extracting(Step::index).containsExactly(6, 8);
+        assertThat(cfi.start()).isEqualTo(cfi.end()).containsExactly(new Step(0, null, null));
+    }
+
     @Test
     void aLongIdIsRead() {
         String id = "a^]".repeat(50_000);
@@ -72,7 +80,7 @@ class EpubCfiTest {
     @ValueSource(strings = {
             "not a cfi",
             "1538849237101*10@1#56325:50.0%", // a Moon+ position that ended up in a real EPUB progress
-            "epubcfi()", "epubcfi(/6/8)", "epubcfi(/6/8!)", "epubcfi(!/4)x", "epubcfi(/6/8!/4", "epubcfi(/6/8!/x)",
+            "epubcfi()", "epubcfi(/6/8!)", "epubcfi(!/4)x", "epubcfi(/6/8!/4", "epubcfi(/6/8!/x)",
             "epubcfi(/6/8!/4,/2)", "epubcfi(/6/8!/4,/2,/4,/6)", "epubcfi(/6/8!,,)", "epubcfi(/6/8,!/4,!/6)",
             "epubcfi(/6/8!/4/2!/4/2)", // into a file in the file
             "epubcfi(/6/8!/4[open/1:0)", "epubcfi(/6/8!/99999999999999999999)", "epubcfi(/6/8!/4/1:99999999999999999999)"})

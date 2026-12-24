@@ -485,6 +485,10 @@ class MoonProgressService {
             return page.equals(cfi) || converter != null && converter.covers(page, cfi);
         }
 
+        private boolean isOpenedInKoreader(String place, String cfi) {
+            return converter != null && converter.isWhereKoreaderOpens(place, cfi);
+        }
+
         /** Whether Grimmory is somewhere else than when both sides were last compared. Opening the book there isn't a change. */
         private boolean hasChanged(GrimmoryPlace grimmory) {
             return isElsewhere(grimmory, GrimmoryPlace.of(state));
@@ -495,7 +499,7 @@ class MoonProgressService {
                 return grimmory.exists() != before.exists();
             }
             if (grimmory.cfi() != null && before.cfi() != null) {
-                return !isOnPage(grimmory.cfi(), before.cfi());
+                return !isOnPage(grimmory.cfi(), before.cfi()) && !isOpenedInKoreader(grimmory.cfi(), before.cfi());
             }
             if (grimmory.cfi() != null) {
                 // The reader went there by the percentage and saved the page it found, with the percentage at its end. That
@@ -664,17 +668,29 @@ class MoonProgressService {
             return hasChanged(grimmory);
         }
 
-        /** Whether someone went on in Grimmory from where it was before, and didn't only open the book. */
+        /**
+         * Whether someone went on in Grimmory from where it was before, and didn't only open the book: in the reader that is
+         * where another file of the book was, if that was read last.
+         */
         boolean hasReadOnSince(BookReadEvent firstRead) {
             GrimmoryPlace before = GrimmoryPlace.of(firstRead.before());
+            GrimmoryPlace shared = GrimmoryPlace.of(firstRead.sharedBefore());
             GrimmoryPlace opened = GrimmoryPlace.of(firstRead.saved());
             GrimmoryPlace grimmory = grimmoryPlace();
-            if (!grimmory.exists() || grimmory.cfi() != null && grimmory.cfi().equals(before.cfi())) {
+            return grimmory.exists() && hasReadOnFrom(before, opened, grimmory)
+                    && (!shared.exists() || shared.equals(before) || hasReadOnFrom(shared, opened, grimmory));
+        }
+
+        private boolean hasReadOnFrom(GrimmoryPlace before, GrimmoryPlace opened, GrimmoryPlace grimmory) {
+            if (grimmory.cfi() != null && grimmory.cfi().equals(before.cfi())) {
                 return false;
             }
             loadConverter();
             if (!before.exists()) {
                 return !isAtStart(grimmory);
+            }
+            if (before.cfi() != null && converter != null && converter.isWhereReaderGoesFor(before.cfi(), grimmory.cfi())) {
+                return false;
             }
             if (before.cfi() != null || opened.cfi() == null) {
                 return isElsewhere(grimmory, before);
