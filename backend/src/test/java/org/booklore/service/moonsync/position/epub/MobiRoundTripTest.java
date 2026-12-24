@@ -25,8 +25,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 /**
  * Moon+ positions all over MOBI books, as CFIs and back. The CFI leads to the text Moon+ has there, and comes back to the
  * same position, or to another one with nothing but blanks, pictures and Moon+'s own lines in between: a CFI starts at a
- * character that Grimmory's reader shows. A position whose CFI isn't exact, as behind a table that Moon+ pads, only has to
- * have one. No CFI has only one with no more text after it, or in a chapter that is nothing but the title Moon+ gives it; which
+ * character that Grimmory's reader shows. That goes for a position whose CFI isn't exact as well, as behind a table that Moon+
+ * pads: how much it pads isn't known, but here both ways count with the same width. No CFI has only one with no more text after it, or in a chapter that is nothing but the title Moon+ gives it; which
  * these are is told by Moon+'s text and HTML alone, not by where they lead.
  *
  * <p>Books that aren't committed run when {@code MOON_READER_CAPTURES} names a folder with them.
@@ -114,6 +114,9 @@ class MobiRoundTripTest {
                     if (reader == null && hasText) {
                         withoutCfi.add(point);
                     }
+                    if (reader != null && !reader.exact()) {
+                        inexact++;
+                    }
                     String problem = reader == null ? null : problemWith(chapter, point, reader, shown);
                     if (problem != null) {
                         problems.add(point + ": " + problem);
@@ -123,10 +126,6 @@ class MobiRoundTripTest {
         }
 
         private @Nullable String problemWith(MoonChapterText chapter, MoonPoint point, ReaderPosition reader, String shown) {
-            if (!reader.exact()) {
-                inexact++;
-                return null;
-            }
             String here = visible(shown.substring(point.offset(), Math.min(shown.length(), point.offset() + READ)));
             String there = visible(textAt(reader));
             // The chapter can end before the section, or the section before the chapter.

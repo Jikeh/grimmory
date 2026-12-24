@@ -17,7 +17,7 @@ The decoder is `org.booklore.service.moonsync.position.mobi`: `MobiBook.read(pat
 | the reader's own CFIs in Chromium: every text of every section that is exact (`MobiReaderCaptureTest`) | the same | no difference; all sections of real books are exact |
 | the files libmobi, Moon+'s MOBI library, makes of the book: HTML, stylesheets, table of contents (`LibmobiFilesTest`) | the same | the same bytes, except the names of fonts in stylesheets |
 | readsync: which section and text each chapter of a MOBI6 book starts at (harness, `mobi6-chapters`) | the same; readsync resolves 23 of them | the same sections; the same text wherever the reader has an anchor at the chapter's start. Numbers and places that readsync is known to have wrong aren't compared (the harness's README) |
-| Moon+ positions all over the book as CFIs and back (`MobiRoundTripTest`) | the 53 local ones and the valid edge cases, 19,160 positions | 95% are exact, and each of these leads to its text and back to the same position, or with only blanks, pictures and Moon+'s own lines in between; the others, mostly behind tables that Moon+ pads, have a CFI that says it isn't exact. In the real books, the only positions without a CFI have no more text after them, or are in a chapter that is just the title Moon+ gives it |
+| Moon+ positions all over the book as CFIs and back (`MobiRoundTripTest`) | the 53 local ones and the valid edge cases, 19,160 positions | each leads to its text and back to the same position, or with only blanks, pictures and Moon+'s own lines in between. For 95% the CFI says it is exact; the others are mostly behind tables that Moon+ pads. In the real books, the only positions without a CFI have no more text after them, or are in a chapter that is just the title Moon+ gives it |
 | Moon+ on the phone: `alice-azw.json` and `alice-mobi.json` | both Alices | every probe, whose text was captured, is exactly at its offset, and so are the starts of chapters. Every position, these included, becomes a CFI and comes back (`MoonMobiDeviceTest`, `MoonCfiConverterDeviceTest`); the text at the other `.po` positions wasn't captured |
 
 The local books are 21 conversions by Calibre (7 EPUBs as MOBI6, KF8 and joint), 28 of Project Gutenberg's own files (14
@@ -91,7 +91,7 @@ None of the 53 books has any of these. A position is unresolvable in a section w
   position is a section without a place in the text, and it doesn't go to such a place either.
 - **A section the reader can't open**, because it refers to a picture or another part that the file doesn't have.
 - **Bytes that are no characters** in the book's encoding. libmobi passes them on, and what Moon+ then shows isn't known, so no
-  position in the whole book converts.
+  position in the same file of Moon+'s converts: in a MOBI6 book, that is the whole book.
 - **A dictionary.** libmobi adds to its text; the book is refused.
 - **A page break written with blanks** (`< PageBreak >`): Moon+ shows it as text, the reader takes it out. A position on it is
   unresolvable, one behind it isn't.

@@ -89,7 +89,7 @@ off; those are proven against the device fixtures instead (`MoonChapterTextDevic
 `mobi-sections` runs the reader's decoder with jsdom as the browser. The reader's CFIs in a real browser are checked by
 `MobiReaderCaptureTest` (captures from `tools/reader-cfi`).
 
-`mobi6-chapters` only covers what readsync resolves: starts of chapters in books that are MOBI6 only. Everything else about
+`mobi6-chapters` only covers what readsync gets right: starts of chapters in books that are MOBI6 only. Everything else about
 MOBI positions is checked by `MoonCfiConverterDeviceTest` (positions from a phone), `MobiRoundTripTest`, and `LibmobiFilesTest`
 (the files Moon+'s library makes).
 
@@ -137,6 +137,8 @@ device are never "fixed" to match readsync. The comparison declares them and the
 - **Where a MOBI chapter starts in its section**: readsync gives the start of the element that holds the place, or of the
   section when Grimmory's reader has no anchor there. The text is only exempt if Java's is the one behind the reader's
   anchor, or if there is no anchor. The section is always compared.
+- **Not compared: positions behind a MOBI chapter's start.** readsync adds the offset, which counts Moon+'s characters, to a
+  place in bytes (`resolve_mobi_chapter_filepos`), so its result is known to be off [device: `alice-mobi.json`].
 - **A MOBI chapter with nothing but a picture**: readsync gives the section's start, Java nothing.
 - **MOBI books with bytes that are no characters**: Java gives no positions (`docs/moon-sync/mobi-decoding.md`). Whole case
   exempt from `mobi6-chapters`; a book that Java refuses for any other reason is reported.

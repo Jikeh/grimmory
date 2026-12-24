@@ -61,8 +61,8 @@ import java.util.stream.Stream;
  * nesting are used; a nav whose entries differ from the NCX's, or that only Moon+ can repair and read, is reported
  * unsupported. Also not ported: finding files by name only, and its tours.
  *
- * <p>A MOBI-family book is to Moon+ an EPUB that its library made ({@link EpubPackage#ofMobi}). readsync has no chapters for
- * it, so here a chapter's number is always Moon+'s own. Moon+ treats such a book differently in three things that matter
+ * <p>A MOBI-family book is to Moon+ an EPUB that its library made ({@link EpubPackage#ofMobi}). readsync's
+ * chapter numbers are known to be wrong for it ({@code tools/moon-harness/README.md}), so here a chapter's number is always Moon+'s own. Moon+ treats such a book differently in three things that matter
  * here ({@code Epub.isMobi}): the size up to which it reads all chapters at once; {@code <mbp:pagebreak/>}, which it
  * takes out of chapters that it reads by their ids; and files in the front matter, which it doesn't append to a later
  * chapter again ({@code checkChapterAdditionalText}).
@@ -145,8 +145,9 @@ public final class MoonChapterAssembly {
     }
 
     /**
-     * Chapter {@code number} (readsync's numbering, in a MOBI book Moon+'s own), or empty when the book is unsupported, there is no such chapter,
-     * its spine files can't be read, or Moon+ would number it differently.
+     * Chapter {@code number}, or empty when the book is unsupported, there is no such chapter, its spine files can't be read,
+     * or Moon+ would number it differently. The numbering is readsync's; in a MOBI book, and in one whose only chapter is split
+     * at its links, it is Moon+'s own.
      */
     public Optional<ChapterHtml> chapter(int number) {
         if (unsupported != null) {
@@ -245,7 +246,7 @@ public final class MoonChapterAssembly {
             return null;
         }
         List<NavPoint> navPoints = epub.navPoints().orElse(List.of());
-        // readsync has no numbers for MOBI books, so there it is Moon+'s own that count.
+        // In a MOBI book readsync's numbers are known to be wrong, so there it is Moon+'s own that count.
         int leading = epub.isMobi() ? 0 : MoonChapterMap.leadingOffset(epub, navPoints.getFirst());
         boolean treeToc = false;
         boolean hasIdStr = false;
