@@ -384,6 +384,16 @@ class GoogleDriveMoonStoreTest extends MoonStoreContract {
         assertThat(waits).isEmpty();
     }
 
+    /** A file that is there counts for its owner's storage, so this isn't about the service account. */
+    @Test
+    void aFullDriveIsNotTakenForAMissingFile() {
+        drive.add(PO, START, "abc");
+        Optional<MoonFile> seen = store.find(PO);
+        drive.failures.addAll(List.of(FakeDrive.none(), FakeDrive.error(403, "storageQuotaExceeded")));
+
+        assertProblem(Problem.UNEXPECTED, () -> store.writeIfUnchanged(PO, bytes("new"), seen));
+    }
+
     @Test
     void folderSharedForReadingOnly() {
         drive.add(PO, START, "abc");

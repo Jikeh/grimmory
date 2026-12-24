@@ -38,7 +38,8 @@ public class MoonSyncHistory {
 
     /**
      * Adds an entry. One that only repeats the last of its kind and direction takes its place: a page that is opened again
-     * and again while Drive can't be reached, or in a dry run, would fill the history with it.
+     * and again while Drive can't be reached, or in a dry run, would fill the history with it. What really changed one of
+     * the sides stays.
      *
      * @param entry without its book file and time
      * @return empty when the book file is gone
@@ -56,7 +57,8 @@ public class MoonSyncHistory {
 
     /** Percentages are left out: the database rounds them, and they follow from the positions. */
     private static boolean isRepeated(MoonSyncHistoryEntity last, MoonSyncHistoryEntity entry) {
-        return last.getResult() == entry.getResult() && last.getNote() == entry.getNote()
+        boolean changedSomething = entry.getResult() == MoonSyncResult.APPLIED && !entry.isDryRun();
+        return !changedSomething && last.getResult() == entry.getResult() && last.getNote() == entry.getNote()
                 && last.getProblem() == entry.getProblem() && last.isDryRun() == entry.isDryRun()
                 && last.getMoonFileName().equals(entry.getMoonFileName())
                 && Objects.equals(last.getMoonPlace(), entry.getMoonPlace())
@@ -82,8 +84,7 @@ public class MoonSyncHistory {
     /** The last position that was brought to the other side, whichever that was. */
     @Transactional(readOnly = true)
     public Optional<MoonSyncHistoryEntity> lastApplied(long userId, long bookFileId, Instant since) {
-        return repository.findFirstByUserIdAndBookFileIdAndKindAndResultAndDryRunFalseAndCreatedAtGreaterThanEqualOrderByIdDesc(
-                userId, bookFileId, MoonSyncKind.PROGRESS, MoonSyncResult.APPLIED, since);
+        return repository.findAppliedProgress(userId, bookFileId, since, Limit.of(1)).stream().findFirst();
     }
 
     /** Every place Moon+ was sent to. */

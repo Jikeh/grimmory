@@ -153,9 +153,39 @@ class MoonPushDatabaseTest extends MoonSyncDatabaseTest {
         syncOne();
         moonIsAt("15@0#35500", 33.9, TOMORROW);
 
-        assertThat(syncOne()).extracting(MoonSyncHistoryEntry::direction, MoonSyncHistoryEntry::result)
+        assertThat(pullOne()).extracting(MoonSyncHistoryEntry::direction, MoonSyncHistoryEntry::result)
                 .containsExactly(MoonSyncDirection.TO_GRIMMORY, MoonSyncResult.STALE);
         assertThat(progress().getPositionData()).isEqualTo(cfi(EVEN_LATER));
+    }
+
+    /** Answered Cancel, the phone writes its old place again over the one that was sent. */
+    @Test
+    void whatThePhoneWroteItsOldPlaceOverIsSentAgain() {
+        synced(PLACE);
+        grimmoryIsAt(cfi(LATER), percent(LATER), SOON);
+        syncOne();
+        moonIsAt(PLACE, 33.8, LATER_ON);
+
+        assertThat(pullOne().result()).isEqualTo(MoonSyncResult.STALE);
+        assertThat(placeSent()).as("opening the book's page sends nothing").isEqualTo(PLACE);
+        assertThat(syncOne()).extracting(MoonSyncHistoryEntry::direction, MoonSyncHistoryEntry::result)
+                .containsExactly(MoonSyncDirection.TO_MOON, MoonSyncResult.APPLIED);
+        assertThat(placeSent()).isEqualTo(LATER);
+        assertThat(sync()).isEmpty();
+        assertThat(historyRepository.findAll()).as("each time it was sent").filteredOn(entry -> LATER.equals(entry.getMoonPlace())).hasSize(2);
+    }
+
+    /** An old upload over a place of Moon+'s own: the phone may really have gone back there. */
+    @Test
+    void anOldPositionOverMoonsOwnIsLeftAlone() {
+        synced(PLACE);
+        moonIsAt(LATER, 33.9, SOON);
+        assertThat(syncOne().result()).isEqualTo(MoonSyncResult.APPLIED);
+        moonIsAt(PLACE, 33.8, LATER_ON);
+
+        assertThat(syncOne().result()).isEqualTo(MoonSyncResult.STALE);
+        assertThat(sync()).isEmpty();
+        assertThat(placeSent()).isEqualTo(PLACE);
     }
 
     @Test
@@ -285,6 +315,35 @@ class MoonPushDatabaseTest extends MoonSyncDatabaseTest {
         grimmoryIsAt(page(PLACE, LATER), percent(LATER), LATER_ON);
         assertThat(syncOne().result()).as("a page turned").isEqualTo(MoonSyncResult.APPLIED);
         assertThat(placeSent()).isEqualTo(PLACE);
+    }
+
+    @Test
+    void aReaderOpenedBeforeThePullDoesNotWinOverWhatWasReadInMoonSince() {
+        grimmoryIsAt(page(CHAPTER_START, PLACE), percent(PLACE), YESTERDAY);
+        moonIsAt(LATER, 33.9, NOW);
+        link();
+        assertThat(pullOne().result()).isEqualTo(MoonSyncResult.APPLIED);
+        moonIsAt(EVEN_LATER, 35.7, SOON);
+        grimmoryIsAt(page(CHAPTER_START, "15@0#20000"), percent("15@0#20000"), LATER_ON);
+
+        assertThat(syncOne()).extracting(MoonSyncHistoryEntry::direction, MoonSyncHistoryEntry::result)
+                .containsExactly(MoonSyncDirection.TO_GRIMMORY, MoonSyncResult.APPLIED);
+        assertThat(progress().getPositionData()).isEqualTo(cfi(EVEN_LATER));
+        assertThat(placeSent()).isEqualTo(EVEN_LATER);
+    }
+
+    /** Without the exact place, Grimmory's reader can open the page next to the one meant. */
+    @Test
+    void afterAPercentageAloneReadingOnByMoreThanAPageIsSent() {
+        settings.getProgress().getExactToGrimmory().setEpub(false);
+        saveSettings();
+        synced(PLACE);
+        grimmoryIsAt(page("15@0#27500", "15@0#31500"), percent("15@0#31500"), SOON);
+        assertThat(sync()).as("the next page").isEmpty();
+
+        grimmoryIsAt(page("15@0#33000", "15@0#37000"), percent("15@0#37000"), LATER_ON);
+        assertThat(syncOne().direction()).isEqualTo(MoonSyncDirection.TO_MOON);
+        assertThat(placeSent()).isEqualTo("15@0#33000");
     }
 
     @Test

@@ -4904,7 +4904,7 @@
         },
         "exactToMoon": {
           "label": "Exact position in Moon+",
-          "description": "Send Grimmory's position to Moon+. Off, nothing is sent for that format, because a percentage alone would make Moon+ jump back."
+          "description": "Send Grimmory's position to Moon+. Off, nothing is sent for that format, because a percentage alone would make Moon+ jump back. If you read a book on the phone last, open it here from its page, not from a list: its old place would go to Moon+ with the next page you turn."
         },
         "format": {
           "epub": "EPUB",

@@ -224,7 +224,8 @@ final class DriveClient {
             case 403 -> switch (reason) {
                 case "accessNotConfigured" -> Problem.DRIVE_API_DISABLED;
                 case "insufficientFilePermissions", "insufficientParentPermissions", "forbidden" -> Problem.READ_ONLY;
-                case "storageQuotaExceeded" -> Problem.NO_STORAGE;
+                // For a file that is there already, it is its owner's storage that is full.
+                case "storageQuotaExceeded" -> response.request().method().equals("POST") ? Problem.NO_STORAGE : Problem.UNEXPECTED;
                 case "dailyLimitExceeded" -> Problem.RATE_LIMITED;
                 default -> Problem.UNEXPECTED;
             };

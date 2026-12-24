@@ -309,8 +309,7 @@ class MoonProgressService {
 
         /** Moon+ went to the position it was sent, and gives it as the start of its own line. Nobody has read on there. */
         private boolean isWhereItWasSent(MoonPosition.Epub position) {
-            return last != null && isNearby(placeOf(last), position)
-                    && history.placesSentToMoon(link.userId(), link.bookFileId(), link.matchedAt()).contains(placeOf(last));
+            return last != null && isNearby(placeOf(last), position) && placesSent().contains(placeOf(last));
         }
 
         private static MoonPosition.Epub parse(byte[] content) {
@@ -322,10 +321,16 @@ class MoonProgressService {
 
         /** Moon+ wrote the same position again. */
         private void remember() {
-            changeState(known -> {
-                known.setMoonModifiedAt(toMillis(file.modifiedAt()));
-                known.setMoonMd5(file.md5());
-            });
+            changeState(this::seen);
+        }
+
+        private void seen(MoonSyncStateEntity known) {
+            known.setMoonModifiedAt(toMillis(file.modifiedAt()));
+            known.setMoonMd5(file.md5());
+        }
+
+        private List<String> placesSent() {
+            return history.placesSentToMoon(link.userId(), link.bookFileId(), link.matchedAt());
         }
 
         /** In a dry run only for the rest of this sync: {@link #state} was read outside a transaction, so nobody stores it. */
@@ -414,12 +419,14 @@ class MoonProgressService {
                     && wasThereBefore(moon.position())) {
                 return MoonSyncResult.STALE;
             }
-            boolean competing = state == null || hasChanged(grimmory) || mayHaveReadOn(grimmory) && percentBehind(moon, grimmory) > 0;
+            // Nobody read the place that a reader opened too early saves: what counts is the one it was saved over.
+            GrimmoryPlace reached = isFromBeforeLastPull(grimmory) ? GrimmoryPlace.of(state) : grimmory;
+            boolean competing = state == null || hasChanged(reached) || mayHaveReadOn(reached) && percentBehind(moon, reached) > 0;
             // The database keeps Grimmory's in seconds.
-            if (competing && grimmory.readAt() != null && !grimmory.readAt().isBefore(file.modifiedAt().truncatedTo(ChronoUnit.SECONDS))) {
+            if (competing && reached.readAt() != null && !reached.readAt().isBefore(file.modifiedAt().truncatedTo(ChronoUnit.SECONDS))) {
                 return MoonSyncResult.GRIMMORY_NEWER;
             }
-            if (state != null && grimmory.exists() && percentBehind(moon, grimmory) > BACKWARDS_LIMIT) {
+            if (state != null && reached.exists() && percentBehind(moon, reached) > BACKWARDS_LIMIT) {
                 return MoonSyncResult.BACKWARDS;
             }
             return MoonSyncResult.APPLIED;
@@ -427,7 +434,7 @@ class MoonProgressService {
 
         private boolean wasThereBefore(MoonPosition.Epub position) {
             return history.hasSeen(link.userId(), link.bookFileId(), placeOf(position), link.matchedAt())
-                    || history.placesSentToMoon(link.userId(), link.bookFileId(), link.matchedAt()).stream().anyMatch(place -> isNearby(place, position));
+                    || placesSent().stream().anyMatch(place -> isNearby(place, position));
         }
 
         private static boolean finishes(MoonPlace moon, GrimmoryPlace grimmory) {
@@ -566,7 +573,12 @@ class MoonProgressService {
 
         private void saveState(MoonPlace moon, MoonSyncResult result, GrimmoryPlace grimmory) {
             if (result == MoonSyncResult.STALE) {
-                remember();
+                // When the old place replaced one that was sent, as after Cancel on the phone, the next sync sends it again.
+                boolean replacedSent = placesSent().contains(placeOf(last));
+                changeState(known -> {
+                    seen(known);
+                    known.setOverwriteMoon(known.isOverwriteMoon() || replacedSent);
+                });
                 return;
             }
             MoonSyncStateEntity known = newState(file, moon.position(), grimmory);
@@ -631,7 +643,14 @@ class MoonProgressService {
                 return false;
             }
             loadConverter();
-            return hasChanged(grimmory);
+            return hasChanged(grimmory) || mayHaveReadOn(grimmory) && isPagesAhead(grimmory);
+        }
+
+        /** By more than a page. Without an exact place, the reader can open the page next to the one meant. */
+        private boolean isPagesAhead(GrimmoryPlace grimmory) {
+            double start = fraction(grimmory.cfi()).orElse(0) * 100;
+            double page = Math.max(PERCENT_TOLERANCE, grimmory.percent() - start);
+            return start - page > state.getGrimmoryPercent();
         }
 
         /**
