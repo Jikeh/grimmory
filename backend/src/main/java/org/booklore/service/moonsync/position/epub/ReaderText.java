@@ -56,7 +56,7 @@ public record ReaderText(ChapterText text, WrittenText written, boolean xml, boo
     private static final Set<String> FORMATTING = Set.of("a", "b", "big", "code", "em", "font", "i", "nobr", "s", "small", "strike",
             "strong", "tt", "u");
     private static final int MAX_FORMATTING = 12;
-    private static final Pattern NEW_TYPE = Pattern.compile("-//W3C//DTD (?:XHTML |HTML 4\\.01//|HTML 4\\.0//)", Pattern.CASE_INSENSITIVE);
+    private static final Pattern NEW_TYPE = Pattern.compile("-//W3C//DTD (?:XHTML |HTML 4\\.01//|HTML 4\\.0//)|\\+//ISBN 0-9673008-1-9//DTD OEB ", Pattern.CASE_INSENSITIVE);
     /** Old only without the address of the definition. */
     private static final Pattern TYPE_WITH_ADDRESS = Pattern.compile("-//W3C//DTD HTML 4\\.01 (?:Transitional|Frameset)//", Pattern.CASE_INSENSITIVE);
     private static final String BYTE_ORDER_MARK = "\uFEFF";
@@ -118,19 +118,50 @@ public record ReaderText(ChapterText text, WrittenText written, boolean xml, boo
                 || !others.isEmpty() && !document.nodeStream().allMatch(ReaderText::isAscii);
     }
 
-    /** Whether one is in a text with anything else in it. CFIs count in each text by itself. */
+    /**
+     * Whether one is in a text with anything to see in it. A text goes from one element to the next: CFIs count on across a
+     * comment.
+     */
     private static boolean hasCarriageReturn(ChapterText text) {
-        return text.segments().stream().map(segment -> segment.node().getWholeText())
-                .anyMatch(content -> content.indexOf('\r') >= 0 && !content.isBlank());
+        TextNode last = null;
+        boolean carriageReturn = false;
+        boolean shown = false;
+        for (ChapterText.Segment segment : text.segments()) {
+            TextNode node = segment.node();
+            if (last == null || !goesOn(last, node)) {
+                carriageReturn = false;
+                shown = false;
+            }
+            carriageReturn |= node.getWholeText().indexOf('\r') >= 0;
+            shown |= !node.isBlank();
+            if (carriageReturn && shown) {
+                return true;
+            }
+            last = node;
+        }
+        return false;
     }
 
-    /** Whether the document has nothing that jsoup's HTML parser is known to read in another way than a browser does. */
+    /** Whether there is no element between a text and the next one. */
+    private static boolean goesOn(TextNode text, TextNode next) {
+        Node before = next.previousSibling();
+        while (before != null && before != text && !(before instanceof Element)) {
+            before = before.previousSibling();
+        }
+        return before == text;
+    }
+
+    /**
+     * Whether the document has none of a few things that jsoup's HTML parser reads in another way than a browser does. That
+     * the reader writes the file out and has it parsed again is another matter, which can change badly nested tags and the
+     * line breaks at the start of a {@code <pre>}: it isn't looked for here.
+     */
     private static boolean isSameInBrowser(Document document) {
-        return document.getElementsByTag("noscript").isEmpty() && !isDeep(document)
+        return document.getElementsByTag("noscript").isEmpty() && !isNestedTooDeep(document)
                 && (document.getElementsByTag("table").isEmpty() || !hasOldType(document));
     }
 
-    private static boolean isDeep(Document document) {
+    private static boolean isNestedTooDeep(Document document) {
         boolean[] deep = {false};
         int[] formatting = {0};
         NodeTraversor.traverse(new NodeVisitor() {

@@ -70,13 +70,13 @@ section should count as unresolvable.
   text, and Java takes it as elements. This also goes for EPUB files read as HTML.
 - **A reference to a carriage return (`&#13;`) in a text**, next to other characters. The reader writes the parsed section out
   again with the character itself, and the browser then makes one line break of it and the one after it. The same goes for
-  EPUBs. Between two elements, where converters leave them, it does no harm.
+  EPUBs. Where there is nothing to see between two elements, as converters leave them, it does no harm.
 - **More than 500 elements inside each other in a section read as HTML**, in EPUBs as well. A browser and jsoup both move
   what is deeper, but not from the same element on.
 - **Two more things jsoup doesn't do as a browser does in HTML**, in EPUBs as well: it reopens only the last 12 formatting
   elements (`<b>`, `<font>`…) that a paragraph left open, and it doesn't know that a table stays in its paragraph after an
-  old document type (HTML 4.0 Transitional and before). There may be others: on malformed HTML, the trees were compared
-  for the books above, not in general.
+  old document type (HTML 4.0 Transitional and before, HTML 4.01 Transitional without the address of its definition).
+  There may be others: on malformed HTML, the trees were compared for the books above, not in general.
 - **The address of a resource in the text itself** (`kindle:flow:…`, `kindle:embed:…`, say in a manual about Kindle books).
   The reader replaces it there as well.
 - **A KF8 book with a fixed layout** (EXTH 122, as comics and picture books have). The reader shows whole pages of it: its

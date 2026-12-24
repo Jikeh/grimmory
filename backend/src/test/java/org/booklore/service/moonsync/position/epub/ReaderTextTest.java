@@ -246,7 +246,10 @@ class ReaderTextTest {
     void aReferenceToACarriageReturnInATextIsOtherText(String mediaType) {
         assertThat(ReaderText.of(titled("<p>one&#13;\ntwo</p>"), mediaType).exact()).isFalse();
         assertThat(ReaderText.of(titled("<p>one&#xD;two</p>"), mediaType).exact()).isFalse();
-        // CFIs count in each text by itself.
+        // CFIs count from the last element on, whatever else is in between.
+        assertThat(ReaderText.of(titled("<p>&#13;\n<!-- page 5 -->two</p>"), mediaType).exact()).isFalse();
+        assertThat(ReaderText.of(titled("<p>one<!-- a -->&#13;\n<!-- b --></p>"), mediaType).exact()).isFalse();
+        assertThat(ReaderText.of(titled("<p>one</p>&#13;<!-- a -->\n<p>two</p>"), mediaType).exact()).isTrue();
         assertThat(ReaderText.of(titled("<p>one</p>&#13;\n<p>two\r\nthree</p>"), mediaType).exact()).isTrue();
     }
 
@@ -278,6 +281,7 @@ class ReaderTextTest {
             "true  | <!DOCTYPE HTML PUBLIC \"-//W3C//DTD HTML 4.01 Transitional//EN\" \"http://www.w3.org/TR/html4/loose.dtd\">",
             "true  | <!DOCTYPE HTML PUBLIC \"-//W3C//DTD HTML 4.01//EN\">",
             "true  | <!DOCTYPE html PUBLIC \"-//W3C//DTD XHTML 1.0 Transitional//EN\" \"http://www.w3.org/TR/xhtml1/DTD/xhtml1-transitional.dtd\">",
+            "true  | <!DOCTYPE html PUBLIC \"+//ISBN 0-9673008-1-9//DTD OEB 1.2 Document//EN\" \"http://openebook.org/dtds/oeb-1.2/oebdoc12.dtd\">",
             "true  | <!DOCTYPE html>",
             "true  | "})
     void aTableAfterAnOldDocumentTypeIsNotExactInHtml(boolean exact, String type) {
