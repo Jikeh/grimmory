@@ -253,6 +253,24 @@ class ReaderTextTest {
         assertThat(ReaderText.of(titled("<p>one</p>&#13;\n<p>two\r\nthree</p>"), mediaType).exact()).isTrue();
     }
 
+    /** It is a blank to a browser, but opens the body or closes the columns in the tree made here. */
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', value = {
+            "false | <html>&#13;<head><title>t</title></head><body><p>two</p></body></html>",
+            "false | <html><head>&#xD;<title>t</title></head><body><p>two</p></body></html>",
+            "false | <html><head><title>t</title>&#13;<META name=\"a\"/></head><body><p>two</p></body></html>",
+            "false | <html><head></head><body><table><colgroup>&#13;<col/></colgroup><tr><td>two</td></tr></table></body></html>",
+            "false | <html><head></head><body><table><colgroup><col/>&#13;<col/></colgroup><tr><td>two</td></tr></table></body></html>",
+            "true  | <html><head><title>t</title></head>&#13;<body>&#13;<p>two</p>&#13;</body>&#13;</html>",
+            "true  | <html><head></head><body><table>&#13;<colgroup><col/></colgroup>&#13;<tr>&#13;<td>two</td></tr></table></body></html>",
+            "true  | <html><p>one</p>&#13;<p>two</p></html>"})
+    void aReferenceToACarriageReturnThatMovesElementsIsNotExactInHtml(boolean exact, String html) {
+        assertThat(ReaderText.of(html, "text/html").exact()).isEqualTo(exact);
+        ReaderText xml = ReaderText.of(html.replace("<html>", "<html xmlns=\"http://www.w3.org/1999/xhtml\">").replace("META", "meta"), XHTML);
+        assertThat(xml.xml()).isTrue();
+        assertThat(xml.exact()).isTrue();
+    }
+
     /** A browser and jsoup each move what is deeper than some 500 elements in HTML, but not from the same one on. */
     @Test
     void aVeryDeepTreeIsNotExactInHtml() {

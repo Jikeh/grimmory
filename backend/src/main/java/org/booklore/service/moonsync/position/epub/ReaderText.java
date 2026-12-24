@@ -12,7 +12,9 @@ import org.jsoup.select.NodeVisitor;
 import org.jspecify.annotations.Nullable;
 
 import java.util.List;
+import java.util.Locale;
 import java.util.Set;
+import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Stream;
 
@@ -41,7 +43,8 @@ import java.util.stream.Stream;
  *                lets scripts run, as the reader has it.
  *                Or because of a reference to a carriage return ({@code &#13;}) in a text. The reader writes the parsed file
  *                out again with the character itself, and the browser that reads the result makes one line break of it
- *                and the one after it.
+ *                and the one after it. In the head of a file it reads as HTML, or between a table's columns, one can also
+ *                move elements.
  *                Or because of what the browser's HTML parser and jsoup's are known to do in different ways: very deep
  *                nesting, many formatting elements in each other, and a table after an old document type.
  * @param saysOtherEncoding whether it says that it is in another encoding than UTF-8, even if all it has is ASCII, which is
@@ -59,6 +62,10 @@ public record ReaderText(ChapterText text, WrittenText written, boolean xml, boo
     private static final Pattern NEW_TYPE = Pattern.compile("-//W3C//DTD (?:XHTML |HTML 4\\.01//|HTML 4\\.0//)|\\+//ISBN 0-9673008-1-9//DTD OEB ", Pattern.CASE_INSENSITIVE);
     /** Old only without the address of the definition. */
     private static final Pattern TYPE_WITH_ADDRESS = Pattern.compile("-//W3C//DTD HTML 4\\.01 (?:Transitional|Frameset)//", Pattern.CASE_INSENSITIVE);
+    private static final Pattern TAG_OR_CARRIAGE_RETURN = Pattern.compile("<(/?\\w*)|&#(?:0*13|[xX]0*[dD]);");
+    /** The tags after which the head can go on, and the empty name of a comment or document type. */
+    private static final Set<String> IN_HEAD = Set.of("", "html", "head", "title", "/title", "meta", "/meta", "link", "/link", "base",
+            "/base", "style", "/style", "script", "/script");
     private static final String BYTE_ORDER_MARK = "\uFEFF";
     private static final Pattern DECLARED = Pattern.compile("^<\\?xml\\s[^>]*?encoding\\s*=\\s*[\"']([^\"']*)");
     private static final Pattern CHARSET = Pattern.compile("charset\\s*=\\s*[\"']?([^\\s;\"']+)", Pattern.CASE_INSENSITIVE);
@@ -103,7 +110,8 @@ public record ReaderText(ChapterText text, WrittenText written, boolean xml, boo
         return new ReaderText(text, new WrittenText(content, runs.stream()
                 .map(run -> run.start() < 0 ? run : new MoonHtml.TextRun(run.start() + dropped, run.end() + dropped, run.text())).toList()),
                 xml, reading != WellFormedXhtml.Reading.XML_WITH_OTHER_TEXT && !isGarbled(text.document(), otherEncodings)
-                && !hasCarriageReturn(text) && (xml || isSameInBrowser(text.document())),
+                && !hasCarriageReturn(text.document())
+                && (xml || isSameInBrowser(text.document()) && !hasMovingCarriageReturn(html)),
                 !otherEncodings.isEmpty());
     }
 
@@ -122,12 +130,11 @@ public record ReaderText(ChapterText text, WrittenText written, boolean xml, boo
      * Whether one is in a text with anything to see in it. A text goes from one element to the next: CFIs count on across a
      * comment.
      */
-    private static boolean hasCarriageReturn(ChapterText text) {
+    private static boolean hasCarriageReturn(Document document) {
         TextNode last = null;
         boolean carriageReturn = false;
         boolean shown = false;
-        for (ChapterText.Segment segment : text.segments()) {
-            TextNode node = segment.node();
+        for (TextNode node : (Iterable<TextNode>) document.nodeStream(TextNode.class)::iterator) {
             if (last == null || !goesOn(last, node)) {
                 carriageReturn = false;
                 shown = false;
@@ -138,6 +145,25 @@ public record ReaderText(ChapterText text, WrittenText written, boolean xml, boo
                 return true;
             }
             last = node;
+        }
+        return false;
+    }
+
+    /**
+     * Whether HTML has a reference to a carriage return in its head, or between the columns of a table. {@link MoonHtml}
+     * takes it for a text, as parse5 does, which opens the body there or closes the columns. To a browser it is a blank.
+     */
+    private static boolean hasMovingCarriageReturn(String html) {
+        boolean inHead = true;
+        String tag = "";
+        Matcher matcher = TAG_OR_CARRIAGE_RETURN.matcher(html);
+        while (matcher.find()) {
+            if (matcher.group(1) != null) {
+                tag = matcher.group(1).toLowerCase(Locale.ROOT);
+                inHead &= IN_HEAD.contains(tag);
+            } else if (inHead || tag.equals("col") || tag.equals("colgroup")) {
+                return true;
+            }
         }
         return false;
     }

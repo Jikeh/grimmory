@@ -253,6 +253,8 @@ class MobiLimitsTest {
     void aTextWithACarriageReturnIsNotExact() {
         MobiBook book = read(kf8("", xhtml("", "<p>one&#13;\ntwo</p>"), xhtml("", "<p>one</p>&#13;\n<p>two</p>")));
         assertThat(book.sections()).extracting(book::isExact).containsExactly(false, true);
+        book = read(kf8(DRAWING.formatted("<text>one&#13;\ntwo</text>"), xhtml("", IMAGE), xhtml("", "<p>two</p>")));
+        assertThat(book.sections()).extracting(book::isExact).containsExactly(false, true);
     }
 
     @Test
