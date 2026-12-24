@@ -6,13 +6,9 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
 import java.io.IOException;
-import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
 import java.util.ArrayList;
-import java.util.HexFormat;
 import java.util.List;
 import java.util.stream.IntStream;
 import java.util.stream.Stream;
@@ -32,9 +28,10 @@ class ReaderCaptureTest {
     private static final JsonMapper JSON = JsonMapper.builder().build();
     /**
      * The reader writes the parsed file out again, as XML, before the browser shows it. That escapes what HTML keeps raw,
-     * so an {@code <xmp>} shows {@code &lt;b&gt;}: only the CFIs are compared there.
+     * so an {@code <xmp>} shows {@code &lt;b&gt;}: only the CFIs are compared there. The file also has a
+     * {@code <noscript>}, which makes it inexact, but not to the capture tool: that lets no scripts run.
      */
-    private static final String WITH_ESCAPED_RAW_TEXT = "edge-cases.epub Text/raw-text.xhtml";
+    private static final String RAW_TEXT = "Text/raw-text.xhtml";
 
     @TestFactory
     Stream<DynamicTest> cfisAreTheReadersOwn() throws IOException {
@@ -43,12 +40,13 @@ class ReaderCaptureTest {
             Path book = TestEpubs.resource("moonsync/books/" + name + ".epub");
             add(tests, TestEpubs.resource("moonsync/reader/" + name + ".json"), book);
             tests.add(DynamicTest.dynamicTest(book.getFileName() + " is checked whole", () -> assertThat(EpubPackage.read(book))
-                    .satisfies(epub -> assertThat(IntStream.range(0, epub.spineLength())).allMatch(i -> readerText(epub, i).exact()))));
+                    .satisfies(epub -> assertThat(IntStream.range(0, epub.spineLength()).filter(i -> !epub.spineHref(i).equals(RAW_TEXT)))
+                            .allMatch(i -> readerText(epub, i).exact()))));
         }
         String folder = System.getenv("MOON_READER_CAPTURES");
         if (folder != null && !folder.isBlank()) {
             try (Stream<Path> files = Files.list(Path.of(folder))) {
-                for (Path capture : files.filter(f -> f.toString().endsWith(".json")).sorted().toList()) {
+                for (Path capture : files.filter(f -> f.toString().endsWith(".json") && !ReaderCapture.isOfMobi(f)).sorted().toList()) {
                     add(tests, capture, capture.resolveSibling(capture.getFileName().toString().replaceAll("json$", "epub")));
                 }
             }
@@ -84,61 +82,17 @@ class ReaderCaptureTest {
                 failures.add(at + (reader.xml() ? "XML" : "HTML") + " here");
                 continue;
             }
-            if (!reader.exact()) {
+            boolean rawText = at.startsWith("edge-cases.epub " + RAW_TEXT);
+            if (!reader.exact() && !rawText) {
                 continue; // says itself that the reader has other text
             }
-            List<String[]> texts = texts(reader.text(), epub.spineCfi(i));
-            boolean escaped = at.startsWith(WITH_ESCAPED_RAW_TEXT);
-            for (JsonNode sample : file.get("texts")) {
-                int number = sample.get(0).asInt();
-                String[] here = number < texts.size() ? texts.get(number) : new String[] {"nothing", ""};
-                if (!here[0].equals(sample.get(1).asString()) || !escaped && !here[1].equals(sample.get(2).asString())) {
-                    failures.add(at + "text " + number + " is " + sample + " in the reader, " + String.join(" ", here) + " here");
-                    break;
-                }
-            }
-            if (texts.size() != file.get("count").asInt()) {
-                failures.add(at + texts.size() + " texts, " + file.get("count").asInt() + " in the reader");
-            } else if (!escaped && !digest(texts).equals(file.get("sha256").asString())) {
-                failures.add(at + "another digest than in the reader");
-            }
+            ReaderCapture.difference(file, reader.text(), epub.spineCfi(i), rawText)
+                    .ifPresent(difference -> failures.add(at + difference));
         }
         assertThat(failures).isEmpty();
     }
 
     private static ReaderText readerText(EpubPackage epub, int spineIndex) {
         return ReaderText.of(epub, spineIndex);
-    }
-
-    /** The capture's {@code texts}: every text with anything to see, as the CFI of its first such character and what follows. */
-    private static List<String[]> texts(ChapterText text, String spineCfi) {
-        ChapterCfi cfi = new ChapterCfi(text);
-        List<String[]> texts = new ArrayList<>();
-        for (ChapterText.Segment segment : text.segments()) {
-            String content = segment.node().getWholeText();
-            int shown = 0;
-            while (shown < content.length() && isSpace(content.charAt(shown))) {
-                shown++;
-            }
-            if (shown < content.length()) {
-                texts.add(new String[] {EpubCfi.write(spineCfi, cfi.point(segment.start() + shown).orElseThrow()),
-                        content.substring(shown, Math.min(content.length(), shown + 40))});
-            }
-        }
-        return texts;
-    }
-
-    private static boolean isSpace(char c) {
-        return String.valueOf(c).matches("[\\s\\p{Z}\uFEFF]");
-    }
-
-    private static String digest(List<String[]> texts) {
-        StringBuilder all = new StringBuilder();
-        texts.forEach(text -> all.append(text[0]).append('\t').append(text[1]).append('\n'));
-        try {
-            return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(all.toString().getBytes(StandardCharsets.UTF_8)));
-        } catch (NoSuchAlgorithmException e) {
-            throw new IllegalStateException(e);
-        }
     }
 }

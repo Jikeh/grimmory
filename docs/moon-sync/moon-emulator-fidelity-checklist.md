@@ -72,3 +72,12 @@ while away.
 | 5a | EPUB, with page numbers for the whole book off (with them on, Moon+ writes whole, rounded percents, which the emulator doesn't do): close on a few pages, and work out each percent as characters before the page / characters in the book. Moon+'s status line is no help, it is cut the same way. | the percent is cut to one decimal, not rounded | `T.getPercentStr`; [device] for PDF only |
 | 5b | WebView mode: read on within a chapter, close. | the `.po` ends in `\|` and the scroll offset, and its text offset is the chapter's start | `ActivityTxt.saveLastPostion`; never seen on a device |
 | 5c | WebView mode: write a position in another chapter ending in `\|3000` (another id). Open, answer OK, close. | the chapter shows from its top, and the `.po` ends in `\|0` | `ActivityTxt.showInWebView`; never seen on a device |
+
+## 6. MOBI books
+
+Not the emulator's rules, but what [mobi-decoding.md](mobi-decoding.md) says of Moon+ without a phone having shown it.
+
+| # | Do | Expected | Source |
+|---|---|---|---|
+| 6a | Open a joint MOBI6+KF8 file whose halves have different chapter lists, and look at Moon+'s list. | the KF8 half's chapters | libmobi's default; [disassembled] |
+| 6b | Alice AZW: highlight the first words after the cover in chapter 0, close, and read the offset in the `.an`. | unknown: 1 if Moon+ doesn't add the cover, more if it does | [device: alice-azw `po-chapter0-start`] fits both |

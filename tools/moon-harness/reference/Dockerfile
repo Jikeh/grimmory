@@ -29,6 +29,8 @@ COPY --from=bridge /bridge/node_modules src/readsync/connectors/grimmory/cfi_bri
 
 ARG READSYNC_REVISION=unknown
 ENV READSYNC_REVISION=${READSYNC_REVISION} PATH="/app/.venv/bin:${PATH}" PYTHONPATH=/harness
+# Where the Justfile mounts Grimmory's reader (frontend/src/assets/foliate), for the MOBI comparison.
+ENV GRIMMORY_FOLIATE=/foliate
 
 COPY harness/ /harness/harness/
 COPY tests/ /harness/tests/

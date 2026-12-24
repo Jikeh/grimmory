@@ -73,11 +73,11 @@ class EpubComparisonsTest {
 
     @Test
     void paritySignatureSeesStructureAndTextButNotComments() {
-        String a = EpubParserParityComparison.signature(MoonHtml.parse("<body><p>x</p></body>")).toString();
-        assertThat(EpubParserParityComparison.signature(MoonHtml.parse("<body><p>x</p><!-- c --></body>")).toString()).isEqualTo(a);
-        assertThat(EpubParserParityComparison.signature(MoonHtml.parse("<body><div>x</div></body>")).toString()).isNotEqualTo(a);
-        assertThat(EpubParserParityComparison.signature(MoonHtml.parse("<body><p>y</p></body>")).toString()).isNotEqualTo(a);
-        assertThat(EpubParserParityComparison.events(MoonHtml.parse("<body><p id=\"i\">x</p></body>")))
+        String a = TreeSignature.of(MoonHtml.parse("<body><p>x</p></body>")).toString();
+        assertThat(TreeSignature.of(MoonHtml.parse("<body><p>x</p><!-- c --></body>")).toString()).isEqualTo(a);
+        assertThat(TreeSignature.of(MoonHtml.parse("<body><div>x</div></body>")).toString()).isNotEqualTo(a);
+        assertThat(TreeSignature.of(MoonHtml.parse("<body><p>y</p></body>")).toString()).isNotEqualTo(a);
+        assertThat(TreeSignature.events(MoonHtml.parse("<body><p id=\"i\">x</p></body>")))
                 .containsExactly("<html", "<head", ">", "<body", "<p#i", "\"x", ">", ">", ">");
     }
 
@@ -85,16 +85,16 @@ class EpubComparisonsTest {
     @Test
     void parserMatchesJsdomOnRealLibraryShapes() {
         // An <a/> left open: text after </body> gets a reconstructed copy of it.
-        assertThat(EpubParserParityComparison.events(MoonHtml.parse("<body><div><p>x <a id=\"a1\"/> y</p></div>\n</body>\n</html>\n")))
+        assertThat(TreeSignature.events(MoonHtml.parse("<body><div><p>x <a id=\"a1\"/> y</p></div>\n</body>\n</html>\n")))
                 .containsExactly("<html", "<head", ">", "<body", "<div", "<p", "\"x ", "<a#a1", "\" y", ">", ">", ">",
                         "<a#a1", "\"\n\n\n", ">", ">", ">");
         // Character-reference whitespace in a table is foster-parented out of it.
-        assertThat(EpubParserParityComparison.events(MoonHtml.parse(
+        assertThat(TreeSignature.events(MoonHtml.parse(
                 "<body><figure>\n<table>&#13;\n<tbody>&#13;\n<tr>&#13;\n<td>c</td>&#13;\n</tr></tbody></table></figure></body>")))
                 .containsExactly("<html", "<head", ">", "<body", "<figure", "\"\n\r\n\r\n\r\n\r\n", "<table", "<tbody", "<tr",
                         "<td", "\"c", ">", ">", ">", ">", ">", ">", ">");
         // A <title/> runs to the end of the file; its "</html>" is text, not a place to put text after the body.
-        assertThat(EpubParserParityComparison.events(MoonHtml.parse("<html><head><title/><link/></head><body><p>t</p></body></html>\n")))
+        assertThat(TreeSignature.events(MoonHtml.parse("<html><head><title/><link/></head><body><p>t</p></body></html>\n")))
                 .containsExactly("<html", "<head", "<title", "\"<link/></head><body><p>t</p></body></html>\n", ">", ">",
                         "<body", ">", ">");
     }

@@ -6,6 +6,8 @@ readsync_dir := env_var_or_default('MOON_HARNESS_READSYNC', source_directory() +
 corpus_dir := env_var_or_default('MOON_HARNESS_CORPUS', source_directory() + '/../../backend/src/test/resources/moonsync/books')
 samples_dir := env_var_or_default('MOON_HARNESS_SAMPLES', source_directory() + '/../../backend/src/test/resources/moonsync')
 out_dir := env_var_or_default('MOON_HARNESS_OUT', source_directory() + '/out')
+# Grimmory's reader, which the MOBI comparison runs.
+foliate_dir := source_directory() + '/../../frontend/src/assets/foliate'
 image := 'grimmory-moon-harness-reference'
 repo_dir := source_directory() + '/../..'
 harness_test := 'org.booklore.service.moonsync.harness.MoonDifferentialHarnessTest'
@@ -27,7 +29,7 @@ reference *args:
     {{ _abs }}; mkdir -p "{{ out_dir }}"; \
     MSYS_NO_PATHCONV=1 docker run --rm \
       -v "$(abs "{{ samples_dir }}"):/samples:ro" -v "$(abs "{{ corpus_dir }}"):/corpus:ro" -v "$(abs "{{ out_dir }}"):/out" \
-      "{{ image }}" reference {{ args }}
+      -v "$(abs "{{ foliate_dir }}"):/foliate:ro" "{{ image }}" reference {{ args }}
 
 # Compare the Java library against out/reference/ in the JDK 25 image and write out/report.md; `--save` writes differences as regression cases.
 java *flags:
@@ -45,4 +47,5 @@ selftest: build
 
 # Run the reference adapter's own tests inside the reference image.
 test-reference: build
-    MSYS_NO_PATHCONV=1 docker run --rm --entrypoint python "{{ image }}" -m pytest -q -p no:cacheprovider /harness/tests
+    {{ _abs }}; \
+    MSYS_NO_PATHCONV=1 docker run --rm -v "$(abs "{{ foliate_dir }}"):/foliate:ro" --entrypoint python "{{ image }}" -m pytest -q -p no:cacheprovider /harness/tests

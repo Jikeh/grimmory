@@ -11,6 +11,7 @@ Every fact carries its source:
   (`backend/src/test/resources/moonsync/device/<book>.json`, capture id in brackets).
 - **[decompiled]**: read in the decompiled Moon+ 10.8 source (kept outside the repo); class and method named. 11.0 was
   compared with it on 2026-12-23; its classes are renamed (`tools/moon-device/DECOMPILE.md` has both names).
+- **[disassembled]**: read in the machine code of one of Moon+'s native libraries.
 - **[readsync]**: from readsync's notes (`docs/connectors/moon*.md` in the readsync repo), not re-checked here.
 - **[reader]**: seen in Grimmory's own EPUB reader, run in Chromium (`tools/reader-cfi/`).
 - **[unknown]**: not settled; says what is missing.
@@ -507,11 +508,18 @@ record 66, EXTH 121), from Project Gutenberg #19033. [file headers; fixtures `al
   (`INDX`) records. In the AZW, the copyright entry is the last INDX record but a child of "SAM'L GABRIEL
   SONS…", and Moon+ lists it 4th, so "I—DOWN THE RABBIT-HOLE" is chapter 5. [device: alice-azw
   `po-chapter-i-start`]
-- **Images count** in MOBI text as in EPUB: chapter 0 opening with a cover image is `0@0#1`, and the first
-  line after an illustration is 3 characters further than a naive count. [device: alice-azw]
-- [unknown] **Which half of a joint MOBI6+KF8 file Moon+ reads.** The loader is native and both halves carry
-  the same text; the styled rendering (centred headings and images, paragraph spacing) suggests KF8.
-  Settle it in ticket 07 by comparing a probe where the two halves' markup differs.
+- **Images count** in MOBI text as in EPUB: the first line after an illustration is 3 characters further than a naive
+  count. [device: alice-azw]
+- [unknown] **Whether Moon+ adds the cover to chapter 0.** The phone showed Alice AZW's cover there, at `0@0#1`, but the
+  file libmobi makes starts with a line break and text, which gives the same offset. [device: alice-azw
+  `po-chapter0-start`] A highlight in that chapter would tell.
+- **Of a joint MOBI6+KF8 file, Moon+ reads the KF8 half.** Its native loader is the open-source library libmobi, set up
+  with KF8 preferred. [disassembled: `libmloader.so`, the same file in 10.6 and 11.0] The fixture can't confirm it: in
+  Alice AZW both halves give the same text in every chapter.
+- **Moon+ reads what libmobi writes**: HTML files (KF8: one for each file of the book; MOBI6: a single one) and an NCX.
+  The rules for EPUBs applied to them put every probe at exactly its captured offset. [device: `alice-azw` with libmobi's
+  own files, `alice-mobi` with its text in the reader's sections, `MoonMobiDeviceTest`; libmobi's single MOBI6 file
+  was only compared by hand] More on decoding, and what is still open: [mobi-decoding.md](mobi-decoding.md).
 
 ## PDF
 

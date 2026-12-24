@@ -3,6 +3,7 @@ package org.booklore.service.moonsync.position.epub;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 import java.nio.file.Path;
@@ -206,5 +207,110 @@ class ReaderTextTest {
             " <?xml version=\"1.0\"?><html xmlns=\"x\"/>"})
     void whatABrowserGivesUpOn(String html) {
         assertThat(WellFormedXhtml.read(html)).isEqualTo(WellFormedXhtml.Reading.HTML);
+    }
+
+    /** What Chromium showed in the reader for each: the browser believes what the file says, although it gets UTF-8. */
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', value = {
+            // XML: the declaration counts, a <meta> doesn't.
+            "false | <?xml version=\"1.0\" encoding=\"windows-1252\"?>  |                                 | One \u2013 two",
+            "false | <?xml version='1.0' encoding='us-ascii'?>          |                                 | One \u2013 two",
+            "true  | <?xml version=\"1.0\" encoding=\"iso-8859-1\"?>    |                                 | One - two",
+            "false | <?xml version=\"1.0\" encoding=\"iso-8859-1\"?>    |                                 | One &#8211; two",
+            "true  | <?xml version=\"1.0\" encoding=\"utf8\"?>          |                                 | One \u2013 two",
+            "true  | <?xml version=\"1.0\" encoding=\"UTF-8\"?>         | <meta charset=\"windows-1252\"/> | One \u2013 two",
+            // HTML, as the <br> isn't closed: the other way round.
+            "true  | <?xml version=\"1.0\" encoding=\"windows-1252\"?>  |                                 | One \u2013 two<br>",
+            "false |                                                  | <meta charset=\"windows-1252\"/> | One \u2013 two<br>",
+            "false |                                                  | <meta http-equiv=\"Content-Type\" content=\"text/html; charset=ISO-8859-1\"/> | One \u2013 two<br>",
+            "true  |                                                  | <meta http-equiv=\"Content-Type\" content=\"text/html; charset=utf-16\"/> | One \u2013 two<br>",
+            "false |                                                  |                                 | One \u2013 two<br><meta charset=\"koi8-r\"/>",
+            // By the standard: not one of a browser's encodings, of which it shows nothing.
+            "false | <?xml version=\"1.0\" encoding=\"hz-gb-2312\"?>    |                                 | One - two"})
+    void aFileThatSaysItIsInAnotherEncodingIsNotExact(boolean exact, String declaration, String meta, String text) {
+        String html = (declaration == null ? "" : declaration)
+                + page("<p>" + text + "</p>").replace("<title/>", "<title>t</title>" + (meta == null ? "" : meta));
+        assertThat(ReaderText.of(html, XHTML).exact()).isEqualTo(exact);
+    }
+
+    @Test
+    void whatIsInANoscriptIsOtherTextInHtml() {
+        String xml = titled("<p>one</p><noscript><p>two</p></noscript>");
+        assertThat(ReaderText.of(xml, XHTML).exact()).isTrue();
+        assertThat(ReaderText.of(xml, "text/html").exact()).isFalse();
+    }
+
+    /** The reader writes it out as it is, and the browser that reads the result takes it for a part of the line's end. */
+    @ParameterizedTest
+    @ValueSource(strings = {XHTML, "text/html"})
+    void aReferenceToACarriageReturnInATextIsOtherText(String mediaType) {
+        assertThat(ReaderText.of(titled("<p>one&#13;\ntwo</p>"), mediaType).exact()).isFalse();
+        assertThat(ReaderText.of(titled("<p>one&#xD;two</p>"), mediaType).exact()).isFalse();
+        // CFIs count from the last element on, whatever else is in between.
+        assertThat(ReaderText.of(titled("<p>&#13;\n<!-- page 5 -->two</p>"), mediaType).exact()).isFalse();
+        assertThat(ReaderText.of(titled("<p>one<!-- a -->&#13;\n<!-- b --></p>"), mediaType).exact()).isFalse();
+        assertThat(ReaderText.of(titled("<p>one</p>&#13;<!-- a -->\n<p>two</p>"), mediaType).exact()).isTrue();
+        assertThat(ReaderText.of(titled("<p>one</p>&#13;\n<p>two\r\nthree</p>"), mediaType).exact()).isTrue();
+    }
+
+    /** It is a blank to a browser, but opens the body or closes the columns in the tree made here. */
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', value = {
+            "false | <html>&#13;<head><title>t</title></head><body><p>two</p></body></html>",
+            "false | <html><head>&#xD;<title>t</title></head><body><p>two</p></body></html>",
+            "false | <html><head><title>t</title>&#13;<META name=\"a\"/></head><body><p>two</p></body></html>",
+            "false | <html><head></head><body><table><colgroup>&#13;<col/></colgroup><tr><td>two</td></tr></table></body></html>",
+            "false | <html><head></head><body><table><colgroup><col/>&#13;<col/></colgroup><tr><td>two</td></tr></table></body></html>",
+            "true  | <html><head><title>t</title></head>&#13;<body>&#13;<p>two</p>&#13;</body>&#13;</html>",
+            "true  | <html><head></head><body><table>&#13;<colgroup><col/></colgroup>&#13;<tr>&#13;<td>two</td></tr></table></body></html>",
+            "true  | <html><p>one</p>&#13;<p>two</p></html>"})
+    void aReferenceToACarriageReturnThatMovesElementsIsNotExactInHtml(boolean exact, String html) {
+        assertThat(ReaderText.of(html, "text/html").exact()).isEqualTo(exact);
+        ReaderText xml = ReaderText.of(html.replace("<html>", "<html xmlns=\"http://www.w3.org/1999/xhtml\">").replace("META", "meta"), XHTML);
+        assertThat(xml.xml()).isTrue();
+        assertThat(xml.exact()).isTrue();
+    }
+
+    /** A browser and jsoup each move what is deeper than some 500 elements in HTML, but not from the same one on. */
+    @Test
+    void aVeryDeepTreeIsNotExactInHtml() {
+        assertThat(ReaderText.of(titled("<div>".repeat(400) + "x" + "</div>".repeat(400)), "text/html").exact()).isTrue();
+        String deep = titled("<div>".repeat(510) + "<p>x</p>" + "</div>".repeat(510));
+        assertThat(ReaderText.of(deep, "text/html").exact()).isFalse();
+        assertThat(ReaderText.of(deep, XHTML).exact()).isTrue();
+    }
+
+    /** What isn't closed goes on in the next paragraph: all of it in a browser, the last 12 elements in jsoup. */
+    @Test
+    void manyOpenFormattingElementsAreNotExactInHtml() {
+        String open = "<b><i><u><s><tt><big><small><em><strong><code><strike>"; // 11
+        assertThat(ReaderText.of(titled("<p>" + open + "one</p><p>two</p>"), "text/html").exact()).isTrue();
+        assertThat(ReaderText.of(titled("<p>" + open + "<font size=\"4\"><font color=\"red\">one</p><p>two</p>"), "text/html").exact()).isFalse();
+        String few = "<p><font size=\"4\"><b><i>".repeat(3) + "<p><font size=\"5\"><big>".repeat(3);
+        assertThat(ReaderText.of(titled(few + "one<p>two</p>"), "text/html").exact()).isFalse();
+    }
+
+    /** With an old document type, a table stays in its paragraph in a browser. jsoup knows that only of a missing one. */
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', value = {
+            "false | <!DOCTYPE HTML PUBLIC \"-//W3C//DTD HTML 4.0 Transitional//EN\">",
+            "false | <!DOCTYPE html public \"-//w3c//dtd html 3.2//en\">",
+            "false | <!DOCTYPE HTML PUBLIC \"-//W3C//DTD HTML 4.01 Transitional//EN\">",
+            "true  | <!DOCTYPE HTML PUBLIC \"-//W3C//DTD HTML 4.01 Transitional//EN\" \"http://www.w3.org/TR/html4/loose.dtd\">",
+            "true  | <!DOCTYPE HTML PUBLIC \"-//W3C//DTD HTML 4.01//EN\">",
+            "true  | <!DOCTYPE html PUBLIC \"-//W3C//DTD XHTML 1.0 Transitional//EN\" \"http://www.w3.org/TR/xhtml1/DTD/xhtml1-transitional.dtd\">",
+            "true  | <!DOCTYPE html PUBLIC \"+//ISBN 0-9673008-1-9//DTD OEB 1.2 Document//EN\" \"http://openebook.org/dtds/oeb-1.2/oebdoc12.dtd\">",
+            "true  | <!DOCTYPE html>",
+            "true  | "})
+    void aTableAfterAnOldDocumentTypeIsNotExactInHtml(boolean exact, String type) {
+        String start = (type == null ? "" : type) + "<html><head></head><body><p>one";
+        assertThat(ReaderText.of(start + "<table><tr><td>cell</td></tr></table>two</p></body></html>", "text/html").exact()).isEqualTo(exact);
+        assertThat(ReaderText.of(start + "</p></body></html>", "text/html").exact()).isTrue();
+    }
+
+    @Test
+    void aByteOrderMarkDoesNotMakeAFileHtml() {
+        assertThat(ReaderText.isXml("\uFEFF" + titled("<p>one</p>"))).isTrue();
+        assertThat(ReaderText.of("\uFEFF" + titled("<p>one</p>"), XHTML).xml()).isTrue();
     }
 }

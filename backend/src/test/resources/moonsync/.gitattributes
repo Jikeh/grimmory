@@ -5,5 +5,6 @@
 *.epub binary
 *.mobi binary
 *.azw binary
+*.azw3 binary
 *.pdf binary
 *.json text eol=lf

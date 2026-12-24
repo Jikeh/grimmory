@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import struct
 import zipfile
 import zlib
 from pathlib import Path
@@ -19,6 +20,7 @@ from harness import (
     epub_moon_render,
     epub_parser_parity,
     epub_structure,
+    mobi_sections,
     po_roundtrip,
 )
 from harness.__main__ import write_reference
@@ -274,3 +276,45 @@ def test_epub_cfi_makes_and_resolves_cfis_at_every_sample(epub_roots: Roots) -> 
     assert [2, 3, "epubcfi(/6/2!/4,/2/1:2,/4[two]/1:0)", 2, 3] in first["ranges"]
     assert second["points"][0] == [0, "epubcfi(/6/4!/4/2/1:0)", 0]
     assert "error" in epub_cfi.run({"file": "corpus/Broken.epub"}, epub_roots)
+
+
+def _write_small_mobi(path: Path, text: bytes) -> None:
+    """A MOBI6 book of one text record that isn't compressed, without any index."""
+    header = bytearray(264)
+    struct.pack_into(">HHIHHH", header, 0, 1, 0, len(text), 1, 4096, 0)
+    struct.pack_into(">4sIIIII", header, 16, b"MOBI", len(header) - 16, 2, 65001, 1, 6)
+    struct.pack_into(">I", header, 108, 0xFFFFFFFF)  # no pictures
+    struct.pack_into(">I", header, 244, 0xFFFFFFFF)  # no index
+    records = [bytes(header), text]
+    offset = 78 + 8 * len(records) + 2
+    entries = b""
+    for number, record in enumerate(records):
+        entries += struct.pack(">II", offset, number)
+        offset += len(record)
+    name = struct.pack(">32s28x8s8xH", b"small", b"BOOKMOBI", len(records))
+    path.write_bytes(name + entries + b"\0\0" + b"".join(records))
+
+
+def test_mobi_sections_cases_are_every_mobi_type(roots: Roots) -> None:
+    for name in ("a.mobi", "b.azw", "C.AZW3", "d.epub"):
+        (roots.corpus / name).write_bytes(b"")
+    ids = [case.id for case in mobi_sections.cases(roots)]
+    assert ids == ["corpus/a.mobi", "corpus/b.azw", "corpus/C.AZW3"]
+
+
+@IN_IMAGE
+def test_mobi_sections_runs_grimmorys_reader(roots: Roots) -> None:
+    _write_small_mobi(roots.corpus / "Small.mobi", "<p>oné</p><mbp:pagebreak/><p>two</p>".encode())
+    output = mobi_sections.run({"file": "corpus/Small.mobi"}, roots)
+    assert output["format"] == "MOBI6"
+    first, second = output["sections"]
+    assert (first["type"], first["html"]["length"]) == ("text/html", len("<p>oné</p>"))
+    assert first["size"] == len("<p>oné</p>".encode())
+    assert second["html"]["length"] == len("<p>two</p>")
+    assert first["tree"]["digest"] != second["tree"]["digest"]
+
+
+@IN_IMAGE
+def test_mobi_sections_of_another_file_is_an_error(roots: Roots) -> None:
+    (roots.corpus / "Broken.mobi").write_bytes(b"not a book")
+    assert "error" in mobi_sections.run({"file": "corpus/Broken.mobi"}, roots)

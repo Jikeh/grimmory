@@ -55,8 +55,6 @@ import java.util.regex.Pattern;
  */
 public final class MoonHtml {
 
-    private static final Pattern COMMENT = Pattern.compile("<!--.*?-->", Pattern.DOTALL);
-
     /** Stands in for the text after {@code </body>} while jsoup parses; private-use characters, never in a book. */
     private static final String SENTINEL = "\uE000moon-after-body\uE000";
 
@@ -327,8 +325,23 @@ public final class MoonHtml {
         if (gt < 0) {
             return "";
         }
-        String rest = END_TAGS.matcher(COMMENT.matcher(source.substring(gt + 1)).replaceAll("")).replaceAll("");
+        String rest = END_TAGS.matcher(withoutComments(source.substring(gt + 1))).replaceAll("");
         return rest.indexOf('<') >= 0 ? null : Parser.unescapeEntities(rest, false);
+    }
+
+    /** A pattern would look through the whole rest of the text for the end of each comment that has none. */
+    private static String withoutComments(String text) {
+        StringBuilder kept = new StringBuilder(text.length());
+        int at = 0;
+        for (int start = text.indexOf("<!--"); start >= 0; start = text.indexOf("<!--", at)) {
+            int end = text.indexOf("-->", start + 4);
+            if (end < 0) {
+                break;
+            }
+            kept.append(text, at, start);
+            at = end + 3;
+        }
+        return kept.append(text, at, text.length()).toString();
     }
 
     private static boolean insideText(Document document, int position) {
