@@ -28,9 +28,10 @@ class ReaderCaptureTest {
     private static final JsonMapper JSON = JsonMapper.builder().build();
     /**
      * The reader writes the parsed file out again, as XML, before the browser shows it. That escapes what HTML keeps raw,
-     * so an {@code <xmp>} shows {@code &lt;b&gt;}: only the CFIs are compared there.
+     * so an {@code <xmp>} shows {@code &lt;b&gt;}: only the CFIs are compared there. The file also has a
+     * {@code <noscript>}, which makes it inexact, but not to the capture tool: that lets no scripts run.
      */
-    private static final String WITH_ESCAPED_RAW_TEXT = "edge-cases.epub Text/raw-text.xhtml";
+    private static final String RAW_TEXT = "Text/raw-text.xhtml";
 
     @TestFactory
     Stream<DynamicTest> cfisAreTheReadersOwn() throws IOException {
@@ -39,7 +40,8 @@ class ReaderCaptureTest {
             Path book = TestEpubs.resource("moonsync/books/" + name + ".epub");
             add(tests, TestEpubs.resource("moonsync/reader/" + name + ".json"), book);
             tests.add(DynamicTest.dynamicTest(book.getFileName() + " is checked whole", () -> assertThat(EpubPackage.read(book))
-                    .satisfies(epub -> assertThat(IntStream.range(0, epub.spineLength())).allMatch(i -> readerText(epub, i).exact()))));
+                    .satisfies(epub -> assertThat(IntStream.range(0, epub.spineLength()).filter(i -> !epub.spineHref(i).equals(RAW_TEXT)))
+                            .allMatch(i -> readerText(epub, i).exact()))));
         }
         String folder = System.getenv("MOON_READER_CAPTURES");
         if (folder != null && !folder.isBlank()) {
@@ -80,10 +82,11 @@ class ReaderCaptureTest {
                 failures.add(at + (reader.xml() ? "XML" : "HTML") + " here");
                 continue;
             }
-            if (!reader.exact()) {
+            boolean rawText = at.startsWith("edge-cases.epub " + RAW_TEXT);
+            if (!reader.exact() && !rawText) {
                 continue; // says itself that the reader has other text
             }
-            ReaderCapture.difference(file, reader.text(), epub.spineCfi(i), at.startsWith(WITH_ESCAPED_RAW_TEXT))
+            ReaderCapture.difference(file, reader.text(), epub.spineCfi(i), rawText)
                     .ifPresent(difference -> failures.add(at + difference));
         }
         assertThat(failures).isEmpty();

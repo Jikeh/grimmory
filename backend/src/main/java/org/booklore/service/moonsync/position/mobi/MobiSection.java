@@ -5,6 +5,7 @@ import org.booklore.service.moonsync.position.epub.ReaderText;
 import org.jsoup.nodes.Document;
 
 import java.util.Map;
+import java.util.stream.Stream;
 
 /**
  * One of the parts Grimmory's reader shows a MOBI-family book in, which take the place of an EPUB's spine files: the
@@ -20,6 +21,15 @@ import java.util.Map;
  */
 public record MobiSection(int index, String html, int size, boolean xml, Map<String, String> drawings, boolean shown) {
 
+    /** A tree takes a hundred times the bytes of a short tag. The largest section at hand has 17,000, all of Shakespeare 350,000. */
+    private static final int MAX_TAGS = 500_000;
+
+    public MobiSection {
+        if (tags(html, drawings) > MAX_TAGS) {
+            throw new MobiContentException("section " + index + " has too many tags");
+        }
+    }
+
     static MobiSection html(int index, String html, int size) {
         return new MobiSection(index, html, size, false, Map.of(), true);
     }
@@ -30,6 +40,15 @@ public record MobiSection(int index, String html, int size, boolean xml, Map<Str
 
     static MobiSection skipped(int index) {
         return new MobiSection(index, "", 0, true, Map.of(), false);
+    }
+
+    /** How many tags it has at most, those of its drawings included. */
+    long tags() {
+        return tags(html, drawings);
+    }
+
+    private static long tags(String html, Map<String, String> drawings) {
+        return Stream.concat(Stream.of(html), drawings.values().stream()).flatMapToInt(String::chars).filter(c -> c == '<').count();
     }
 
     /** The start of every CFI in it, as the reader writes it: MOBI books have no package document with ids. */

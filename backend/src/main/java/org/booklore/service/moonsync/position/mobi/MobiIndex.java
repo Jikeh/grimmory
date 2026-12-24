@@ -30,8 +30,10 @@ final class MobiIndex {
     private record Present(Tag tag, int count, int bytes) {
     }
 
-    /** A book with 325 files has 10,000 numbers in its two indexes. */
-    private static final int MAX_NUMBERS = 4_000_000;
+    /** Numbers and characters: a book with 325 files has 40,000 in its two indexes. */
+    private static final int MAX_SIZE = 8_000_000;
+    /** What an entry takes besides, counted in the same way. */
+    private static final int ENTRY_OVERHEAD = 16;
 
     private MobiIndex() {
     }
@@ -48,7 +50,7 @@ final class MobiIndex {
             tags.add(new Tag(MobiBytes.uint8(header, at), MobiBytes.uint8(header, at + 1), MobiBytes.uint8(header, at + 2),
                     (MobiBytes.uint8(header, at + 3) & 1) != 0));
         }
-        MobiBudget budget = new MobiBudget("in an index", MAX_NUMBERS);
+        MobiBudget budget = new MobiBudget("in an index", MAX_SIZE);
         List<Entry> entries = new ArrayList<>();
         long recordCount = MobiBytes.uint32(header, 24);
         for (long i = 1; i <= recordCount; i++) {
@@ -70,8 +72,8 @@ final class MobiIndex {
     }
 
     private static Entry entry(byte[] record, int start, int controlBytes, List<Tag> tags, MobiBudget budget) {
-        budget.spend(1 + tags.size());
         int nameEnd = start + 1 + MobiBytes.uint8(record, start);
+        budget.spend(ENTRY_OVERHEAD + tags.size() + nameEnd - start);
         String name = MobiTextDecoder.UTF_8.decode(MobiBytes.slice(record, start + 1, nameEnd));
         Numbers numbers = new Numbers(record, nameEnd + controlBytes, budget);
         List<Present> present = new ArrayList<>();

@@ -95,7 +95,10 @@ final class Kf8Sections {
         for (MobiIndex.Entry fragment : fragments) {
             int from = Math.min(size, skeletonLength + fragment.value(PLACE, 0));
             int count = Math.min(size - from, fragment.value(PLACE, 1));
-            int at = Math.clamp((long) insertPosition(fragment) - start, 0, length);
+            if (insertPosition(fragment) < start) {
+                throw new MobiContentException("a fragment of section " + index + " goes before its start");
+            }
+            int at = Math.min(insertPosition(fragment) - start, length);
             moved.spend(length - at);
             System.arraycopy(file, at, file, at + count, length - at);
             System.arraycopy(raw, from, file, at, count);
@@ -126,7 +129,11 @@ final class Kf8Sections {
                 continue;
             }
             if (flow < flows.size()) {
-                drawings.put(reference.group(), decodedFlows.computeIfAbsent((int) flow, this::flow));
+                String drawing = decodedFlows.computeIfAbsent((int) flow, this::flow);
+                if (drawings.put(reference.group(), drawing) == null) {
+                    // Each address of a flow puts a copy of the drawing into the section's tree.
+                    decoded.spend(drawing.length());
+                }
             }
         }
         return drawings;
@@ -134,8 +141,6 @@ final class Kf8Sections {
 
     private String flow(int number) {
         Range range = flows.get(number);
-        byte[] flow = MobiBytes.slice(text, range.start(), range.end());
-        decoded.spend(flow.length);
-        return decoder.decode(flow);
+        return decoder.decode(MobiBytes.slice(text, range.start(), range.end()));
     }
 }

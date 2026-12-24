@@ -243,7 +243,7 @@ def kf8() -> bytes:
     for flow in FLOWS:
         text += flow
         ends.append(len(text))
-    # The first record ends inside the two bytes of a dash, so that the next bytes are repeated after it.
+    # The first record ends inside the three bytes of a dash, so that the next bytes are repeated after it.
     cut = text.index("–".encode()) + 1
     pieces = [text[:cut], text[cut:]]
     records = [pieces[0] + trailing(pieces[1], 2), pieces[1] + trailing(b"", 0)]

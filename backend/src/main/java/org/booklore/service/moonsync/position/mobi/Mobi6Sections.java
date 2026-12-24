@@ -108,16 +108,19 @@ final class Mobi6Sections {
     }
 
     private List<MobiSection> all(List<Target> targets) {
-        String first = html(0, List.of());
-        int contents = contents(first);
         List<MobiSection> sections = new ArrayList<>();
+        sections.add(MobiSection.html(0, html(0, List.of()), starts[1]));
+        int contents = contents(sections.getFirst().html());
         int target = 0;
-        for (int i = 0; i < starts.length - 1; i++) {
+        while (target < targets.size() && targets.get(target).place() < starts[1]) {
+            target++;
+        }
+        for (int i = 1; i < starts.length - 1; i++) {
             int from = target;
             while (target < targets.size() && targets.get(target).place() < starts[i + 1]) {
                 target++;
             }
-            String html = i == 0 ? first : html(i, i == contents ? List.of() : targets.subList(from, target));
+            String html = html(i, i == contents ? List.of() : targets.subList(from, target));
             sections.add(MobiSection.html(i, html, starts[i + 1] - starts[i]));
         }
         return sections;

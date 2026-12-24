@@ -21,6 +21,9 @@ public final class MobiBook {
 
     public enum Format { MOBI6, KF8 }
 
+    /** Comparing a section's two trees takes time by the square of its tags. */
+    private static final int MAX_COMPARED_TAGS = 20_000;
+
     private final Format format;
     private final List<MobiSection> sections;
     private final boolean allXml;
@@ -69,8 +72,9 @@ public final class MobiBook {
         }
         byte[] text = MobiTextRecords.read(records, header);
         MobiTextDecoder decoder = MobiTextDecoder.of(header.encoding());
-        return header.kf8() == null ? new MobiBook(Format.MOBI6, Mobi6Sections.of(text, decoder))
-                : new MobiBook(Format.KF8, Kf8Sections.of(text, decoder, records, header.kf8()));
+        MobiHeader.Kf8 kf8 = header.kf8();
+        return kf8 == null ? new MobiBook(Format.MOBI6, Mobi6Sections.of(text, decoder))
+                : new MobiBook(Format.KF8, Kf8Sections.of(text, decoder, records, kf8));
     }
 
     public Format format() {
@@ -88,22 +92,26 @@ public final class MobiBook {
      *       later as HTML too, and nobody knows what it opened before. Only sections that are the same in both ways are
      *       exact;</li>
      *   <li>where the browser has other text than what is written ({@link ReaderText#exact}): a section that says it is in
-     *       another encoding than UTF-8, or an XHTML name for a character that the browser doesn't know;</li>
+     *       another encoding than UTF-8, an XHTML name for a character that the browser doesn't know, or a
+     *       {@code <noscript>} in HTML;</li>
      *   <li>with a drawing (SVG) that isn't well-formed, of which the browser shows a part and an error message.</li>
      * </ul>
      * None of the real books the decoder was compared on has such a section ({@code docs/moon-sync/mobi-decoding.md}).
      */
     public boolean isExact(MobiSection section) {
-        if (!section.xml()) {
-            return isExactAsHtml(section);
+        if (!section.drawings().values().stream().allMatch(ReaderText::isXml)) {
+            return false;
         }
-        return ReaderText.of(section.html(), ReaderText.XHTML).exact()
-                && section.drawings().values().stream().allMatch(ReaderText::isXml)
-                && (allXml || isExactAsHtml(section)
+        if (!section.xml()) {
+            return isExact(section, null);
+        }
+        return isExact(section, ReaderText.XHTML) && (allXml || section.tags() <= MAX_COMPARED_TAGS && isExact(section, null)
                 && ReaderTree.places(section.tree(true)).equals(ReaderTree.places(section.tree(false))));
     }
 
-    private static boolean isExactAsHtml(MobiSection section) {
-        return ReaderText.of(section.html(), null).exact();
+    /** The text of a drawing is put into the section, and is then in the encoding that the section says as well. */
+    private static boolean isExact(MobiSection section, @Nullable String mediaType) {
+        ReaderText text = ReaderText.of(section.html(), mediaType);
+        return text.exact() && (section.drawings().isEmpty() || !text.saysOtherEncoding(section.html()));
     }
 }

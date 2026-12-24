@@ -33,6 +33,8 @@ import java.util.stream.Stream;
  *                because of a character reference ({@link WellFormedXhtml}), or because the file says that it is in another
  *                encoding than UTF-8. The reader gives it to the browser in UTF-8, still saying so, and the browser
  *                believes it: the XML declaration of a file it reads as XML, any {@code <meta>} of one it reads as HTML.
+ *                Or because of a {@code <noscript>} in a file it reads as HTML, whose content is text to a browser that
+ *                lets scripts run, as the reader has it.
  */
 public record ReaderText(ChapterText text, WrittenText written, boolean xml, boolean exact) {
 
@@ -42,6 +44,8 @@ public record ReaderText(ChapterText text, WrittenText written, boolean xml, boo
     private static final Pattern CHARSET = Pattern.compile("charset\\s*=\\s*[\"']?([^\\s;\"']+)", Pattern.CASE_INSENSITIVE);
     /** A browser takes a file that it reads as ASCII so far, but that says it is in UTF-16, for UTF-8. */
     private static final Pattern TAKEN_FOR_UTF_8 = Pattern.compile("utf-?8|utf-16(?:le|be)?", Pattern.CASE_INSENSITIVE);
+    /** Of these, a browser reads one in its own way, and shows nothing of a file in the others. */
+    private static final Pattern WITHOUT_ASCII = Pattern.compile("(?:cs)?iso-?2022-?.*|hz-gb-2312|replacement", Pattern.CASE_INSENSITIVE);
 
     /**
      * @throws EpubContentException when the file can't be read
@@ -77,7 +81,8 @@ public record ReaderText(ChapterText text, WrittenText written, boolean xml, boo
         }
         return new ReaderText(text, new WrittenText(content, runs.stream()
                 .map(run -> run.start() < 0 ? run : new MoonHtml.TextRun(run.start() + dropped, run.end() + dropped, run.text())).toList()),
-                xml, reading != WellFormedXhtml.Reading.XML_WITH_OTHER_TEXT && !isGarbled(text.document(), xml ? html : null));
+                xml, reading != WellFormedXhtml.Reading.XML_WITH_OTHER_TEXT && !isGarbled(text.document(), xml, html)
+                && (xml || text.document().getElementsByTag("noscript").isEmpty()));
     }
 
     /** The browser drops a byte-order mark before it parses. Kept, it would open the body before the head. */
@@ -86,19 +91,30 @@ public record ReaderText(ChapterText text, WrittenText written, boolean xml, boo
     }
 
     /** Whether the browser takes the file for one in another encoding, and that makes a difference to it. */
-    private static boolean isGarbled(Document document, @Nullable String xml) {
-        Stream<String> encodings = xml != null ? encodings(DECLARED, xml)
+    private static boolean isGarbled(Document document, boolean xml, String content) {
+        List<String> others = otherEncodings(document, xml, content);
+        return others.stream().anyMatch(encoding -> WITHOUT_ASCII.matcher(encoding).matches())
+                || !others.isEmpty() && !document.nodeStream().allMatch(ReaderText::isAscii);
+    }
+
+    /** The encodings a file says it is in that a browser doesn't take for UTF-8. */
+    private static List<String> otherEncodings(Document document, boolean xml, String content) {
+        Stream<String> encodings = xml ? encodings(DECLARED, content)
                 : document.getElementsByTag("meta").stream().flatMap(meta -> meta.hasAttr("charset")
                         ? Stream.of(meta.attr("charset").strip()) : encodings(CHARSET, meta.attr("content")));
-        return encodings.anyMatch(encoding -> !TAKEN_FOR_UTF_8.matcher(encoding).matches())
-                && !document.nodeStream().allMatch(ReaderText::isAscii);
+        return encodings.filter(encoding -> !TAKEN_FOR_UTF_8.matcher(encoding).matches()).toList();
+    }
+
+    /** Whether {@code content}, which this was read from, says that it is in another encoding, if it matters now or not. */
+    public boolean saysOtherEncoding(String content) {
+        return !otherEncodings(text.document(), xml, withoutByteOrderMark(content)).isEmpty();
     }
 
     private static Stream<String> encodings(Pattern pattern, String text) {
         return pattern.matcher(text).results().limit(1).map(encoding -> encoding.group(1));
     }
 
-    /** ASCII is the same in all encodings a browser knows. */
+    /** ASCII is the same in all encodings a browser knows but {@link #WITHOUT_ASCII}. */
     private static boolean isAscii(Node node) {
         return switch (node) {
             case TextNode text -> isAscii(text.getWholeText());

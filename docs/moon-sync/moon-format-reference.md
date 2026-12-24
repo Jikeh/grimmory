@@ -515,7 +515,7 @@ record 66, EXTH 121), from Project Gutenberg #19033. [file headers; fixtures `al
   Alice AZW both halves give the same text in every chapter.
 - **Moon+ reads what libmobi writes**: HTML files (KF8: one for each file of the book; MOBI6: a single one) and an NCX.
   The rules for EPUBs applied to them put every probe at exactly its captured offset. [device: `alice-azw`
-  (`MoonLibmobiDeviceTest`), `alice-mobi` (checked by hand)] More on decoding, and what is still open: [mobi-decoding.md](mobi-decoding.md).
+  and `alice-mobi`, `MoonMobiDeviceTest`] More on decoding, and what is still open: [mobi-decoding.md](mobi-decoding.md).
 
 ## PDF
 

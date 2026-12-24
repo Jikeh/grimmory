@@ -37,8 +37,8 @@ final class HuffCdic {
     private final List<Phrase> phrases = new ArrayList<>();
     private final MobiBudget budget = new MobiBudget("in its dictionary", 2L * MobiBudget.TEXT);
 
-    HuffCdic(MobiRecords records, long first, long count) {
-        byte[] tables = records.record(first);
+    HuffCdic(MobiRecords records, MobiHeader.Huffman huffman) {
+        byte[] tables = records.record(huffman.first());
         if (!MobiBytes.hasMagic(tables, 0, "HUFF")) {
             throw new MobiContentException("no HUFF record");
         }
@@ -54,8 +54,8 @@ final class HuffCdic {
             lowestOfLength[i + 1] = MobiBytes.uint32(tables, byLength + 8 * i);
             highestOfLength[i + 1] = MobiBytes.uint32(tables, byLength + 8 * i + 4);
         }
-        for (long i = 1; i < count; i++) {
-            addPhrases(records.record(first + i));
+        for (long i = 1; i < huffman.count(); i++) {
+            addPhrases(records.record(huffman.first() + i));
         }
     }
 

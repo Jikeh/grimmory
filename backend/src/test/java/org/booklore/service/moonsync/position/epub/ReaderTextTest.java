@@ -224,11 +224,20 @@ class ReaderTextTest {
             "false |                                                  | <meta charset=\"windows-1252\"/> | One \u2013 two<br>",
             "false |                                                  | <meta http-equiv=\"Content-Type\" content=\"text/html; charset=ISO-8859-1\"/> | One \u2013 two<br>",
             "true  |                                                  | <meta http-equiv=\"Content-Type\" content=\"text/html; charset=utf-16\"/> | One \u2013 two<br>",
-            "false |                                                  |                                 | One \u2013 two<br><meta charset=\"koi8-r\"/>"})
+            "false |                                                  |                                 | One \u2013 two<br><meta charset=\"koi8-r\"/>",
+            // By the standard: not one of a browser's encodings, of which it shows nothing.
+            "false | <?xml version=\"1.0\" encoding=\"hz-gb-2312\"?>    |                                 | One - two"})
     void aFileThatSaysItIsInAnotherEncodingIsNotExact(boolean exact, String declaration, String meta, String text) {
         String html = (declaration == null ? "" : declaration)
                 + page("<p>" + text + "</p>").replace("<title/>", "<title>t</title>" + (meta == null ? "" : meta));
         assertThat(ReaderText.of(html, XHTML).exact()).isEqualTo(exact);
+    }
+
+    @Test
+    void whatIsInANoscriptIsOtherTextInHtml() {
+        String xml = titled("<p>one</p><noscript><p>two</p></noscript>");
+        assertThat(ReaderText.of(xml, XHTML).exact()).isTrue();
+        assertThat(ReaderText.of(xml, "text/html").exact()).isFalse();
     }
 
     @Test

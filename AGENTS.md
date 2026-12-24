@@ -43,7 +43,8 @@ inputs and fails on any difference.
 
 `tools/reader-cfi/` (read its `README.md`) runs the reader's own code in headless Chromium and writes down the CFIs it
 makes in EPUB and MOBI books; `ReaderCaptureTest` and `MobiReaderCaptureTest` check the Java CFI code against them.
-Rerun `just reader-cfi fixtures` after changing `frontend/src/assets/foliate`.
+After changing `frontend/src/assets/foliate`, rerun `just reader-cfi fixtures` and `just harness run`, whose reference for
+MOBI books is the reader's `mobi.js`.
 
 ### The user's running Grimmory instance
 

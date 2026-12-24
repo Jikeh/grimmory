@@ -13,7 +13,7 @@ final class MobiTextRecords {
         UnaryOperator<byte[]> decompress = switch (header.compression()) {
             case 1 -> UnaryOperator.identity();
             case 2 -> PalmDoc::decompress;
-            case 17480 -> new HuffCdic(records, header.huffmanRecord(), header.huffmanRecords())::decompress;
+            case 17480 -> new HuffCdic(records, header.huffman())::decompress;
             default -> throw new MobiContentException("unknown compression " + header.compression());
         };
         MobiBudget budget = new MobiBudget("text", MobiBudget.TEXT);

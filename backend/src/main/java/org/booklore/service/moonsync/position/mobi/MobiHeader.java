@@ -10,19 +10,22 @@ import org.jspecify.annotations.Nullable;
  * @param textRecords   how many records of text follow
  * @param encoding      the text's code page
  * @param version       8 or more is KF8
- * @param huffmanRecord the first of {@code huffmanRecords} with the Huffman tables
+ * @param huffman       the records with the Huffman tables
  * @param trailingFlags what is appended to each text record ({@link MobiTextRecords})
  * @param kf8Record     in a joint file's first half, where the KF8 half starts; else {@code null}
  * @param hasExth       whether there are extended headers
  * @param kf8           what only a KF8 header has, else {@code null}
  */
-record MobiHeader(boolean isProtected, int compression, int textRecords, long encoding, long version, long huffmanRecord,
-                  long huffmanRecords, long trailingFlags, @Nullable Integer kf8Record, boolean hasExth, @Nullable Kf8 kf8) {
+record MobiHeader(boolean isProtected, int compression, int textRecords, long encoding, long version, Huffman huffman,
+                  long trailingFlags, @Nullable Integer kf8Record, boolean hasExth, @Nullable Kf8 kf8) {
 
     private static final int KF8_VERSION = 8;
     private static final int EXTH_FLAG = 0x40;
     private static final int EXTH_KF8_RECORD = 121;
     private static final long NONE = 0xFFFFFFFFL;
+
+    record Huffman(long first, long count) {
+    }
 
     /** The records with the boundaries of the text's parts, the pieces, and the skeletons they go in. */
     record Kf8(long flows, long fragments, long skeletons) {
@@ -36,14 +39,14 @@ record MobiHeader(boolean isProtected, int compression, int textRecords, long en
         boolean hasExth = (MobiBytes.uint32(record, 128) & EXTH_FLAG) != 0;
         return new MobiHeader(MobiBytes.uint16(record, 12) != 0,
                 MobiBytes.uint16(record, 0), MobiBytes.uint16(record, 8), MobiBytes.uint32(record, 28), version,
-                MobiBytes.uint32(record, 112), MobiBytes.uint32(record, 116), MobiBytes.uint32(record, 240),
+                new Huffman(MobiBytes.uint32(record, 112), MobiBytes.uint32(record, 116)), MobiBytes.uint32(record, 240),
                 hasExth ? kf8Record(record, 16 + MobiBytes.size(record, 20)) : null, hasExth,
                 version < KF8_VERSION ? null
                         : new Kf8(MobiBytes.uint32(record, 192), MobiBytes.uint32(record, 248), MobiBytes.uint32(record, 252)));
     }
 
     boolean isKf8() {
-        return version >= KF8_VERSION;
+        return kf8 != null;
     }
 
     private static @Nullable Integer kf8Record(byte[] record, int exth) {

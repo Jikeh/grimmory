@@ -7,10 +7,14 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 
 import java.io.ByteArrayOutputStream;
+import java.io.RandomAccessFile;
 import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.List;
+import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -108,7 +112,127 @@ class MobiLimitsTest {
     @ParameterizedTest
     @CsvSource({"'<pagebreak'", "'<a filepos=1 '", "'<a filepos=1 filepos=1'", "'1'", "'<'", "'< '", "'<a>filepos=1'", "'<pagebreak>'"})
     void aTextWithoutEndsIsReadInOneGo(String repeated) {
-        String text = "<p>x</p><a filepos=" + repeated.repeat(2_000_000 / repeated.length());
+        String text = "<p>x</p><a filepos=" + repeated.repeat(Math.min(400_000, 2_000_000 / repeated.length()));
         assertThat(read(TestMobis.ofText(text)).sections()).isNotEmpty();
+    }
+
+    // ---- KF8 ----
+
+    /**
+     * A KF8 book of these files. Each is a skeleton of no length with one fragment, which is all of it.
+     *
+     * @param drawing flow 1
+     */
+    private static byte[] kf8(String drawing, String... files) {
+        String text = String.join("", files);
+        int start = 0;
+        List<byte[]> skeletonEntries = new ArrayList<>();
+        List<byte[]> fragmentEntries = new ArrayList<>();
+        for (String file : files) {
+            int length = file.getBytes(StandardCharsets.UTF_8).length;
+            skeletonEntries.add(entry("SKEL", 1, start, 0));
+            fragmentEntries.add(entry("%010d".formatted(start), 0, 0, length));
+            start += length;
+        }
+        byte[] all = (text + drawing).getBytes(StandardCharsets.UTF_8);
+        byte[] flows = ByteBuffer.allocate(28).put("FDST".getBytes(StandardCharsets.US_ASCII)).putInt(12).putInt(2)
+                .putInt(0).putInt(start).putInt(start).putInt(all.length).array();
+        byte[] header = ByteBuffer.allocate(300).put(TestMobis.header(1, 1, 0)).putInt(20, 248).putInt(36, 8).putInt(128, 0x40)
+                .putInt(192, 6).putInt(248, 4).putInt(252, 2)
+                .put(264, "EXTH".getBytes(StandardCharsets.US_ASCII)).putInt(268, 12).putInt(272, 0).array();
+        return TestMobis.ofRecords(header, all, indexHeader(1), index(skeletonEntries), indexHeader(1), index(fragmentEntries), flows);
+    }
+
+    /** One value under tag 1 and two under tag 6. */
+    private static byte[] entry(String name, int one, int... two) {
+        ByteBuffer entry = ByteBuffer.allocate(2 + name.length() + 12).put((byte) name.length())
+                .put(name.getBytes(StandardCharsets.US_ASCII)).put((byte) 3);
+        for (int value : new int[] {one, two[0], two[1]}) {
+            entry.put((byte) (value >> 21 & 0x7F)).put((byte) (value >> 14 & 0x7F)).put((byte) (value >> 7 & 0x7F))
+                    .put((byte) (value & 0x7F | 0x80));
+        }
+        return entry.array();
+    }
+
+    private static byte[] indexHeader(int records) {
+        return ByteBuffer.allocate(192 + 24).put("INDX".getBytes(StandardCharsets.US_ASCII)).putInt(192).putInt(24, records)
+                .put(192, "TAGX".getBytes(StandardCharsets.US_ASCII)).putInt(196, 24).putInt(200, 1)
+                .put(204, new byte[] {1, 1, 1, 0, 6, 2, 2, 0, 0, 0, 0, 1}).array();
+    }
+
+    private static byte[] index(List<byte[]> entries) {
+        int size = entries.stream().mapToInt(entry -> entry.length).sum();
+        ByteBuffer index = ByteBuffer.allocate(192 + size + 4 + 2 * entries.size()).put("INDX".getBytes(StandardCharsets.US_ASCII))
+                .putInt(20, 192 + size).putInt(24, entries.size()).position(192);
+        int[] places = new int[entries.size()];
+        for (int i = 0; i < places.length; i++) {
+            places[i] = index.position();
+            index.put(entries.get(i));
+        }
+        index.position(192 + size + 4);
+        Arrays.stream(places).forEach(place -> index.putShort((short) place));
+        return index.array();
+    }
+
+    private static String xhtml(String declaration, String body) {
+        return declaration + "<html xmlns=\"http://www.w3.org/1999/xhtml\"><head><title>t</title></head><body>" + body + "</body></html>";
+    }
+
+    private static final String IMAGE = "<img src=\"kindle:flow:0001?mime=image/svg+xml\"/>";
+    private static final String DRAWING = "<svg xmlns=\"http://www.w3.org/2000/svg\"><image/>%s</svg>";
+
+    @Test
+    void aSmallKf8BookIsRead() {
+        MobiBook book = read(kf8(DRAWING.formatted("<text>Drawn</text>"), xhtml("", "<p>one" + IMAGE + "</p>"), xhtml("", "<p>two</p>")));
+        assertThat(book.sections()).hasSize(2).allMatch(MobiSection::xml).allMatch(book::isExact);
+        assertThat(book.sections().getFirst().text().document().select("p").text()).isEqualTo("oneDrawn");
+    }
+
+    @Test
+    void aDamagedDrawingIsNotExactInHtmlEither() {
+        MobiBook book = read(kf8(DRAWING.formatted("<broken>"), xhtml("", "<p>one<br>" + IMAGE + "</p>"), xhtml("", "<p>two</p>")));
+        assertThat(book.sections()).extracting(MobiSection::xml).containsExactly(false, true);
+        assertThat(book.sections()).extracting(book::isExact).containsExactly(false, true);
+    }
+
+    @Test
+    void aDrawingIsInTheEncodingItsSectionSays() {
+        String declaration = "<?xml version=\"1.0\" encoding=\"windows-1252\"?>";
+        MobiBook book = read(kf8(DRAWING.formatted("<text>Caf\u00E9</text>"), xhtml(declaration, IMAGE), xhtml(declaration, "ASCII")));
+        assertThat(book.sections()).extracting(book::isExact).containsExactly(false, true);
+    }
+
+    @Test
+    void manyAddressesOfOneDrawingAreRefused() {
+        String images = IntStream.range(1, 200).mapToObj(i -> IMAGE.replace("0001", "0".repeat(i) + "1")).collect(Collectors.joining());
+        byte[] book = kf8(DRAWING.formatted("<text>" + "x".repeat(1_000_000) + "</text>"), xhtml("", images));
+        assertThatThrownBy(() -> read(book)).isInstanceOf(MobiContentException.class).hasMessageContaining("too much text in its files");
+    }
+
+    @Test
+    void manyEntriesInOnePlaceOfAnIndexAreRefused() {
+        byte[] entry = entry("x".repeat(255), 1, 0, 0);
+        int count = 1_000_000;
+        ByteBuffer index = ByteBuffer.allocate(192 + entry.length + 4 + 2 * count).put(index(List.of(entry)), 0, 192 + entry.length)
+                .putInt(24, count).position(192 + entry.length + 4);
+        IntStream.range(0, count).forEach(_ -> index.putShort((short) 192));
+        Path file = TestMobis.write(folder, TestMobis.ofRecords(indexHeader(1), index.array()));
+        assertThatThrownBy(() -> {
+            try (RandomAccessFile open = new RandomAccessFile(file.toFile(), "r")) {
+                MobiIndex.read(MobiRecords.of(open), 0);
+            }
+        }).isInstanceOf(MobiContentException.class).hasMessageContaining("in an index");
+    }
+
+    @Test
+    void aSectionWithTooManyTagsIsRefused() {
+        assertThatThrownBy(() -> read(TestMobis.ofText("<i>".repeat(500_001)))).isInstanceOf(MobiContentException.class)
+                .hasMessageContaining("too many tags");
+    }
+
+    @Test
+    void aLargeSectionIsNotComparedInABookWithDamagedFiles() {
+        MobiBook book = read(kf8("", xhtml("", "<p>not<br>well-formed</p>"), xhtml("", "a<br/>".repeat(200_000)), xhtml("", "a<br/>".repeat(5_000))));
+        assertThat(book.sections()).extracting(book::isExact).containsExactly(true, false, true);
     }
 }
