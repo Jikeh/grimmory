@@ -37,7 +37,7 @@ public interface MoonSyncHistoryRepository extends JpaRepository<MoonSyncHistory
             ORDER BY h.id DESC
             """)
     List<MoonSyncHistoryEntity> findAppliedProgress(@Param("userId") Long userId, @Param("bookFileId") Long bookFileId,
-                                                    @Param("since") Instant since, Limit limit);
+                                                    @Param("since") Instant since);
 
     @Query("""
             SELECT DISTINCT h.moonPlace FROM MoonSyncHistoryEntity h

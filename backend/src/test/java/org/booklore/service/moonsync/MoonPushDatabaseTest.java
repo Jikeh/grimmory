@@ -1,6 +1,8 @@
 package org.booklore.service.moonsync;
 
+import org.booklore.config.security.userdetails.KoreaderUserDetails;
 import org.booklore.model.dto.moonsync.MoonSyncHistoryEntry;
+import org.booklore.model.dto.progress.KoreaderProgress;
 import org.booklore.model.dto.request.BookFileProgress;
 import org.booklore.model.dto.request.ReadProgressRequest;
 import org.booklore.model.dto.request.ReadingSessionRequest;
@@ -13,6 +15,7 @@ import org.booklore.model.enums.MoonSyncResult;
 import org.booklore.model.enums.ResetProgressType;
 import org.booklore.repository.AppSettingsRepository;
 import org.booklore.service.ReadingSessionService;
+import org.booklore.service.koreader.KoreaderService;
 import org.booklore.service.moonsync.emulator.EmulatedMoonReader;
 import org.booklore.service.moonsync.emulator.MoonBook;
 import org.booklore.service.moonsync.emulator.MoonPage;
@@ -30,6 +33,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.context.SecurityContextHolder;
 
 import java.io.IOException;
@@ -71,6 +75,8 @@ class MoonPushDatabaseTest extends MoonSyncDatabaseTest {
 
     @Autowired
     private ReadingSessionService sessionService;
+    @Autowired
+    private KoreaderService koreaderService;
     @Autowired
     private AppSettingsRepository appSettingsRepository;
 
@@ -325,6 +331,22 @@ class MoonPushDatabaseTest extends MoonSyncDatabaseTest {
         grimmoryIsAt(page(PLACE, LATER), percent(LATER), LATER_ON);
         assertThat(syncOne().result()).as("a page turned").isEqualTo(MoonSyncResult.APPLIED);
         assertThat(placeSent()).isEqualTo(PLACE);
+    }
+
+    @Test
+    void aReaderOpenedBeforeSeveralPullsDoesNotSendThePhoneBackEither() {
+        String old = page(CHAPTER_START, PLACE);
+        grimmoryIsAt(old, percent(PLACE), YESTERDAY);
+        moonIsAt(LATER, 33.9, NOW);
+        link();
+        assertThat(pullOne().result()).isEqualTo(MoonSyncResult.APPLIED);
+        moonIsAt(EVEN_LATER, 35.7, SOON);
+        assertThat(pullOne().result()).isEqualTo(MoonSyncResult.APPLIED);
+        grimmoryIsAt(old, percent(PLACE), LATER_ON);
+
+        assertThat(syncOne()).extracting(MoonSyncHistoryEntry::direction, MoonSyncHistoryEntry::result)
+                .containsExactly(MoonSyncDirection.TO_MOON, MoonSyncResult.STALE);
+        assertThat(placeSent()).isEqualTo(EVEN_LATER);
     }
 
     @Test
@@ -708,39 +730,32 @@ class MoonPushDatabaseTest extends MoonSyncDatabaseTest {
         assertThat(historyRepository.findAll()).isEmpty();
     }
 
-    /** It saves only the page it was closed at. */
+    /** Grimmory's KOReader sync often finds another paragraph than KOReader was at. */
     @Test
-    void whatIsReadInKoreaderAfterAPercentageIsSent() {
-        grimmoryIsAt(null, 6, YESTERDAY.minus(Duration.ofDays(9)));
-        moonIsAt(FAR_BACK, 6, YESTERDAY);
-        link();
-        read(userId, PLACE);
-        runPlanned(MoonReadingListener.AFTER_LAST_PAGE);
+    void whatIsReadInKoreaderIsNotSent() {
+        synced(PLACE);
+        clearInvocations(taskScheduler);
+        inKoreader("/body/DocFragment[16]/body/div/p[174]/text().35", 0.4f);
+        verify(taskScheduler, never()).schedule(any(Runnable.class), any(Instant.class));
+        assertThat(progress().getPositionData()).as("an offset into an element").matches("epubcfi\\(/6/32!.*/\\d*[02468]:35\\)");
 
+        assertThat(syncOne()).extracting(MoonSyncHistoryEntry::direction, MoonSyncHistoryEntry::result)
+                .containsExactly(MoonSyncDirection.TO_MOON, MoonSyncResult.UNRESOLVABLE);
         assertThat(placeSent()).isEqualTo(PLACE);
     }
 
-    /** Grimmory gives it the start of the paragraph, and it saves the top of the page with that. */
+    /** Which can't open the place there, and shows the start of the chapter. */
     @Test
-    void onlyOpeningABookInKoreaderSendsNothing() {
+    void onlyOpeningTheReaderAfterKoreaderSendsNothing() {
         synced(PLACE);
-        readPage(userId, inKoreader(PLACE, -300), percent(PLACE));
+        inKoreader("/body/DocFragment[16]/body/div/p[174]/text().35", 0.4f);
+        readPage(userId, page(CHAPTER_START, "15@0#2000"), percent("15@0#2000"));
         runPlanned(MoonReadingListener.AFTER_LAST_PAGE);
+        assertThat(placeSent()).isEqualTo(PLACE);
 
-        assertThat(sent().deviceId()).isEqualTo(PHONE);
-        assertThat(sync()).isEmpty();
-    }
-
-    @Test
-    void whatIsReadInKoreaderIsSentAndSaidToBeAFewWordsOff() {
-        synced(PLACE);
-        readPage(userId, inKoreader(LATER, 20), percent(LATER));
+        read(userId, LATER);
         runPlanned(MoonReadingListener.AFTER_LAST_PAGE);
-
-        MoonPosition.Epub sent = sent();
-        assertThat(sent.offset()).isCloseTo(35533 + 20, Offset.offset(30L));
-        assertThat(historyRepository.findAll()).last().extracting(MoonSyncHistoryEntity::getResult, MoonSyncHistoryEntity::getNote)
-                .containsExactly(MoonSyncResult.APPLIED, MoonSyncNote.INEXACT);
+        assertThat(placeSent()).as("read on").isEqualTo(LATER);
     }
 
     /** The reader opens every file of a book where the one read last is. */
@@ -797,6 +812,9 @@ class MoonPushDatabaseTest extends MoonSyncDatabaseTest {
 
         assertThat(placeSent()).isEqualTo(EVEN_LATER);
         assertThat(historyRepository.findAll()).isEmpty();
+        assertThat(syncOne()).as("Sync now").extracting(MoonSyncHistoryEntry::direction, MoonSyncHistoryEntry::result)
+                .containsExactly(MoonSyncDirection.TO_GRIMMORY, MoonSyncResult.APPLIED);
+        assertThat(placeSent()).isEqualTo(EVEN_LATER);
     }
 
     @Test
@@ -968,13 +986,11 @@ class MoonPushDatabaseTest extends MoonSyncDatabaseTest {
         signIn(userId, false);
     }
 
-    /** The place some characters after another one, as Grimmory's KOReader sync writes it: an offset into the paragraph. */
-    private String inKoreader(String place, int further) {
-        int hash = place.indexOf('#') + 1;
-        int offset = Integer.parseInt(place.substring(hash)) + further;
-        String paragraph = cfi(place.substring(0, hash) + offset).replaceFirst("/\\d+:\\d+\\)$", "");
-        int start = converter.toMoon(paragraph + ")").orElseThrow().start().offset();
-        return paragraph + ":" + (offset - start) + ")";
+    private void inKoreader(String pointer, float share) {
+        KoreaderUserDetails device = new KoreaderUserDetails("pulling", "-", true, userId, List.of());
+        SecurityContextHolder.getContext().setAuthentication(new UsernamePasswordAuthenticationToken(device, null, List.of()));
+        koreaderService.saveProgress("hash", KoreaderProgress.builder().document("hash").progress(pointer).percentage(share).device("KOReader").device_id("1").build());
+        signIn(userId, false);
     }
 
     private void endSession(long readerId) {

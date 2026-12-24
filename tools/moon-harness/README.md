@@ -130,7 +130,8 @@ device are never "fixed" to match readsync. The comparison declares them and the
 - **Not sampled, because readsync never makes them** (`ChapterCfiTest` and `EpubCfiTest` cover them): a step to an element without an
   offset, which Grimmory's reader writes, is the first text in or after it (readsync: the start or end of the file); an
   offset past the end of a text, or a step to nothing, is unresolvable (readsync: some place before it, or an error); a
-  range with an empty part (`/4/2,,/2/1:16`) is read (readsync fails).
+  range with an empty part (`/4/2,,/2/1:16`) is read (readsync fails); a CFI that only names a file (`epubcfi(/6/8)`, as
+  Grimmory's reader has it in a book with a fixed layout) is its start.
 - **Which end of the page is pushed** (spec): readsync sends the phone to the page's end, Grimmory to its top. `epub-po-push`
   gives readsync the page before, so both name the same character.
 - **Offsets pushed to Moon+** (`epub-po-push`): Moon+'s offsets count the text Moon+ shows, with its own line breaks and

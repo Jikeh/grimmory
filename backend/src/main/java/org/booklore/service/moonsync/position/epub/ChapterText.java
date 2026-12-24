@@ -6,7 +6,6 @@ import org.jsoup.nodes.Element;
 import org.jsoup.nodes.Node;
 import org.jsoup.nodes.TextNode;
 import org.jsoup.parser.Parser;
-import org.jsoup.parser.Tag;
 import org.jsoup.select.NodeTraversor;
 
 import java.util.ArrayList;
@@ -98,20 +97,6 @@ public final class ChapterText {
      */
     public Optional<Integer> anchorOffset(String id) {
         return Optional.ofNullable(document.getElementById(id)).map(this::offsetFrom);
-    }
-
-    /** Where the paragraph (or other block) with the character at {@code offset} starts. */
-    int paragraphStart(int offset) {
-        Node node = segments.stream().filter(segment -> offset < segment.end()).findFirst().<Node>map(Segment::node).orElse(document.body());
-        while (!(node instanceof Element element && (isBlock(element) || element == document.body()))) {
-            node = node.parentNode();
-        }
-        return offsetFrom(node);
-    }
-
-    /** By its name: in a file that was read as XML, no element says so itself. */
-    private static boolean isBlock(Element element) {
-        return Tag.valueOf(element.normalName()).isBlock();
     }
 
     /** Where the first text in {@code node} or after it starts; the end of the text when none follows. */

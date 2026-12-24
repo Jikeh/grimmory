@@ -30,11 +30,6 @@ public record EpubCfi(List<Step> spine, List<Step> start, List<Step> end, boolea
         boolean element() {
             return index % 2 == 0;
         }
-
-        /** An offset into an element: how many characters it is from its start isn't defined. */
-        boolean isIntoElement() {
-            return element() && offset != null && offset > 0;
-        }
     }
 
     /** Before the first element: there is one whether or not the file has a head. */
@@ -93,9 +88,14 @@ public record EpubCfi(List<Step> spine, List<Step> start, List<Step> end, boolea
                 : Optional.of(new EpubCfi(List.copyOf(spine), start, end, range));
     }
 
-    /** Whether it leads to one element, and not into a text. */
-    boolean isElement() {
-        return !range && start.getLast().element();
+    /**
+     * Whether a CFI is one that Grimmory's KOReader sync made: it leads to an element, at times with an offset ({@code /4/20:35}),
+     * while Grimmory's reader has ranges and places in a text. Such a CFI is no place to go by. The element is often another
+     * than KOReader was at, thousands of characters off, and Grimmory's reader can't open most of those with an offset.
+     */
+    public static boolean isFromKoreader(@Nullable String cfi) {
+        return parse(cfi).filter(place -> !place.range()).map(place -> place.start().getLast())
+                .filter(step -> step.element() && !step.equals(FILE_START)).isPresent();
     }
 
     private static List<List<Step>> newPart() {

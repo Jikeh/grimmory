@@ -4,6 +4,7 @@ import org.booklore.service.moonsync.position.epub.EpubCfi.Step;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.NullAndEmptySource;
+import org.junit.jupiter.params.provider.NullSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 import java.util.List;
@@ -60,6 +61,19 @@ class EpubCfiTest {
         EpubCfi cfi = parse("epubcfi(/6/8)");
         assertThat(cfi.spine()).extracting(Step::index).containsExactly(6, 8);
         assertThat(cfi.start()).isEqualTo(cfi.end()).containsExactly(new Step(0, null, null));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"epubcfi(/6/8!/4/20:35)", "epubcfi(/6/8!/4/20:0)", "epubcfi(/6/8!/4/20)"})
+    void oneThatLeadsToAnElementIsFromKoreader(String cfi) {
+        assertThat(EpubCfi.isFromKoreader(cfi)).isTrue();
+    }
+
+    @ParameterizedTest
+    @NullSource
+    @ValueSource(strings = {"epubcfi(/6/8!/4/20/1:35)", "epubcfi(/6/2!/4/2[titlepage],,/2)", "epubcfi(/6/8!/4,/20,/24)", "epubcfi(/6/8)", "1738*1@0#5:1%"})
+    void grimmorysOwnAreNot(String cfi) {
+        assertThat(EpubCfi.isFromKoreader(cfi)).isFalse();
     }
 
     @Test

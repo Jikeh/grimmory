@@ -81,10 +81,11 @@ public class MoonSyncHistory {
         return repository.existsByUserIdAndBookFileIdAndMoonPlaceAndDryRunFalseAndCreatedAtGreaterThanEqual(userId, bookFileId, moonPlace, since);
     }
 
-    /** The last position that was brought to the other side, whichever that was. */
+    /** The positions taken over from Moon+ since one was last sent there, the last one first. */
     @Transactional(readOnly = true)
-    public Optional<MoonSyncHistoryEntity> lastApplied(long userId, long bookFileId, Instant since) {
-        return repository.findAppliedProgress(userId, bookFileId, since, Limit.of(1)).stream().findFirst();
+    public List<MoonSyncHistoryEntity> takenOverSinceLastSent(long userId, long bookFileId, Instant since) {
+        return repository.findAppliedProgress(userId, bookFileId, since).stream()
+                .takeWhile(entry -> entry.getDirection() == MoonSyncDirection.TO_GRIMMORY).toList();
     }
 
     /** Every place Moon+ was sent to since then, as far as the history goes back. */

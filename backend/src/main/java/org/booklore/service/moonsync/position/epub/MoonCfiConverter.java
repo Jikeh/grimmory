@@ -45,7 +45,7 @@ public final class MoonCfiConverter {
     public record ReaderPosition(String cfi, String href, boolean exact) {
     }
 
-    /** A Moon+ position; {@code exact} as in {@link ReaderPosition}, and false for one of KOReader's, which counts otherwise. */
+    /** A Moon+ position; {@code exact} as in {@link ReaderPosition}. */
     public record MoonPoint(int chapter, int split, int offset, boolean exact) {
     }
 
@@ -59,9 +59,6 @@ public final class MoonCfiConverter {
 
     /** In characters. A page is longer. */
     private static final int HIDDEN_AT_START = 100;
-
-    /** In characters: more than a page of KOReader holds. */
-    private static final int KOREADER_PAGE = 3000;
 
     /** For a book without a known Moon+ position. */
     public static final int NO_CHAPTER = -1;
@@ -222,23 +219,6 @@ public final class MoonCfiConverter {
     }
 
     /**
-     * Whether KOReader can be at {@code place} only because it opened the book where Grimmory had it, at {@code cfi}. Grimmory
-     * gives it the start of the paragraph, and it then saves the top of the page that shows this. Never for a place that
-     * isn't KOReader's: those lead to an element, not into its text.
-     */
-    public boolean isWhereKoreaderOpens(@Nullable String place, @Nullable String cfi) {
-        if (EpubCfi.parse(place).filter(EpubCfi::isElement).isEmpty()) {
-            return false;
-        }
-        return startPlace(place).flatMap(top -> startPlace(cfi).map(there -> top.spineIndex() == there.spineIndex()
-                && top.offset() <= there.offset() && top.offset() >= paragraphStart(there) - KOREADER_PAGE)).orElse(false);
-    }
-
-    private int paragraphStart(SpinePosition place) {
-        return content.section(place.spineIndex()).orElseThrow().text().paragraphStart(place.offset());
-    }
-
-    /**
      * Whether a page of Grimmory's reader shows the place where {@code cfi} starts. The reader opens a place at the page
      * that holds it and then saves that page, so this is how to tell that nobody has read on since.
      *
@@ -258,7 +238,7 @@ public final class MoonCfiConverter {
 
     private Optional<SpinePosition> place(int spineIndex, List<EpubCfi.Step> steps) {
         return content.sectionWithPlaces(spineIndex).flatMap(file -> new ChapterCfi(file.text()).offset(steps)
-                .map(offset -> new SpinePosition(spineIndex, offset, file.exact() && !steps.getLast().isIntoElement())));
+                .map(offset -> new SpinePosition(spineIndex, offset, file.exact())));
     }
 
     private OptionalInt spineIndex(List<EpubCfi.Step> steps) {

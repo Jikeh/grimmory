@@ -12,7 +12,6 @@ import org.booklore.model.entity.BookFileEntity;
 import org.booklore.model.entity.BookLoreUserEntity;
 import org.booklore.model.entity.KoreaderUserEntity;
 import org.booklore.model.entity.LibraryPathEntity;
-import org.booklore.model.entity.UserBookFileProgressEntity;
 import org.booklore.model.entity.UserBookProgressEntity;
 import org.booklore.model.enums.BookFileType;
 import org.booklore.model.enums.ReadStatus;
@@ -21,7 +20,6 @@ import org.booklore.repository.UserBookFileProgressRepository;
 import org.booklore.repository.UserBookProgressRepository;
 import org.booklore.repository.UserRepository;
 import org.booklore.repository.KoreaderUserRepository;
-import org.booklore.service.event.BookReadEvent;
 import org.booklore.service.hardcover.HardcoverSyncService;
 import org.booklore.service.koreader.KoreaderService;
 import org.booklore.util.koreader.EpubCfiService;
@@ -31,7 +29,6 @@ import org.mockito.*;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.mockito.junit.jupiter.MockitoSettings;
 import org.mockito.quality.Strictness;
-import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.*;
@@ -61,8 +58,6 @@ class KoreaderServiceTest {
     HardcoverSyncService hardcoverSyncService;
     @Mock
     EpubCfiService epubCfiService;
-    @Mock
-    ApplicationEventPublisher eventPublisher;
 
     @InjectMocks
     KoreaderService service;
@@ -365,42 +360,6 @@ class KoreaderServiceTest {
         verify(progressRepo).save(existing);
         assertEquals("y", existing.getKoreaderProgress());
         assertEquals(0.4F, existing.getKoreaderProgressPercent());
-    }
-
-    /** Moon+ sync goes by it. */
-    @Test
-    void saveProgress_saysWhereTheBookWasReadBefore() {
-        when(details.isSyncEnabled()).thenReturn(true);
-        var book = new BookEntity();
-        book.setId(7L);
-        var file = new BookFileEntity();
-        file.setId(70L);
-        file.setBookType(BookFileType.EPUB);
-        file.setBookFormat(true);
-        file.setFileSubPath("");
-        file.setFileName("book.epub");
-        var path = new LibraryPathEntity();
-        path.setPath("/library");
-        book.setLibraryPath(path);
-        book.setBookFiles(Set.of(file));
-        when(bookRepo.findByCurrentHash("h")).thenReturn(Optional.of(book));
-        var user = new BookLoreUserEntity();
-        user.setId(42L);
-        when(userRepo.findById(42L)).thenReturn(Optional.of(user));
-        var shared = new UserBookProgressEntity();
-        shared.setEpubProgress("epubcfi(/6/4!/4)");
-        shared.setEpubProgressPercent(30F);
-        when(progressRepo.findByUserIdAndBookId(42L, 7L)).thenReturn(Optional.of(shared));
-        var before = new UserBookFileProgressEntity();
-        before.setPositionData("epubcfi(/6/2!/4)");
-        before.setProgressPercent(10F);
-        when(fileProgressRepo.findByUserIdAndBookFileId(42L, 70L)).thenReturn(Optional.of(before));
-        when(epubCfiService.convertXPointerToCfi(any(Path.class), eq("x"))).thenReturn("epubcfi(/6/8!/4)");
-
-        service.saveProgress("h", KoreaderProgress.builder().document("h").progress("x").percentage(0.6F).device("d").device_id("id").build());
-
-        verify(eventPublisher).publishEvent(new BookReadEvent(42L, 7L, 70L,
-                new BookReadEvent.Place("epubcfi(/6/2!/4)", 10F), new BookReadEvent.Place("epubcfi(/6/4!/4)", 30F), new BookReadEvent.Place("epubcfi(/6/8!/4)", 60F)));
     }
 
     @Test

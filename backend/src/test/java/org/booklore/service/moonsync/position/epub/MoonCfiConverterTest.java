@@ -436,27 +436,6 @@ class MoonCfiConverterTest {
         assertThat(converter.isWhereReaderGoesFor("epubcfi(/6/98!/4)", "epubcfi(/6/4!/4/2/1:0)")).as("no such file").isFalse();
     }
 
-    /** The second paragraph is at 4000 to 9000. */
-    @Test
-    void koreaderOpensThePageWithTheStartOfTheParagraph() {
-        String place = "epubcfi(/6/2!/4/4/2/1:2000)";
-        MoonCfiConverter converter = book(Map.of("one.xhtml", page("<p>" + "0123456789".repeat(400) + "</p><p><i>" + "0123456789".repeat(500) + "</i></p>")));
-        assertThat(converter.isWhereKoreaderOpens("epubcfi(/6/2!/4/4)", place)).isTrue();
-        assertThat(converter.isWhereKoreaderOpens("epubcfi(/6/2!/4/2:3000)", place)).as("the page starts before it").isTrue();
-        assertThat(converter.isWhereKoreaderOpens("epubcfi(/6/2!/4/2:500)", place)).as("read back").isFalse();
-        assertThat(converter.isWhereKoreaderOpens("epubcfi(/6/2!/4/4:2500)", place)).as("read on").isFalse();
-        assertThat(converter.isWhereKoreaderOpens("epubcfi(/6/2!/4/2/1:3000)", place)).as("not KOReader's").isFalse();
-    }
-
-    @Test
-    void aPlaceOfKoreadersIsNotExact() {
-        MoonCfiConverter converter = smallAndLargeFile();
-        MoonPoint exact = converter.startInMoon("epubcfi(/6/2!/4/2/1:50)", MoonCfiConverter.NO_CHAPTER).orElseThrow();
-        assertThat(converter.startInMoon("epubcfi(/6/2!/4/2:50)", MoonCfiConverter.NO_CHAPTER))
-                .hasValue(new MoonPoint(exact.chapter(), exact.split(), exact.offset(), false));
-        assertThat(converter.startInMoon("epubcfi(/6/2!/4/2)", MoonCfiConverter.NO_CHAPTER)).get().extracting(MoonPoint::exact).isEqualTo(true);
-    }
-
     // ---- Calibration ----
 
     @Test

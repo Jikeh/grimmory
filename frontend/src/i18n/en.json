@@ -4893,7 +4893,7 @@
       },
       "progress": {
         "title": "Progress",
-        "description": "Where you are in a book. So far only for EPUB: the switches for MOBI, AZW3 and PDF are remembered, but do nothing yet. Opening a book's page takes over Moon+'s position. With Exact position in Moon+ on, Grimmory's goes there about 2 minutes after the last page you read here, or with Sync now.",
+        "description": "Where you are in a book. So far only for EPUB: the switches for MOBI, AZW3 and PDF are remembered, but do nothing yet. Opening a book's page takes over Moon+'s position. With Exact position in Moon+ on, Grimmory's goes there about 2 minutes after the last page you read here, a few seconds after you close the book, or with Sync now.",
         "enabled": {
           "label": "Sync progress",
           "description": "Bring Moon+'s progress to Grimmory, and Grimmory's back for the formats chosen below."

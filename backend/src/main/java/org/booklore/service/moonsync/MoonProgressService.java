@@ -19,6 +19,7 @@ import org.booklore.repository.MoonBookMatchRepository;
 import org.booklore.repository.MoonSyncStateRepository;
 import org.booklore.repository.UserBookFileProgressRepository;
 import org.booklore.service.event.BookReadEvent;
+import org.booklore.service.moonsync.position.epub.EpubCfi;
 import org.booklore.service.moonsync.position.epub.EpubPackage;
 import org.booklore.service.moonsync.position.epub.MoonCfiConverter;
 import org.booklore.service.moonsync.position.epub.MoonCfiConverter.MoonPoint;
@@ -215,8 +216,8 @@ class MoonProgressService {
         }
 
         /** An early version of readsync stored Moon+'s own position here, which the reader can't open. */
-        private static String cfiOrNull(String position) {
-            return position != null && position.startsWith("epubcfi(") ? position : null;
+        private static @Nullable String cfiOrNull(@Nullable String position) {
+            return position != null && position.startsWith("epubcfi(") && !EpubCfi.isFromKoreader(position) ? position : null;
         }
 
         static GrimmoryPlace of(BookReadEvent.Place place) {
@@ -225,7 +226,7 @@ class MoonProgressService {
 
         /** Where Grimmory was before something was done. */
         static GrimmoryPlace before(MoonSyncHistoryEntity entry) {
-            return new GrimmoryPlace(entry.getGrimmoryPosition(), entry.getGrimmoryPercent(), null);
+            return new GrimmoryPlace(cfiOrNull(entry.getGrimmoryPosition()), entry.getGrimmoryPercent(), null);
         }
 
         boolean exists() {
@@ -368,7 +369,7 @@ class MoonProgressService {
          * were off, or the CFI got lost since. Not when Grimmory's own position was kept.
          */
         private Optional<MoonSyncHistoryEntry> addMissingCfi() {
-            if (!exact || !state.isInStep() || state.isPositionUnresolvable() || !lacksCfi(grimmoryPlace()) || isOnKobo()) {
+            if (!exact || !state.isInStep() || state.isPositionUnresolvable() || !lacksCfi(grimmoryPlace()) || isOnDevice()) {
                 return Optional.empty();
             }
             MoonPlace moon = convert(last);
@@ -381,10 +382,11 @@ class MoonProgressService {
             return decideAndCommit(moon, grimmory -> lacksCfi(grimmory) ? MoonSyncResult.APPLIED : null);
         }
 
-        /** Kobo sync stores its place as a file in the book and a percentage, which can still be the same. */
-        private boolean isOnKobo() {
+        /** A place from a Kobo or KOReader lacks a CFI to go by, and its percentage can still be the same as before. */
+        private boolean isOnDevice() {
             return progressRepository.findByUserIdAndBookFileId(link.userId(), link.bookFileId())
-                    .filter(progress -> progress.getPositionData() == null && progress.getPositionHref() != null).isPresent();
+                    .filter(progress -> progress.getPositionData() == null ? progress.getPositionHref() != null
+                            : EpubCfi.isFromKoreader(progress.getPositionData())).isPresent();
         }
 
         private boolean lacksCfi(GrimmoryPlace grimmory) {
@@ -438,8 +440,10 @@ class MoonProgressService {
                 return MoonSyncResult.STALE;
             }
             // Nobody read the place that a reader opened too early saves: what counts is the one it was saved over.
-            GrimmoryPlace reached = isFromBeforeLastPull(grimmory) ? GrimmoryPlace.of(state) : grimmory;
-            boolean competing = state == null || hasChanged(reached) || mayHaveReadOn(reached) && percentBehind(moon, reached) > 0;
+            GrimmoryPlace reached = isFromBeforePull(grimmory) ? GrimmoryPlace.of(state) : grimmory;
+            // Never synced and at the start: that is where the reader opens a book, later than anything that was read in Moon+.
+            boolean competing = state == null ? !isAtStart(reached)
+                    : hasChanged(reached) || mayHaveReadOn(reached) && percentBehind(moon, reached) > 0;
             // The database keeps Grimmory's in seconds.
             if (competing && reached.readAt() != null && !reached.readAt().isBefore(file.modifiedAt().truncatedTo(ChronoUnit.SECONDS))) {
                 return MoonSyncResult.GRIMMORY_NEWER;
@@ -485,10 +489,6 @@ class MoonProgressService {
             return page.equals(cfi) || converter != null && converter.covers(page, cfi);
         }
 
-        private boolean isOpenedInKoreader(String place, String cfi) {
-            return converter != null && converter.isWhereKoreaderOpens(place, cfi);
-        }
-
         /** Whether Grimmory is somewhere else than when both sides were last compared. Opening the book there isn't a change. */
         private boolean hasChanged(GrimmoryPlace grimmory) {
             return isElsewhere(grimmory, GrimmoryPlace.of(state));
@@ -499,7 +499,7 @@ class MoonProgressService {
                 return grimmory.exists() != before.exists();
             }
             if (grimmory.cfi() != null && before.cfi() != null) {
-                return !isOnPage(grimmory.cfi(), before.cfi()) && !isOpenedInKoreader(grimmory.cfi(), before.cfi());
+                return !isOnPage(grimmory.cfi(), before.cfi());
             }
             if (grimmory.cfi() != null) {
                 // The reader went there by the percentage and saved the page it found, with the percentage at its end. That
@@ -640,7 +640,7 @@ class MoonProgressService {
                 return Outcome.NOTHING_TO_DO;
             }
             loadConverter();
-            if (isFromBeforeLastPull(grimmory)) {
+            if (isFromBeforePull(grimmory)) {
                 return skip(MoonSyncResult.STALE, grimmory);
             }
             MoonPoint place = converter == null || grimmory.cfi() == null ? null : inMoon(grimmory.cfi()).orElse(null);
@@ -695,9 +695,9 @@ class MoonProgressService {
             if (before.cfi() != null || opened.cfi() == null) {
                 return isElsewhere(grimmory, before);
             }
+            // Wherever the reader went for the percentage: after KOReader that can be the start of the chapter.
             rememberOpened(opened);
-            // KOReader saves nothing on opening: its first place can be far from there.
-            return isElsewhere(opened, before) || isElsewhere(grimmory, opened);
+            return isElsewhere(grimmory, opened);
         }
 
         /**
@@ -718,16 +718,16 @@ class MoonProgressService {
         }
 
         /**
-         * Whether Grimmory is back where it was before it took over Moon+'s position: a reader that was opened before that
-         * still shows its old place and saves it. Turning a page there does count as reading on.
+         * Whether Grimmory is back where it was before it took over Moon+'s position, be it a few times ago: a reader that was
+         * opened before that still shows its old place and saves it. Turning a page there does count as reading on.
          */
-        private boolean isFromBeforeLastPull(GrimmoryPlace grimmory) {
-            MoonSyncHistoryEntity applied = !grimmory.exists() || state == null || !state.isInStep() ? null
-                    : history.lastApplied(link.userId(), link.bookFileId(), link.matchedAt()).orElse(null);
-            if (applied == null || applied.getDirection() != MoonSyncDirection.TO_GRIMMORY) {
-                return false;
-            }
-            GrimmoryPlace before = GrimmoryPlace.before(applied);
+        private boolean isFromBeforePull(GrimmoryPlace grimmory) {
+            return grimmory.exists() && state != null && state.isInStep()
+                    && history.takenOverSinceLastSent(link.userId(), link.bookFileId(), link.matchedAt()).stream()
+                    .map(GrimmoryPlace::before).anyMatch(before -> isBackAt(before, grimmory));
+        }
+
+        private boolean isBackAt(GrimmoryPlace before, GrimmoryPlace grimmory) {
             if (!before.exists()) {
                 return isAtStart(grimmory);
             }

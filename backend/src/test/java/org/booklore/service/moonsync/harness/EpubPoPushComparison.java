@@ -151,11 +151,11 @@ final class EpubPoPushComparison implements EpubHarnessComparison {
         if (their == null) {
             return "readsync has no exact place, and writes a percentage alone";
         }
-        if (!all(ChapterText.of(MoonHtml.parse(html))).startsWith(reader.substring(0, offset))) {
-            return "Grimmory's reader has another text before it than an HTML parser";
-        }
         if (their.chapter() != our.chapter() || their.split() != our.split()) {
             return null;
+        }
+        if (!all(ChapterText.of(MoonHtml.parse(html))).startsWith(reader.substring(0, offset))) {
+            return "Grimmory's reader has another text before it than an HTML parser";
         }
         return visible(readsyncTextBefore(html, sample, their)).equals(visible(moonBefore))
                 ? "the same place, but Moon+ has other line breaks and blanks before it than readsync counts"

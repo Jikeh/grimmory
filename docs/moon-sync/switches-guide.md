@@ -98,13 +98,12 @@ in the settings keeps it for 90 days. With sync turned off, only the settings sh
 
 Reading in Grimmory syncs the book by itself, for the formats that are sent to Moon+: about 2 minutes after the last page, or
 a few seconds after the reader was closed, if you read for at least half a minute. If Grimmory is restarted in between, or
-Google Drive can't be reached then, nothing is sent until you read on or press **Sync now**. Kobo's places are only a
-percentage, so they aren't sent. Only opening a book in Grimmory's reader and closing it sends nothing, also when it opens
-where you were in another file of the book.
+Google Drive can't be reached then, nothing is sent until you read on or press **Sync now**. Only opening a book in
+Grimmory's reader and closing it sends nothing, also when it opens where you were in another file of the book.
 
-Places from KOReader are sent as well, if Grimmory could find them in the book. They can be a few words off, and the history
-says so. KOReader opens a book at the start of the paragraph where Grimmory is, so a place up to about a page before that
-counts as only opened: going back that little in KOReader isn't sent.
+What you read on a Kobo or in KOReader isn't sent to Moon+: Grimmory only knows its percentage for certain. After KOReader,
+Grimmory's reader can open the book at the start of the chapter. Go to your place there before you press **Sync now**, which
+sends the page that Grimmory has.
 
 On a book's page, wait until **Sync now** has stopped loading before you open the reader; without a message there was
 nothing new. A reader opened earlier still shows the old place and saves it over Moon+'s in Grimmory. As long as you stay
@@ -114,8 +113,9 @@ asking Moon+ itself is *not built yet*.
 - **Only what changed counts.** Grimmory remembers where both sides were when it last compared them. Moon+ writing its
   position again without anyone having read, or a book that was only opened in Grimmory, isn't a change.
 - **When both changed, the newer one wins**: the time of Moon+'s file against the time Grimmory saved its progress.
-- **The first sync of a book** goes by these times alone, so it can also go back. Turn on **Dry run** first and look at the
-  history if you aren't sure what it will do.
+- **The first sync of a book** goes by these times alone, so it can also go back. Opening a book in Grimmory's reader
+  counts there, too, unless the book is still at its start. If you read a book on the phone last, sync it before you open it
+  here. Turn on **Dry run** first and look at the history if you aren't sure what it will do.
 - **Never far back on its own.** Later, a position in Moon+ that is more than 5% behind Grimmory's is left alone and only
   recorded. To go back, do it in Grimmory's reader.
 - **Old positions are ignored.** Moon+ sometimes uploads a position it was at earlier. One that was synced or decided on

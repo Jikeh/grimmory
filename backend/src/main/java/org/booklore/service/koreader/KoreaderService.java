@@ -9,10 +9,8 @@ import org.booklore.model.entity.*;
 import org.booklore.model.enums.BookFileType;
 import org.booklore.model.enums.ReadStatus;
 import org.booklore.repository.*;
-import org.booklore.service.event.BookReadEvent;
 import org.booklore.service.hardcover.HardcoverSyncService;
 import org.booklore.util.koreader.EpubCfiService;
-import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
@@ -22,7 +20,6 @@ import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.Instant;
 import java.util.Map;
-import java.util.Optional;
 
 @Slf4j
 @AllArgsConstructor
@@ -38,7 +35,6 @@ public class KoreaderService {
     private final KoreaderUserRepository koreaderUserRepository;
     private final HardcoverSyncService hardcoverSyncService;
     private final EpubCfiService epubCfiService;
-    private final ApplicationEventPublisher eventPublisher;
 
     public ResponseEntity<Map<String, String>> authorizeUser() {
         KoreaderUserDetails authDetails = getAuthDetails();
@@ -98,13 +94,12 @@ public class KoreaderService {
         UserBookProgressEntity userProgress = getOrCreateUserProgress(user, book);
         Float previousProgressPercent = userProgress.getKoreaderProgressPercent();
         ReadStatus previousReadStatus = userProgress.getReadStatus();
-        BookReadEvent.Place sharedBefore = BookReadEvent.Place.shared(userProgress);
         updateProgressData(userProgress, koProgress, book);
 
         progressRepository.save(userProgress);
 
         // Also save to file-level progress table (dual-write)
-        saveToFileProgress(user, book, userProgress, sharedBefore);
+        saveToFileProgress(user, book, userProgress);
 
         log.info("saveProgress: saved progress='{}' percentage={} for userId={} bookHash={}", koProgress.getProgress(), koProgress.getPercentage(), authDetails.getBookLoreUserId(), bookHash);
 
@@ -160,12 +155,12 @@ public class KoreaderService {
         }
     }
 
-    private void saveToFileProgress(BookLoreUserEntity user, BookEntity book, UserBookProgressEntity progress, BookReadEvent.Place sharedBefore) {
+    private void saveToFileProgress(BookLoreUserEntity user, BookEntity book, UserBookProgressEntity progress) {
         try {
             BookFileEntity primaryFile = book.getPrimaryBookFile();
-            Optional<UserBookFileProgressEntity> before = fileProgressRepository.findByUserIdAndBookFileId(user.getId(), primaryFile.getId());
-            BookReadEvent.Place placeBefore = before.map(BookReadEvent.Place::of).orElse(BookReadEvent.Place.NONE);
-            UserBookFileProgressEntity fileProgress = before.orElseGet(UserBookFileProgressEntity::new);
+            UserBookFileProgressEntity fileProgress = fileProgressRepository
+                    .findByUserIdAndBookFileId(user.getId(), primaryFile.getId())
+                    .orElseGet(UserBookFileProgressEntity::new);
 
             fileProgress.setUser(user);
             fileProgress.setBookFile(primaryFile);
@@ -191,8 +186,6 @@ public class KoreaderService {
             }
 
             fileProgressRepository.save(fileProgress);
-            eventPublisher.publishEvent(new BookReadEvent(user.getId(), book.getId(), primaryFile.getId(), placeBefore, sharedBefore,
-                    BookReadEvent.Place.of(fileProgress)));
         } catch (Exception e) {
             log.warn("Failed to save file-level progress for book {}: {}", book.getId(), e.getMessage());
         }
