@@ -6,6 +6,7 @@ import org.booklore.BookloreApplication;
 import org.booklore.controller.MoonSyncController;
 import org.booklore.exception.APIException;
 import org.booklore.mapper.custom.BookLoreUserTransformer;
+import org.booklore.model.dto.Book;
 import org.booklore.model.dto.BookLoreUser;
 import org.booklore.model.dto.moonsync.MoonBookLink;
 import org.booklore.model.dto.moonsync.MoonSyncHistoryEntry;
@@ -35,6 +36,7 @@ import org.booklore.repository.UserBookFileProgressRepository;
 import org.booklore.repository.UserBookProgressRepository;
 import org.booklore.repository.UserRepository;
 import org.booklore.service.appsettings.AppSettingService;
+import org.booklore.service.book.BookService;
 import org.booklore.service.event.BookFileReplacedEvent;
 import org.booklore.service.hardcover.HardcoverSyncService;
 import org.booklore.service.moonsync.position.epub.EpubPackage;
@@ -138,6 +140,8 @@ class MoonPullDatabaseTest {
     private AppSettingService appSettingService;
     @Autowired
     private ReadingProgressService readingProgressService;
+    @Autowired
+    private BookService bookService;
     @Autowired
     private UserRepository userRepository;
     @Autowired
@@ -556,7 +560,7 @@ class MoonPullDatabaseTest {
 
     @Test
     void theBookStaysWithTheFileThatWasReadLast() {
-        long otherFileId = addAnotherFile();
+        long otherFileId = addAnotherFile(BookFileType.EPUB);
         grimmoryIsAt(otherFileId, null, 80, NOW);
         moonIsAt(FAR_BACK, 6, YESTERDAY);
         link();
@@ -570,9 +574,26 @@ class MoonPullDatabaseTest {
         verify(hardcover, never()).syncProgressToHardcover(anyLong(), anyFloat(), eq(userId));
     }
 
+    /** The reader opens an EPUB where the book says, also when the book was heard last. */
+    @Test
+    void theReaderOpensMoonsPositionAlsoWhenAnotherFormatWasReadLast() {
+        grimmoryIsAt(cfi(FAR_BACK), percent(FAR_BACK), NOW.minus(Duration.ofDays(2)));
+        grimmoryIsAt(addAnotherFile(BookFileType.AUDIOBOOK), "1000", 80, NOW);
+        moonIsAt(PLACE, 33.8, YESTERDAY);
+        link();
+
+        assertThat(pullOne().result()).isEqualTo(MoonSyncResult.APPLIED);
+
+        Book book = bookService.getBook(bookId, false);
+        assertThat(book.getEpubProgress().getCfi()).isEqualTo(cfi(PLACE));
+        assertThat(book.getEpubProgress().getPercentage()).isCloseTo(percent(PLACE), within(0.1f));
+        assertThat(book.getAudiobookProgress().getPercentage()).isEqualTo(80);
+        verify(hardcover, never()).syncProgressToHardcover(anyLong(), anyFloat(), eq(userId));
+    }
+
     @Test
     void theBookFollowsMoonWhenItsFileWasReadLast() {
-        grimmoryIsAt(addAnotherFile(), null, 80, YESTERDAY);
+        grimmoryIsAt(addAnotherFile(BookFileType.EPUB), null, 80, YESTERDAY);
         moonIsAt(PLACE, 33.8, NOW);
         link();
 
@@ -834,10 +855,10 @@ class MoonPullDatabaseTest {
     }
 
     /** One that isn't on the phone. */
-    private long addAnotherFile() {
+    private long addAnotherFile(BookFileType type) {
         return transactionTemplate.execute(_ -> {
-            BookFileEntity other = BookFileEntity.builder().book(em.getReference(BookEntity.class, bookId)).fileName("Ulysses (illustrated).epub")
-                    .fileSubPath("").isBookFormat(true).bookType(BookFileType.EPUB).fileSizeKb(0L).initialHash("other").currentHash("other")
+            BookFileEntity other = BookFileEntity.builder().book(em.getReference(BookEntity.class, bookId)).fileName("Ulysses (illustrated)." + type.name().toLowerCase())
+                    .fileSubPath("").isBookFormat(true).bookType(type).fileSizeKb(0L).initialHash("other").currentHash("other")
                     .addedOn(Instant.now()).build();
             em.persist(other);
             return other.getId();

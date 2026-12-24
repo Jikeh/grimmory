@@ -19,7 +19,7 @@ import {MoonHistoryEntryComponent} from './moon-history-entry.component';
     <ng-container *transloco="let t; prefix: 'moonSync'">
       @if (query.isPending()) {
         <p class="m-0 text-sm text-text-secondary" role="status">{{ t('history.loading') }}</p>
-      } @else if (query.isError() && !entries().length) {
+      } @else if (query.isError() && !query.data()) {
         <div class="flex flex-wrap items-center gap-3">
           <app-message color="red">{{ t('history.loadError') }}</app-message>
           <app-button size="sm" [label]="t('retry')" (clicked)="query.refetch()" />

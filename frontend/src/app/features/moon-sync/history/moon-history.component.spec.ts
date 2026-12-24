@@ -1,6 +1,7 @@
 import {HttpTestingController} from '@angular/common/http/testing';
 import {type ComponentFixture, TestBed} from '@angular/core/testing';
 import {provideRouter} from '@angular/router';
+import {QueryClient} from '@tanstack/angular-query';
 import {afterEach, beforeEach, describe, expect, it} from 'vitest';
 
 import {API_CONFIG} from '../../../core/config/api-config';
@@ -77,6 +78,17 @@ describe('MoonHistoryComponent', () => {
     expect(element().querySelector('a')).toBeNull();
     expect(element().querySelector('li')!.textContent).toContain('Dune.epub');
     expect(more()).toBeUndefined();
+  });
+
+  it('stays empty when reading it again fails', async () => {
+    await show(3);
+    await answer('/books/3/history', []);
+    void TestBed.inject(QueryClient).invalidateQueries();
+    await flushQueryAsync(2);
+    http.expectOne(`${URL}/books/3/history`).flush(null, {status: 500, statusText: 'Down'});
+    await flushQueryAsync(2);
+
+    expect(element().textContent).toContain('Nothing was synced yet');
   });
 
   it('names the book in the history of all, and reads on', async () => {

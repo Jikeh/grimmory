@@ -39,6 +39,7 @@ public class ReadingProgressService {
 
     private static final float READING_THRESHOLD = 0.1f;
     private static final float COMPLETED_THRESHOLD = 99.5f;
+    private static final Set<BookFileType> EBOOK_TYPES = EnumSet.of(BookFileType.EPUB, BookFileType.FB2, BookFileType.MOBI, BookFileType.AZW3);
 
     private final UserBookProgressRepository userBookProgressRepository;
     private final UserBookFileProgressRepository userBookFileProgressRepository;
@@ -204,23 +205,38 @@ public class ReadingProgressService {
     }
 
     /**
-     * Takes over progress that a given user made in another app, whoever is logged in, or nobody. The book as a whole only
-     * follows when no other of its files was read since.
+     * Takes over progress that a given user made in another app, whoever is logged in, or nobody. The book's status and
+     * the other services only follow when no other of its files was read since.
      */
     @Transactional
     public void updateFileProgress(Long userId, Long bookId, BookFileProgress fileProgress, Instant readAt) {
-        Map<Long, Instant> lastReadTimes = userBookFileProgressRepository.findByUserIdAndBookFileBookId(userId, bookId).stream()
+        List<UserBookFileProgressEntity> readSince = userBookFileProgressRepository.findByUserIdAndBookFileBookId(userId, bookId).stream()
                 .filter(saved -> saved.getLastReadTime() != null && saved.getLastReadTime().isAfter(readAt))
-                .collect(Collectors.toMap(saved -> saved.getBookFile().getId(), UserBookFileProgressEntity::getLastReadTime));
-        Instant lastReadTime = lastReadTimes.getOrDefault(fileProgress.bookFileId(), readAt);
-        if (lastReadTimes.values().stream().anyMatch(time -> time.isAfter(lastReadTime))) {
-            saveToUserBookFileProgress(findUserOrThrow(userId), fileProgress, lastReadTime);
+                .toList();
+        Instant lastReadTime = readSince.stream().filter(saved -> saved.getBookFile().getId().equals(fileProgress.bookFileId()))
+                .map(UserBookFileProgressEntity::getLastReadTime).findFirst().orElse(readAt);
+        List<BookFileType> othersReadSince = readSince.stream().filter(saved -> saved.getLastReadTime().isAfter(lastReadTime))
+                .map(saved -> saved.getBookFile().getBookType()).toList();
+        if (othersReadSince.isEmpty()) {
+            ReadProgressRequest request = new ReadProgressRequest();
+            request.setBookId(bookId);
+            request.setFileProgress(fileProgress);
+            updateReadProgress(userId, request, lastReadTime);
             return;
         }
-        ReadProgressRequest request = new ReadProgressRequest();
-        request.setBookId(bookId);
-        request.setFileProgress(fileProgress);
-        updateReadProgress(userId, request, lastReadTime);
+        saveToUserBookFileProgress(findUserOrThrow(userId), fileProgress, lastReadTime);
+        BookFileType type = bookFileRepository.findById(fileProgress.bookFileId())
+                .orElseThrow(() -> ApiError.GENERIC_NOT_FOUND.createException("Book file not found")).getBookType();
+        if (othersReadSince.stream().noneMatch(other -> sharesBookProgress(other, type))) {
+            // The reader opens a file where the book says for its format.
+            userBookProgressRepository.findByUserIdAndBookId(userId, bookId)
+                    .ifPresent(progress -> updateProgressFromFileProgress(progress, type, fileProgress));
+        }
+    }
+
+    /** Whether a book has one position for both formats. */
+    private static boolean sharesBookProgress(BookFileType a, BookFileType b) {
+        return a == b || EBOOK_TYPES.contains(a) && EBOOK_TYPES.contains(b);
     }
 
     /** @param fileReadAt when the file was read; the book's own time is now, which Kobo sync goes by */

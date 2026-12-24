@@ -1,6 +1,7 @@
 import {HttpTestingController, type TestRequest} from '@angular/common/http/testing';
 import {type ComponentFixture, TestBed} from '@angular/core/testing';
 import {provideRouter} from '@angular/router';
+import {QueryClient} from '@tanstack/angular-query';
 import {of} from 'rxjs';
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 
@@ -8,6 +9,7 @@ import {API_CONFIG} from '../../../../../core/config/api-config';
 import {createAuthServiceStub, createQueryClientHarness, flushQueryAsync} from '../../../../../core/testing/query-testing';
 import {getTranslocoModule} from '../../../../../core/testing/transloco-testing';
 import {AuthService} from '../../../../../shared/service/auth.service';
+import {moonSyncQueryKeys} from '../../../../moon-sync/data/moon-sync-query-keys';
 import type {MoonConnectionTestResult, MoonLinkOverview, MoonSyncHistoryEntry, MoonSyncSettings, MoonSyncSettingsResponse} from '../../../../moon-sync/data/moon-sync.models';
 import {UserService} from '../../../user-management/user.service';
 import {MoonSyncSettingsComponent} from './moon-sync-settings.component';
@@ -336,10 +338,10 @@ describe('MoonSyncSettingsComponent', () => {
     await answer({...NO_LINKS, linking: true});
     expect(text()).not.toContain('Dune_2.epub');
 
-    await vi.waitFor(async () => {
-      await answer(NO_LINKS, [OTHER_COPY]);
-      expect(text()).toContain('Dune_2.epub');
-    }, {timeout: 10000, interval: 100});
+    void TestBed.inject(QueryClient).invalidateQueries({queryKey: moonSyncQueryKeys.overview()});
+    await answer(NO_LINKS, [OTHER_COPY]);
+
+    expect(text()).toContain('Dune_2.epub');
   });
 
   it('still shows what sync did after it was turned off', async () => {
