@@ -325,6 +325,33 @@ class ReadingProgressServiceTest {
     }
 
     @Test
+    void updateReadProgress_ofAGivenUser_shouldNotAskWhoIsLoggedIn() {
+        BookEntity book = new BookEntity();
+        book.setId(1L);
+        BookFileEntity file = new BookFileEntity();
+        file.setId(3L);
+        file.setBook(book);
+        file.setBookType(BookFileType.EPUB);
+        book.setBookFiles(Set.of(file));
+        BookLoreUserEntity userEntity = new BookLoreUserEntity();
+        userEntity.setId(2L);
+        when(bookRepository.findByIdWithBookFiles(1L)).thenReturn(Optional.of(book));
+        when(bookFileRepository.findById(3L)).thenReturn(Optional.of(file));
+        when(userRepository.findById(2L)).thenReturn(Optional.of(userEntity));
+        when(userBookProgressRepository.findByUserIdAndBookId(2L, 1L)).thenReturn(Optional.empty());
+        when(userBookFileProgressRepository.findByUserIdAndBookFileId(2L, 3L)).thenReturn(Optional.empty());
+        ReadProgressRequest request = new ReadProgressRequest();
+        request.setBookId(1L);
+        request.setFileProgress(new BookFileProgress(3L, "cfi", null, 50f, null, null));
+
+        readingProgressService.updateReadProgress(2L, request);
+
+        verifyNoInteractions(authenticationService);
+        verify(userBookFileProgressRepository).save(argThat(saved -> saved.getUser() == userEntity && saved.getProgressPercent() == 50f));
+        verify(hardcoverSyncService).syncProgressToHardcover(1L, 50f, 2L);
+    }
+
+    @Test
     void updateReadProgress_shouldDelegateKoreaderSyncWithCorrectPercentage() {
         long bookId = 1L;
         BookEntity book = new BookEntity();

@@ -62,6 +62,7 @@ describe('MoonSyncSettingsComponent', () => {
       await flushQueryAsync(2);
       const response: MoonSyncSettingsResponse = {settings: stored, defaultServiceAccountFile: '/run/secrets/moon.json'};
       http.match({method: 'GET', url: `${URL}/settings`}).filter(open).forEach(request => request.flush(response));
+      http.match({method: 'GET', url: `${URL}/history`}).filter(open).forEach(request => request.flush({entries: [], next: null}));
       http.match({method: 'GET', url: `${URL}/links`}).filter(open).forEach(request => request.flush(links));
     }
     await flushQueryAsync(2);
@@ -298,7 +299,7 @@ describe('MoonSyncSettingsComponent', () => {
     await answer({
       linked: [{
         bookId: 3, bookTitle: 'Dune', bookFileId: 30, fileName: 'Dune.epub', state: 'LINKED', moonFileName: 'Dune_1.epub',
-        matchedAt: '2026-12-23T10:00:00Z',
+        matchedAt: '2026-12-23T10:00:00Z', synced: true,
       }],
       unlinked: [{moonFileName: 'Emma.epub', reason: 'AMBIGUOUS'}, {moonFileName: 'New.epub', reason: null}],
       problem: null,

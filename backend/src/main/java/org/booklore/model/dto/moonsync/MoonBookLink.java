@@ -7,6 +7,7 @@ import java.time.Instant;
  *
  * @param fileName     the book file's name in Grimmory
  * @param moonFileName the name of the book's file on the phone
+ * @param synced       whether there is something to sync for its format, with the switches as they are
  */
 public record MoonBookLink(
         long bookId,
@@ -15,6 +16,7 @@ public record MoonBookLink(
         String fileName,
         MoonLinkState state,
         String moonFileName,
-        Instant matchedAt
+        Instant matchedAt,
+        boolean synced
 ) {
 }

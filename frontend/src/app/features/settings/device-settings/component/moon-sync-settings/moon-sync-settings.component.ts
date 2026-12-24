@@ -14,6 +14,7 @@ import {AppSwitchComponent} from '../../../../../shared/ui/switch/app-switch.com
 import type {MoonConnection, MoonDeviceId, MoonFormats, MoonSyncSettings} from '../../../../moon-sync/data/moon-sync.models';
 import {MoonSyncCommandService} from '../../../../moon-sync/data/moon-sync-command.service';
 import {MoonSyncQueryService} from '../../../../moon-sync/data/moon-sync-query.service';
+import {MoonHistoryComponent} from '../../../../moon-sync/history/moon-history.component';
 import {MoonLinksComponent} from './moon-links.component';
 
 type Group = 'progress' | 'highlights' | 'running';
@@ -41,6 +42,7 @@ const FORMATS: readonly (keyof MoonFormats)[] = ['epub', 'mobi', 'pdf'];
     AppNumberInputComponent,
     AppSelectComponent,
     AppSwitchComponent,
+    MoonHistoryComponent,
     MoonLinksComponent,
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,

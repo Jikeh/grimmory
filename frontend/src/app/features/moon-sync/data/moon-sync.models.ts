@@ -80,6 +80,49 @@ export interface MoonBookLink {
   readonly state: MoonLinkState;
   readonly moonFileName: string | null;
   readonly matchedAt: string | null;
+  /** Whether there is something to sync for its format, with the switches as they are. */
+  readonly synced: boolean;
+}
+
+export type MoonSyncResult =
+  | 'APPLIED'
+  | 'ALREADY_THERE'
+  | 'GRIMMORY_NEWER'
+  | 'BACKWARDS'
+  | 'STALE'
+  | 'OTHER_COPY'
+  | 'UNREADABLE'
+  | 'FAILED';
+
+/** One thing sync did with a book file, or decided not to do. */
+export interface MoonSyncHistoryEntry {
+  readonly id: number;
+  readonly createdAt: string;
+  readonly bookId: number;
+  readonly bookTitle: string | null;
+  readonly bookFileId: number;
+  readonly fileName: string;
+  readonly direction: 'TO_GRIMMORY' | 'TO_MOON';
+  readonly kind: 'PROGRESS' | 'LINK';
+  readonly result: MoonSyncResult;
+  readonly note: 'PERCENT_ONLY' | 'INEXACT' | null;
+  /** What was wrong with Moon+'s folder. */
+  readonly problem: MoonStoreProblem | null;
+  readonly moonFileName: string;
+  /** Moon+'s position as it counts it: chapter@split#offset. */
+  readonly moonPlace: string | null;
+  /** Where Grimmory was before; null when it had no progress. */
+  readonly grimmoryPercent: number | null;
+  /** Where Moon+'s position is in Grimmory, whether it was applied or not. */
+  readonly incomingPercent: number | null;
+  /** Only worked out: nothing was changed. */
+  readonly dryRun: boolean;
+}
+
+export interface MoonSyncHistoryPage {
+  readonly entries: readonly MoonSyncHistoryEntry[];
+  /** What to ask the next page with, or null after the last. */
+  readonly next: number | null;
 }
 
 export interface MoonLinkOverview {

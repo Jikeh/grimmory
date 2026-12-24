@@ -200,14 +200,19 @@ public class ReadingProgressService {
 
     @Transactional
     public void updateReadProgress(ReadProgressRequest request) {
+        updateReadProgress(authenticationService.getAuthenticatedUser().getId(), request);
+    }
+
+    /** Updates the progress of a given user, whoever is logged in, or nobody. */
+    @Transactional
+    public void updateReadProgress(Long userId, ReadProgressRequest request) {
         BookEntity book = bookRepository.findByIdWithBookFiles(request.getBookId())
                 .orElseThrow(() -> ApiError.BOOK_NOT_FOUND.createException(request.getBookId()));
-        BookLoreUser user = authenticationService.getAuthenticatedUser();
-        BookLoreUserEntity userEntity = findUserOrThrow(user.getId());
+        BookLoreUserEntity userEntity = findUserOrThrow(userId);
         Instant now = Instant.now();
 
         UserBookProgressEntity progress = userBookProgressRepository
-                .findByUserIdAndBookId(user.getId(), book.getId())
+                .findByUserIdAndBookId(userId, book.getId())
                 .orElseGet(UserBookProgressEntity::new);
 
         progress.setUser(userEntity);
@@ -272,8 +277,8 @@ public class ReadingProgressService {
         userBookProgressRepository.save(progress);
 
         if (percentage != null) {
-            koreaderService.syncProgressToKoreader(book.getId(), percentage, user.getId());
-            hardcoverSyncService.syncProgressToHardcover(book.getId(), percentage, user.getId());
+            koreaderService.syncProgressToKoreader(book.getId(), percentage, userId);
+            hardcoverSyncService.syncProgressToHardcover(book.getId(), percentage, userId);
         }
     }
 

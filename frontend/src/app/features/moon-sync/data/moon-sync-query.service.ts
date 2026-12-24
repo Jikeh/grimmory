@@ -1,13 +1,13 @@
 import {HttpClient} from '@angular/common/http';
 import {effect, inject, Service} from '@angular/core';
-import {queryOptions, QueryClient} from '@tanstack/angular-query';
+import {infiniteQueryOptions, type QueryFunctionContext, queryOptions, QueryClient} from '@tanstack/angular-query';
 
 import {API_CONFIG} from '../../../core/config/api-config';
 import {httpGet, QUERY_DEFAULTS, toAbortablePromise} from '../../../core/data/query-transport';
 import {AuthService} from '../../../shared/service/auth.service';
 import {UserService} from '../../settings/user-management/user.service';
 import {moonSyncQueryKeys} from './moon-sync-query-keys';
-import type {MoonBookLink, MoonLinkOverview, MoonSyncSettingsResponse} from './moon-sync.models';
+import type {MoonBookLink, MoonLinkOverview, MoonSyncHistoryPage, MoonSyncSettingsResponse} from './moon-sync.models';
 
 @Service()
 export class MoonSyncQueryService {
@@ -55,6 +55,20 @@ export class MoonSyncQueryService {
     return queryOptions({
       queryKey: moonSyncQueryKeys.bookLinks(bookId),
       queryFn: ({signal}) => httpGet<readonly MoonBookLink[]>(this.http, `${this.url}/books/${bookId}/links`, signal),
+      ...QUERY_DEFAULTS,
+    });
+  }
+
+  /** What sync did, newest first: with one book, or with all, which is only for admins. */
+  history(bookId: number | null) {
+    const url = bookId === null ? `${this.url}/history` : `${this.url}/books/${bookId}/history`;
+    const key = moonSyncQueryKeys.history(bookId);
+    return infiniteQueryOptions({
+      queryKey: key,
+      queryFn: ({pageParam, signal}: QueryFunctionContext<typeof key, number | null>) =>
+        httpGet<MoonSyncHistoryPage>(this.http, url, signal, pageParam === null ? {} : {before: pageParam}),
+      initialPageParam: null,
+      getNextPageParam: page => page.next,
       ...QUERY_DEFAULTS,
     });
   }

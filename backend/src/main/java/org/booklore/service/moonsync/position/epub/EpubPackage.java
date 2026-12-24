@@ -34,6 +34,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.OptionalInt;
+import java.util.function.ToLongFunction;
 import java.util.function.UnaryOperator;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -131,7 +132,7 @@ public final class EpubPackage {
             byte[] opfBytes = readEntry(zip, opfPath);
             Document opf = parseXml(opfBytes);
             List<String> names = Collections.list(zip.entries()).stream().map(ZipEntry::getName).toList();
-            List<SpineItem> spine = parseSpine(opf, href -> entryPath(zip, opfDir, href));
+            List<SpineItem> spine = parseSpine(opf, href -> entryPath(zip, opfDir, href), path -> entrySize(zip, path));
             String ncxHref = findNcxHref(opf);
             ZipEntry ncx = ncxHref == null ? null : findEntry(zip, resolveRelative(opfDir, ncxHref));
             NcxRead read = ncx == null ? new NcxRead(null, false) : readNcx(zip, ncx);
@@ -195,6 +196,14 @@ public final class EpubPackage {
      */
     public String spineCfi(int spineIndex) {
         return spineItem(spineIndex).cfi();
+    }
+
+    /**
+     * What the spine item counts for in the reader's percentage: the size of its file, unpacked, and nothing for one outside
+     * the reading order or missing from the zip ({@code progress.js}, {@code SectionProgress}).
+     */
+    long spineSize(int spineIndex) {
+        return spineItem(spineIndex).size();
     }
 
     /**
@@ -579,10 +588,10 @@ public final class EpubPackage {
         return fullPath;
     }
 
-    private record SpineItem(String href, String path, @Nullable String mediaType, String cfi) {
+    private record SpineItem(String href, String path, @Nullable String mediaType, String cfi, long size) {
     }
 
-    private static List<SpineItem> parseSpine(Document opf, UnaryOperator<String> pathOf) {
+    private static List<SpineItem> parseSpine(Document opf, UnaryOperator<String> pathOf, ToLongFunction<String> sizeOf) {
         Element root = opf.getDocumentElement();
         Element manifest = firstChild(root, OPF_NS, "manifest");
         Element spine = firstChild(root, OPF_NS, "spine");
@@ -608,7 +617,9 @@ public final class EpubPackage {
                 throw new EpubContentException("spine itemref idref='" + idref + "' has no matching manifest item");
             }
             String href = item.getAttribute("href");
-            items.add(new SpineItem(href, pathOf.apply(href), attribute(item, "media-type"), cfiStep(spine) + cfiStep(itemref)));
+            String path = pathOf.apply(href);
+            items.add(new SpineItem(href, path, attribute(item, "media-type"), cfiStep(spine) + cfiStep(itemref),
+                    "no".equals(attribute(itemref, "linear")) ? 0 : sizeOf.applyAsLong(path)));
         }
         return List.copyOf(items);
     }
@@ -816,6 +827,11 @@ public final class EpubPackage {
                 .filter(e -> e.getName().toLowerCase(Locale.ROOT).equals(lower))
                 .findFirst()
                 .orElse(null);
+    }
+
+    private static long entrySize(ZipFile zip, String path) {
+        ZipEntry entry = findEntry(zip, path);
+        return entry == null ? 0 : Math.max(0, entry.getSize());
     }
 
     private static byte[] readEntry(ZipFile zip, String path) throws IOException {

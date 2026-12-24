@@ -45,6 +45,10 @@ class MoonSyncServiceTest {
     private AuthenticationService authenticationService;
     @Mock
     private MoonBookLinkService linkService;
+    @Mock
+    private MoonProgressService progressService;
+    @Mock
+    private MoonSyncHistory history;
 
     private final AppProperties appProperties = new AppProperties();
     private final FakeMoonStoreFactory storeFactory = new FakeMoonStoreFactory(new InMemoryMoonStore(Clock.systemUTC()));
@@ -56,7 +60,8 @@ class MoonSyncServiceTest {
         when(appSettingService.getAppSettings()).thenAnswer(_ -> AppSettings.builder().moonSyncSettings(stored).build());
         doAnswer(call -> stored = call.getArgument(1)).when(appSettingService).updateSetting(eq(AppSettingKey.MOON_SYNC_SETTINGS), any());
         when(userRepository.existsById(7L)).thenReturn(true);
-        service = new MoonSyncService(appSettingService, appProperties, userRepository, authenticationService, storeFactory, linkService);
+        service = new MoonSyncService(appSettingService, appProperties, userRepository, authenticationService, storeFactory, linkService,
+                progressService, history);
     }
 
     @Test

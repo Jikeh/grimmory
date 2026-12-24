@@ -16,11 +16,11 @@ should have been changed just now.
 
 ## Before you run this version on your real Grimmory
 
-Moon+ sync isn't in the official Grimmory, only in this fork, and it adds a table to the database. **Back up the database
+Moon+ sync isn't in the official Grimmory, only in this fork, and it adds tables to the database. **Back up the database
 first**, and restore that backup if you go back to the official version; what was done since, like reading progress and
 added books, is lost then. Without the backup, a later official version can leave out a change to the database that has
-the same number (V151) as this one, without saying so. The same can happen when this fork takes over such an official
-version: look at what it says about V151 before updating.
+the same number (V151 or V152) as one of these, without saying so. The same can happen when this fork takes over such an
+official version: look at what it says about these numbers before updating.
 
 ## Set up the connection
 
@@ -56,12 +56,13 @@ version: look at what it says about V151 before updating.
 
 ## Progress
 
-*Not built yet.*
+So far only from Moon+ to Grimmory, and only for EPUB: *exact position in Moon+*, the *device ID* and the switches for the
+other formats are *not built yet*. What sync does with them is under [How progress is synced](#how-progress-is-synced).
 
 | Switch | Default | What it does | How to check it on a phone |
 |---|---|---|---|
-| Sync progress | off | Moon+'s progress comes to Grimmory, and Grimmory's goes back for the formats chosen under *Exact position in Moon+*. | Read on the phone, close the book, open its page in Grimmory: the progress follows. |
-| Exact position in Grimmory: EPUB, MOBI and AZW3, PDF | off | Grimmory opens the book where Moon+ left off. Off for a format, only the percentage is updated. | Close a book in the middle of a page you recognize and open it in Grimmory's reader. |
+| Sync progress | off | Moon+'s progress comes to Grimmory when a book's page is opened or **Sync now** is pressed there, and goes on to KOReader and Hardcover like any other progress. Grimmory's goes back for the formats chosen under *Exact position in Moon+* (not built yet). | Read on the phone, close the book, open its page in Grimmory: the progress follows. |
+| Exact position in Grimmory: EPUB, MOBI and AZW3, PDF | off | Grimmory opens the book where Moon+ left off. Off for a format, only the percentage is updated, and the reader opens there, which can be some pages off. Turned on later, the exact place of the last position is added when the book's page is opened. | Close a book in the middle of a page you recognize and open it in Grimmory's reader. |
 | Exact position in Moon+: EPUB, MOBI and AZW3, PDF | off | Grimmory's position goes to Moon+. Off for a format, **nothing** is sent for it: a percentage alone would leave Moon+'s old position in the file and send the phone back to it. | Read in Grimmory, close, open the book on the phone: Moon+ asks whether to jump. |
 | Device ID in written positions | Grimmory's own | Which device a position sent to Moon+ says it is from. Moon+ ignores one with its own ID when it opens a book, so *borrowed* only works with Moon+'s own *Sync from cloud*. It is there to compare with readsync. | See [check 1](moon-emulator-fidelity-checklist.md#1-device-id-does-moon-take-a-position-that-carries-its-own-id), settled on Moon+ 11.0. |
 
@@ -79,14 +80,36 @@ version: look at what it says about V151 before updating.
 
 ## Running
 
-*Not built yet.*
+Only the dry run is built yet.
 
 | Setting | Default | What it does | How to check it |
 |---|---|---|---|
-| Dry run | off | Everything is worked out and recorded, but nothing in Grimmory or on Drive changes. Books are still linked. | The history has entries marked as dry run, and the files on Drive keep their modified times. |
+| Dry run | off | Everything is worked out and recorded, but nothing in Grimmory or on Drive changes. Books are still linked. Turned off, the next sync of a book does what the dry run only reported. | The history has entries marked as dry run, and the progress in Grimmory stays as it was. |
 | Background sync | off | Syncs every linked book at an interval, not only when a book is opened or closed. | The history has entries for books nobody opened. |
 | Background sync interval | 60 minutes | From 5 minutes to 7 days. | The times of those entries. |
 | Wait before opening a book | 3 seconds | How long Grimmory's reader waits for Moon+'s position before it opens anyway. From 1 to 30 seconds. | With the server cut off from the internet, a book opens after this long. |
+
+## How progress is synced
+
+Opening a book's page in Grimmory, or pressing **Sync now** on it, looks at Moon+'s position for the book. Only the linked
+user and admins start this, and it is always the linked user's progress that changes. The page says what was done, and
+the **Sync history** there and in the settings keeps it for 90 days.
+
+- **Only what changed counts.** Grimmory remembers where both sides were when it last compared them. Moon+ writing its
+  position again without anyone having read, or a book that was only opened in Grimmory, isn't a change.
+- **When both changed, the newer one wins**: the time of Moon+'s file against the time Grimmory saved its progress.
+- **The first sync of a book** goes by these times alone, so it can also go back. Turn on **Dry run** first and look at the
+  history if you aren't sure what it will do.
+- **Never far back on its own.** Later, a position in Moon+ that is more than 5% behind Grimmory's is left alone and only
+  recorded. To go back, do it in Grimmory's reader.
+- **Old positions are ignored.** Moon+ sometimes uploads a position it was at earlier. One that was synced or decided on
+  before and isn't the last one is taken for that. If you did go back to exactly the same place on the phone, turn a page
+  there.
+- **The percentage is Grimmory's**, for the place where Moon+ is, so it can differ a little from the one the phone shows.
+  Only the end is Moon+'s: at 100% there, the book is read here.
+- When the exact place can't be found in Grimmory's file, Moon+'s percentage is used, and the history says so.
+
+If Moon+'s folder has another copy of a linked book, the history of the book mentions that it isn't synced.
 
 ## Which books are linked
 

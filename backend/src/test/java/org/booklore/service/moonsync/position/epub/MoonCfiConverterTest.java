@@ -3,6 +3,8 @@ package org.booklore.service.moonsync.position.epub;
 import org.booklore.service.moonsync.position.epub.MoonCfiConverter.MoonPoint;
 import org.booklore.service.moonsync.position.epub.MoonCfiConverter.MoonRange;
 import org.booklore.service.moonsync.position.epub.MoonCfiConverter.ReaderPosition;
+import org.booklore.service.moonsync.position.format.MoonAnnotationFile;
+import org.booklore.service.moonsync.position.format.MoonAnnotationRecord;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -14,12 +16,16 @@ import tools.jackson.databind.json.JsonMapper;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Instant;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.within;
 import static org.assertj.core.api.Assumptions.assumeThat;
 
 /**
@@ -329,5 +335,77 @@ class MoonCfiConverterTest {
         MoonCfiConverter converter = book(Map.of("a.xhtml", page("<img src=\"a.png\"/>")));
         assertThat(converter.toCfi(0, 0, 0)).isEmpty();
         assertThat(converter.toMoon("epubcfi(/6/2!/4/2)")).contains(at(0, 0, 0));
+    }
+
+    // ---- How far into the book, and which page ----
+
+    /** Two files of 1,000 characters of text each; the second is padded with a comment to three times the first's size. */
+    private MoonCfiConverter smallAndLargeFile() {
+        String text = "<p>" + "0123456789".repeat(100) + "</p>";
+        String small = page(text);
+        Map<String, String> files = new LinkedHashMap<>();
+        files.put("one.xhtml", small);
+        files.put("two.xhtml", page(text + "<!--" + "x".repeat(2 * small.length() - 7) + "-->"));
+        return book(files);
+    }
+
+    /** The reader's percentage goes by the files' sizes ({@code progress.js}, SectionProgress), not by their text. */
+    @Test
+    void theFractionCountsFilesBySizeAndTheirTextInThem() {
+        MoonCfiConverter converter = smallAndLargeFile();
+        assertThat(converter.fraction("epubcfi(/6/2!/4/2/1:0)")).hasValue(0);
+        assertThat(converter.fraction("epubcfi(/6/2!/4/2/1:500)")).hasValueCloseTo(0.125, within(1e-9));
+        assertThat(converter.fraction("epubcfi(/6/4!/4/2/1:0)")).hasValueCloseTo(0.25, within(1e-9));
+        assertThat(converter.fraction("epubcfi(/6/4!/4/2,/1:500,/1:900)")).as("of a page, its start").hasValueCloseTo(0.625, within(1e-9));
+        assertThat(converter.fraction("epubcfi(/6/8!/4/2/1:0)")).isEmpty();
+        assertThat(converter.fraction("1499432427357*57@0#0:71.9%")).isEmpty();
+        assertThat(converter.fraction(null)).isEmpty();
+    }
+
+    @Test
+    void aFileOutsideTheReadingOrderHasNoShareOfTheBook() {
+        String opf = TestEpubs.opf(false, "one.xhtml", "notes.xhtml", "two.xhtml")
+                .replace("<itemref idref=\"f1\"/>", "<itemref idref=\"f1\" linear=\"no\"/>");
+        String text = page("<p>0123456789</p>");
+        MoonCfiConverter converter = new MoonCfiConverter(EpubPackage.read(TestEpubs.epub(dir, opf, null,
+                Map.of("one.xhtml", text, "notes.xhtml", text, "two.xhtml", text))), MoonRenderMode.DEFAULT);
+        assertThat(converter.fraction("epubcfi(/6/4!/4/2/1:5)")).hasValue(0.5);
+        assertThat(converter.fraction("epubcfi(/6/6!/4/2/1:5)")).hasValue(0.75);
+    }
+
+    @Test
+    void aPageCoversThePlacesFromItsFirstCharacterToItsLast() {
+        MoonCfiConverter converter = smallAndLargeFile();
+        String page = "epubcfi(/6/2!/4/2,/1:100,/1:200)";
+        assertThat(converter.covers(page, "epubcfi(/6/2!/4/2/1:100)")).isTrue();
+        assertThat(converter.covers(page, "epubcfi(/6/2!/4/2/1:200)")).isTrue();
+        assertThat(converter.covers(page, "epubcfi(/6/2!/4/2/1:99)")).isFalse();
+        assertThat(converter.covers(page, "epubcfi(/6/2!/4/2/1:201)")).isFalse();
+        assertThat(converter.covers(page, "epubcfi(/6/2!/4/2,/1:150,/1:900)")).as("another page starting on it").isTrue();
+        assertThat(converter.covers(page, "epubcfi(/6/4!/4/2/1:150)")).as("another file").isFalse();
+        assertThat(converter.covers(page, "epubcfi(/6/2!/4/8/1:0)")).as("nowhere").isFalse();
+        assertThat(converter.covers("not a CFI", page)).isFalse();
+    }
+
+    // ---- Calibration ----
+
+    @Test
+    void takesTheRenderModeTheHighlightsConfirm() {
+        // Without trimming, Moon+ shows the blank paragraph: a break, a no-break space and a break more.
+        Map<String, String> files = Map.of("one.xhtml", page("<p>Before.</p><p>&#160;</p><p>The words in question.</p>"));
+        EpubPackage epub = EpubPackage.read(TestEpubs.epub(dir, TestEpubs.opf(false, "one.xhtml"), null, files));
+        MoonRenderMode untrimmed = new MoonRenderMode(false, false);
+        int offset = new MoonCfiConverter(epub, untrimmed).toMoon("epubcfi(/6/2!/4/6/1:0)").orElseThrow().start().offset();
+        assertThat(offset).isNotEqualTo(new MoonCfiConverter(epub, MoonRenderMode.DEFAULT).toMoon("epubcfi(/6/2!/4/6/1:0)").orElseThrow().start().offset());
+        Instant now = Instant.parse("2026-12-24T12:00:00Z");
+        MoonAnnotationRecord highlight = MoonAnnotationFile.parseText(String.join("\n", "1000", "indent:true", "trim:true", "#", "1", "Book",
+                "/a.epub", "/a.epub", "0", "0", String.valueOf(offset), "9", "1996532479", String.valueOf(now.toEpochMilli()), "", "", "The words",
+                "0", "0", "0", "")).highlights().getFirst();
+
+        MoonCfiConverter calibrated = MoonCfiConverter.calibrated(epub, List.of(highlight), now);
+        MoonCfiConverter uncalibrated = MoonCfiConverter.calibrated(epub, List.of(), now);
+
+        assertThat(calibrated.toCfi(0, 0, offset)).map(ReaderPosition::cfi).contains("epubcfi(/6/2!/4/6/1:0)");
+        assertThat(uncalibrated.toCfi(0, 0, offset)).map(ReaderPosition::cfi).isNotEqualTo(Optional.of("epubcfi(/6/2!/4/6/1:0)"));
     }
 }

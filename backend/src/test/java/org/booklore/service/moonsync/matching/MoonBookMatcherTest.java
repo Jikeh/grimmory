@@ -121,6 +121,7 @@ class MoonBookMatcherTest {
 
         assertThat(matches.found()).containsExactly(new MoonMatch("Naruto.epub", 1, false));
         assertThat(matches.unmatched()).containsExactly(Map.entry("Naruto_2.epub", Reason.OTHER_COPY));
+        assertThat(matches.otherCopies()).containsExactly(Map.entry("Naruto_2.epub", 1L));
     }
 
     @Test
@@ -137,6 +138,7 @@ class MoonBookMatcherTest {
 
         assertThat(matches.found()).containsExactly(new MoonMatch("Dune_230.epub", 1, true));
         assertThat(matches.unmatched()).containsExactly(Map.entry("Dune_12.epub", Reason.OTHER_COPY));
+        assertThat(matches.otherCopies()).containsExactly(Map.entry("Dune_12.epub", 1L));
     }
 
     @Test
@@ -231,6 +233,7 @@ class MoonBookMatcherTest {
 
         assertThat(matches.found()).isEmpty();
         assertThat(matches.unmatched()).containsExactly(Map.entry("Dune_230.epub", Reason.AMBIGUOUS));
+        assertThat(matches.otherCopies()).isEmpty();
     }
 
     @Test
@@ -278,6 +281,7 @@ class MoonBookMatcherTest {
 
         assertThat(matches.found()).isEmpty();
         assertThat(matches.unmatched()).containsExactly(Map.entry("Naruto_2.epub", Reason.OTHER_COPY));
+        assertThat(matches.otherCopies()).as("nothing is linked to the file it would be a copy of").isEmpty();
     }
 
     @Test
@@ -308,6 +312,7 @@ class MoonBookMatcherTest {
 
         assertThat(matches.found()).containsExactly(new MoonMatch("Dune_230.epub", 1, true));
         assertThat(matches.unmatched()).containsExactly(Map.entry("Dune_12.epub", Reason.OTHER_COPY));
+        assertThat(matches.otherCopies()).containsExactly(Map.entry("Dune_12.epub", 1L));
     }
 
     @Test

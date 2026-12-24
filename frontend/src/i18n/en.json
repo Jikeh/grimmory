@@ -4893,7 +4893,7 @@
       },
       "progress": {
         "title": "Progress",
-        "description": "Where you are in a book. Not built yet: these switches are remembered, but do nothing.",
+        "description": "Where you are in a book. So far only from Moon+ to Grimmory, and only for EPUB: opening a book's page takes over Moon+'s position. The other switches are remembered, but do nothing yet.",
         "enabled": {
           "label": "Sync progress",
           "description": "Bring Moon+'s progress to Grimmory, and Grimmory's back for the formats chosen below."
@@ -4938,7 +4938,7 @@
       },
       "running": {
         "title": "Running",
-        "description": "When and how sync runs. Not built yet: these settings are remembered, but do nothing.",
+        "description": "When and how sync runs. So far only the dry run works; the other settings are remembered, but do nothing yet.",
         "dryRun": {
           "label": "Dry run",
           "description": "Work everything out and record it, but change nothing in Grimmory or on Google Drive. Books are still linked."
@@ -5004,6 +5004,37 @@
         "NO_ACCESS": "The linked user can't open the book with this file name, or its file is missing.",
         "BUSY": "Grimmory was changing its book. To try again, turn Moon+ sync off and on.",
         "NOT_CHECKED": "Not checked. To check it, turn Moon+ sync off and on. If that doesn't help, the server's log says why."
+      }
+    },
+    "pull": {
+      "action": "Sync now",
+      "nothingNew": "Nothing new in Moon+.",
+      "error": "Couldn't sync with Moon+."
+    },
+    "history": {
+      "title": "Sync history",
+      "description": "What sync did with your books in the last 90 days, or decided not to do.",
+      "loading": "Loading the sync history…",
+      "loadError": "Couldn't load the sync history.",
+      "empty": "Nothing was synced yet.",
+      "more": "Show more",
+      "dryRun": "Dry run",
+      "before": "Grimmory was at {{grimmory}}.",
+      "result": {
+        "APPLIED": "Took over Moon+'s position, {{moon}}.",
+        "WOULD_APPLY": "Would take over Moon+'s position, {{moon}}.",
+        "ALREADY_THERE": "Moon+ and Grimmory are at the same place, {{moon}}.",
+        "GRIMMORY_NEWER": "Kept Grimmory's position, {{grimmory}}. It is newer than Moon+'s, {{moon}}.",
+        "BACKWARDS": "Kept Grimmory's position, {{grimmory}}. Moon+'s is far behind it, at {{moon}}.",
+        "STALE": "Ignored an old position that Moon+ uploaded again, {{moon}}.",
+        "OTHER_COPY": "Moon+ has another copy of this book, {{file}}. It isn't synced.",
+        "UNREADABLE": "Moon+'s position file {{file}}.po holds no position in an EPUB book.",
+        "FAILED": "Couldn't read Moon+'s position.",
+        "FAILED_IN_GRIMMORY": "Something went wrong in Grimmory. The server's log has the details."
+      },
+      "note": {
+        "PERCENT_ONLY": "Its exact place wasn't found in Grimmory's file, so only the percentage was used.",
+        "INEXACT": "The place can be a few words off."
       }
     }
   }

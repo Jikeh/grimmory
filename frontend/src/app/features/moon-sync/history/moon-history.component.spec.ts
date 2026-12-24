@@ -1,0 +1,93 @@
+import {HttpTestingController} from '@angular/common/http/testing';
+import {type ComponentFixture, TestBed} from '@angular/core/testing';
+import {provideRouter} from '@angular/router';
+import {afterEach, beforeEach, describe, expect, it} from 'vitest';
+
+import {API_CONFIG} from '../../../core/config/api-config';
+import {createAuthServiceStub, createQueryClientHarness, flushQueryAsync} from '../../../core/testing/query-testing';
+import {getTranslocoModule} from '../../../core/testing/transloco-testing';
+import {AuthService} from '../../../shared/service/auth.service';
+import {UserService} from '../../settings/user-management/user.service';
+import type {MoonSyncHistoryEntry} from '../data/moon-sync.models';
+import {MoonHistoryComponent} from './moon-history.component';
+
+const URL = `${API_CONFIG.BASE_URL}/api/v1/moon-sync`;
+const ENTRY: MoonSyncHistoryEntry = {
+  id: 9, createdAt: '2026-12-24T10:00:00Z', bookId: 3, bookTitle: 'Dune', bookFileId: 30, fileName: 'Dune.epub', direction: 'TO_GRIMMORY',
+  kind: 'PROGRESS', result: 'APPLIED', note: null, problem: null, moonFileName: 'Dune_12.epub', moonPlace: '3@0#12', grimmoryPercent: null,
+  incomingPercent: 33.8, dryRun: false,
+};
+
+describe('MoonHistoryComponent', () => {
+  let fixture: ComponentFixture<MoonHistoryComponent>;
+  let http: HttpTestingController;
+
+  beforeEach(() => {
+    TestBed.configureTestingModule({
+      imports: [MoonHistoryComponent, getTranslocoModule()],
+      providers: [
+        ...createQueryClientHarness().providers,
+        provideRouter([]),
+        {provide: AuthService, useValue: createAuthServiceStub()},
+        {provide: UserService, useValue: {}},
+      ],
+    });
+    http = TestBed.inject(HttpTestingController);
+  });
+
+  afterEach(() => {
+    http.verify();
+    TestBed.resetTestingModule();
+  });
+
+  async function show(bookId: number | null): Promise<void> {
+    fixture = TestBed.createComponent(MoonHistoryComponent);
+    fixture.componentRef.setInput('bookId', bookId);
+    await flushQueryAsync(2);
+  }
+
+  async function answer(url: string, entries: readonly MoonSyncHistoryEntry[], next: number | null = null): Promise<void> {
+    http.expectOne(request => request.urlWithParams === `${URL}${url}`).flush({entries, next});
+    await flushQueryAsync(2);
+  }
+
+  const element = () => fixture.nativeElement as HTMLElement;
+  const entries = () => [...element().querySelectorAll('app-moon-history-entry')].map(entry => entry.textContent!.replace(/\s+/g, ' ').trim());
+  const more = () => [...element().querySelectorAll('button')].find(button => button.textContent!.trim() === 'Show more');
+
+  it('says what was done, and why something wasn\'t', async () => {
+    await show(3);
+    await answer('/books/3/history', [
+      ENTRY,
+      {...ENTRY, id: 8, note: 'PERCENT_ONLY'},
+      {...ENTRY, id: 7, result: 'BACKWARDS', grimmoryPercent: 60},
+      {...ENTRY, id: 6, result: 'OTHER_COPY', kind: 'LINK', incomingPercent: null},
+      {...ENTRY, id: 5, result: 'FAILED', problem: 'UNREACHABLE', incomingPercent: null},
+      {...ENTRY, id: 4, result: 'FAILED', incomingPercent: null},
+    ]);
+
+    expect(entries()).toEqual([
+      'Took over Moon+\'s position, 33.8%.',
+      'Took over Moon+\'s position, 33.8%. Its exact place wasn\'t found in Grimmory\'s file, so only the percentage was used.',
+      'Kept Grimmory\'s position, 60%. Moon+\'s is far behind it, at 33.8%.',
+      'Moon+ has another copy of this book, Dune_12.epub. It isn\'t synced.',
+      'Couldn\'t read Moon+\'s position. The server can\'t reach Google Drive. Check its internet connection.',
+      'Something went wrong in Grimmory. The server\'s log has the details.',
+    ]);
+    expect(element().querySelector('a')).toBeNull();
+    expect(more()).toBeUndefined();
+  });
+
+  it('names the book in the history of all, and reads on', async () => {
+    await show(null);
+    await answer('/history', [ENTRY], 9);
+    expect(element().querySelector('a')!.getAttribute('href')).toBe('/book/3');
+
+    more()!.click();
+    await flushQueryAsync(2);
+    await answer('/history?before=9', [{...ENTRY, id: 2, bookTitle: null}]);
+
+    expect([...element().querySelectorAll('a')].map(link => link.textContent!.trim())).toEqual(['Dune', 'Dune.epub']);
+    expect(more()).toBeUndefined();
+  });
+});

@@ -4,9 +4,10 @@ import {mutationOptions} from '@tanstack/angular-query';
 import {lastValueFrom} from 'rxjs';
 
 import {API_CONFIG} from '../../../core/config/api-config';
+import {applyBookQueryChangeSet} from '../../book/data/book-query-cache';
 import {moonSyncCommandKeys, moonSyncCommandScopes} from './moon-sync-command-keys';
 import {moonSyncQueryKeys} from './moon-sync-query-keys';
-import type {MoonConnection, MoonConnectionTestResult, MoonSyncSettings, MoonSyncSettingsResponse} from './moon-sync.models';
+import type {MoonConnection, MoonConnectionTestResult, MoonSyncHistoryEntry, MoonSyncSettings, MoonSyncSettingsResponse} from './moon-sync.models';
 
 @Service()
 export class MoonSyncCommandService {
@@ -44,6 +45,23 @@ export class MoonSyncCommandService {
       mutationKey: moonSyncCommandKeys.testConnection(),
       mutationFn: (connection: MoonConnection) =>
         lastValueFrom(this.http.post<MoonConnectionTestResult>(`${this.url}/connection-test`, connection)),
+    });
+  }
+
+  /** Takes over what is new in Moon+ for a book. The answer says what was done or decided; it is empty for nothing new. */
+  pullBook() {
+    return mutationOptions({
+      mutationKey: moonSyncCommandKeys.pullBook(),
+      mutationFn: (bookId: number) =>
+        lastValueFrom(this.http.post<readonly MoonSyncHistoryEntry[]>(`${this.url}/books/${bookId}/pull`, null)),
+      onSuccess: async (entries, bookId, _onMutateResult, {client}) => {
+        if (entries.length) {
+          await client.invalidateQueries({queryKey: moonSyncQueryKeys.histories()});
+        }
+        if (entries.some(entry => entry.result === 'APPLIED' && !entry.dryRun)) {
+          await applyBookQueryChangeSet(client, {changedBookIds: [bookId]});
+        }
+      },
     });
   }
 }

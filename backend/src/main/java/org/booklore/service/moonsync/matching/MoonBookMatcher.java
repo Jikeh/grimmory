@@ -52,6 +52,7 @@ public final class MoonBookMatcher {
 
     private final Map<Long, MoonMatch> found = new LinkedHashMap<>();
     private final Map<String, Reason> unmatched = new LinkedHashMap<>();
+    private final Map<String, Long> otherCopies = new LinkedHashMap<>();
 
     private MoonBookMatcher(Collection<MoonBookFile> moonBooks, Collection<GrimmoryBookFile> bookFiles, Collection<MoonMatch> known) {
         this.moonBooks = moonBooks.stream().collect(Collectors.toMap(MoonBookFile::name, Function.identity()));
@@ -80,7 +81,9 @@ public final class MoonBookMatcher {
                 .filter(book -> !matchedNames.contains(book.name()))
                 .sorted(NEWEST_FIRST)
                 .forEach(this::decide);
-        return new MoonMatches(List.copyOf(found.values()), unmatched, undone);
+        // The phone's file without the number can be linked to another book file than the one of that name.
+        otherCopies.values().removeIf(bookFileId -> !found.containsKey(bookFileId) && !hasLiveMatch(bookFileId));
+        return new MoonMatches(List.copyOf(found.values()), unmatched, otherCopies, undone);
     }
 
     private void decide(MoonBookFile book) {
@@ -90,12 +93,15 @@ public final class MoonBookMatcher {
             unmatched.put(book.name(), Reason.NO_CANDIDATE);
             return;
         }
-        if (numberIgnored && isOtherVolume(book.name())) {
-            unmatched.put(book.name(), Reason.OTHER_COPY);
-            return;
-        }
         // Of two books with one name, the one in a library of theirs is the user's.
         List<GrimmoryBookFile> candidates = onePerBook(sameName.stream().filter(GrimmoryBookFile::accessible).toList());
+        if (numberIgnored && isOtherVolume(book.name())) {
+            unmatched.put(book.name(), Reason.OTHER_COPY);
+            if (candidates.size() == 1) {
+                otherCopies.put(book.name(), candidates.getFirst().bookFileId());
+            }
+            return;
+        }
         if (candidates.size() != 1) {
             unmatched.put(book.name(), candidates.isEmpty() ? Reason.NO_ACCESS : Reason.AMBIGUOUS);
             return;
@@ -103,13 +109,18 @@ public final class MoonBookMatcher {
         long bookFileId = candidates.getFirst().bookFileId();
         // Newer books come first, so whoever has the file from this run already is a newer copy than this one.
         if (found.containsKey(bookFileId) || !isBetterThanKnown(book, numberIgnored, bookFileId)) {
-            unmatched.put(book.name(), Reason.OTHER_COPY);
+            addOtherCopy(book.name(), bookFileId);
             return;
         }
         if (hasLiveMatch(bookFileId)) {
-            unmatched.put(known.get(bookFileId).moonFileName(), Reason.OTHER_COPY);
+            addOtherCopy(known.get(bookFileId).moonFileName(), bookFileId);
         }
         found.put(bookFileId, new MoonMatch(book.name(), bookFileId, numberIgnored));
+    }
+
+    private void addOtherCopy(String moonFileName, long bookFileId) {
+        unmatched.put(moonFileName, Reason.OTHER_COPY);
+        otherCopies.put(moonFileName, bookFileId);
     }
 
     private static String withoutNumber(String fileName) {

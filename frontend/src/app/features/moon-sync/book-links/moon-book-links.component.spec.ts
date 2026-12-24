@@ -1,37 +1,50 @@
 import {HttpTestingController} from '@angular/common/http/testing';
 import {type ComponentFixture, TestBed} from '@angular/core/testing';
+import {provideRouter} from '@angular/router';
+import {QueryClient} from '@tanstack/angular-query';
 import {afterEach, beforeEach, describe, expect, it} from 'vitest';
 
 import {API_CONFIG} from '../../../core/config/api-config';
 import {createAuthServiceStub, createQueryClientHarness, flushQueryAsync} from '../../../core/testing/query-testing';
 import {getTranslocoModule} from '../../../core/testing/transloco-testing';
 import {AuthService} from '../../../shared/service/auth.service';
+import {bookQueryKeys} from '../../book/data/book-query-keys';
 import {UserService} from '../../settings/user-management/user.service';
-import type {MoonBookLink} from '../data/moon-sync.models';
+import type {MoonBookLink, MoonSyncHistoryEntry} from '../data/moon-sync.models';
 import {MoonBookLinksComponent} from './moon-book-links.component';
 
+const URL = `${API_CONFIG.BASE_URL}/api/v1/moon-sync/books/3`;
 const LINKED: MoonBookLink = {
   bookId: 3, bookTitle: 'Dune', bookFileId: 30, fileName: 'Dune.epub', state: 'LINKED', moonFileName: 'Dune_12.epub',
-  matchedAt: '2026-12-23T10:00:00Z',
+  matchedAt: '2026-12-23T10:00:00Z', synced: true,
 };
 const NOT_LINKED: MoonBookLink = {
-  ...LINKED, bookFileId: 31, fileName: 'Dune.pdf', state: 'NOT_LINKED', moonFileName: null, matchedAt: null,
+  ...LINKED, bookFileId: 31, fileName: 'Dune.pdf', state: 'NOT_LINKED', moonFileName: null, matchedAt: null, synced: false,
+};
+const APPLIED: MoonSyncHistoryEntry = {
+  id: 1, createdAt: '2026-12-24T10:00:00Z', bookId: 3, bookTitle: 'Dune', bookFileId: 30, fileName: 'Dune.epub', direction: 'TO_GRIMMORY',
+  kind: 'PROGRESS', result: 'APPLIED', note: null, problem: null, moonFileName: 'Dune_12.epub', moonPlace: '3@0#12', grimmoryPercent: 12,
+  incomingPercent: 33.8, dryRun: false,
 };
 
 describe('MoonBookLinksComponent', () => {
   let fixture: ComponentFixture<MoonBookLinksComponent>;
   let http: HttpTestingController;
+  let client: QueryClient;
 
   beforeEach(() => {
     TestBed.configureTestingModule({
       imports: [MoonBookLinksComponent, getTranslocoModule()],
       providers: [
         ...createQueryClientHarness().providers,
+        provideRouter([]),
         {provide: AuthService, useValue: createAuthServiceStub()},
         {provide: UserService, useValue: {}},
       ],
     });
     http = TestBed.inject(HttpTestingController);
+    client = TestBed.inject(QueryClient);
+    client.setQueryData(bookQueryKeys.detail(3, true), {});
   });
 
   afterEach(() => {
@@ -39,29 +52,106 @@ describe('MoonBookLinksComponent', () => {
     TestBed.resetTestingModule();
   });
 
-  async function show(links: readonly MoonBookLink[]): Promise<string[]> {
+  async function show(...links: readonly MoonBookLink[]): Promise<void> {
     fixture = TestBed.createComponent(MoonBookLinksComponent);
     fixture.componentRef.setInput('bookId', 3);
     await flushQueryAsync(2);
-    http.expectOne(`${API_CONFIG.BASE_URL}/api/v1/moon-sync/books/3/links`).flush(links);
-    await flushQueryAsync();
-    return [...(fixture.nativeElement as HTMLElement).querySelectorAll('li')]
-      .map(item => [...item.children].map(part => part.textContent.trim()).join(' '));
+    http.expectOne(`${URL}/links`).flush(links);
+    await flushQueryAsync(2);
   }
 
-  it('shows the state and the name of the Moon+ file', async () => {
-    expect(await show([LINKED])).toEqual(['Moon+: Linked Dune_12.epub']);
-  });
+  async function answerPull(...entries: readonly MoonSyncHistoryEntry[]): Promise<void> {
+    http.expectOne({method: 'POST', url: `${URL}/pull`}).flush(entries);
+    await flushQueryAsync(2);
+  }
+
+  const element = () => fixture.nativeElement as HTMLElement;
+  const textOf = (part: Element | null | undefined) => part?.textContent.replace(/\s+/g, ' ').trim();
+  const links = () => [...element().querySelectorAll('li')].map(item => [...item.children].map(textOf).join(' '));
+  const outcome = () => textOf(element().querySelector('[role=status]'));
+  const button = (label: string) => [...element().querySelectorAll('button')].find(candidate => textOf(candidate) === label);
+  const bookIsStale = () => client.getQueryState(bookQueryKeys.detail(3, true))?.isInvalidated;
 
   it('names the format when the book has several files', async () => {
-    expect(await show([LINKED, NOT_LINKED])).toEqual([
-      'Moon+ (EPUB): Linked Dune_12.epub',
-      'Moon+ (PDF): Not linked',
-    ]);
+    await show(LINKED, NOT_LINKED);
+    await answerPull();
+
+    expect(links()).toEqual(['Moon+ (EPUB): Linked Dune_12.epub', 'Moon+ (PDF): Not linked']);
   });
 
   it('shows nothing when sync is off or not the user\'s', async () => {
-    expect(await show([])).toEqual([]);
-    expect((fixture.nativeElement as HTMLElement).textContent.trim()).toBe('');
+    await show();
+
+    expect(textOf(element())).toBe('');
+  });
+
+  it('takes over Moon+\'s position when the book is opened, and shows it', async () => {
+    await show(LINKED);
+    await answerPull(APPLIED);
+
+    expect(outcome()).toBe('Took over Moon+\'s position, 33.8%. Grimmory was at 12%.');
+    expect(bookIsStale()).toBe(true);
+  });
+
+  it('stays quiet when there is nothing new, unless asked', async () => {
+    await show(LINKED);
+    await answerPull();
+    expect(outcome()).toBe('');
+
+    button('Sync now')!.click();
+    await flushQueryAsync(2);
+    await answerPull();
+
+    expect(outcome()).toBe('Nothing new in Moon+.');
+    expect(bookIsStale()).toBe(false);
+  });
+
+  it('pulls once per opened book, also when the links are read again', async () => {
+    await show(LINKED);
+    await answerPull();
+
+    client.setQueryData(['moon-sync', 'query', 'links', 'book', 3], [{...LINKED, matchedAt: '2026-12-24T10:00:00Z'}]);
+    await flushQueryAsync(2);
+
+    http.expectNone({method: 'POST', url: `${URL}/pull`});
+  });
+
+  it('says what a dry run would do and leaves the book as it is', async () => {
+    await show(LINKED);
+    await answerPull({...APPLIED, dryRun: true});
+
+    expect(outcome()).toBe('Dry run Would take over Moon+\'s position, 33.8%. Grimmory was at 12%.');
+    expect(bookIsStale()).toBe(false);
+  });
+
+  it.each<[string, MoonBookLink]>([
+    ['progress of its format isn\'t synced', {...LINKED, synced: false}],
+    ['it isn\'t linked', {...NOT_LINKED, synced: true}],
+    ['the linked user can\'t open it', {...LINKED, state: 'NO_ACCESS'}],
+  ])('doesn\'t pull while %s', async (_reason, link) => {
+    await show(link);
+
+    http.expectNone({method: 'POST', url: `${URL}/pull`});
+    expect(button('Sync now')).toBeUndefined();
+  });
+
+  it('says when a pull fails', async () => {
+    await show(LINKED);
+    http.expectOne({method: 'POST', url: `${URL}/pull`}).flush(null, {status: 500, statusText: 'Server Error'});
+    await flushQueryAsync(2);
+
+    expect(textOf(element().querySelector('app-message'))).toBe('Couldn\'t sync with Moon+.');
+  });
+
+  it('reads the history only once it is opened', async () => {
+    await show(LINKED);
+    await answerPull();
+
+    button('Sync history')!.click();
+    await flushQueryAsync(2);
+    http.expectOne(`${URL}/history`).flush({entries: [], next: null});
+    await flushQueryAsync(2);
+
+    expect(textOf(element())).toContain('Nothing was synced yet.');
   });
 });

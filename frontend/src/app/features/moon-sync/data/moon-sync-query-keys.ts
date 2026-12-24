@@ -5,4 +5,7 @@ export const moonSyncQueryKeys = {
   links: () => [...moonSyncQueryKeys.all(), 'links'] as const,
   overview: () => [...moonSyncQueryKeys.links(), 'overview'] as const,
   bookLinks: (bookId: number) => [...moonSyncQueryKeys.links(), 'book', bookId] as const,
+  histories: () => [...moonSyncQueryKeys.all(), 'history'] as const,
+  /** Of one book, or of all. */
+  history: (bookId: number | null) => [...moonSyncQueryKeys.histories(), {bookId}] as const,
 };

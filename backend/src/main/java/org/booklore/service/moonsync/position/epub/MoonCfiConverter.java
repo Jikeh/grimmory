@@ -2,13 +2,19 @@ package org.booklore.service.moonsync.position.epub;
 
 import org.booklore.service.moonsync.position.epub.MoonChapterText.ChunkPosition;
 import org.booklore.service.moonsync.position.epub.MoonChapterText.SpinePosition;
+import org.booklore.service.moonsync.position.format.MoonAnnotationRecord;
+import org.jspecify.annotations.Nullable;
 
+import java.time.Instant;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.OptionalDouble;
 import java.util.OptionalInt;
+import java.util.function.Function;
 import java.util.function.Supplier;
+import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 
 /**
@@ -68,6 +74,19 @@ public final class MoonCfiConverter {
     }
 
     /**
+     * With the render mode that one of the book's highlights in Moon+ confirms ({@link MoonRenderModeInference}), or else
+     * the default one.
+     *
+     * @param records of the book's {@code .an}
+     */
+    public static MoonCfiConverter calibrated(EpubPackage epub, List<MoonAnnotationRecord> records, Instant now) {
+        Map<MoonRenderMode, MoonCfiConverter> byMode = MoonRenderMode.CANDIDATES.stream()
+                .collect(Collectors.toMap(Function.identity(), mode -> new MoonCfiConverter(epub, mode)));
+        return byMode.get(MoonRenderModeInference.infer(records, (chapter, split, mode) -> byMode.get(mode).chapter(chapter)
+                .map(text -> text.rendered(split).text()), now).mode());
+    }
+
+    /**
      * The place in Grimmory's reader of a Moon+ position: the first character shown from there on in the same file, or
      * else the end of the file's text. An offset past the chunk's text is the text's end, not exact.
      */
@@ -119,6 +138,47 @@ public final class MoonCfiConverter {
         return start.flatMap(from -> end.map(to -> new MoonRange(from, to)));
     }
 
+    /**
+     * How much of the book, from 0 to 1, comes before the place a CFI starts at, as Grimmory's reader counts it: whole
+     * files by their size. Within a file it is the share of its text; the reader takes that of its pages, which depends on
+     * the screen. Empty when the CFI leads nowhere.
+     */
+    public OptionalDouble fraction(@Nullable String cfi) {
+        Optional<SpinePosition> place = ifReadable(() -> EpubCfi.parse(cfi).flatMap(parsed -> place(parsed.spine(), parsed.start())));
+        double total = IntStream.range(0, epub.spineLength()).mapToLong(epub::spineSize).sum();
+        if (place.isEmpty() || total == 0) {
+            return OptionalDouble.empty();
+        }
+        int spineIndex = place.get().spineIndex();
+        int length = file(spineIndex).orElseThrow().text().length();
+        double inFile = length == 0 ? 0 : (double) place.get().offset() / length;
+        double before = IntStream.range(0, spineIndex).mapToLong(epub::spineSize).sum();
+        return OptionalDouble.of((before + inFile * epub.spineSize(spineIndex)) / total);
+    }
+
+    /**
+     * Whether a page of Grimmory's reader shows the place where {@code cfi} starts. The reader opens a place at the page
+     * that holds it and then saves that page, so this is how to tell that nobody has read on since.
+     *
+     * @param page the CFI of the text on the page, as the reader saves it
+     */
+    public boolean covers(@Nullable String page, @Nullable String cfi) {
+        return ifReadable(() -> EpubCfi.parse(page).flatMap(shown -> EpubCfi.parse(cfi).flatMap(there ->
+                place(shown.spine(), shown.start()).flatMap(from -> place(shown.spine(), shown.end()).flatMap(to ->
+                        place(there.spine(), there.start()).map(at -> at.spineIndex() == from.spineIndex()
+                                && at.offset() >= from.offset() && at.offset() <= to.offset())))))).orElse(false);
+    }
+
+    private Optional<SpinePosition> place(List<EpubCfi.Step> spine, List<EpubCfi.Step> steps) {
+        OptionalInt spineIndex = spineIndex(spine);
+        return spineIndex.isEmpty() ? Optional.empty() : place(spineIndex.getAsInt(), steps);
+    }
+
+    private Optional<SpinePosition> place(int spineIndex, List<EpubCfi.Step> steps) {
+        return fileWithPlaces(spineIndex).flatMap(file -> new ChapterCfi(file.text()).offset(steps)
+                .map(offset -> new SpinePosition(spineIndex, offset, file.exact())));
+    }
+
     private OptionalInt spineIndex(List<EpubCfi.Step> steps) {
         StringBuilder path = new StringBuilder();
         steps.forEach(step -> path.append('/').append(step.index()));
@@ -126,8 +186,7 @@ public final class MoonCfiConverter {
     }
 
     private Optional<MoonPoint> moonPoint(int spineIndex, List<EpubCfi.Step> steps, int lastChapter) {
-        return fileWithPlaces(spineIndex).flatMap(file -> new ChapterCfi(file.text()).offset(steps)
-                .flatMap(offset -> moonPoint(new SpinePosition(spineIndex, offset, file.exact()), lastChapter)));
+        return place(spineIndex, steps).flatMap(place -> moonPoint(place, lastChapter));
     }
 
     private Optional<MoonPoint> moonPoint(SpinePosition place, int lastChapter) {

@@ -9,6 +9,8 @@ import org.booklore.config.security.annotation.CheckBookAccess;
 import org.booklore.model.dto.moonsync.MoonBookLink;
 import org.booklore.model.dto.moonsync.MoonConnectionTestResult;
 import org.booklore.model.dto.moonsync.MoonLinkOverview;
+import org.booklore.model.dto.moonsync.MoonSyncHistoryEntry;
+import org.booklore.model.dto.moonsync.MoonSyncHistoryPage;
 import org.booklore.model.dto.moonsync.MoonSyncSettingsResponse;
 import org.booklore.model.dto.settings.MoonSyncSettings;
 import org.booklore.service.moonsync.MoonSyncService;
@@ -19,6 +21,7 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.util.List;
@@ -64,5 +67,30 @@ public class MoonSyncController {
     @GetMapping("/books/{bookId}/links")
     public List<MoonBookLink> getBookLinks(@Parameter(description = "ID of the book") @PathVariable long bookId) {
         return moonSyncService.linksOf(bookId);
+    }
+
+    @Operation(summary = "Take over what is new in Moon+ for a book",
+            description = "Returns what was done or decided: nothing when Moon+ has nothing new, while sync is off, or for users it isn't linked to.")
+    @CheckBookAccess(bookIdParam = "bookId")
+    @PostMapping("/books/{bookId}/pull")
+    public List<MoonSyncHistoryEntry> pullBook(@Parameter(description = "ID of the book") @PathVariable long bookId) {
+        return moonSyncService.pull(bookId);
+    }
+
+    @Operation(summary = "Get a page of a book's sync history", description = "Newest first; none for users sync isn't linked to.")
+    @CheckBookAccess(bookIdParam = "bookId")
+    @GetMapping("/books/{bookId}/history")
+    public MoonSyncHistoryPage getBookHistory(
+            @Parameter(description = "ID of the book") @PathVariable long bookId,
+            @Parameter(description = "'next' of the page before; none for the first") @RequestParam(required = false) Long before) {
+        return moonSyncService.historyOf(bookId, before);
+    }
+
+    @Operation(summary = "Get a page of the sync history of all books", description = "Newest first.")
+    @PreAuthorize("@securityUtil.isAdmin()")
+    @GetMapping("/history")
+    public MoonSyncHistoryPage getHistory(
+            @Parameter(description = "'next' of the page before; none for the first") @RequestParam(required = false) Long before) {
+        return moonSyncService.history(before);
     }
 }

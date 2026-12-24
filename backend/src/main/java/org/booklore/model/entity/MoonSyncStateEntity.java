@@ -1,0 +1,50 @@
+package org.booklore.model.entity;
+
+import jakarta.persistence.Column;
+import jakarta.persistence.Entity;
+import jakarta.persistence.Id;
+import jakarta.persistence.Table;
+import lombok.Getter;
+import lombok.NoArgsConstructor;
+import lombok.Setter;
+
+import java.time.Instant;
+
+/**
+ * Both sides of a linked book file as Moon+ sync last saw them, to tell which one changed since. The database deletes it
+ * with its match.
+ */
+@Entity
+@Table(name = "moon_sync_state")
+@Getter
+@Setter
+@NoArgsConstructor
+public class MoonSyncStateEntity {
+
+    /** The {@link MoonBookMatchEntity}'s. */
+    @Id
+    @Column(name = "match_id")
+    private Long matchId;
+
+    /** Of the {@code .po} that was looked at last. */
+    @Column(name = "moon_modified_at", nullable = false)
+    private Instant moonModifiedAt;
+
+    @Column(name = "moon_md5", nullable = false, length = 32)
+    private String moonMd5;
+
+    /** The last {@code .po} that was taken for Moon+'s position, whichever side won: an old one uploaded again isn't. */
+    @Column(name = "moon_position", nullable = false)
+    private String moonPosition;
+
+    /** Whether {@link #moonPosition} was found to lead to no exact place in the book. */
+    @Column(name = "position_unresolvable", nullable = false)
+    private boolean positionUnresolvable;
+
+    /** Grimmory's position when both sides last agreed. This and the percentage are null while they never did. */
+    @Column(name = "grimmory_position", length = 1000)
+    private String grimmoryPosition;
+
+    @Column(name = "grimmory_percent")
+    private Float grimmoryPercent;
+}

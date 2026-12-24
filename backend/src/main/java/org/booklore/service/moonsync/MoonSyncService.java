@@ -8,6 +8,8 @@ import org.booklore.exception.ApiError;
 import org.booklore.model.dto.moonsync.MoonBookLink;
 import org.booklore.model.dto.moonsync.MoonConnectionTestResult;
 import org.booklore.model.dto.moonsync.MoonLinkOverview;
+import org.booklore.model.dto.moonsync.MoonSyncHistoryEntry;
+import org.booklore.model.dto.moonsync.MoonSyncHistoryPage;
 import org.booklore.model.dto.moonsync.MoonSyncSettingsResponse;
 import org.booklore.model.dto.settings.AppSettingKey;
 import org.booklore.model.dto.settings.MoonSyncSettings;
@@ -39,6 +41,8 @@ public class MoonSyncService {
     private final AuthenticationService authenticationService;
     private final MoonStoreFactory storeFactory;
     private final MoonBookLinkService linkService;
+    private final MoonProgressService progressService;
+    private final MoonSyncHistory history;
 
     public MoonSyncSettingsResponse settings() {
         return new MoonSyncSettingsResponse(currentSettings(), trimToNull(appProperties.getMoonSync().getServiceAccountFile()));
@@ -80,6 +84,38 @@ public class MoonSyncService {
     /** The links of one book, as far as they concern whoever asks. */
     public List<MoonBookLink> linksOf(long bookId) {
         return linkService.linksOf(bookId, authenticationService.getAuthenticatedUser(), currentSettings());
+    }
+
+    /**
+     * Takes over what is new in Moon+ for the files of a book, as the linked user, whoever asks. Does nothing for anyone
+     * but that user and admins.
+     *
+     * @return what was done or decided; empty when Moon+ has nothing new
+     */
+    public List<MoonSyncHistoryEntry> pull(long bookId) {
+        MoonSyncSettings settings = currentSettings();
+        return linkService.filesToSync(bookId, authenticationService.getAuthenticatedUser(), settings).stream()
+                .flatMap(link -> progressService.pull(link, settings).stream())
+                .toList();
+    }
+
+    /**
+     * The history of a book, newest first, as far as it concerns whoever asks. Also while sync is off.
+     *
+     * @param before {@link MoonSyncHistoryPage#next} of the page before, or null for the first
+     */
+    public MoonSyncHistoryPage historyOf(long bookId, Long before) {
+        MoonSyncSettings settings = currentSettings();
+        Long userId = settings.getConnection().getLinkedUserId();
+        return userId == null || !MoonBookLinkService.concerns(authenticationService.getAuthenticatedUser(), settings)
+                ? MoonSyncHistoryPage.EMPTY
+                : history.ofBook(userId, bookId, before);
+    }
+
+    /** As {@link #historyOf}, of every book. */
+    public MoonSyncHistoryPage history(Long before) {
+        Long userId = currentSettings().getConnection().getLinkedUserId();
+        return userId == null ? MoonSyncHistoryPage.EMPTY : history.ofAllBooks(userId, before);
     }
 
     private MoonSyncSettings currentSettings() {

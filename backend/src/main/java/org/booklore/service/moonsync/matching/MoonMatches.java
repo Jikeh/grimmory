@@ -6,11 +6,12 @@ import java.util.Map;
 /**
  * What a matching run found.
  *
- * @param found     new matches; one for a book file that had another Moon+ file replaces it
- * @param unmatched the names of Moon+'s books left without a match, and why
- * @param undone    matches of earlier runs that no longer hold; they have to go before {@code found} is stored
+ * @param found       new matches; one for a book file that had another Moon+ file replaces it
+ * @param unmatched   the names of Moon+'s books left without a match, and why
+ * @param otherCopies which book file each of {@code unmatched} is a copy of, for those left out for {@link Reason#OTHER_COPY}
+ * @param undone      matches of earlier runs that no longer hold; they have to go before {@code found} is stored
  */
-public record MoonMatches(List<MoonMatch> found, Map<String, Reason> unmatched, List<MoonMatch> undone) {
+public record MoonMatches(List<MoonMatch> found, Map<String, Reason> unmatched, Map<String, Long> otherCopies, List<MoonMatch> undone) {
 
     public enum Reason {
         /** No book file has this name. */

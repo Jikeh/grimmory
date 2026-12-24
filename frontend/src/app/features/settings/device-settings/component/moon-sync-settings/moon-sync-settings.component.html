@@ -211,6 +211,15 @@
             <app-moon-links />
           </div>
         </section>
+        <section>
+          <div class="section-header">
+            <h3 class="section-title">{{ t('history.title') }}</h3>
+            <p class="section-description">{{ t('history.description') }}</p>
+          </div>
+          <div class="settings-card">
+            <app-moon-history [bookId]="null" />
+          </div>
+        </section>
       }
     </div>
   } @else if (query.isError()) {

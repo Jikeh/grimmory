@@ -1,42 +1,102 @@
-import {ChangeDetectionStrategy, Component, computed, inject, input} from '@angular/core';
+import {ChangeDetectionStrategy, Component, computed, effect, inject, input, signal, untracked} from '@angular/core';
 import {TranslocoDirective} from '@jsverse/transloco';
-import {injectQuery} from '@tanstack/angular-query';
+import {injectMutation, injectQuery} from '@tanstack/angular-query';
 
+import {AppAccordionComponent} from '../../../shared/ui/accordion/app-accordion.component';
+import {AppAccordionContentDirective} from '../../../shared/ui/accordion/app-accordion.directives';
+import {AppButtonComponent} from '../../../shared/ui/button/app-button.component';
+import {AppMessageComponent} from '../../../shared/ui/message/app-message.component';
 import {AppTagComponent} from '../../../shared/ui/tag/app-tag.component';
+import {MoonSyncCommandService} from '../data/moon-sync-command.service';
 import type {MoonBookLink} from '../data/moon-sync.models';
 import {MoonSyncQueryService} from '../data/moon-sync-query.service';
+import {MoonHistoryComponent} from '../history/moon-history.component';
+import {MoonHistoryEntryComponent} from '../history/moon-history-entry.component';
 import {MOON_LINK_COLORS} from '../moon-link-colors';
 
-/** How a book's files stand with Moon+ Reader. Shows nothing while Moon+ sync is off or isn't the user's. */
+/**
+ * How a book's files stand with Moon+ Reader. Opening the book takes over what is new in Moon+. Shows nothing while Moon+
+ * sync is off or isn't the user's.
+ */
 @Component({
   selector: 'app-moon-book-links',
-  imports: [TranslocoDirective, AppTagComponent],
+  imports: [
+    TranslocoDirective, AppAccordionComponent, AppAccordionContentDirective, AppButtonComponent, AppMessageComponent, AppTagComponent,
+    MoonHistoryComponent, MoonHistoryEntryComponent,
+  ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     @if (links().length) {
-      <ul class="m-0 flex list-none flex-col gap-1.5 p-0 text-[length:var(--app-text-sm)]" *transloco="let t; prefix: 'moonSync.links'">
-        @for (link of links(); track link.bookFileId) {
-          <li class="flex flex-wrap items-center gap-x-1.5 gap-y-1">
-            <span class="font-semibold text-text">
-              {{ $count > 1 ? t('labelWithFormat', {format: format(link)}) : t('label') }}
-            </span>
-            <app-tag size="sm" [color]="colors[link.state]" [label]="t('state.' + link.state)" />
-            @if (link.moonFileName) {
-              <span class="min-w-0 break-words text-text-secondary">{{ link.moonFileName }}</span>
+      <div class="flex flex-col gap-2 text-[length:var(--app-text-sm)]" *transloco="let t; prefix: 'moonSync'">
+        <ul class="m-0 flex list-none flex-col gap-1.5 p-0">
+          @for (link of links(); track link.bookFileId) {
+            <li class="flex flex-wrap items-center gap-x-1.5 gap-y-1">
+              <span class="font-semibold text-text">
+                {{ $count > 1 ? t('links.labelWithFormat', {format: format(link)}) : t('links.label') }}
+              </span>
+              <app-tag size="sm" [color]="colors[link.state]" [label]="t('links.state.' + link.state)" />
+              @if (link.moonFileName) {
+                <span class="min-w-0 break-words text-text-secondary">{{ link.moonFileName }}</span>
+              }
+            </li>
+          }
+        </ul>
+        @if (canPull()) {
+          <div class="flex flex-wrap items-center gap-x-3 gap-y-1">
+            <app-button size="sm" [label]="t('pull.action')" [loading]="pull.isPending()" (clicked)="syncNow()" />
+            <div class="min-w-0 text-text-secondary" role="status">
+              @for (entry of outcome(); track entry.id) {
+                <app-moon-history-entry [entry]="entry" />
+              } @empty {
+                @if (nothingNew()) {
+                  {{ t('pull.nothingNew') }}
+                }
+              }
+            </div>
+            @if (pull.isError()) {
+              <app-message color="red">{{ t('pull.error') }}</app-message>
             }
-          </li>
+          </div>
         }
-      </ul>
+        <app-accordion class="max-w-2xl" [items]="[t('history.title')]">
+          <ng-template appAccordionContent><app-moon-history [bookId]="bookId()" /></ng-template>
+        </app-accordion>
+      </div>
     }
   `,
 })
 export class MoonBookLinksComponent {
   private readonly queries = inject(MoonSyncQueryService);
+  private readonly commands = inject(MoonSyncCommandService);
   readonly bookId = input.required<number>();
   private readonly query = injectQuery(() => this.queries.bookLinks(this.bookId()));
+  protected readonly pull = injectMutation(() => this.commands.pullBook());
 
   protected readonly colors = MOON_LINK_COLORS;
   protected readonly links = computed(() => this.query.data() ?? []);
+  protected readonly canPull = computed(() =>
+    this.links().some(link => link.synced && link.moonFileName !== null && link.state !== 'NO_ACCESS'));
+  /** The last pull's, unless another book is shown by now. */
+  protected readonly outcome = computed(() => this.pull.variables() === this.bookId() ? this.pull.data() ?? [] : []);
+  /** Whether the button was pressed for the book: only then an answer is expected. */
+  private readonly askedFor = signal<number | null>(null);
+  protected readonly nothingNew = computed(() => this.askedFor() === this.bookId() && this.pull.isSuccess());
+  private pulledBookId: number | null = null;
+
+  constructor() {
+    effect(() => {
+      const bookId = this.bookId();
+      if (this.canPull() && this.pulledBookId !== bookId) {
+        this.pulledBookId = bookId;
+        untracked(() => this.pull.mutate(bookId));
+      }
+    });
+  }
+
+  protected syncNow(): void {
+    this.askedFor.set(this.bookId());
+    this.pull.mutate(this.bookId());
+  }
 
   protected format(link: MoonBookLink): string {
     return link.fileName.slice(link.fileName.lastIndexOf('.') + 1).toUpperCase();

@@ -1,0 +1,97 @@
+package org.booklore.model.entity;
+
+import jakarta.persistence.Column;
+import jakarta.persistence.Entity;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
+import jakarta.persistence.FetchType;
+import jakarta.persistence.GeneratedValue;
+import jakarta.persistence.GenerationType;
+import jakarta.persistence.Id;
+import jakarta.persistence.JoinColumn;
+import jakarta.persistence.ManyToOne;
+import jakarta.persistence.Table;
+import lombok.AllArgsConstructor;
+import lombok.Builder;
+import lombok.Getter;
+import lombok.NoArgsConstructor;
+import lombok.Setter;
+import org.booklore.model.enums.MoonSyncDirection;
+import org.booklore.model.enums.MoonSyncKind;
+import org.booklore.model.enums.MoonSyncNote;
+import org.booklore.model.enums.MoonSyncResult;
+import org.booklore.service.moonsync.store.MoonStoreException;
+
+import java.time.Instant;
+
+/** One thing Moon+ sync did with a book file, or decided not to do. */
+@Entity
+@Table(name = "moon_sync_history")
+@Getter
+@Setter
+@NoArgsConstructor
+@AllArgsConstructor
+@Builder
+public class MoonSyncHistoryEntity {
+
+    @Id
+    @GeneratedValue(strategy = GenerationType.IDENTITY)
+    private Long id;
+
+    /** The linked user it was done for. */
+    @Column(name = "user_id", nullable = false)
+    private Long userId;
+
+    @ManyToOne(fetch = FetchType.LAZY, optional = false)
+    @JoinColumn(name = "book_file_id", nullable = false)
+    private BookFileEntity bookFile;
+
+    @Column(name = "created_at", nullable = false)
+    private Instant createdAt;
+
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false, length = 20)
+    private MoonSyncDirection direction;
+
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false, length = 20)
+    private MoonSyncKind kind;
+
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false, length = 30)
+    private MoonSyncResult result;
+
+    @Enumerated(EnumType.STRING)
+    @Column(length = 30)
+    private MoonSyncNote note;
+
+    /** What was wrong with Moon+'s folder. */
+    @Enumerated(EnumType.STRING)
+    @Column(length = 30)
+    private MoonStoreException.Problem problem;
+
+    @Column(name = "moon_file_name", nullable = false, length = 500)
+    private String moonFileName;
+
+    /** Moon+'s position without its device and percentage, which differ for one place. */
+    @Column(name = "moon_place", length = 50)
+    private String moonPlace;
+
+    /** Grimmory's position before. */
+    @Column(name = "grimmory_position", length = 1000)
+    private String grimmoryPosition;
+
+    @Column(name = "grimmory_percent")
+    private Float grimmoryPercent;
+
+    /** What Moon+'s position is in Grimmory, whether it was applied or not. */
+    @Column(name = "incoming_position", length = 1000)
+    private String incomingPosition;
+
+    @Column(name = "incoming_percent")
+    private Float incomingPercent;
+
+    /** Only worked out: nothing was changed. */
+    @Column(name = "dry_run", nullable = false)
+    private boolean dryRun;
+}
