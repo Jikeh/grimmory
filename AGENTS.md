@@ -39,11 +39,11 @@ To check the Java Moon+ position library against readsync (the reference), use `
 `README.md`): `just harness run` builds readsync from its source tree in Docker, runs both sides on the same
 inputs and fails on any difference.
 
-### The CFIs of Grimmory's EPUB reader
+### The CFIs of Grimmory's reader
 
 `tools/reader-cfi/` (read its `README.md`) runs the reader's own code in headless Chromium and writes down the CFIs it
-makes; `ReaderCaptureTest` checks the Java CFI code against them. Rerun `just reader-cfi fixtures` after changing
-`frontend/src/assets/foliate`.
+makes in EPUB and MOBI books; `ReaderCaptureTest` and `MobiReaderCaptureTest` check the Java CFI code against them.
+Rerun `just reader-cfi fixtures` after changing `frontend/src/assets/foliate`.
 
 ### The user's running Grimmory instance
 

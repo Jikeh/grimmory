@@ -509,9 +509,12 @@ record 66, EXTH 121), from Project Gutenberg #19033. [file headers; fixtures `al
   `po-chapter-i-start`]
 - **Images count** in MOBI text as in EPUB: chapter 0 opening with a cover image is `0@0#1`, and the first
   line after an illustration is 3 characters further than a naive count. [device: alice-azw]
-- [unknown] **Which half of a joint MOBI6+KF8 file Moon+ reads.** The loader is native and both halves carry
-  the same text; the styled rendering (centred headings and images, paragraph spacing) suggests KF8.
-  Settle it in ticket 07 by comparing a probe where the two halves' markup differs.
+- **Of a joint MOBI6+KF8 file, Moon+ reads the KF8 half.** Its native loader is the open-source library libmobi, set up
+  with KF8 preferred. [disassembled: `libmloader.so`, the same file in 10.6 and 11.0] The fixture can't confirm it: in
+  Alice AZW both halves give the same text in every chapter.
+- **Moon+ reads what libmobi writes**: HTML files (KF8: one for each file of the book; MOBI6: a single one) and an NCX.
+  The rules for EPUBs applied to them give every captured offset exactly. [device: `alice-azw`, `alice-mobi`;
+  `MoonLibmobiDeviceTest`] More on decoding, and what is still open: [mobi-decoding.md](mobi-decoding.md).
 
 ## PDF
 

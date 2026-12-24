@@ -37,7 +37,7 @@ final class MobiSectionsComparison implements HarnessComparison {
                 sections.addNull();
                 continue;
             }
-            asHtml |= !section.isXml();
+            asHtml |= !section.xml();
             ObjectNode each = sections.addObject();
             each.put("size", section.size());
             each.putObject("html").put("length", section.html().length()).put("digest", TreeSignature.digest(section.html()));

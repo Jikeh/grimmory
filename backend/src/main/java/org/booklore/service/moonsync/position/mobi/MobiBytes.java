@@ -45,7 +45,7 @@ final class MobiBytes {
             return false;
         }
         for (int i = 0; i < magic.length(); i++) {
-            if (bytes[at + i] != magic.charAt(i)) {
+            if ((bytes[at + i] & 0xFF) != magic.charAt(i)) {
                 return false;
             }
         }

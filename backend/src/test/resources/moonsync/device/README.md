@@ -16,6 +16,9 @@ The format facts they prove are written up in
   packaging isn't clearly free (Pride and Prejudice: Amazon; Pinocchio: De Agostini; Alice MOBI: Global Grey).
   Their fixtures have `"resource": null`, a `notCommittedBecause` reason and the file's SHA-256; tests that
   need the file look for it locally and skip when it is absent.
+- `device/alice-azw.libmobi.epub`: what libmobi, the library Moon+ reads MOBI books with, makes of Alice AZW: the output of
+  `mobitool -e` (0.12, Debian's `libmobi-tools`) without the pictures. The captures' offsets count in these files
+  (`MoonLibmobiDeviceTest`).
 
 ## Shape
 

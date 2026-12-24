@@ -1,7 +1,8 @@
 # Moon+ differential harness
 
 Runs **readsync** (the reference) and Grimmory's **Java Moon+ position library** on the same inputs and fails on
-any difference. Test-only: nothing here ships in Grimmory's image.
+any difference. Test-only: nothing here ships in Grimmory's image. One comparison, `mobi-sections`, has Grimmory's own
+reader as its reference instead.
 
 ```
 just harness run            # build the reference image, write readsync's outputs, compare the Java side
@@ -36,7 +37,8 @@ equal whatever their messages say. `.an` content is compared as decompressed tex
 |---|---|---|---|
 | readsync source tree | build context | `../readsync` next to this repo | `MOON_HARNESS_READSYNC` |
 | samples (`.po`, `.an`, device fixtures) | `/samples` (read-only) | `backend/src/test/resources/moonsync` | `MOON_HARNESS_SAMPLES` |
-| corpus (EPUB/MOBI/PDF books) | `/corpus` (read-only) | `backend/src/test/resources/moonsync/books` (Ulysses, Alice AZW, `edge-cases.epub`) | `MOON_HARNESS_CORPUS` |
+| corpus (EPUB/MOBI/PDF books) | `/corpus` (read-only) | `backend/src/test/resources/moonsync/books` (Ulysses, Alice AZW, `edge-cases*`) | `MOON_HARNESS_CORPUS` |
+| Grimmory's reader (foliate) | `/foliate` (read-only) | `frontend/src/assets/foliate` | – |
 | output | `/out` | `tools/moon-harness/out` (git-ignored) | `MOON_HARNESS_OUT` |
 
 Point the corpus at your library (or a subset folder) for a full run, e.g.
@@ -46,7 +48,9 @@ build different trees (self-closing non-void tags, implied and misnested tags, t
 and CDATA, entities, a BOM and text after `</body>`, a file without `<html>`, CRLF), plus the NCX shapes the chapter
 map has to survive (nested navPoints, percent-encoded and non-ASCII hrefs, a missing file, an unresolvable anchor, a
 missing or non-numeric `playOrder`, several chapters in one file, a file Moon+ splits). Rebuild it with
-`python tools/moon-harness/edge-cases/make_epub.py` (deterministic). Samples are every `*.po` and `*.an` file under the
+`python tools/moon-harness/edge-cases/make_epub.py` (deterministic). `edge-cases-mobi6.mobi` and `edge-cases-kf8.azw3`,
+built by `edge-cases/make_mobi.py`, are the same for the MOBI family: Huffman compression, Windows-1252, links into the
+middle of a tag, empty sections, KF8 fragments inside each other, a file that isn't well-formed, SVG drawings. Samples are every `*.po` and `*.an` file under the
 samples folder plus the captures in device fixtures (`device/*.json`, ticket 00b): `po` captures, `probe`
 captures (one highlight record, with the file's header recorded beside it) and `deleted` captures.
 
@@ -67,6 +71,7 @@ and so does a comparison with no cases (e.g. a samples override holding no match
 | `epub-chapter-map` | `EpubNcxCache` | `MoonChapterMap` | every chapter index, with and without the single-chunk guard; reverse lookups at 0 and around each anchor |
 | `epub-moon-render` | the bridge's `describeMoonSplitMap`, `renderMoonChunk`, `mapSourceOffsetToMoonOffset`, `mapMoonOffsetToSourceOffset` | `MoonSplit.readsyncSplitMap`, `MoonRender` with `Rules.READSYNC` | per spine file: the split map (raw and plain chunk bounds, part labels); per chunk, in four render modes (trimming on/off × indent on/off): the rendered text's length and digest, sampled plain → rendered and rendered → plain offsets |
 | `epub-cfi` | the bridge's `generatePointCfi`, `generateRangeCfi`, `resolveCfi` (`lib/cfi.js`), via `reference/harness/cfi_samples.js` | `ChapterCfi`, `EpubCfi` | per spine file, at sampled offsets: the CFI of each and of each range between two neighbours, and the offsets each side reads its own CFIs back as |
+| `mobi-sections` | none: Grimmory's own copy of foliate (`mobi.js`) in Node, via `reference/harness/foliate_mobi.mjs` | `MobiBook` | per section of each `.mobi`, `.azw` and `.azw3`: size, decoded text, how the reader parses it, a digest of the resulting tree |
 
 `epub-cfi` compares both on the tree readsync uses, an HTML parser's. Grimmory's reader parses most files as XML, so
 production counts in that tree instead (`ReaderText`); it is checked against the reader's own CFIs
@@ -78,7 +83,10 @@ rules production uses: no differences here says little about real offsets. Produ
 (`MoonRender.Rules.MOON`: block elements, tables, lists, images, Moon+'s chunking), where readsync is known to be
 off; those are proven against the device fixtures instead (`MoonChapterTextDeviceTest`), not against readsync.
 
-Tickets 07 (foliate output), 08 (MOBI6 forward only), 13, 16, 19 and 20 each add one.
+`mobi-sections` runs the reader's decoder with jsdom as the browser. The reader's CFIs in a real browser are checked by
+`MobiReaderCaptureTest` (captures from `tools/reader-cfi`).
+
+Tickets 08 (MOBI6 forward only), 13, 16, 19 and 20 each add one.
 
 **Diagnosing a parser-parity difference**: the digest only says *that* the trees differ. Print both event sequences for
 the spine file and diff them: on the Java side `TreeSignature.events(MoonHtml.parse(html))`, on the

@@ -113,8 +113,10 @@ MOBI6 = """<html><head><guide><reference type="cover" title="Cover" filepos={cov
 <a filepos={two}><p>A link around</p><p>two paragraphs</p></a>\
 <p>&amp;lt; &lt;b&gt; &nbsp; &#151; &#xD800; &copy</p><img recindex="00001" align="baseline"><br/><br>\
 <ul><li>one<li>two<ul><li>three</ul></ul><font size=+1>Unclosed <i>elements\
-<mbp:pagebreak /><MBP:PAGEBREAK>[[two]]<h2>Two</h2>\
-<div height="1em"></div><p width="0pt">The section before this one is empty.<mbp:nu>Unknown</mbp:nu></p>\
+<mbp:pagebreak /><MBP:PAGEBREAK><html><head><meta http-equiv="Content-Type" content="text/html; charset=windows-1252"></head>\
+<body><p>A section that says it is in Windows-1252 \x96 a dash.</p>\
+<mbp:pagebreak/>[[two]]<h2>Two</h2>\
+<div height="1em"></div><p width="0pt">The second section before this one is empty.<mbp:nu>Unknown</mbp:nu></p>\
 <xmp><b>raw & text</b></xmp><textarea>\n\nx</textarea><p>{filler}</p><center>Last[[end]]</center></body></html>"""
 
 

@@ -12,10 +12,10 @@ _abs := 'abs() { (cd "$1" && (pwd -W 2>/dev/null || pwd)); }'
 help:
     @just --list
 
-# Rewrite the committed captures (moonsync/reader/) of the committed EPUBs.
+# Rewrite the committed captures (moonsync/reader/) of the committed EPUB and MOBI books.
 fixtures: (capture (fixtures_dir + '/books') (fixtures_dir + '/reader'))
 
-# Capture every EPUB of a folder into another one (the same one for `MOON_READER_CAPTURES`), e.g. `just reader-cfi capture /path/to/books /path/to/books`.
+# Capture every EPUB and MOBI book of a folder into another one (the same one for `MOON_READER_CAPTURES`), e.g. `just reader-cfi capture /path/to/books /path/to/books`.
 capture books out:
     docker build -q -t "{{ image }}" . >/dev/null
     {{ _abs }}; mkdir -p "{{ out }}"; \
