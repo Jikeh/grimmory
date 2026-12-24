@@ -114,6 +114,8 @@ you read on in Moon+. The reader asking Moon+ itself is *not built yet*.
   Grimmory's reader opens them: that of the one read last.
 - **The percentage is Grimmory's**, for the place where Moon+ is, so it can differ a little from the one the phone shows.
   Only the end is Moon+'s: at 100% there, the book is read here, unless another file of it was read since.
+- **Resetting the progress** in Grimmory doesn't bring back a position that was synced before. One in Moon+ that wasn't
+  synced yet still comes.
 - **A status you set by hand stays** until you read on in Moon+. A book marked as read here that Moon+ left at 98% is still
   read after its first sync; reading in it again on the phone makes it *Reading*, as in Grimmory's reader.
 - When the exact place can't be found in Grimmory's file, Moon+'s percentage is used. With *exact position in Grimmory*

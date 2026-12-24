@@ -147,8 +147,14 @@ public class MoonBookLinkService {
             log.info("Moon+ sync: {} books in the folder, {} newly linked, {} without a match",
                     moonBooks.size(), matches.found().size() + matches.unmatched().size() - reasons.size(), reasons.size());
             matches.otherCopies().forEach((name, bookFileId) -> {
-                if (!notLinked.contains(bookFileId)) {
+                if (notLinked.contains(bookFileId)) {
+                    return;
+                }
+                try {
                     history.addOtherCopy(userId, bookFileId, name);
+                } catch (RuntimeException e) {
+                    // The books are linked by now, and the next run says it.
+                    log.warn("Moon+ sync: can't record that '{}' is another copy: {}", name, e.toString());
                 }
             });
         } finally {

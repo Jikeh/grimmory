@@ -560,7 +560,7 @@ class MoonPullDatabaseTest {
     @Test
     void aStatusSetByHandAfterThatReadingStays() {
         moonIsAt(PLACE, 33.8, YESTERDAY);
-        markAsRead(NOW);
+        setStatus(ReadStatus.READ, NOW);
         link();
         assertThat(pullOne().result()).isEqualTo(MoonSyncResult.APPLIED);
         assertThat(bookProgress().getReadStatus()).isEqualTo(ReadStatus.READ);
@@ -568,6 +568,38 @@ class MoonPullDatabaseTest {
         moonIsAt(LATER, 34, TOMORROW);
         assertThat(pullOne().result()).isEqualTo(MoonSyncResult.APPLIED);
         assertThat(bookProgress().getReadStatus()).as("read again").isEqualTo(ReadStatus.READING);
+    }
+
+    /** Moon+ writes its position again when a book is only opened. */
+    @Test
+    void addingTheExactPlaceIsNotReadingOn() {
+        settings.getProgress().getExactToGrimmory().setEpub(false);
+        saveSettings();
+        moonIsAt(PLACE, 33.8, YESTERDAY);
+        link();
+        pullOne();
+        setStatus(ReadStatus.READ, NOW);
+        moonIsAt(PLACE, 33.8, TOMORROW);
+        settings.getProgress().getExactToGrimmory().setEpub(true);
+        saveSettings();
+
+        assertThat(pullOne().result()).isEqualTo(MoonSyncResult.APPLIED);
+
+        assertThat(progress().getPositionData()).isEqualTo(cfi(PLACE));
+        assertThat(progress().getLastReadTime()).isCloseTo(YESTERDAY, within(1, ChronoUnit.SECONDS));
+        assertThat(bookProgress().getReadStatus()).isEqualTo(ReadStatus.READ);
+    }
+
+    /** Resetting the progress leaves no status, but the time of the reset. */
+    @Test
+    void aResetIsNoStatusSetByHand() {
+        moonIsAt(PLACE, 33.8, YESTERDAY);
+        setStatus(null, NOW);
+        link();
+
+        assertThat(pullOne().result()).isEqualTo(MoonSyncResult.APPLIED);
+
+        assertThat(bookProgress().getReadStatus()).isEqualTo(ReadStatus.READING);
     }
 
     // ---- Several files of a book ----
@@ -868,14 +900,14 @@ class MoonPullDatabaseTest {
         clearInvocations(hardcover);
     }
 
-    private void markAsRead(Instant at) {
+    private void setStatus(ReadStatus status, Instant at) {
         transactionTemplate.executeWithoutResult(_ -> {
-            UserBookProgressEntity progress = new UserBookProgressEntity();
+            UserBookProgressEntity progress = bookProgressRepository.findByUserIdAndBookId(userId, bookId).orElseGet(UserBookProgressEntity::new);
             progress.setUser(em.getReference(BookLoreUserEntity.class, userId));
             progress.setBook(em.getReference(BookEntity.class, bookId));
-            progress.setReadStatus(ReadStatus.READ);
+            progress.setReadStatus(status);
             progress.setReadStatusModifiedTime(at);
-            em.persist(progress);
+            bookProgressRepository.save(progress);
         });
     }
 

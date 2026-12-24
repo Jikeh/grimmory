@@ -292,8 +292,7 @@ class MoonProgressService {
         private MoonSyncResult decide(MoonFile file, MoonPlace moon, GrimmoryPlace grimmory) {
             if (isSamePlace(grimmory, moon)) {
                 boolean givesCfi = exact && moon.place() != null && grimmory.cfi() == null;
-                boolean finishes = moon.percent() == 100 && !isSamePercent(grimmory.percent(), 100);
-                return givesCfi || finishes ? MoonSyncResult.APPLIED : MoonSyncResult.ALREADY_THERE;
+                return givesCfi || finishes(moon, grimmory) ? MoonSyncResult.APPLIED : MoonSyncResult.ALREADY_THERE;
             }
             if (state != null && !isLastPlace(moon.position()) && history.hasSeen(link.userId(), link.bookFileId(), placeOf(moon.position()), link.matchedAt())) {
                 return MoonSyncResult.STALE;
@@ -307,6 +306,16 @@ class MoonProgressService {
                 return MoonSyncResult.BACKWARDS;
             }
             return MoonSyncResult.APPLIED;
+        }
+
+        private static boolean finishes(MoonPlace moon, GrimmoryPlace grimmory) {
+            return moon.percent() == 100 && (!grimmory.exists() || !isSamePercent(grimmory.percent(), 100));
+        }
+
+        /** When the place was read. Moon+ writes it again without anyone reading on, and a place can only lack its CFI. */
+        private Instant readAt(MoonFile file, MoonPlace moon, GrimmoryPlace grimmory) {
+            boolean readOn = finishes(moon, grimmory) || !isLastPlace(moon.position()) && !isSamePlace(grimmory, moon);
+            return readOn || grimmory.readAt() == null ? file.modifiedAt() : grimmory.readAt();
         }
 
         private boolean isSamePlace(GrimmoryPlace grimmory, MoonPlace moon) {
@@ -376,7 +385,8 @@ class MoonProgressService {
                 if (result == null) {
                     return Optional.empty();
                 }
-                Commit commit = transactionTemplate.execute(_ -> commit(file, moon, grimmory, result));
+                Instant readAt = readAt(file, moon, grimmory);
+                Commit commit = transactionTemplate.execute(_ -> commit(file, moon, grimmory, result, readAt));
                 if (commit.done()) {
                     return commit.entry();
                 }
@@ -389,7 +399,7 @@ class MoonProgressService {
         private record Commit(boolean done, Optional<MoonSyncHistoryEntry> entry) {
         }
 
-        private Commit commit(MoonFile file, MoonPlace moon, GrimmoryPlace grimmory, MoonSyncResult result) {
+        private Commit commit(MoonFile file, MoonPlace moon, GrimmoryPlace grimmory, MoonSyncResult result, Instant readAt) {
             boolean linked = matchRepository.findById(link.matchId()).filter(match -> match.getMoonFileName().equals(link.moonFileName())).isPresent();
             if (!linked) {
                 return new Commit(true, Optional.empty());
@@ -401,7 +411,7 @@ class MoonProgressService {
             GrimmoryPlace incoming = new GrimmoryPlace(written == null ? null : written.cfi(), (float) moon.percent(), null);
             if (!dryRun) {
                 if (result == MoonSyncResult.APPLIED) {
-                    write(incoming, written == null ? null : written.href(), file.modifiedAt());
+                    write(incoming, written == null ? null : written.href(), readAt);
                 }
                 saveState(file, moon, result, result == MoonSyncResult.APPLIED ? incoming : grimmory);
             }

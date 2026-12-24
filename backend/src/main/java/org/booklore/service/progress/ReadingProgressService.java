@@ -296,7 +296,9 @@ public class ReadingProgressService {
         }
 
         if (percentage != null) {
-            boolean statusSetSince = progress.getReadStatusModifiedTime() != null && progress.getReadStatusModifiedTime().isAfter(fileReadAt);
+            // Resetting the progress clears the status and sets its time.
+            boolean statusSetSince = progress.getReadStatus() != null && progress.getReadStatusModifiedTime() != null
+                    && progress.getReadStatusModifiedTime().isAfter(fileReadAt);
             ReadStatus newStatus = statusSetSince ? progress.getReadStatus() : calculateReadStatus(percentage, progress.getReadStatus());
             progress.setReadStatus(newStatus);
             BookFileEntity primaryFile = book.getPrimaryBookFile();
