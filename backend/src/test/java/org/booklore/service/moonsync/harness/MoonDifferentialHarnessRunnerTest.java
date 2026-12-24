@@ -49,7 +49,7 @@ class MoonDifferentialHarnessRunnerTest {
             assertThat(r.differences()).extracting(JsonDiff.Difference::path).containsExactly("/offset");
         });
         assertThat(run.missing()).containsExactly("an-roundtrip", "epub-cfi", "epub-chapter-map", "epub-moon-render",
-                "epub-parser-parity", "epub-structure");
+                "epub-parser-parity", "epub-structure", "mobi-sections");
         assertThat(MoonDifferentialHarness.summary(run)).contains("po-roundtrip: 2 cases, 1 same, 0 exempt, 1 different")
                 .contains("an-roundtrip: missing reference output");
 
@@ -89,7 +89,7 @@ class MoonDifferentialHarnessRunnerTest {
         MoonDifferentialHarness.Run run = MoonDifferentialHarness.run(harness, MoonDifferentialHarness.COMPARISONS);
         assertThat(run.missing()).isEmpty();
         assertThat(run.skipped()).containsExactly("an-roundtrip", "epub-cfi", "epub-chapter-map", "epub-moon-render",
-                "epub-parser-parity", "epub-structure");
+                "epub-parser-parity", "epub-structure", "mobi-sections");
         assertThat(run.empty()).as("a reference with no cases").containsExactly("po-roundtrip");
     }
 
