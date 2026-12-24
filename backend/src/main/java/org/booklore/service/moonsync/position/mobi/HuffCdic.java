@@ -14,6 +14,8 @@ final class HuffCdic {
     private static final int MAX_DEPTH = 32;
     /** A record decompresses to 4 KB; a damaged or made-up dictionary can turn a few bytes into gigabytes. */
     private static final int MAX_TEXT = 1 << 20;
+    /** What a phrase takes besides its bytes. */
+    private static final int PHRASE_OVERHEAD = 64;
 
     private static final class Phrase {
         private byte[] bytes;
@@ -33,6 +35,7 @@ final class HuffCdic {
     private final long[] lowestOfLength = new long[33];
     private final long[] highestOfLength = new long[33];
     private final List<Phrase> phrases = new ArrayList<>();
+    private final MobiBudget budget = new MobiBudget("in its dictionary", 2L * MobiBudget.TEXT);
 
     HuffCdic(MobiRecords records, long first, long count) {
         byte[] tables = records.record(first);
@@ -67,6 +70,7 @@ final class HuffCdic {
         for (int i = 0; i < here; i++) {
             int at = start + MobiBytes.uint16(record, start + 2 * i);
             int length = MobiBytes.uint16(record, at);
+            budget.spend(PHRASE_OVERHEAD + (length & 0x7FFF));
             phrases.add(new Phrase(MobiBytes.slice(record, at + 2, at + 2 + (length & 0x7FFF)), (length & 0x8000) != 0));
         }
     }
@@ -117,6 +121,7 @@ final class HuffCdic {
         if (!phrase.decompressed) {
             phrase.bytes = decompress(phrase.bytes, depth + 1);
             phrase.decompressed = true;
+            budget.spend(phrase.bytes.length);
         }
         return phrase.bytes;
     }

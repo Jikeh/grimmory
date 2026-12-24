@@ -115,6 +115,8 @@ MOBI6 = """<html><head><guide><reference type="cover" title="Cover" filepos={cov
 <ul><li>one<li>two<ul><li>three</ul></ul><font size=+1>Unclosed <i>elements\
 <mbp:pagebreak /><MBP:PAGEBREAK><html><head><meta http-equiv="Content-Type" content="text/html; charset=windows-1252"></head>\
 <body><p>A section that says it is in Windows-1252 \x96 a dash.</p>\
+<mbp:pagebreak/>[[declared]]<html><head><meta http-equiv="Content-Type" content="text/html; charset=windows-1252"></head>\
+<body><p>The same \x96 with <a filepos={declared}>a link to its start</a>, which puts what it says into the body.</p>\
 <mbp:pagebreak/>[[two]]<h2>Two</h2>\
 <div height="1em"></div><p width="0pt">The second section before this one is empty.<mbp:nu>Unknown</mbp:nu></p>\
 <xmp><b>raw & text</b></xmp><textarea>\n\nx</textarea><p>{filler}</p><center>Last[[end]]</center></body></html>"""
@@ -178,8 +180,8 @@ def index(tags: list[tuple[int, int, int]], entries: list[tuple[str, int, bytes]
     return [main, indx(192 + len(body), len(entries), body + b"IDXT" + places)] + ([labels] if labels else [])
 
 
-def page(title: str, body: str, doctype: str = "<!DOCTYPE html>") -> str:
-    return (f'<?xml version="1.0" encoding="UTF-8"?>{doctype}<html xmlns="http://www.w3.org/1999/xhtml"><head>'
+def page(title: str, body: str, encoding: str = "UTF-8") -> str:
+    return (f'<?xml version="1.0" encoding="{encoding}"?><!DOCTYPE html><html xmlns="http://www.w3.org/1999/xhtml"><head>'
             f"<title>{title}</title>"
             '<link href="kindle:flow:0001?mime=text/css" rel="stylesheet" type="text/css"/></head>'
             f'<body aid="0">{body}</body></html>')
@@ -197,6 +199,8 @@ FILES: list[tuple[str, list[bytes]]] = [
     (page("Fragments", "<div>{}</div><p>After them.</p>"), [
         "<p id=\"a\">The first – with “more” bytes than characters.</p><section>{}</section>".encode(),
         b"<p>The second is inside the first.</p>{}", b"<p>The third.</p>"]),
+    (page("Says it is in Windows-1252", "{}", "windows-1252"), ["<p>It is in UTF-8 – as all files.</p>".encode()]),
+    (page("Damaged drawing", "{}"), [b'<p>Before <img src="kindle:flow:0004?mime=image/svg+xml"/> after</p>']),
     (page("Without fragments", ""), []),
     (page("Not well-formed", "{}"), [
         b'<p>A line<br>and a &nbsp; name XML doesn\'t know.<p>Damaged: \xed\xa0\x80 \xe2\x82 \xc0\xaf \xf5 \xe2\x82</p>'
@@ -210,6 +214,8 @@ FLOWS = [
     b'<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 9 9">'
     b'<title>Cover</title><image width="9" height="9" xlink:href="kindle:embed:0001?mime=image/png"/><text>Drawn text</text></svg>',
     b'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 9 9"><text>Never shown as text</text><path d="M0 0"/></svg>',
+    b'<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink"><text>Drawn</text>'
+    b'<image xlink:href="kindle:embed:0001?mime=image/png"/><broken></svg>',
 ]
 
 

@@ -16,9 +16,12 @@ final class MobiTextRecords {
             case 17480 -> new HuffCdic(records, header.huffmanRecord(), header.huffmanRecords())::decompress;
             default -> throw new MobiContentException("unknown compression " + header.compression());
         };
+        MobiBudget budget = new MobiBudget("text", MobiBudget.TEXT);
         ByteArrayOutputStream text = new ByteArrayOutputStream();
         for (int i = 1; i <= header.textRecords(); i++) {
-            text.writeBytes(decompress.apply(withoutTrailingEntries(records.record(i), header.trailingFlags())));
+            byte[] decompressed = decompress.apply(withoutTrailingEntries(records.record(i), header.trailingFlags()));
+            budget.spend(decompressed.length);
+            text.writeBytes(decompressed);
         }
         return text.toByteArray();
     }

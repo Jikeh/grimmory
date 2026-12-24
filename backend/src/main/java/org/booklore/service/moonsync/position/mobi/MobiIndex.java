@@ -30,6 +30,9 @@ final class MobiIndex {
     private record Present(Tag tag, int count, int bytes) {
     }
 
+    /** A book with 325 files has 10,000 numbers in its two indexes. */
+    private static final int MAX_NUMBERS = 4_000_000;
+
     private MobiIndex() {
     }
 
@@ -45,6 +48,7 @@ final class MobiIndex {
             tags.add(new Tag(MobiBytes.uint8(header, at), MobiBytes.uint8(header, at + 1), MobiBytes.uint8(header, at + 2),
                     (MobiBytes.uint8(header, at + 3) & 1) != 0));
         }
+        MobiBudget budget = new MobiBudget("in an index", MAX_NUMBERS);
         List<Entry> entries = new ArrayList<>();
         long recordCount = MobiBytes.uint32(header, 24);
         for (long i = 1; i <= recordCount; i++) {
@@ -52,7 +56,7 @@ final class MobiIndex {
             int offsets = MobiBytes.size(record, 20) + 4;
             long entryCount = MobiBytes.uint32(record, 24);
             for (int j = 0; j < entryCount; j++) {
-                entries.add(entry(record, MobiBytes.uint16(record, offsets + 2 * j), controlBytes, tags));
+                entries.add(entry(record, MobiBytes.uint16(record, offsets + 2 * j), controlBytes, tags, budget));
             }
         }
         return entries;
@@ -65,10 +69,11 @@ final class MobiIndex {
         return record;
     }
 
-    private static Entry entry(byte[] record, int start, int controlBytes, List<Tag> tags) {
+    private static Entry entry(byte[] record, int start, int controlBytes, List<Tag> tags, MobiBudget budget) {
+        budget.spend(1 + tags.size());
         int nameEnd = start + 1 + MobiBytes.uint8(record, start);
         String name = MobiTextDecoder.UTF_8.decode(MobiBytes.slice(record, start + 1, nameEnd));
-        Numbers numbers = new Numbers(record, nameEnd + controlBytes);
+        Numbers numbers = new Numbers(record, nameEnd + controlBytes, budget);
         List<Present> present = new ArrayList<>();
         int controlByte = nameEnd;
         for (Tag tag : tags) {
@@ -99,14 +104,17 @@ final class MobiIndex {
     private static final class Numbers {
 
         private final byte[] record;
+        private final MobiBudget budget;
         private int at;
 
-        private Numbers(byte[] record, int at) {
+        private Numbers(byte[] record, int at, MobiBudget budget) {
             this.record = record;
             this.at = at;
+            this.budget = budget;
         }
 
         private int next() {
+            budget.spend(1);
             int value = 0;
             for (int length = 1; length <= 4; length++) {
                 int part = MobiBytes.uint8(record, at++);

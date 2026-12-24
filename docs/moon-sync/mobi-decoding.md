@@ -13,7 +13,7 @@ The decoder is `org.booklore.service.moonsync.position.mobi`: `MobiBook.read(pat
 | Against | Books | Result |
 |---|---|---|
 | foliate's own output in Node: decoded text, size, media type and tree of every section (harness, `mobi-sections`) | the 3 committed books, and 53 local ones | no difference |
-| the reader's own CFIs in Chromium: every text of every section (`MobiReaderCaptureTest`) | the same | no difference |
+| the reader's own CFIs in Chromium: every text of every section that is exact (`MobiReaderCaptureTest`) | the same | no difference; all sections of real books are exact |
 | the text libmobi, Moon+'s MOBI library, makes of the book | the 53 local ones | the same text; in KF8 books, blanks between elements can differ |
 | Moon+ on the phone: every probe of `alice-azw.json` and `alice-mobi.json` | both Alices | every probe at exactly its captured offset |
 
@@ -39,23 +39,35 @@ differ, often by the whole chapter list: in 6 of 8 others, libmobi finds only a 
   same files as an EPUB, to compare the port with.
 - **From one side to the other.** In a KF8 book, libmobi's file *i* is the reader's *i*-th section that isn't skipped. In a
   MOBI6 book, libmobi has one file, whose text is that of all sections one after the other.
+- **Moon+'s EPUB loader does three things only for MOBI books** (10.8, `Epub.java`, `isMobi`) [decompiled]: it takes
+  `<mbp:pagebreak/>` out of the text, it allows files of 3 MB instead of 1 MB before it stops reading all chapters at once,
+  and it doesn't add a file between two chapters again when it has been used.
+- **To find out: chapter 0.** On the phone, Alice AZW opened on its cover, at offset 1. libmobi's first file has no picture; it
+  starts with a line break, so offset 1 is also its first word. If Moon+ adds the cover itself, offsets in chapter 0 count it.
 - **Chapters** come from the book's compiled NCX (`INDX` records), which the decoder doesn't read yet: `MobiIndex` reads such
   records, but without their labels.
 
 ## Known gaps
 
-None of the 53 books has any of these. For the first three, `MobiBook.isExact(section)` says so, and a position in such a
+None of the 53 books has any of these. For the first four, `MobiBook.isExact(section)` says so, and a position in such a
 section should count as unresolvable.
 
 - **A KF8 file that isn't well-formed XML.** Once the reader has opened one, it takes everything it opens later as HTML
   as well, so the tree of the other sections depends on what was opened before.
-- **A section that says it is in another encoding than UTF-8.** The reader passes it on in UTF-8, and the browser reads
-  it in the encoding it names.
+- **A section that says it is in another encoding than UTF-8**, in its XML declaration or in a `<meta>`, and isn't all
+  ASCII. The reader passes it on in UTF-8, and the browser reads it in the encoding it names. EPUB files have the same
+  problem, and `ReaderText.exact` now says so for them as well.
 - **A character reference (`&…;`) that a browser doesn't know in XHTML.** As in EPUBs.
+- **A drawing (SVG) that isn't well-formed.** The browser shows a part of it and an error message.
+- **A section the reader can't open**, because it refers to a picture or another part that the file doesn't have. Java decodes
+  it, but there is no place in it to go to.
 - **`<noscript>` in a section read as HTML.** The reader's frame allows scripts, so its browser takes the content as
   text, and Java takes it as elements. This also goes for EPUB files read as HTML (ticket 06); no book has been seen with one.
   `isExact` doesn't notice it.
-- **Books with DRM** are refused (`MobiContentException`). Grimmory's reader can't show them either.
+- **Books with DRM** are refused (`MobiContentException`). Grimmory's reader doesn't notice the encryption and shows
+  gibberish.
+- **Books made to exhaust memory or time** are refused too: more than 32 MB of text, or more index entries, dictionary or
+  sections than any real book has (`MobiBudget`), or records that overlap.
 - **Huffman compression and Windows-1252** are only covered by a synthetic book (`edge-cases-mobi6.mobi`): no real one
   was at hand.
 - **A joint file whose KF8 half is damaged.** Grimmory's reader falls back to the MOBI6 half; what Moon+ does then is unknown.

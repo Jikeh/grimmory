@@ -1,7 +1,6 @@
 package org.booklore.service.moonsync.position.mobi;
 
 import org.booklore.service.moonsync.position.epub.ReaderText;
-import org.jsoup.nodes.Document;
 import org.jspecify.annotations.Nullable;
 
 import java.io.IOException;
@@ -24,10 +23,12 @@ public final class MobiBook {
 
     private final Format format;
     private final List<MobiSection> sections;
+    private final boolean allXml;
 
     private MobiBook(Format format, List<MobiSection> sections) {
         this.format = format;
         this.sections = List.copyOf(sections);
+        this.allXml = sections.stream().allMatch(MobiSection::xml);
     }
 
     /** @throws MobiContentException when the book can't be decoded */
@@ -59,6 +60,10 @@ public final class MobiBook {
     }
 
     private static MobiBook of(MobiRecords records, MobiHeader header) {
+        // Grimmory's reader doesn't look, and shows the encrypted text as it is.
+        if (header.isProtected()) {
+            throw new MobiContentException("the book is protected");
+        }
         if (header.isKf8() && !header.hasExth()) {
             throw new MobiContentException("a KF8 book without EXTH header, which Grimmory's reader can't open");
         }
@@ -82,22 +87,23 @@ public final class MobiBook {
      *   <li>in a book with a KF8 file that isn't well-formed: once the reader has opened that one, it takes all it opens
      *       later as HTML too, and nobody knows what it opened before. Only sections that are the same in both ways are
      *       exact;</li>
-     *   <li>in an HTML section that says it is in another encoding than UTF-8. The reader hands it to the browser in UTF-8,
-     *       and the browser believes the section;</li>
-     *   <li>where XHTML has a name for a character that the browser doesn't know ({@link ReaderText#exact}).</li>
+     *   <li>where the browser has other text than what is written ({@link ReaderText#exact}): a section that says it is in
+     *       another encoding than UTF-8, or an XHTML name for a character that the browser doesn't know;</li>
+     *   <li>with a drawing (SVG) that isn't well-formed, of which the browser shows a part and an error message.</li>
      * </ul>
      * None of the real books the decoder was compared on has such a section ({@code docs/moon-sync/mobi-decoding.md}).
      */
     public boolean isExact(MobiSection section) {
         if (!section.xml()) {
-            return !ReaderTree.saysOtherEncoding(section.tree(true));
+            return isExactAsHtml(section);
         }
-        return ReaderText.of(section.html(), ReaderTree.XHTML).exact()
-                && (sections.stream().allMatch(MobiSection::xml) || sameEitherWay(section));
+        return ReaderText.of(section.html(), ReaderText.XHTML).exact()
+                && section.drawings().values().stream().allMatch(ReaderText::isXml)
+                && (allXml || isExactAsHtml(section)
+                && ReaderTree.places(section.tree(true)).equals(ReaderTree.places(section.tree(false))));
     }
 
-    private static boolean sameEitherWay(MobiSection section) {
-        Document asHtml = section.tree(true);
-        return !ReaderTree.saysOtherEncoding(asHtml) && ReaderTree.places(asHtml).equals(ReaderTree.places(section.tree(false)));
+    private static boolean isExactAsHtml(MobiSection section) {
+        return ReaderText.of(section.html(), null).exact();
     }
 }

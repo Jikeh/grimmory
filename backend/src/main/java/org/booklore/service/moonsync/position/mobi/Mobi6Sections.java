@@ -8,9 +8,11 @@ import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Comparator;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.OptionalLong;
-import java.util.regex.MatchResult;
+import java.util.Set;
+import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
@@ -27,11 +29,16 @@ final class Mobi6Sections {
     /** What {@code \s} is in JavaScript, of which only the first line can be in bytes taken for characters. */
     private static final String SPACE = "[\\t\\n\\x0B\\f\\r \\u00A0"
             + "\\u1680\\u2000-\\u200A\\u2028\\u2029\\u202F\\u205F\\u3000\\uFEFF]";
-    private static final Pattern PAGE_BREAK = Pattern.compile("<" + SPACE + "*(?:mbp:)?pagebreak[^>]*>", Pattern.CASE_INSENSITIVE);
-    private static final Pattern LINK = Pattern.compile("<[^<>]+filepos=['\"]?([0-9]+)[^<>]*>", Pattern.CASE_INSENSITIVE);
+    // The reader looks for "<\s*(?:mbp:)?pagebreak[^>]*>" and "<[^<>]+filepos=['\"]?(\d+)[^<>]*>". Where a text has many starts
+    // of these and no end, that takes time squared, so here the ends are looked for apart from the patterns.
+    private static final Pattern PAGE_BREAK = Pattern.compile("<" + SPACE + "*(?:mbp:)?pagebreak", Pattern.CASE_INSENSITIVE);
+    private static final Pattern LINK_TARGET = Pattern.compile("filepos=['\"]?([0-9]++)", Pattern.CASE_INSENSITIVE);
 
     /** A link's target: as written, which is its anchor's id, and the place it means. */
     private record Target(String filepos, long place) {
+    }
+
+    private record Range(int start, int end) {
     }
 
     private final byte[] text;
@@ -48,13 +55,54 @@ final class Mobi6Sections {
     static List<MobiSection> of(byte[] text, MobiTextDecoder decoder) {
         String bytes = new String(text, StandardCharsets.ISO_8859_1); // one character per byte
         List<Integer> starts = new ArrayList<>(List.of(0));
-        PAGE_BREAK.matcher(bytes).results().map(MatchResult::start).forEach(starts::add);
+        pageBreaks(bytes).forEach(pageBreak -> starts.add(pageBreak.start()));
         starts.add(text.length);
         return new Mobi6Sections(text, decoder, starts.stream().mapToInt(Integer::intValue).toArray()).all(targets(bytes));
     }
 
+    private static List<Range> pageBreaks(String text) {
+        List<Range> found = new ArrayList<>();
+        Matcher matcher = PAGE_BREAK.matcher(text);
+        for (int from = 0; matcher.find(from); from = found.getLast().end()) {
+            int last = text.indexOf('>', matcher.end());
+            if (last < 0) {
+                break;
+            }
+            found.add(new Range(matcher.start(), last + 1));
+        }
+        return found;
+    }
+
+    /** What the links in the text point to, as written. In a tag that has two, the last one counts. */
+    private static Set<String> links(String text) {
+        Set<String> links = new LinkedHashSet<>();
+        Matcher target = LINK_TARGET.matcher(text);
+        int next;
+        int end = 0;
+        for (int tag = text.indexOf('<'); tag >= 0; tag = next) {
+            next = text.indexOf('<', tag + 1);
+            end = end > tag ? end : text.indexOf('>', tag + 1);
+            if (end < 0) {
+                break;
+            }
+            if (next >= 0 && next < end) {
+                continue;
+            }
+            String last = null;
+            // At least one character comes before it.
+            target.region(Math.min(tag + 2, end), end);
+            while (target.find()) {
+                last = target.group(1);
+            }
+            if (last != null) {
+                links.add(last);
+            }
+        }
+        return links;
+    }
+
     private static List<Target> targets(String bytes) {
-        return LINK.matcher(bytes).results().map(link -> link.group(1)).distinct()
+        return links(bytes).stream()
                 .flatMap(filepos -> place(filepos).stream().mapToObj(place -> new Target(filepos, place)))
                 .sorted(Comparator.comparingLong(Target::place)).toList();
     }
@@ -63,12 +111,14 @@ final class Mobi6Sections {
         String first = html(0, List.of());
         int contents = contents(first);
         List<MobiSection> sections = new ArrayList<>();
+        int target = 0;
         for (int i = 0; i < starts.length - 1; i++) {
-            int start = starts[i];
-            int end = starts[i + 1];
-            String html = i == 0 ? first : html(i, i == contents ? List.of()
-                    : targets.stream().filter(target -> target.place() >= start && target.place() < end).toList());
-            sections.add(MobiSection.html(i, html, end - start));
+            int from = target;
+            while (target < targets.size() && targets.get(target).place() < starts[i + 1]) {
+                target++;
+            }
+            String html = i == 0 ? first : html(i, i == contents ? List.of() : targets.subList(from, target));
+            sections.add(MobiSection.html(i, html, starts[i + 1] - starts[i]));
         }
         return sections;
     }
@@ -83,7 +133,14 @@ final class Mobi6Sections {
             from = place;
         }
         bytes.write(text, from, starts[section + 1] - from);
-        return PAGE_BREAK.matcher(decoder.decode(bytes.toByteArray())).replaceAll("");
+        String html = decoder.decode(bytes.toByteArray());
+        StringBuilder kept = new StringBuilder(html.length());
+        int at = 0;
+        for (Range pageBreak : pageBreaks(html)) {
+            kept.append(html, at, pageBreak.start());
+            at = pageBreak.end();
+        }
+        return kept.append(html, at, html.length()).toString();
     }
 
     /** The section the guide in the first one says the table of contents is in; {@code -1} when it names none. */

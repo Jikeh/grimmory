@@ -5,6 +5,7 @@ import org.jspecify.annotations.Nullable;
 /**
  * What record 0 of a book, or of the KF8 half of a joint file, says about how to decode the text.
  *
+ * @param isProtected   whether the text is encrypted
  * @param compression   1 none, 2 PalmDOC, 17480 Huffman
  * @param textRecords   how many records of text follow
  * @param encoding      the text's code page
@@ -15,8 +16,8 @@ import org.jspecify.annotations.Nullable;
  * @param hasExth       whether there are extended headers
  * @param kf8           what only a KF8 header has, else {@code null}
  */
-record MobiHeader(int compression, int textRecords, long encoding, long version, long huffmanRecord, long huffmanRecords,
-                  long trailingFlags, @Nullable Integer kf8Record, boolean hasExth, @Nullable Kf8 kf8) {
+record MobiHeader(boolean isProtected, int compression, int textRecords, long encoding, long version, long huffmanRecord,
+                  long huffmanRecords, long trailingFlags, @Nullable Integer kf8Record, boolean hasExth, @Nullable Kf8 kf8) {
 
     private static final int KF8_VERSION = 8;
     private static final int EXTH_FLAG = 0x40;
@@ -31,13 +32,10 @@ record MobiHeader(int compression, int textRecords, long encoding, long version,
         if (!MobiBytes.hasMagic(record, 16, "MOBI")) {
             throw new MobiContentException("no MOBI header");
         }
-        // Grimmory's reader doesn't look, and shows the encrypted text as it is.
-        if (MobiBytes.uint16(record, 12) != 0) {
-            throw new MobiContentException("the book is protected");
-        }
         long version = MobiBytes.uint32(record, 36);
         boolean hasExth = (MobiBytes.uint32(record, 128) & EXTH_FLAG) != 0;
-        return new MobiHeader(MobiBytes.uint16(record, 0), MobiBytes.uint16(record, 8), MobiBytes.uint32(record, 28), version,
+        return new MobiHeader(MobiBytes.uint16(record, 12) != 0,
+                MobiBytes.uint16(record, 0), MobiBytes.uint16(record, 8), MobiBytes.uint32(record, 28), version,
                 MobiBytes.uint32(record, 112), MobiBytes.uint32(record, 116), MobiBytes.uint32(record, 240),
                 hasExth ? kf8Record(record, 16 + MobiBytes.size(record, 20)) : null, hasExth,
                 version < KF8_VERSION ? null

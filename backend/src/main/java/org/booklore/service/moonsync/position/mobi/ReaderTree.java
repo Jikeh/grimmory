@@ -17,10 +17,8 @@ import org.jsoup.select.NodeTraversor;
 import org.jsoup.select.NodeVisitor;
 
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
-import java.util.regex.Pattern;
 
 /**
  * The tree a section of a MOBI book has in Grimmory's reader. The reader parses the section, writes the result out again as
@@ -29,31 +27,21 @@ import java.util.regex.Pattern;
  */
 final class ReaderTree {
 
-    static final String XHTML = "application/xhtml+xml";
     /** Elements without content, which have no end tag. */
     private static final Set<String> VOID = Set.of("area", "base", "basefont", "bgsound", "br", "col", "embed", "frame", "hr",
             "img", "input", "keygen", "link", "meta", "param", "source", "track", "wbr");
-
-    private static final Pattern ENCODING = Pattern.compile("charset\\s*=\\s*[\"']?([^\\s;\"']+)", Pattern.CASE_INSENSITIVE);
 
     private ReaderTree() {
     }
 
     static Document of(String html, boolean asHtml, Map<String, String> drawings) {
-        Document document = asHtml ? MoonHtml.parse(html) : ReaderText.of(html, XHTML).text().document();
+        Document document = asHtml ? MoonHtml.parse(html) : ReaderText.of(html, ReaderText.XHTML).text().document();
         drawings.forEach((address, drawing) -> insert(document, address, drawing));
         if (asHtml) {
             return MoonHtml.parse(written(document));
         }
         // XML comes out as it was, except where a moved drawing leaves two pieces of text side by side.
-        return drawings.isEmpty() ? document : ReaderText.of(written(document), XHTML).text().document();
-    }
-
-    /** Whether a {@code <meta>} names an encoding that isn't UTF-8. */
-    static boolean saysOtherEncoding(Document document) {
-        return document.head().getElementsByTag("meta").stream()
-                .map(meta -> meta.hasAttr("charset") ? "charset=" + meta.attr("charset") : meta.attr("content"))
-                .map(ENCODING::matcher).anyMatch(encoding -> encoding.find() && !encoding.group(1).toLowerCase(Locale.ROOT).matches("utf-?8"));
+        return drawings.isEmpty() ? document : ReaderText.of(written(document), ReaderText.XHTML).text().document();
     }
 
     /** All text there is to see, each with the CFI of its start. */
@@ -72,7 +60,7 @@ final class ReaderTree {
         if (!ReaderText.isXml(drawing)) {
             return;
         }
-        Element svg = ReaderText.of(drawing, XHTML).text().document().firstElementChild();
+        Element svg = ReaderText.of(drawing, ReaderText.XHTML).text().document().firstElementChild();
         boolean hasPicture = svg != null && svg.stream().anyMatch(element -> element.tag().localName().equals("image")
                 && Parser.NamespaceSvg.equals(element.tag().namespace()));
         if (hasPicture) {

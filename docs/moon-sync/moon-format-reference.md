@@ -11,6 +11,7 @@ Every fact carries its source:
   (`backend/src/test/resources/moonsync/device/<book>.json`, capture id in brackets).
 - **[decompiled]**: read in the decompiled Moon+ 10.8 source (kept outside the repo); class and method named. 11.0 was
   compared with it on 2026-12-23; its classes are renamed (`tools/moon-device/DECOMPILE.md` has both names).
+- **[disassembled]**: read in the machine code of one of Moon+'s native libraries.
 - **[readsync]**: from readsync's notes (`docs/connectors/moon*.md` in the readsync repo), not re-checked here.
 - **[reader]**: seen in Grimmory's own EPUB reader, run in Chromium (`tools/reader-cfi/`).
 - **[unknown]**: not settled; says what is missing.
@@ -513,8 +514,8 @@ record 66, EXTH 121), from Project Gutenberg #19033. [file headers; fixtures `al
   with KF8 preferred. [disassembled: `libmloader.so`, the same file in 10.6 and 11.0] The fixture can't confirm it: in
   Alice AZW both halves give the same text in every chapter.
 - **Moon+ reads what libmobi writes**: HTML files (KF8: one for each file of the book; MOBI6: a single one) and an NCX.
-  The rules for EPUBs applied to them give every captured offset exactly. [device: `alice-azw`, `alice-mobi`;
-  `MoonLibmobiDeviceTest`] More on decoding, and what is still open: [mobi-decoding.md](mobi-decoding.md).
+  The rules for EPUBs applied to them put every probe at exactly its captured offset. [device: `alice-azw`
+  (`MoonLibmobiDeviceTest`), `alice-mobi` (checked by hand)] More on decoding, and what is still open: [mobi-decoding.md](mobi-decoding.md).
 
 ## PDF
 

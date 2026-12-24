@@ -30,11 +30,12 @@ class MobiSectionsComparisonTest {
     void sectionsHaveTheirTextAndTheReadersTree() {
         JsonNode out = run("edge-cases-kf8.azw3");
         assertThat(out.get("format").asString()).isEqualTo("KF8");
-        assertThat(out.get("sections")).hasSize(5);
-        assertThat(out.get("sections").get(2).isNull()).as("a file without content").isTrue();
+        assertThat(out.get("sections")).hasSize(7);
+        assertThat(out.get("sections").get(4).isNull()).as("a file without content").isTrue();
         // The last file is well-formed, but the reader has met one before it that isn't.
         assertThat(out.get("sections").valueStream().filter(s -> !s.isNull()).map(s -> s.get("type").asString()))
-                .containsExactly("application/xhtml+xml", "application/xhtml+xml", "text/html", "text/html");
+                .containsExactly("application/xhtml+xml", "application/xhtml+xml", "application/xhtml+xml", "application/xhtml+xml",
+                        "text/html", "text/html");
         JsonNode second = out.get("sections").get(1);
         assertThat(second.get("size").asInt()).as("bytes").isEqualTo(408);
         assertThat(second.get("html").get("length").asInt()).as("characters").isEqualTo(402);

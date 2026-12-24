@@ -3,6 +3,7 @@ package org.booklore.service.moonsync.position.epub;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 import java.nio.file.Path;
@@ -206,5 +207,33 @@ class ReaderTextTest {
             " <?xml version=\"1.0\"?><html xmlns=\"x\"/>"})
     void whatABrowserGivesUpOn(String html) {
         assertThat(WellFormedXhtml.read(html)).isEqualTo(WellFormedXhtml.Reading.HTML);
+    }
+
+    /** What Chromium showed in the reader for each: the browser believes what the file says, although it gets UTF-8. */
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', value = {
+            // XML: the declaration counts, a <meta> doesn't.
+            "false | <?xml version=\"1.0\" encoding=\"windows-1252\"?>  |                                 | One \u2013 two",
+            "false | <?xml version='1.0' encoding='us-ascii'?>          |                                 | One \u2013 two",
+            "true  | <?xml version=\"1.0\" encoding=\"iso-8859-1\"?>    |                                 | One - two",
+            "false | <?xml version=\"1.0\" encoding=\"iso-8859-1\"?>    |                                 | One &#8211; two",
+            "true  | <?xml version=\"1.0\" encoding=\"utf8\"?>          |                                 | One \u2013 two",
+            "true  | <?xml version=\"1.0\" encoding=\"UTF-8\"?>         | <meta charset=\"windows-1252\"/> | One \u2013 two",
+            // HTML, as the <br> isn't closed: the other way round.
+            "true  | <?xml version=\"1.0\" encoding=\"windows-1252\"?>  |                                 | One \u2013 two<br>",
+            "false |                                                  | <meta charset=\"windows-1252\"/> | One \u2013 two<br>",
+            "false |                                                  | <meta http-equiv=\"Content-Type\" content=\"text/html; charset=ISO-8859-1\"/> | One \u2013 two<br>",
+            "true  |                                                  | <meta http-equiv=\"Content-Type\" content=\"text/html; charset=utf-16\"/> | One \u2013 two<br>",
+            "false |                                                  |                                 | One \u2013 two<br><meta charset=\"koi8-r\"/>"})
+    void aFileThatSaysItIsInAnotherEncodingIsNotExact(boolean exact, String declaration, String meta, String text) {
+        String html = (declaration == null ? "" : declaration)
+                + page("<p>" + text + "</p>").replace("<title/>", "<title>t</title>" + (meta == null ? "" : meta));
+        assertThat(ReaderText.of(html, XHTML).exact()).isEqualTo(exact);
+    }
+
+    @Test
+    void aByteOrderMarkDoesNotMakeAFileHtml() {
+        assertThat(ReaderText.isXml("\uFEFF" + titled("<p>one</p>"))).isTrue();
+        assertThat(ReaderText.of("\uFEFF" + titled("<p>one</p>"), XHTML).xml()).isTrue();
     }
 }

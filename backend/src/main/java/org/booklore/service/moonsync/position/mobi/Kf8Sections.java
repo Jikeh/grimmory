@@ -19,12 +19,18 @@ final class Kf8Sections {
     private static final int PLACE = 6;
     private static final Pattern DRAWING = Pattern.compile("kindle:flow:(\\w+)\\?mime=image/svg\\+xml(?![-+.\\w])");
 
+    /** Of bytes that make room for a fragment, which in real books are the few after the place it goes to. */
+    private static final long MAX_MOVED = 1L << 32;
+
     private record Range(int start, int end) {
     }
 
     private final byte[] text;
     private final MobiTextDecoder decoder;
     private final List<Range> flows;
+    private final Map<Integer, String> decodedFlows = new HashMap<>();
+    private final MobiBudget decoded = new MobiBudget("text in its files", 2L * MobiBudget.TEXT);
+    private final MobiBudget moved = new MobiBudget("in pieces", MAX_MOVED);
 
     private Kf8Sections(byte[] text, MobiTextDecoder decoder, List<Range> flows) {
         this.text = text;
@@ -41,7 +47,8 @@ final class Kf8Sections {
         return sections.all(MobiIndex.read(records, header.skeletons()), MobiIndex.read(records, header.fragments()));
     }
 
-    /** Where the parts of the text are: first all files, then each flow. The reader manages without. */
+    /** Where the parts of the text are: first all files, then each flow. The reader only needs it for a file that refers to a
+     * flow, and fails to open that one without it. */
     private static List<Range> flows(MobiRecords records, long record) {
         try {
             byte[] fdst = records.record(record);
@@ -76,18 +83,26 @@ final class Kf8Sections {
         }
         int start = skeleton.value(PLACE, 0);
         int skeletonLength = skeleton.value(PLACE, 1);
-        int length = skeletonLength + fragments.stream().mapToInt(fragment -> fragment.value(PLACE, 1)).sum();
-        if (start + length > text.length) {
+        long all = skeletonLength + fragments.stream().mapToLong(fragment -> fragment.value(PLACE, 1)).sum();
+        if (start + all > text.length) {
             throw new MobiContentException("section " + index + " ends after the text");
         }
-        byte[] raw = MobiBytes.slice(text, start, start + length);
-        byte[] file = MobiBytes.slice(raw, 0, skeletonLength);
+        int size = (int) all;
+        decoded.spend(size);
+        byte[] raw = MobiBytes.slice(text, start, start + size);
+        byte[] file = Arrays.copyOf(raw, size);
+        int length = skeletonLength;
         for (MobiIndex.Entry fragment : fragments) {
-            int from = skeletonLength + fragment.value(PLACE, 0);
-            file = inserted(file, insertPosition(fragment) - start, MobiBytes.slice(raw, from, from + fragment.value(PLACE, 1)));
+            int from = Math.min(size, skeletonLength + fragment.value(PLACE, 0));
+            int count = Math.min(size - from, fragment.value(PLACE, 1));
+            int at = Math.clamp((long) insertPosition(fragment) - start, 0, length);
+            moved.spend(length - at);
+            System.arraycopy(file, at, file, at + count, length - at);
+            System.arraycopy(raw, from, file, at, count);
+            length += count;
         }
-        String html = decoder.decode(file);
-        return MobiSection.xhtml(index, html, length, drawings(html));
+        String html = decoder.decode(Arrays.copyOf(file, length));
+        return MobiSection.xhtml(index, html, size, drawings(html));
     }
 
     /** A fragment's name is the place in the text it goes to, counted with the fragments before it. */
@@ -97,14 +112,6 @@ final class Kf8Sections {
         } catch (NumberFormatException e) {
             throw new MobiContentException("a fragment's name isn't a place: " + fragment.name());
         }
-    }
-
-    private static byte[] inserted(byte[] file, int at, byte[] fragment) {
-        int place = Math.clamp(at, 0, file.length);
-        byte[] result = Arrays.copyOf(file, file.length + fragment.length);
-        System.arraycopy(fragment, 0, result, place, fragment.length);
-        System.arraycopy(file, place, result, place + fragment.length, file.length - place);
-        return result;
     }
 
     /** The drawings a file refers to, by the address it has for them. */
@@ -119,10 +126,16 @@ final class Kf8Sections {
                 continue;
             }
             if (flow < flows.size()) {
-                Range range = flows.get((int) flow);
-                drawings.put(reference.group(), decoder.decode(MobiBytes.slice(text, range.start(), range.end())));
+                drawings.put(reference.group(), decodedFlows.computeIfAbsent((int) flow, this::flow));
             }
         }
         return drawings;
+    }
+
+    private String flow(int number) {
+        Range range = flows.get(number);
+        byte[] flow = MobiBytes.slice(text, range.start(), range.end());
+        decoded.spend(flow.length);
+        return decoder.decode(flow);
     }
 }

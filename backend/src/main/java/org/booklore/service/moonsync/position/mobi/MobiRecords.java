@@ -12,6 +12,8 @@ import java.io.RandomAccessFile;
 record MobiRecords(RandomAccessFile file, long[] starts, int first) {
 
     private static final int HEADER_LENGTH = 78;
+    /** Records of text have a few KB, the others that are read here 64 KB at most. */
+    private static final int MAX_RECORD = 16 << 20;
 
     /** @throws MobiContentException when it isn't a MOBI book */
     static MobiRecords of(RandomAccessFile file) throws IOException {
@@ -24,6 +26,10 @@ record MobiRecords(RandomAccessFile file, long[] starts, int first) {
         long[] starts = new long[count + 1];
         for (int i = 0; i < count; i++) {
             starts[i] = MobiBytes.uint32(list, 8 * i);
+            // No two records share bytes, so that together they are never larger than the file.
+            if (i > 0 && starts[i] < starts[i - 1]) {
+                throw new MobiContentException("record " + i + " starts before the one before it");
+            }
         }
         starts[count] = file.length();
         return new MobiRecords(file, starts, 0);
@@ -48,7 +54,10 @@ record MobiRecords(RandomAccessFile file, long[] starts, int first) {
     /** What the file has of {@code [from, to)}. */
     private static byte[] read(RandomAccessFile file, long from, long to) throws IOException {
         long end = Math.min(to, file.length());
-        byte[] bytes = new byte[Math.toIntExact(Math.max(0, end - from))];
+        if (end - from > MAX_RECORD) {
+            throw new MobiContentException("a record of " + (end - from) + " bytes");
+        }
+        byte[] bytes = new byte[(int) Math.max(0, end - from)];
         if (bytes.length > 0) {
             file.seek(from);
             file.readFully(bytes);

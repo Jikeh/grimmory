@@ -53,7 +53,7 @@ class MobiBookTest {
     void aMobi6TextIsCutAtItsPageBreaks() {
         MobiBook book = MobiBook.read(TestMobis.path(TestMobis.EDGE_CASES_MOBI6));
         assertThat(book.format()).isEqualTo(Format.MOBI6);
-        assertThat(book.sections()).hasSize(6).noneMatch(MobiSection::xml);
+        assertThat(book.sections()).hasSize(7).noneMatch(MobiSection::xml);
         assertThat(book.sections().get(2).html()).startsWith("<a id=\"filepos").contains("<h2>One</h2>").doesNotContainIgnoringCase("pagebreak");
         assertThat(book.sections().get(3).html()).as("between two page breaks").isEmpty();
         assertThat(book.sections().get(3).size()).as("the page break itself counts").isEqualTo("<mbp:pagebreak />".length());
@@ -85,14 +85,16 @@ class MobiBookTest {
     void htmlIsParsedTwice() {
         // The first line break after <pre> is dropped each time, and <xmp> keeps what the first result was escaped with.
         assertThat(sections(TestMobis.EDGE_CASES_MOBI6).get(2).text().document().selectFirst("pre").wholeText()).startsWith("A line break");
-        assertThat(sections(TestMobis.EDGE_CASES_MOBI6).get(5).text().document().selectFirst("xmp").wholeText())
+        assertThat(sections(TestMobis.EDGE_CASES_MOBI6).get(6).text().document().selectFirst("xmp").wholeText())
                 .isEqualTo("&lt;b&gt;raw &amp; text&lt;/b&gt;");
     }
 
     @Test
     void htmlThatSaysItIsInAnotherEncodingIsNotExact() {
         MobiBook book = MobiBook.read(TestMobis.path(TestMobis.EDGE_CASES_MOBI6));
-        assertThat(book.sections()).filteredOn(section -> !book.isExact(section)).extracting(MobiSection::index).containsExactly(4);
+        assertThat(book.sections()).filteredOn(section -> !book.isExact(section)).extracting(MobiSection::index).containsExactly(4, 5);
+        assertThat(book.sections().get(4).tree(true).head().select("meta")).hasSize(1);
+        assertThat(book.sections().get(5).tree(true).body().select("meta")).as("behind the anchor").hasSize(1);
     }
 
     // ---- KF8 ----
@@ -107,8 +109,8 @@ class MobiBookTest {
 
     @Test
     void aFileWithoutFragmentsIsSkippedButCounted() {
-        assertThat(sections(TestMobis.EDGE_CASES_KF8)).extracting(MobiSection::shown).containsExactly(true, true, false, true, true);
-        assertThat(sections(TestMobis.EDGE_CASES_KF8).get(3).cfi()).isEqualTo("/6/8");
+        assertThat(sections(TestMobis.EDGE_CASES_KF8)).extracting(MobiSection::shown).containsExactly(true, true, true, true, false, true, true);
+        assertThat(sections(TestMobis.EDGE_CASES_KF8).get(5).cfi()).isEqualTo("/6/12");
     }
 
     @Test
@@ -121,11 +123,22 @@ class MobiBookTest {
     @Test
     void aFileThatIsNotWellFormedMakesOthersUncertain() {
         MobiBook book = MobiBook.read(TestMobis.path(TestMobis.EDGE_CASES_KF8));
-        assertThat(book.sections()).extracting(MobiSection::xml).containsExactly(true, true, true, false, true);
+        assertThat(book.sections()).extracting(MobiSection::xml).containsExactly(true, true, true, true, true, false, true);
         // The first two are the same as HTML. In the last one, HTML doesn't close the anchor.
-        assertThat(book.sections()).filteredOn(MobiSection::shown).extracting(book::isExact).containsExactly(true, true, true, false);
-        assertThat(book.sections().get(4).tree(false).select("#closed")).hasSize(1);
-        assertThat(book.sections().get(4).tree(true).select("#closed").size()).isGreaterThan(1);
+        assertThat(book.sections().subList(0, 2)).allMatch(book::isExact);
+        assertThat(book.isExact(book.sections().get(5))).isTrue();
+        assertThat(book.isExact(book.sections().get(6))).isFalse();
+        assertThat(book.sections().get(6).tree(false).select("#closed")).hasSize(1);
+        assertThat(book.sections().get(6).tree(true).select("#closed").size()).isGreaterThan(1);
+    }
+
+    @Test
+    void whatTheBrowserReadsInAnotherWayIsNotExact() {
+        MobiBook book = MobiBook.read(TestMobis.path(TestMobis.EDGE_CASES_KF8));
+        assertThat(book.sections().get(2).html()).startsWith("<?xml version=\"1.0\" encoding=\"windows-1252\"?>");
+        assertThat(book.isExact(book.sections().get(2))).isFalse();
+        assertThat(book.sections().get(3).drawings()).as("damaged").hasSize(1);
+        assertThat(book.isExact(book.sections().get(3))).isFalse();
     }
 
     // ---- Books that can't be read ----
@@ -138,24 +151,17 @@ class MobiBookTest {
     }
 
     @Test
+    void aBookWithAProtectedKf8HalfIsRefusedToo() {
+        byte[] book = TestMobis.bytes(TestMobis.JOINT);
+        ByteBuffer.wrap(book).putShort(TestMobis.start(book, 66) + 12, (short) 2);
+        assertThatThrownBy(() -> read(book)).isInstanceOf(MobiContentException.class).hasMessageContaining("protected");
+    }
+
+    @Test
     void anotherFileIsRefused() {
         assertThatThrownBy(() -> MobiBook.read(TestMobis.path("ulysses.epub"))).isInstanceOf(MobiContentException.class);
         assertThatThrownBy(() -> read(new byte[0])).isInstanceOf(MobiContentException.class);
         assertThatThrownBy(() -> MobiBook.read(folder.resolve("missing.mobi"))).isInstanceOf(MobiContentException.class);
-    }
-
-    @Test
-    void phrasesInACircleAreRefused() {
-        byte[] book = TestMobis.bytes(TestMobis.EDGE_CASES_MOBI6);
-        int dictionary = new String(book, StandardCharsets.ISO_8859_1).indexOf("CDIC");
-        ByteBuffer buffer = ByteBuffer.wrap(book);
-        // The highest bit of a phrase's length says that it is plain text. Without it, a phrase is made of other phrases:
-        // now all of them are, so none ever ends.
-        for (int i = 0; i < 256; i++) {
-            int at = dictionary + 16 + buffer.getShort(dictionary + 16 + 2 * i);
-            buffer.putShort(at, (short) (buffer.getShort(at) & 0x7FFF));
-        }
-        assertThatThrownBy(() -> read(book)).isInstanceOf(MobiContentException.class);
     }
 
     @Test

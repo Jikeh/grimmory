@@ -37,15 +37,22 @@ class MoonLibmobiDeviceTest {
         assertThat(probes).isEqualTo(3);
     }
 
+    private static JsonNode po(String id) {
+        return TestEpubs.deviceFixture("alice-azw").get("captures").valueStream()
+                .filter(capture -> capture.get("id").asString().equals(id)).findFirst().orElseThrow().get("parsed");
+    }
+
+    @Test
+    void theChapterStartsAtItsHeading() {
+        JsonNode chapter = po("po-chapter-i-start");
+        assertThat(chapter.get("offset").asInt()).isZero();
+        assertThat(chunk(chapter).text()).startsWith("I\u2014DOWN THE RABBIT-HOLE");
+    }
+
+    /** What its first words were wasn't written down. */
     @Test
     void theLastPageStartsInTheLastChapter() {
-        JsonNode end = null;
-        for (JsonNode capture : TestEpubs.deviceFixture("alice-azw").get("captures")) {
-            if (capture.get("id").asString().equals("po-end-of-book")) {
-                end = capture.get("parsed");
-            }
-        }
-        assertThat(end).isNotNull();
+        JsonNode end = po("po-end-of-book");
         assertThat(chunk(end).exactLength()).isGreaterThan(end.get("offset").asInt());
         assertThat(assembly.chapter(end.get("chapter").asInt() + 1)).isEmpty();
     }

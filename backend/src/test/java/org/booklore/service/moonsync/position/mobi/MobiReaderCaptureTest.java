@@ -11,6 +11,8 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
 import java.util.stream.Stream;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -41,10 +43,15 @@ class MobiReaderCaptureTest {
 
     private static DynamicTest test(Path capture, Path book) {
         return DynamicTest.dynamicTest(book.getFileName().toString(),
-                () -> check(JSON.readTree(Files.readString(capture)), MobiBook.read(book)));
+                () -> check(JSON.readTree(Files.readString(capture)), MobiBook.read(book),
+                        NOT_EXACT.getOrDefault(book.getFileName().toString(), Set.of())));
     }
 
-    private static void check(JsonNode capture, MobiBook book) {
+    /** The sections whose text isn't compared, because the reader's isn't certain. In a real book none is expected. */
+    private static final Map<String, Set<Integer>> NOT_EXACT = Map.of(
+            TestMobis.EDGE_CASES_MOBI6, Set.of(4, 5), TestMobis.EDGE_CASES_KF8, Set.of(2, 3, 6));
+
+    private static void check(JsonNode capture, MobiBook book, Set<Integer> notExact) {
         assertThat(capture).hasSize(book.sections().size());
         List<String> failures = new ArrayList<>();
         // The capture opens the sections in order, and what the reader has met before decides how it takes the next one.
@@ -63,5 +70,7 @@ class MobiReaderCaptureTest {
             }
         }
         assertThat(failures).isEmpty();
+        assertThat(book.sections()).filteredOn(section -> section.shown() && !book.isExact(section))
+                .extracting(MobiSection::index).containsExactlyInAnyOrderElementsOf(notExact);
     }
 }
