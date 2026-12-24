@@ -326,6 +326,19 @@ class MoonPushDatabaseTest extends MoonSyncDatabaseTest {
         assertThat(placeSent()).isEqualTo(FAR_BACK);
     }
 
+    /** The last character of a page is right before the first one of the next, and its CFI ends with that. */
+    @Test
+    void goingBackOnePageIsSent() {
+        synced(PLACE);
+        readPage(userId, page(LATER, EVEN_LATER), percent(EVEN_LATER));
+        runPlanned(MoonReadingListener.AFTER_LAST_PAGE);
+        assertThat(placeSent()).isEqualTo(LATER);
+
+        readPage(userId, page("15@0#33000", LATER), percent(LATER));
+        runPlanned(MoonReadingListener.AFTER_LAST_PAGE);
+        assertThat(placeSent()).isEqualTo("15@0#33000");
+    }
+
     /** What "Stay" in the reader's question leaves behind: Moon+'s position is known, and Grimmory's is to replace it. */
     @Test
     void stayingInGrimmorySendsItsPlaceAlthoughMoonsIsNewer() {
@@ -357,6 +370,18 @@ class MoonPushDatabaseTest extends MoonSyncDatabaseTest {
         grimmoryIsAt(page(PLACE, LATER), percent(LATER), LATER_ON);
         assertThat(syncOne().result()).as("a page turned").isEqualTo(MoonSyncResult.APPLIED);
         assertThat(placeSent()).isEqualTo(PLACE);
+    }
+
+    @Test
+    void turningBackAPageInAReaderOpenedBeforeThePullIsSent() {
+        grimmoryIsAt(page(PLACE, "15@0#28000"), percent("15@0#28000"), YESTERDAY);
+        moonIsAt(EVEN_LATER, 35.7, NOW);
+        link();
+        assertThat(pullOne().result()).isEqualTo(MoonSyncResult.APPLIED);
+        grimmoryIsAt(page("15@0#22000", PLACE), percent(PLACE), SOON);
+
+        assertThat(syncOne().result()).isEqualTo(MoonSyncResult.APPLIED);
+        assertThat(placeSent()).isEqualTo("15@0#22000");
     }
 
     @Test

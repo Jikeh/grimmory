@@ -236,13 +236,22 @@ public final class MoonCfiConverter {
      * Whether a page of Grimmory's reader shows the place where {@code cfi} starts. The reader opens a place at the page
      * that holds it and then saves that page, so this is how to tell that nobody has read on since.
      *
+     * <p>The end of a page is the character after it. Mostly that is the first one of the next page, and isn't shown. But a
+     * place at a blank where the line and the page break is one that the reader opens at the page before (tried in Chromium).
+     *
      * @param page the CFI of the text on the page, as the reader saves it
      */
     public boolean covers(@Nullable String page, @Nullable String cfi) {
         return ifReadable(() -> EpubCfi.parse(page).flatMap(shown -> EpubCfi.parse(cfi).flatMap(there ->
                 start(shown).flatMap(from -> place(shown.spine(), shown.end()).flatMap(to ->
-                        start(there).map(at -> at.spineIndex() == from.spineIndex()
-                                && at.offset() >= from.offset() && at.offset() <= to.offset())))))).orElse(false);
+                        start(there).map(at -> at.spineIndex() == from.spineIndex() && at.offset() >= from.offset()
+                                && (at.offset() < to.offset() || at.offset() == to.offset()
+                                && (from.offset() == to.offset() || isShownAtEnd(at, there.range()))))))))).orElse(false);
+    }
+
+    private boolean isShownAtEnd(SpinePosition end, boolean ofPage) {
+        ChapterText text = content.section(end.spineIndex()).orElseThrow().text();
+        return !ofPage && text.isBlankAt(end.offset()) || text.visibleBefore(text.length()) == text.visibleBefore(end.offset());
     }
 
     private Optional<SpinePosition> place(List<EpubCfi.Step> spine, List<EpubCfi.Step> steps) {

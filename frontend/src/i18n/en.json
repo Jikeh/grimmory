@@ -5009,7 +5009,7 @@
     },
     "sync": {
       "action": "Sync now",
-      "nothingNew": "Nothing new from Moon+, and nothing to send to it.",
+      "nothingNew": "Nothing new to sync.",
       "error": "Couldn't sync with Moon+."
     },
     "history": {

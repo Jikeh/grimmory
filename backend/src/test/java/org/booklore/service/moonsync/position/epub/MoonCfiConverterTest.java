@@ -390,17 +390,34 @@ class MoonCfiConverterTest {
     }
 
     @Test
-    void aPageCoversThePlacesFromItsFirstCharacterToItsLast() {
+    void aPageCoversThePlacesFromItsFirstCharacterToItsLast() { // its end is the character after that
         MoonCfiConverter converter = smallAndLargeFile();
         String page = "epubcfi(/6/2!/4/2,/1:100,/1:200)";
         assertThat(converter.covers(page, "epubcfi(/6/2!/4/2/1:100)")).isTrue();
-        assertThat(converter.covers(page, "epubcfi(/6/2!/4/2/1:200)")).isTrue();
+        assertThat(converter.covers(page, "epubcfi(/6/2!/4/2/1:199)")).isTrue();
+        assertThat(converter.covers(page, "epubcfi(/6/2!/4/2/1:200)")).as("on the next page").isFalse();
         assertThat(converter.covers(page, "epubcfi(/6/2!/4/2/1:99)")).isFalse();
         assertThat(converter.covers(page, "epubcfi(/6/2!/4/2/1:201)")).isFalse();
         assertThat(converter.covers(page, "epubcfi(/6/2!/4/2,/1:150,/1:900)")).as("another page starting on it").isTrue();
         assertThat(converter.covers(page, "epubcfi(/6/4!/4/2/1:150)")).as("another file").isFalse();
         assertThat(converter.covers(page, "epubcfi(/6/2!/4/8/1:0)")).as("nowhere").isFalse();
         assertThat(converter.covers("not a CFI", page)).isFalse();
+    }
+
+    /** As the reader opens such a place (foliate in Chromium). */
+    @Test
+    void aPageCoversAPlaceAtTheBlankItEndsWithButNotTheNextPage() {
+        MoonCfiConverter converter = book(Map.of("one.xhtml", page("<p>one two three</p>")));
+        String page = "epubcfi(/6/2!/4/2,/1:0,/1:7)";
+        assertThat(converter.covers(page, "epubcfi(/6/2!/4/2/1:7)")).isTrue();
+        assertThat(converter.covers(page, "epubcfi(/6/2!/4/2,/1:7,/1:13)")).isFalse();
+    }
+
+    @Test
+    void theLastPageOfAFileCoversTheEndOfItsText() {
+        MoonCfiConverter converter = book(Map.of("one.xhtml", page("<p>one two</p>\n\n")));
+        assertThat(converter.covers("epubcfi(/6/2!/4/2,/1:4,/1:7)", "epubcfi(/6/2!/4/2/1:7)")).isTrue();
+        assertThat(converter.covers("epubcfi(/6/2!/4/2/1:4)", "epubcfi(/6/2!/4/2/1:4)")).as("a single place").isTrue();
     }
 
     @Test

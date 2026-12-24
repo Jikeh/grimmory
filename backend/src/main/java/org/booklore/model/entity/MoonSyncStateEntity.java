@@ -52,7 +52,7 @@ public class MoonSyncStateEntity {
 
     /**
      * Whether Grimmory's position is to go to Moon+ although nobody has read on in Grimmory since: it was the newer one, or
-     * the reader was asked and stayed there.
+     * Moon+ wrote an old place of its own over it.
      */
     @Column(name = "overwrite_moon", nullable = false)
     private boolean overwriteMoon;

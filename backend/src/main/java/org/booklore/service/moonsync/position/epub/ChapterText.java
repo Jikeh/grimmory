@@ -87,7 +87,16 @@ public final class ChapterText {
     long visibleBefore(int offset) {
         return segments.stream().filter(segment -> segment.start() < offset)
                 .flatMapToInt(segment -> segment.node().getWholeText().chars().limit(offset - segment.start()))
-                .filter(c -> !Character.isWhitespace(c) && !Character.isSpaceChar(c)).count();
+                .filter(c -> !isBlank(c)).count();
+    }
+
+    boolean isBlankAt(int offset) {
+        return segments.stream().filter(segment -> offset >= segment.start() && offset < segment.end()).findFirst()
+                .filter(segment -> isBlank(segment.node().getWholeText().charAt(offset - segment.start()))).isPresent();
+    }
+
+    private static boolean isBlank(int c) {
+        return Character.isWhitespace(c) || Character.isSpaceChar(c);
     }
 
     /**
