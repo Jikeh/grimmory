@@ -132,7 +132,7 @@ class MobiLimitsTest {
 
     @Test
     void tooManySectionsAreRefused() {
-        assertThat(read(TestMobis.ofText("<pagebreak>".repeat(50_000))).sections()).hasSize(50_001);
+        assertThat(read(TestMobis.ofText("<pagebreak>".repeat(99_999))).sections()).hasSize(100_000);
         assertThatThrownBy(() -> read(TestMobis.ofText("<pagebreak>".repeat(100_000)))).isInstanceOf(MobiContentException.class)
                 .hasMessageContaining("sections");
     }

@@ -18,7 +18,7 @@ when the reader's code or those books change; a difference in them means that th
 
 `ReaderCaptureTest` compares every text of every file with what Java makes, except in the files whose places Java
 itself doesn't call exact (`ReaderText`: entities the browser drops or replaces, another encoding than UTF-8, a
-`<noscript>` in HTML) and in SVG files; in `edge-cases.epub`'s file with
+`&#13;` in a text, and in HTML a `<noscript>` or what jsoup reads in another way) and in SVG files; in `edge-cases.epub`'s file with
 raw text (`<xmp>`), which the reader shows escaped, it compares only the CFIs. `MobiReaderCaptureTest` does the same for
 MOBI books, except in sections that `MobiBook.isExact` doesn't vouch for. Both always run on the committed
 captures; for your own books, set `MOON_READER_CAPTURES` to a folder with the books and their captures side by side

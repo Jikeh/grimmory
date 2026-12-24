@@ -67,7 +67,7 @@ class MobiBookTest {
             records = MobiRecords.of(file);
         }
         // Else a failing disk would pass for a file without a KF8 half.
-        assertThatThrownBy(() -> records.record(66)).isInstanceOf(UncheckedIOException.class);
+        assertThatThrownBy(() -> MobiBook.kf8Half(records, 66)).isInstanceOf(UncheckedIOException.class);
     }
 
     // ---- MOBI6 ----
@@ -192,6 +192,7 @@ class MobiBookTest {
         Random random = new Random(7);
         for (String name : List.of(TestMobis.EDGE_CASES_MOBI6, TestMobis.EDGE_CASES_KF8)) {
             byte[] whole = TestMobis.bytes(name);
+            int read = 0;
             for (int i = 0; i < 400; i++) {
                 byte[] damaged = whole.clone();
                 for (int j = random.nextInt(1, 6); j > 0; j--) {
@@ -200,10 +201,12 @@ class MobiBookTest {
                 try {
                     MobiBook book = read(damaged);
                     book.sections().stream().filter(MobiSection::shown).forEach(book::isExact);
-                } catch (MobiContentException e) {
-                    assertThat(e).hasMessageMatching("(?s).+");
+                    read++;
+                } catch (MobiContentException _) {
+                    // refused, as it may be
                 }
             }
+            assertThat(read).as("of 400 books made of %s", name).isBetween(20, 399);
         }
     }
 }

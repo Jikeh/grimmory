@@ -259,6 +259,33 @@ class ReaderTextTest {
         assertThat(ReaderText.of(deep, XHTML).exact()).isTrue();
     }
 
+    /** What isn't closed goes on in the next paragraph: all of it in a browser, the last 12 elements in jsoup. */
+    @Test
+    void manyOpenFormattingElementsAreNotExactInHtml() {
+        String open = "<b><i><u><s><tt><big><small><em><strong><code><strike>"; // 11
+        assertThat(ReaderText.of(titled("<p>" + open + "one</p><p>two</p>"), "text/html").exact()).isTrue();
+        assertThat(ReaderText.of(titled("<p>" + open + "<font size=\"4\"><font color=\"red\">one</p><p>two</p>"), "text/html").exact()).isFalse();
+        String few = "<p><font size=\"4\"><b><i>".repeat(3) + "<p><font size=\"5\"><big>".repeat(3);
+        assertThat(ReaderText.of(titled(few + "one<p>two</p>"), "text/html").exact()).isFalse();
+    }
+
+    /** With an old document type, a table stays in its paragraph in a browser. jsoup knows that only of a missing one. */
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', value = {
+            "false | <!DOCTYPE HTML PUBLIC \"-//W3C//DTD HTML 4.0 Transitional//EN\">",
+            "false | <!DOCTYPE html public \"-//w3c//dtd html 3.2//en\">",
+            "false | <!DOCTYPE HTML PUBLIC \"-//W3C//DTD HTML 4.01 Transitional//EN\">",
+            "true  | <!DOCTYPE HTML PUBLIC \"-//W3C//DTD HTML 4.01 Transitional//EN\" \"http://www.w3.org/TR/html4/loose.dtd\">",
+            "true  | <!DOCTYPE HTML PUBLIC \"-//W3C//DTD HTML 4.01//EN\">",
+            "true  | <!DOCTYPE html PUBLIC \"-//W3C//DTD XHTML 1.0 Transitional//EN\" \"http://www.w3.org/TR/xhtml1/DTD/xhtml1-transitional.dtd\">",
+            "true  | <!DOCTYPE html>",
+            "true  | "})
+    void aTableAfterAnOldDocumentTypeIsNotExactInHtml(boolean exact, String type) {
+        String start = (type == null ? "" : type) + "<html><head></head><body><p>one";
+        assertThat(ReaderText.of(start + "<table><tr><td>cell</td></tr></table>two</p></body></html>", "text/html").exact()).isEqualTo(exact);
+        assertThat(ReaderText.of(start + "</p></body></html>", "text/html").exact()).isTrue();
+    }
+
     @Test
     void aByteOrderMarkDoesNotMakeAFileHtml() {
         assertThat(ReaderText.isXml("\uFEFF" + titled("<p>one</p>"))).isTrue();

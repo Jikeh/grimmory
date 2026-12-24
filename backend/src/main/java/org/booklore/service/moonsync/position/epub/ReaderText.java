@@ -1,15 +1,18 @@
 package org.booklore.service.moonsync.position.epub;
 
 import org.jsoup.nodes.Document;
+import org.jsoup.nodes.DocumentType;
 import org.jsoup.nodes.Element;
 import org.jsoup.nodes.Node;
 import org.jsoup.nodes.Range;
 import org.jsoup.nodes.TextNode;
 import org.jsoup.parser.Parser;
 import org.jsoup.select.NodeTraversor;
+import org.jsoup.select.NodeVisitor;
 import org.jspecify.annotations.Nullable;
 
 import java.util.List;
+import java.util.Set;
 import java.util.regex.Pattern;
 import java.util.stream.Stream;
 
@@ -39,7 +42,8 @@ import java.util.stream.Stream;
  *                Or because of a reference to a carriage return ({@code &#13;}) in a text. The reader writes the parsed file
  *                out again with the character itself, and the browser that reads the result makes one line break of it
  *                and the one after it.
- *                Or because a file it reads as HTML is nested so deep that a parser moves elements up.
+ *                Or because of what the browser's HTML parser and jsoup's are known to do in different ways: very deep
+ *                nesting, many formatting elements in each other, and a table after an old document type.
  * @param saysOtherEncoding whether it says that it is in another encoding than UTF-8, even if all it has is ASCII, which is
  *                          then still exact
  */
@@ -48,6 +52,13 @@ public record ReaderText(ChapterText text, WrittenText written, boolean xml, boo
     public static final String XHTML = "application/xhtml+xml";
     /** A browser and jsoup both put an end to deeper nesting in HTML, at about 512, but not at the same element. */
     private static final int MAX_SAME_DEPTH = 500;
+    /** An element of these that isn't closed goes on in the next paragraph. jsoup only does that for the last 12. */
+    private static final Set<String> FORMATTING = Set.of("a", "b", "big", "code", "em", "font", "i", "nobr", "s", "small", "strike",
+            "strong", "tt", "u");
+    private static final int MAX_FORMATTING = 12;
+    private static final Pattern NEW_TYPE = Pattern.compile("-//W3C//DTD (?:XHTML |HTML 4\\.01//|HTML 4\\.0//)", Pattern.CASE_INSENSITIVE);
+    /** Old only without the address of the definition. */
+    private static final Pattern TYPE_WITH_ADDRESS = Pattern.compile("-//W3C//DTD HTML 4\\.01 (?:Transitional|Frameset)//", Pattern.CASE_INSENSITIVE);
     private static final String BYTE_ORDER_MARK = "\uFEFF";
     private static final Pattern DECLARED = Pattern.compile("^<\\?xml\\s[^>]*?encoding\\s*=\\s*[\"']([^\"']*)");
     private static final Pattern CHARSET = Pattern.compile("charset\\s*=\\s*[\"']?([^\\s;\"']+)", Pattern.CASE_INSENSITIVE);
@@ -92,8 +103,7 @@ public record ReaderText(ChapterText text, WrittenText written, boolean xml, boo
         return new ReaderText(text, new WrittenText(content, runs.stream()
                 .map(run -> run.start() < 0 ? run : new MoonHtml.TextRun(run.start() + dropped, run.end() + dropped, run.text())).toList()),
                 xml, reading != WellFormedXhtml.Reading.XML_WITH_OTHER_TEXT && !isGarbled(text.document(), otherEncodings)
-                && !hasCarriageReturn(text)
-                && (xml || text.document().getElementsByTag("noscript").isEmpty() && !isDeep(text.document())),
+                && !hasCarriageReturn(text) && (xml || isSameInBrowser(text.document())),
                 !otherEncodings.isEmpty());
     }
 
@@ -114,10 +124,42 @@ public record ReaderText(ChapterText text, WrittenText written, boolean xml, boo
                 .anyMatch(content -> content.indexOf('\r') >= 0 && !content.isBlank());
     }
 
+    /** Whether the document has nothing that jsoup's HTML parser is known to read in another way than a browser does. */
+    private static boolean isSameInBrowser(Document document) {
+        return document.getElementsByTag("noscript").isEmpty() && !isDeep(document)
+                && (document.getElementsByTag("table").isEmpty() || !hasOldType(document));
+    }
+
     private static boolean isDeep(Document document) {
         boolean[] deep = {false};
-        NodeTraversor.traverse((_, depth) -> deep[0] |= depth > MAX_SAME_DEPTH, document);
+        int[] formatting = {0};
+        NodeTraversor.traverse(new NodeVisitor() {
+            @Override
+            public void head(Node node, int depth) {
+                formatting[0] += isFormatting(node) ? 1 : 0;
+                deep[0] |= depth > MAX_SAME_DEPTH || formatting[0] >= MAX_FORMATTING;
+            }
+
+            @Override
+            public void tail(Node node, int depth) {
+                formatting[0] -= isFormatting(node) ? 1 : 0;
+            }
+        }, document);
         return deep[0];
+    }
+
+    private static boolean isFormatting(Node node) {
+        return node instanceof Element element && FORMATTING.contains(element.normalName());
+    }
+
+    /**
+     * Whether the document type is one for which a browser goes back to the rules of old, by which a table can be in a
+     * paragraph. jsoup does so as well without a document type, but not for these.
+     */
+    private static boolean hasOldType(Document document) {
+        DocumentType type = document.documentType();
+        return type != null && !type.publicId().isEmpty() && !NEW_TYPE.matcher(type.publicId()).lookingAt()
+                && (type.systemId().isEmpty() || !TYPE_WITH_ADDRESS.matcher(type.publicId()).lookingAt());
     }
 
     /** The encodings a file says it is in that a browser doesn't take for UTF-8. */

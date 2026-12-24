@@ -52,7 +52,7 @@ differ, often by the whole chapter list: in 6 of 8 others, libmobi finds only a 
 
 ## Known gaps
 
-None of the 53 books has any of these. For the first nine, `MobiBook.isExact(section)` says so, and a position in such a
+None of the 53 books has any of these. For the first ten, `MobiBook.isExact(section)` says so, and a position in such a
 section should count as unresolvable.
 
 - **A KF8 file that isn't well-formed XML.** Once the reader has opened one, it takes everything it opens later as HTML
@@ -73,6 +73,10 @@ section should count as unresolvable.
   EPUBs. Between two elements, where converters leave them, it does no harm.
 - **More than 500 elements inside each other in a section read as HTML**, in EPUBs as well. A browser and jsoup both move
   what is deeper, but not from the same element on.
+- **Two more things jsoup doesn't do as a browser does in HTML**, in EPUBs as well: it reopens only the last 12 formatting
+  elements (`<b>`, `<font>`…) that a paragraph left open, and it doesn't know that a table stays in its paragraph after an
+  old document type (HTML 4.0 Transitional and before). There may be others: on malformed HTML, the trees were compared
+  for the books above, not in general.
 - **The address of a resource in the text itself** (`kindle:flow:…`, `kindle:embed:…`, say in a manual about Kindle books).
   The reader replaces it there as well.
 - **A KF8 book with a fixed layout** (EXTH 122, as comics and picture books have). The reader shows whole pages of it: its

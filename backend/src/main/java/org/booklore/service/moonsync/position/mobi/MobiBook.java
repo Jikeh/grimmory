@@ -67,7 +67,7 @@ public final class MobiBook {
      * The reader falls back to the first half when the second one's header can't be read. That is certain where there is
      * no header. With a damaged one, it depends on what the reader looks at, and the book is refused.
      */
-    private static @Nullable MobiHeader kf8Half(MobiRecords records, int record) {
+    static @Nullable MobiHeader kf8Half(MobiRecords records, int record) {
         if (!records.has(record)) {
             return null;
         }
@@ -106,7 +106,8 @@ public final class MobiBook {
      *       exact, and not too large to find out;</li>
      *   <li>where the browser has other text than what is written ({@link ReaderText#exact}): a section that says it is in
      *       another encoding than UTF-8, an XHTML name for a character that the browser doesn't know, a
-     *       reference to a carriage return in a text, or in HTML a {@code <noscript>} or very deep nesting;</li>
+     *       reference to a carriage return in a text, or in HTML a {@code <noscript>} or one of a few
+     *       things jsoup reads in another way;</li>
      *   <li>with a drawing (SVG) that isn't well-formed, of which the browser shows a part and an error message, or that has
      *       other text there for the same reasons as a section or because it defines entities;</li>
      *   <li>with a drawing that is a file of its own in the book ({@code kindle:embed}), which isn't read here;</li>
@@ -116,17 +117,17 @@ public final class MobiBook {
      * None of the real books the decoder was compared on has such a section ({@code docs/moon-sync/mobi-decoding.md}).
      */
     public boolean isExact(MobiSection section) {
-        if (EMBEDDED_DRAWING.matcher(section.html()).find() || !section.drawings().values().stream().allMatch(MobiBook::isExact)) {
+        if (EMBEDDED_DRAWING.matcher(section.html()).find() || !section.drawings().values().stream().allMatch(MobiBook::isDrawingExact)) {
             return false;
         }
         if (!section.xml()) {
-            return isExact(section, null);
+            return isExactAs(null, section);
         }
-        return isExact(section, ReaderText.XHTML) && (allXml || section.tags() <= MAX_COMPARED_TAGS && isExact(section, null)
+        return isExactAs(ReaderText.XHTML, section) && (allXml || section.tags() <= MAX_COMPARED_TAGS && isExactAs(null, section)
                 && ReaderTree.haveSamePlaces(section.tree(true), section.tree(false)));
     }
 
-    private static boolean isExact(String drawing) {
+    private static boolean isDrawingExact(String drawing) {
         ReaderText text = ReaderText.of(drawing, ReaderText.XHTML);
         return text.xml() && text.exact() && !drawing.contains("<!ENTITY")
                 && !hasReplacedAddress(text.text().document().nodeStream(TextNode.class));
@@ -136,8 +137,12 @@ public final class MobiBook {
         return texts.anyMatch(text -> REPLACED_ADDRESS.matcher(text.getWholeText()).find());
     }
 
-    /** The text of a drawing is put into the section, and is then in the encoding that the section says as well. */
-    private boolean isExact(MobiSection section, @Nullable String mediaType) {
+    /**
+     * The text of a drawing is put into the section, and is then in the encoding that the section says as well.
+     *
+     * @param mediaType what the reader takes the section for, {@code null} for HTML
+     */
+    private boolean isExactAs(@Nullable String mediaType, MobiSection section) {
         ReaderText text = ReaderText.of(section.html(), mediaType);
         return text.exact() && (section.drawings().isEmpty() || !text.saysOtherEncoding())
                 && (format == Format.MOBI6 || !hasReplacedAddress(text.text().segments().stream().map(ChapterText.Segment::node)));

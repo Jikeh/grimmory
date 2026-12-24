@@ -59,10 +59,10 @@ final class Mobi6Sections {
         String bytes = new String(text, StandardCharsets.ISO_8859_1); // one character per byte
         List<Integer> starts = new ArrayList<>(List.of(0));
         pageBreaks(bytes).forEach(pageBreak -> starts.add(pageBreak.start()));
-        starts.add(text.length);
         if (starts.size() > MAX_SECTIONS) {
             throw new MobiContentException("the book has " + starts.size() + " sections");
         }
+        starts.add(text.length);
         return new Mobi6Sections(text, decoder, starts.stream().mapToInt(Integer::intValue).toArray()).all(targets(bytes));
     }
 
