@@ -307,7 +307,7 @@ public class ReadingProgressService {
             }
             // Auto-set dateFinished when the book transitions to READ and no date is set yet
             if (!statusSetSince && newStatus == ReadStatus.READ && progress.getDateFinished() == null) {
-                progress.setDateFinished(now);
+                progress.setDateFinished(fileReadAt);
             }
         }
         if (request.getDateFinished() != null) {

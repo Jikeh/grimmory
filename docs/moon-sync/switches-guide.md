@@ -108,12 +108,13 @@ you read on in Moon+. The reader asking Moon+ itself is *not built yet*.
   recorded. To go back, do it in Grimmory's reader.
 - **Old positions are ignored.** Moon+ sometimes uploads a position it was at earlier. One that was synced or decided on
   before and isn't the last one is taken for that. If you did go back to exactly the same place on the phone, turn a page
-  there.
+  there. The end of the book is never old when Grimmory is within 5% of it.
 - **Each file has its own progress.** When a book has several, the one that was read last decides whether the book is read,
   and only that one goes on to KOReader and Hardcover. EPUB, MOBI and AZW3 files of one book share the place where
   Grimmory's reader opens them: that of the one read last.
 - **The percentage is Grimmory's**, for the place where Moon+ is, so it can differ a little from the one the phone shows.
-  Only the end is Moon+'s: at 100% there, the book is read here, unless another file of it was read since.
+  Only the end is Moon+'s: at 100% there, the book is read here, unless another file of it was read since. The day it was
+  finished is that of Moon+'s file, not the day Grimmory looked.
 - **Resetting the progress** in Grimmory doesn't bring back a position that was synced before. One in Moon+ that wasn't
   synced yet still comes.
 - **A status you set by hand stays** until you read on in Moon+. A book marked as read here that Moon+ left at 98% is still
@@ -125,7 +126,8 @@ you read on in Moon+. The reader asking Moon+ itself is *not built yet*.
 - **Moon+'s web view mode** (not checked on a phone): only going to another chapter counts, as Moon+ gives the start of the
   chapter as its place.
 
-If Moon+'s folder has another copy of a linked book, the history of the book mentions that it isn't synced.
+If Moon+'s folder has the same file name with another number too, a copy or another volume, the history of the linked book
+mentions that it isn't synced.
 
 ## Which books are linked
 

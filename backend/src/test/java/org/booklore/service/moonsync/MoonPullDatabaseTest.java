@@ -533,11 +533,12 @@ class MoonPullDatabaseTest {
 
     @Test
     void theEndOfTheBookMakesItRead() {
-        moonIsAt("24@0#1914", 100, NOW);
+        moonIsAt("24@0#1914", 100, YESTERDAY);
         link();
 
         assertThat(pullOne().incomingPercent()).isEqualTo(100);
         assertThat(bookProgress().getReadStatus()).isEqualTo(ReadStatus.READ);
+        assertThat(bookProgress().getDateFinished()).isCloseTo(YESTERDAY, within(1, ChronoUnit.SECONDS));
     }
 
     /** Moon+ can give one place several percentages. */
