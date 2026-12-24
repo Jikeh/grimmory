@@ -52,6 +52,7 @@ export type MoonStoreProblem =
   | 'FOLDER_NOT_SHARED'
   | 'NOT_A_FOLDER'
   | 'READ_ONLY'
+  | 'NO_STORAGE'
   | 'DRIVE_API_DISABLED'
   | 'RATE_LIMITED'
   | 'UNREACHABLE'
@@ -91,8 +92,16 @@ export type MoonSyncResult =
   | 'BACKWARDS'
   | 'STALE'
   | 'OTHER_COPY'
+  | 'UNRESOLVABLE'
+  | 'NO_DEVICE_ID'
   | 'UNREADABLE'
   | 'FAILED';
+
+/** @property pullOnly takes over what is new in Moon+, but sends nothing there */
+export interface MoonBookSync {
+  readonly bookId: number;
+  readonly pullOnly: boolean;
+}
 
 /** One thing sync did with a book file, or decided not to do. */
 export interface MoonSyncHistoryEntry {
@@ -111,9 +120,9 @@ export interface MoonSyncHistoryEntry {
   readonly moonFileName: string;
   /** Moon+'s position as it counts it: chapter@split#offset. */
   readonly moonPlace: string | null;
-  /** Where Grimmory was before; null when it had no progress. */
+  /** Where Grimmory was before, or what was to be sent; null when it had no progress. */
   readonly grimmoryPercent: number | null;
-  /** Where Moon+'s position is in Grimmory, whether it was applied or not. */
+  /** Where Moon+'s position is in Grimmory, whether it was applied or not; of one sent to Moon+ the percentage it says. */
   readonly incomingPercent: number | null;
   /** Only worked out: nothing was changed. */
   readonly dryRun: boolean;

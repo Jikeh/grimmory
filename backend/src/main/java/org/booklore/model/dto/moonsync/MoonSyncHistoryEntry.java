@@ -15,8 +15,9 @@ import java.time.Instant;
  * @param note            null when there is nothing to add
  * @param problem         what was wrong with Moon+'s folder, or null
  * @param moonPlace       Moon+'s position as it counts it: {@code chapter@split#offset}
- * @param grimmoryPercent where Grimmory was before; null when it had no progress
- * @param incomingPercent where Moon+'s position is in Grimmory, whether it was applied or not
+ * @param grimmoryPercent where Grimmory was before, or what was to be sent; null when it had no progress
+ * @param incomingPercent where Moon+'s position is in Grimmory, whether it was applied or not; of one sent to Moon+ the
+ *                        percentage it says
  * @param dryRun          only worked out: nothing was changed
  */
 public record MoonSyncHistoryEntry(

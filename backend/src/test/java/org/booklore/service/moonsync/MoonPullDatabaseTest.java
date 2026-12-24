@@ -1,80 +1,31 @@
 package org.booklore.service.moonsync;
 
-import jakarta.persistence.EntityManager;
-import jakarta.persistence.PersistenceContext;
-import org.booklore.BookloreApplication;
-import org.booklore.controller.MoonSyncController;
 import org.booklore.exception.APIException;
-import org.booklore.mapper.custom.BookLoreUserTransformer;
 import org.booklore.model.dto.Book;
-import org.booklore.model.dto.BookLoreUser;
 import org.booklore.model.dto.moonsync.MoonBookLink;
 import org.booklore.model.dto.moonsync.MoonSyncHistoryEntry;
 import org.booklore.model.dto.moonsync.MoonSyncHistoryPage;
-import org.booklore.model.dto.request.BookFileProgress;
-import org.booklore.model.dto.settings.AppSettingKey;
-import org.booklore.model.dto.settings.MoonSyncSettings;
-import org.booklore.model.entity.BookEntity;
-import org.booklore.model.entity.BookFileEntity;
 import org.booklore.model.entity.BookLoreUserEntity;
-import org.booklore.model.entity.BookMetadataEntity;
-import org.booklore.model.entity.KoreaderUserEntity;
-import org.booklore.model.entity.LibraryEntity;
-import org.booklore.model.entity.LibraryPathEntity;
-import org.booklore.model.entity.MoonSyncStateEntity;
 import org.booklore.model.entity.UserBookFileProgressEntity;
-import org.booklore.model.entity.UserBookProgressEntity;
-import org.booklore.model.entity.UserPermissionsEntity;
 import org.booklore.model.enums.BookFileType;
 import org.booklore.model.enums.MoonSyncKind;
 import org.booklore.model.enums.MoonSyncNote;
 import org.booklore.model.enums.MoonSyncResult;
 import org.booklore.model.enums.ReadStatus;
-import org.booklore.repository.MoonSyncHistoryRepository;
-import org.booklore.repository.MoonSyncStateRepository;
-import org.booklore.repository.UserBookFileProgressRepository;
-import org.booklore.repository.UserBookProgressRepository;
-import org.booklore.repository.UserRepository;
-import org.booklore.service.appsettings.AppSettingService;
-import org.booklore.service.book.BookService;
 import org.booklore.service.event.BookFileReplacedEvent;
-import org.booklore.service.hardcover.HardcoverSyncService;
-import org.booklore.service.moonsync.position.epub.EpubPackage;
-import org.booklore.service.moonsync.position.epub.MoonCfiConverter;
-import org.booklore.service.moonsync.position.epub.MoonRenderMode;
-import org.booklore.service.moonsync.store.FakeMoonStoreFactory;
-import org.booklore.service.moonsync.store.InMemoryMoonStore;
 import org.booklore.service.moonsync.store.MoonStoreException.Problem;
-import org.booklore.service.moonsync.store.MoonStoreFactory;
-import org.booklore.service.progress.ReadingProgressService;
 import org.booklore.test.DatabaseTest;
-import org.junit.jupiter.api.AfterEach;
-import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
-import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.context.ApplicationEventPublisher;
-import org.springframework.context.annotation.Import;
 import org.springframework.security.access.AccessDeniedException;
-import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
-import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
-import org.springframework.test.context.TestPropertySource;
-import org.springframework.test.context.bean.override.mockito.MockitoBean;
-import org.springframework.transaction.support.TransactionTemplate;
 
 import java.io.IOException;
-import java.io.InputStream;
 import java.nio.file.Files;
-import java.nio.file.Path;
 import java.time.Duration;
 import java.time.Instant;
-import java.time.LocalDateTime;
 import java.time.temporal.ChronoUnit;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
@@ -88,139 +39,12 @@ import static org.assertj.core.api.Assertions.within;
 import static org.mockito.ArgumentMatchers.anyFloat;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.Mockito.clearInvocations;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 
-/**
- * Pulling Moon+'s position through the facade, with Grimmory's own progress services on the real schema and Moon+'s
- * folder in memory. The positions are a phone's ({@code samples/device/ulysses.json}). Each step runs in its own
- * transaction, as in Grimmory, so nothing is rolled back at the end.
- */
+/** Pulling Moon+'s position. */
 @DatabaseTest
-@SpringBootTest(classes = BookloreApplication.class)
-@TestPropertySource(properties = {
-        "app.path-config=build/tmp/test-config",
-        "app.bookdrop-folder=build/tmp/test-bookdrop",
-        "spring.main.allow-bean-definition-overriding=true",
-        "spring.task.scheduling.enabled=false",
-        "app.task.scan-library-cron=*/1 * * * * *",
-        "app.task.process-bookdrop-cron=*/1 * * * * *",
-        "app.features.oidc-enabled=false",
-        "spring.jpa.properties.hibernate.connection.provider_disables_autocommit=false"
-})
-@Import(MoonBookLinkDatabaseTest.TestConfig.class)
-class MoonPullDatabaseTest {
-
-    private static final String CHAPTER_START = "15@0#0";
-    private static final String PLACE = "15@0#24956";
-    private static final String LATER = "15@0#35533";
-    private static final String EVEN_LATER = "15@0#68204";
-    private static final String FAR_BACK = "5@0#0";
-    /** Chapter 99 doesn't exist. */
-    private static final String NOWHERE = "99@0#0";
-    private static final Instant NOW = Instant.now();
-    private static final Instant YESTERDAY = NOW.minus(Duration.ofDays(1));
-    private static final Instant TOMORROW = NOW.plus(Duration.ofDays(1));
-
-    @TempDir
-    private Path directory;
-
-    @Autowired
-    private MoonSyncService moonSync;
-    @Autowired
-    private MoonBookLinkService linkService;
-    @Autowired
-    private MoonSyncHistory history;
-    @Autowired
-    private MoonSyncController controller;
-    @Autowired
-    private MoonStoreFactory storeFactory;
-    @Autowired
-    private AppSettingService appSettingService;
-    @Autowired
-    private ReadingProgressService readingProgressService;
-    @Autowired
-    private BookService bookService;
-    @Autowired
-    private UserRepository userRepository;
-    @Autowired
-    private BookLoreUserTransformer userTransformer;
-    @Autowired
-    private UserBookFileProgressRepository progressRepository;
-    @Autowired
-    private UserBookProgressRepository bookProgressRepository;
-    @Autowired
-    private MoonSyncStateRepository stateRepository;
-    @Autowired
-    private MoonSyncHistoryRepository historyRepository;
-    @Autowired
-    private ApplicationEventPublisher eventPublisher;
-    @Autowired
-    private TransactionTemplate transactionTemplate;
-    @MockitoBean
-    private HardcoverSyncService hardcover;
-    @PersistenceContext
-    private EntityManager em;
-
-    private final MutableClock drive = new MutableClock(NOW);
-    private final InMemoryMoonStore store = new InMemoryMoonStore(drive);
-    private final MoonSyncSettings settings = new MoonSyncSettings();
-    private Path file;
-    private MoonCfiConverter converter;
-    private long libraryId;
-    private long userId;
-    private long otherUserId;
-    private long bookId;
-    private long bookFileId;
-
-    @BeforeEach
-    void setUp() throws IOException {
-        file = directory.resolve("Ulysses.epub");
-        restoreBook();
-        converter = new MoonCfiConverter(EpubPackage.read(file), MoonRenderMode.DEFAULT);
-        factory().store = store;
-        factory().failure = null;
-        transactionTemplate.executeWithoutResult(_ -> {
-            LibraryEntity library = LibraryEntity.builder().name("Pulled").icon("book").watch(false).build();
-            em.persist(library);
-            LibraryPathEntity path = LibraryPathEntity.builder().library(library).path(directory.toString()).build();
-            em.persist(path);
-            BookLoreUserEntity user = persistUser("pulling", library);
-            otherUserId = persistUser("not pulling", library).getId();
-            em.persist(KoreaderUserEntity.builder().username("pulling").password("-").passwordMD5("-").syncEnabled(true).bookLoreUser(user).build());
-            BookEntity book = BookEntity.builder().library(library).libraryPath(path).addedOn(Instant.now()).deleted(false)
-                    .bookFiles(new HashSet<>()).build();
-            em.persist(book);
-            em.persist(BookMetadataEntity.builder().book(book).bookId(book.getId()).title("Ulysses").build());
-            BookFileEntity bookFile = BookFileEntity.builder().book(book).fileName("Ulysses.epub").fileSubPath("").isBookFormat(true)
-                    .bookType(BookFileType.EPUB).fileSizeKb(0L).initialHash("hash").currentHash("hash").addedOn(Instant.now()).build();
-            em.persist(bookFile);
-            libraryId = library.getId();
-            userId = user.getId();
-            bookId = book.getId();
-            bookFileId = bookFile.getId();
-        });
-        settings.getConnection().setEnabled(true);
-        settings.getConnection().setLinkedUserId(userId);
-        settings.getConnection().setDriveFolderId("folder-" + System.nanoTime());
-        settings.getProgress().setEnabled(true);
-        settings.getProgress().getExactToGrimmory().setEpub(true);
-        saveSettings();
-        signIn(userId, false);
-    }
-
-    @AfterEach
-    void cleanUp() {
-        saveSettings(new MoonSyncSettings());
-        SecurityContextHolder.clearContext();
-        transactionTemplate.executeWithoutResult(_ -> {
-            em.createQuery("DELETE FROM KoreaderUserEntity k WHERE k.bookLoreUser.id = :id").setParameter("id", userId).executeUpdate();
-            em.remove(em.find(BookLoreUserEntity.class, userId));
-            em.remove(em.find(BookLoreUserEntity.class, otherUserId));
-            em.remove(em.find(LibraryEntity.class, libraryId));
-        });
-    }
+class MoonPullDatabaseTest extends MoonSyncDatabaseTest {
 
     // ---- What changed ----
 
@@ -902,143 +726,5 @@ class MoonPullDatabaseTest {
                 .setParameter("old", Instant.now().minus(Duration.ofDays(91))).setParameter("id", second.entries().getLast().id()).executeUpdate());
         history.prune();
         assertThat(historyRepository.count()).isEqualTo(60);
-    }
-
-    // ---- Steps ----
-
-    private BookLoreUserEntity persistUser(String name, LibraryEntity library) {
-        BookLoreUserEntity user = BookLoreUserEntity.builder().username(name).passwordHash("-").name("reader")
-                .createdAt(LocalDateTime.now()).libraries(new HashSet<>(List.of(library))).build();
-        user.setPermissions(UserPermissionsEntity.builder().user(user).build());
-        em.persist(user);
-        return user;
-    }
-
-    /** Both sides are at one place, and know it. */
-    private void synced(String place) {
-        moonIsAt(place, 33.8, NOW);
-        link();
-        assertThat(pullOne().result()).isEqualTo(MoonSyncResult.APPLIED);
-    }
-
-    private void moonIsAt(String place, double percent, Instant at) {
-        moonIsAt("Ulysses.epub", place, percent, at);
-    }
-
-    private void moonIsAt(String moonFileName, String place, double percent, Instant at) {
-        drive.advance(Duration.between(drive.instant(), at));
-        store.write(moonFileName + ".po", ("1738611943423*" + place + ":" + percent + "%").getBytes(UTF_8));
-    }
-
-    private void grimmoryIsAt(String position, float percent, Instant at) {
-        grimmoryIsAt(bookFileId, position, percent, at);
-    }
-
-    private void grimmoryIsAt(long fileId, String position, float percent, Instant at) {
-        readingProgressService.updateFileProgress(userId, bookId, new BookFileProgress(fileId, position, null, percent, null, null), at);
-        // Also when it goes back in time.
-        transactionTemplate.executeWithoutResult(_ -> progressRepository.findByUserIdAndBookFileId(userId, fileId).orElseThrow().setLastReadTime(at));
-        clearInvocations(hardcover);
-    }
-
-    private void setStatus(ReadStatus status, Instant at) {
-        transactionTemplate.executeWithoutResult(_ -> {
-            UserBookProgressEntity progress = bookProgressRepository.findByUserIdAndBookId(userId, bookId).orElseGet(UserBookProgressEntity::new);
-            progress.setUser(em.getReference(BookLoreUserEntity.class, userId));
-            progress.setBook(em.getReference(BookEntity.class, bookId));
-            progress.setReadStatus(status);
-            progress.setReadStatusModifiedTime(at);
-            bookProgressRepository.save(progress);
-        });
-    }
-
-    /** One that isn't on the phone. */
-    private long addAnotherFile(BookFileType type) {
-        return transactionTemplate.execute(_ -> {
-            BookFileEntity other = BookFileEntity.builder().book(em.getReference(BookEntity.class, bookId)).fileName("Ulysses (illustrated)." + type.name().toLowerCase())
-                    .fileSubPath("").isBookFormat(true).bookType(type).fileSizeKb(0L).initialHash("other").currentHash("other")
-                    .addedOn(Instant.now()).build();
-            em.persist(other);
-            return other.getId();
-        });
-    }
-
-    private void link() {
-        linkService.linkNewBooks(settings);
-    }
-
-    private List<MoonSyncHistoryEntry> pull() {
-        return controller.pullBook(bookId);
-    }
-
-    private MoonSyncHistoryEntry pullOne() {
-        List<MoonSyncHistoryEntry> entries = pull();
-        assertThat(entries).hasSize(1);
-        return entries.getFirst();
-    }
-
-    private void saveSettings() {
-        saveSettings(settings);
-    }
-
-    private void saveSettings(MoonSyncSettings saved) {
-        Authentication before = SecurityContextHolder.getContext().getAuthentication();
-        signIn(userId, true);
-        appSettingService.updateSetting(AppSettingKey.MOON_SYNC_SETTINGS, saved);
-        SecurityContextHolder.getContext().setAuthentication(before);
-    }
-
-    private void forgetState() {
-        stateRepository.deleteAll();
-    }
-
-    private UserBookFileProgressEntity progress() {
-        return progressRepository.findByUserIdAndBookFileId(userId, bookFileId).orElseThrow();
-    }
-
-    private UserBookProgressEntity bookProgress() {
-        return bookProgressRepository.findByUserIdAndBookId(userId, bookId).orElseThrow();
-    }
-
-    private MoonSyncStateEntity state() {
-        return stateRepository.findAll().getFirst();
-    }
-
-    private String cfi(String place) {
-        String[] parts = place.split("[@#]");
-        return converter.toCfi(Integer.parseInt(parts[0]), Integer.parseInt(parts[1]), Integer.parseInt(parts[2])).orElseThrow().cfi();
-    }
-
-    private float percent(String place) {
-        return (float) converter.fraction(cfi(place)).orElseThrow() * 100;
-    }
-
-    /** A page of the reader from one place to another in the same file. */
-    private String page(String from, String to) {
-        String start = cfi(from);
-        String end = cfi(to);
-        int file = start.indexOf('!') + 1;
-        assertThat(end).startsWith(start.substring(0, file));
-        return start.substring(0, file) + "," + start.substring(file, start.length() - 1) + "," + end.substring(file);
-    }
-
-    private void restoreBook() throws IOException {
-        try (InputStream book = getClass().getResourceAsStream("/moonsync/books/ulysses.epub")) {
-            Files.write(file, book.readAllBytes());
-        }
-    }
-
-    private FakeMoonStoreFactory factory() {
-        return (FakeMoonStoreFactory) storeFactory;
-    }
-
-    private void signIn(long id, boolean admin) {
-        BookLoreUser user = userRepository.findByIdWithDetails(id).map(userTransformer::toDTO).orElseThrow();
-        user.getPermissions().setAdmin(admin);
-        signIn(user);
-    }
-
-    private static void signIn(BookLoreUser user) {
-        SecurityContextHolder.getContext().setAuthentication(new UsernamePasswordAuthenticationToken(user, null, List.of()));
     }
 }

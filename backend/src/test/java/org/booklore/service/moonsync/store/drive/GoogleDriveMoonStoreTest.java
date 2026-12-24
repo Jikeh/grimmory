@@ -374,6 +374,16 @@ class GoogleDriveMoonStoreTest extends MoonStoreContract {
         assertProblem(Problem.NOT_A_FOLDER, () -> store(keyFile(), file.id).folder());
     }
 
+    /** What Google documents for a service account that adds a file to a personal Drive; not seen yet. */
+    @Test
+    void saysWhenTheServiceAccountMayNotAddFiles() {
+        // The new id, the look, the write.
+        drive.failures.addAll(List.of(FakeDrive.none(), FakeDrive.none(), FakeDrive.error(403, "storageQuotaExceeded")));
+
+        assertProblem(Problem.NO_STORAGE, () -> store.writeIfUnchanged(PO, bytes("new"), Optional.empty()));
+        assertThat(waits).isEmpty();
+    }
+
     @Test
     void folderSharedForReadingOnly() {
         drive.add(PO, START, "abc");

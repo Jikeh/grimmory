@@ -35,7 +35,10 @@ public class MoonSyncStateEntity {
     @Column(name = "moon_md5", nullable = false, length = 32)
     private String moonMd5;
 
-    /** The last {@code .po} that was taken for Moon+'s position, whichever side won: an old one uploaded again isn't. */
+    /**
+     * The last {@code .po} that was taken for Moon+'s position, whichever side won: an old one uploaded again isn't. Also one
+     * Grimmory wrote.
+     */
     @Column(name = "moon_position", nullable = false)
     private String moonPosition;
 
@@ -46,6 +49,13 @@ public class MoonSyncStateEntity {
     /** Whether Grimmory was at {@link #moonPosition} then, or was brought there. False when its own position was kept. */
     @Column(name = "in_step", nullable = false)
     private boolean inStep;
+
+    /**
+     * Whether Grimmory's position is to go to Moon+ although nobody has read on in Grimmory since: it was the newer one, or
+     * the reader was asked and stayed there.
+     */
+    @Column(name = "overwrite_moon", nullable = false)
+    private boolean overwriteMoon;
 
     /** Grimmory's position when both sides were last compared. */
     @Column(name = "grimmory_position", length = 1000)

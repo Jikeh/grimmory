@@ -57,7 +57,8 @@ public final class MoonCfiConverter {
     public record MoonRange(MoonPoint start, MoonPoint end) {
     }
 
-    private static final int NO_CHAPTER = -1;
+    /** For a book without a known Moon+ position. */
+    public static final int NO_CHAPTER = -1;
 
     /** What doesn't depend on how Moon+ shows the book. */
     private record Content(SyncedBook book, MoonChapterAssembly assembly, Map<Integer, Optional<SyncedBook.Section>> sections) {
@@ -155,13 +156,17 @@ public final class MoonCfiConverter {
         return ifReadable(() -> EpubCfi.parse(cfi).flatMap(parsed -> moonRange(parsed, lastChapter)));
     }
 
+    /**
+     * The Moon+ position a CFI starts at, as in {@link #toMoon(String, int)}, but whether or not its end has one: the top of
+     * a page of Grimmory's reader.
+     */
+    public Optional<MoonPoint> startInMoon(String cfi, int lastChapter) {
+        return ifReadable(() -> EpubCfi.parse(cfi).flatMap(parsed -> moonPoint(parsed.spine(), parsed.start(), lastChapter)));
+    }
+
     private Optional<MoonRange> moonRange(EpubCfi cfi, int lastChapter) {
-        OptionalInt spineIndex = spineIndex(cfi.spine());
-        if (spineIndex.isEmpty()) {
-            return Optional.empty();
-        }
-        Optional<MoonPoint> start = moonPoint(spineIndex.getAsInt(), cfi.start(), lastChapter);
-        Optional<MoonPoint> end = cfi.range() ? moonPoint(spineIndex.getAsInt(), cfi.end(), lastChapter) : start;
+        Optional<MoonPoint> start = moonPoint(cfi.spine(), cfi.start(), lastChapter);
+        Optional<MoonPoint> end = cfi.range() ? moonPoint(cfi.spine(), cfi.end(), lastChapter) : start;
         return start.flatMap(from -> end.map(to -> new MoonRange(from, to)));
     }
 
@@ -212,8 +217,8 @@ public final class MoonCfiConverter {
         return IntStream.range(0, book.sectionCount()).filter(i -> book.cfi(i).contentEquals(path)).findFirst();
     }
 
-    private Optional<MoonPoint> moonPoint(int spineIndex, List<EpubCfi.Step> steps, int lastChapter) {
-        return place(spineIndex, steps).flatMap(place -> moonPoint(place, lastChapter));
+    private Optional<MoonPoint> moonPoint(List<EpubCfi.Step> spine, List<EpubCfi.Step> steps, int lastChapter) {
+        return place(spine, steps).flatMap(place -> moonPoint(place, lastChapter));
     }
 
     private Optional<MoonPoint> moonPoint(SpinePosition place, int lastChapter) {

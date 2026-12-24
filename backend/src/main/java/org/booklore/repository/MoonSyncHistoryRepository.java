@@ -1,7 +1,9 @@
 package org.booklore.repository;
 
 import org.booklore.model.entity.MoonSyncHistoryEntity;
+import org.booklore.model.enums.MoonSyncDirection;
 import org.booklore.model.enums.MoonSyncKind;
+import org.booklore.model.enums.MoonSyncResult;
 import org.springframework.data.domain.Limit;
 import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
@@ -24,7 +26,20 @@ public interface MoonSyncHistoryRepository extends JpaRepository<MoonSyncHistory
     @EntityGraph(attributePaths = {"bookFile", "bookFile.book", "bookFile.book.metadata"})
     List<MoonSyncHistoryEntity> findByUserIdAndBookFileBookIdAndIdLessThanOrderByIdDesc(Long userId, Long bookId, Long before, Limit limit);
 
-    Optional<MoonSyncHistoryEntity> findFirstByUserIdAndBookFileIdAndKindOrderByIdDesc(Long userId, Long bookFileId, MoonSyncKind kind);
+    Optional<MoonSyncHistoryEntity> findFirstByUserIdAndBookFileIdAndKindAndDirectionOrderByIdDesc(
+            Long userId, Long bookFileId, MoonSyncKind kind, MoonSyncDirection direction);
+
+    Optional<MoonSyncHistoryEntity> findFirstByUserIdAndBookFileIdAndKindAndResultAndDryRunFalseAndCreatedAtGreaterThanEqualOrderByIdDesc(
+            Long userId, Long bookFileId, MoonSyncKind kind, MoonSyncResult result, Instant since);
+
+    @Query("""
+            SELECT DISTINCT h.moonPlace FROM MoonSyncHistoryEntity h
+            WHERE h.userId = :userId AND h.bookFile.id = :bookFileId AND h.createdAt >= :since AND h.dryRun = false
+              AND h.kind = org.booklore.model.enums.MoonSyncKind.PROGRESS
+              AND h.direction = org.booklore.model.enums.MoonSyncDirection.TO_MOON
+              AND h.result = org.booklore.model.enums.MoonSyncResult.APPLIED
+            """)
+    List<String> findPlacesSentToMoon(@Param("userId") Long userId, @Param("bookFileId") Long bookFileId, @Param("since") Instant since);
 
     boolean existsByUserIdAndBookFileIdAndKindAndMoonFileName(Long userId, Long bookFileId, MoonSyncKind kind, String moonFileName);
 

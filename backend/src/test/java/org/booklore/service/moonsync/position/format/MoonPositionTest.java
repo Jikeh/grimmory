@@ -181,7 +181,19 @@ class MoonPositionTest {
         @ParameterizedTest
         @CsvSource({"0.05, 0.1", "0.25, 0.2", "0.35, 0.3", "0.45, 0.5", "2.5, 2.5", "12.345, 12.3", "33.35, 33.4", "99.95, 100.0", "0, 0.0"})
         void withPercentRoundsLikeReadsync(double percent, String expected) {
+            assertThat(MoonPosition.epub("1", 0, 0, 0, 0, null).withPercent(percent).percentText()).isEqualTo(expected);
+        }
+    }
+
+    @Nested
+    class MoonsOwnPercent {
+
+        /** {@code T.getPercentStr} cuts off; seen on the phone, too: see {@code MoonCfiConverterDeviceTest}. */
+        @ParameterizedTest
+        @CsvSource({"0, 0.0", "0.05, 0.0", "0.19, 0.1", "32.6, 32.6", "32.69, 32.6", "99.99, 99.9", "100, 100"})
+        void isCutOffAfterOneDecimal(double percent, String expected) {
             assertThat(MoonPosition.epub("1", 0, 0, 0, percent, null).percentText()).isEqualTo(expected);
+            assertThat(MoonPosition.pdf("1", 0, percent, null).percentText()).isEqualTo(expected);
         }
     }
 

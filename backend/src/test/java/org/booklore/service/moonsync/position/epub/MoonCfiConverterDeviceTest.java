@@ -2,6 +2,7 @@ package org.booklore.service.moonsync.position.epub;
 
 import org.booklore.service.moonsync.position.epub.MoonCfiConverter.MoonPoint;
 import org.booklore.service.moonsync.position.epub.MoonCfiConverter.ReaderPosition;
+import org.booklore.service.moonsync.position.format.MoonPosition;
 import org.booklore.service.moonsync.position.mobi.SyncedMobi;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -61,6 +62,26 @@ class MoonCfiConverterDeviceTest {
         }
         assertThat(failures).as("%d positions", positions.size()).isEmpty();
         assertThat(positions).isNotEmpty();
+    }
+
+    /**
+     * What a position pushed to Moon+ says: Moon+ counts files by their size, too, and cuts the percent off. Only at the
+     * start of a chapter, as in between it goes by its own text. XII starts at 32.65%, III at 0.185%.
+     */
+    @Test
+    void moonGivesTheStartOfAChapterThePercentGrimmoryWouldPush() {
+        Device device = Device.open("ulysses");
+        List<String> compared = new ArrayList<>();
+        for (JsonNode capture : device.fixture.get("captures")) {
+            if (capture.get("kind").asString().equals("po")
+                    && MoonPosition.parse(capture.get("raw").asString()) instanceof MoonPosition.Epub moon && moon.split() == 0 && moon.offset() == 0) {
+                String cfi = device.converter.toCfi(moon.chapter(), 0, 0).orElseThrow().cfi();
+                double percent = device.converter.fraction(cfi).orElseThrow() * 100;
+                assertThat(MoonPosition.epub(moon.deviceId(), moon.chapter(), 0, 0, percent, null)).isEqualTo(moon);
+                compared.add(capture.get("id").asString());
+            }
+        }
+        assertThat(compared).contains("po-xii-start").hasSizeGreaterThan(2);
     }
 
     /** The spec's "Device findings": found on the same phone before the fixtures were captured. */

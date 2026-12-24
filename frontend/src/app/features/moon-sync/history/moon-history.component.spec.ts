@@ -80,6 +80,30 @@ describe('MoonHistoryComponent', () => {
     expect(more()).toBeUndefined();
   });
 
+  it('says what was sent to Moon+, and why something wasn\'t', async () => {
+    const sent: MoonSyncHistoryEntry = {...ENTRY, direction: 'TO_MOON', grimmoryPercent: 41.2, incomingPercent: 40.9};
+    await show(3);
+    await answer('/books/3/history', [
+      {...sent, note: 'INEXACT'},
+      {...sent, id: 8, dryRun: true},
+      {...sent, id: 7, result: 'STALE'},
+      {...sent, id: 6, result: 'UNRESOLVABLE'},
+      {...sent, id: 5, result: 'NO_DEVICE_ID'},
+      {...sent, id: 4, result: 'FAILED', problem: 'READ_ONLY'},
+      {...sent, id: 3, result: 'FAILED'},
+    ]);
+
+    expect(entries()).toEqual([
+      'Sent Grimmory\'s position to Moon+, 41.2%. The place can be off by a few words, or by more if the phone has another edition.',
+      'Dry run Would send Grimmory\'s position to Moon+, 41.2%.',
+      expect.stringMatching(/^Didn't send Grimmory's position, 41\.2%: the book is back /),
+      expect.stringMatching(/^Didn't send Grimmory's position, 41\.2%: its exact place /),
+      expect.stringMatching(/^Didn't send Grimmory's position, 41\.2%: Moon\+ has written no position /),
+      'Couldn\'t send Grimmory\'s position to Moon+. The service account can only view this folder. Share it as Editor.',
+      'Couldn\'t send Grimmory\'s position to Moon+. The server\'s log has the details.',
+    ]);
+  });
+
   it('stays empty when reading it again fails', async () => {
     await show(3);
     await answer('/books/3/history', []);

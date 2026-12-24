@@ -20,6 +20,7 @@ import org.booklore.repository.MoonSyncStateRepository;
 import org.booklore.repository.UserBookFileProgressRepository;
 import org.booklore.service.moonsync.position.epub.EpubPackage;
 import org.booklore.service.moonsync.position.epub.MoonCfiConverter;
+import org.booklore.service.moonsync.position.epub.MoonCfiConverter.MoonPoint;
 import org.booklore.service.moonsync.position.epub.MoonCfiConverter.ReaderPosition;
 import org.booklore.service.moonsync.position.format.MoonAnnotationFile;
 import org.booklore.service.moonsync.position.format.MoonAnnotationRecord;
@@ -37,10 +38,13 @@ import org.springframework.transaction.support.TransactionTemplate;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
+import java.util.ArrayList;
 import java.util.List;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.OptionalDouble;
 import java.util.concurrent.locks.ReentrantLock;
+import java.util.function.Consumer;
 import java.util.function.Function;
 
 /**
@@ -61,8 +65,13 @@ class MoonProgressService {
     private static final double PERCENT_TOLERANCE = 0.1;
     /** In percentage points: how far off a page can seem that the reader opened by a percentage. */
     private static final double PAGE_TOLERANCE = 1;
-    /** How often Grimmory's position may change while deciding, before it is left to the next pull. */
+    /** How often a side's position may change meanwhile, before it is left to the next sync. */
     private static final int ATTEMPTS = 3;
+    /**
+     * In characters. Sent to a place, Moon+ goes to the line that holds it and then uploads the start of that line; closer
+     * than this it doesn't even ask ({@code ActivityTxt.showHintForCloudPositionSync}).
+     */
+    private static final int NEARBY = 80;
 
     private final MoonStoreFactory storeFactory;
     private final MoonBookMatchRepository matchRepository;
@@ -70,6 +79,7 @@ class MoonProgressService {
     private final UserBookFileProgressRepository progressRepository;
     private final ReadingProgressService readingProgressService;
     private final MoonSyncHistory history;
+    private final MoonDeviceId deviceId;
     private final TransactionTemplate transactionTemplate;
 
     /** One sync at a time per book file. A lock is forgotten once nobody holds it. */
@@ -80,37 +90,85 @@ class MoonProgressService {
         return settings.getProgress().isEnabled() && type == BookFileType.EPUB;
     }
 
+    /** Whether Grimmory's positions in a format are sent to Moon+, as things are now. */
+    static boolean isSent(BookFileType type, MoonSyncSettings settings) {
+        return isSynced(type, settings) && settings.getProgress().getExactToMoon().isEpub();
+    }
+
     /**
      * Takes over Moon+'s position if it is news.
      *
      * @return what was done or decided; empty when Moon+ has nothing new
      */
-    Optional<MoonSyncHistoryEntry> pull(MoonLinkedFile link, MoonSyncSettings settings) {
+    List<MoonSyncHistoryEntry> pull(MoonLinkedFile link, MoonSyncSettings settings) {
+        return sync(link, settings, false);
+    }
+
+    /**
+     * {@link #pull}, and then sends Grimmory's position to Moon+ if that is the news.
+     *
+     * @return what was done or decided, in that order; empty when neither side has anything new
+     */
+    List<MoonSyncHistoryEntry> sync(MoonLinkedFile link, MoonSyncSettings settings) {
+        return sync(link, settings, isSent(link.type(), settings));
+    }
+
+    private List<MoonSyncHistoryEntry> sync(MoonLinkedFile link, MoonSyncSettings settings, boolean send) {
         if (!isSynced(link.type(), settings)) {
-            return Optional.empty();
+            return List.of();
         }
+        List<MoonSyncHistoryEntry> entries = new ArrayList<>();
+        MoonSyncDirection direction = MoonSyncDirection.TO_GRIMMORY;
         ReentrantLock lock = locks.get(link.bookFileId());
         lock.lock();
         try {
-            return new Pull(link, settings).run();
+            for (int attempt = 0; attempt < ATTEMPTS; attempt++) {
+                direction = MoonSyncDirection.TO_GRIMMORY;
+                Sync sync = new Sync(link, settings);
+                Optional<MoonSyncHistoryEntry> pulled = sync.pull();
+                pulled.ifPresent(entries::add);
+                if (!send || pulled.filter(entry -> entry.result() == MoonSyncResult.APPLIED).isPresent()) {
+                    return entries;
+                }
+                direction = MoonSyncDirection.TO_MOON;
+                Outcome pushed = sync.push();
+                pushed.entry().ifPresent(entries::add);
+                if (pushed.done()) {
+                    return entries;
+                }
+            }
+            log.debug("Moon+ sync: left the position of '{}' to the next sync, as Moon+'s keeps changing", link.moonFileName());
         } catch (MoonStoreException e) {
-            log.warn("Moon+ sync: can't read the position of '{}' ({}): {}", link.moonFileName(), e.getProblem(), e.getMessage());
-            return history.add(link.bookFileId(), entry(link, settings, MoonSyncResult.FAILED).problem(e.getProblem()).build());
+            log.warn("Moon+ sync: can't sync the position of '{}' {} ({}): {}", link.moonFileName(), direction, e.getProblem(), e.getMessage());
+            history.add(link.bookFileId(), entry(link, settings, direction, MoonSyncResult.FAILED).problem(e.getProblem()).build())
+                    .ifPresent(entries::add);
         } catch (RuntimeException e) {
-            log.error("Moon+ sync: pulling the position of '{}' failed", link.moonFileName(), e);
-            return history.add(link.bookFileId(), entry(link, settings, MoonSyncResult.FAILED).build());
+            log.error("Moon+ sync: syncing the position of '{}' {} failed", link.moonFileName(), direction, e);
+            history.add(link.bookFileId(), entry(link, settings, direction, MoonSyncResult.FAILED).build()).ifPresent(entries::add);
         } finally {
             lock.unlock();
         }
+        return entries;
     }
 
-    private static MoonSyncHistoryEntity.MoonSyncHistoryEntityBuilder entry(MoonLinkedFile link, MoonSyncSettings settings, MoonSyncResult result) {
-        return MoonSyncHistoryEntity.builder().userId(link.userId()).direction(MoonSyncDirection.TO_GRIMMORY).kind(MoonSyncKind.PROGRESS)
+    private static MoonSyncHistoryEntity.MoonSyncHistoryEntityBuilder entry(MoonLinkedFile link, MoonSyncSettings settings,
+                                                                            MoonSyncDirection direction, MoonSyncResult result) {
+        return MoonSyncHistoryEntity.builder().userId(link.userId()).direction(direction).kind(MoonSyncKind.PROGRESS)
                 .result(result).moonFileName(link.moonFileName()).dryRun(settings.getRunning().isDryRun());
     }
 
     private static String placeOf(MoonPosition.Epub position) {
-        return position.chapter() + "@" + position.split() + "#" + position.offset();
+        return chunkOf(position) + position.offset();
+    }
+
+    private static String chunkOf(MoonPosition.Epub position) {
+        return position.chapter() + "@" + position.split() + "#";
+    }
+
+    /** @param place as {@link #placeOf} gives it */
+    private static boolean isNearby(String place, MoonPosition.Epub position) {
+        String chunk = chunkOf(position);
+        return place.startsWith(chunk) && Math.abs(Long.parseLong(place.substring(chunk.length())) - position.offset()) <= NEARBY;
     }
 
     private static boolean isSamePercent(double a, double b) {
@@ -147,6 +205,11 @@ class MoonProgressService {
             return position != null && position.startsWith("epubcfi(") ? position : null;
         }
 
+        /** Where Grimmory was before something was done. */
+        static GrimmoryPlace before(MoonSyncHistoryEntity entry) {
+            return new GrimmoryPlace(entry.getGrimmoryPosition(), entry.getGrimmoryPercent(), null);
+        }
+
         boolean exists() {
             return percent != null;
         }
@@ -160,37 +223,56 @@ class MoonProgressService {
     private record MoonPlace(MoonPosition.Epub position, @Nullable ReaderPosition place, double percent) {
     }
 
-    /** One pull of one book file. */
-    private final class Pull {
+    /** @param done false when a side changed since the decision, so it has to be made again */
+    private record Outcome(boolean done, Optional<MoonSyncHistoryEntry> entry) {
+
+        static final Outcome NOTHING_TO_DO = new Outcome(true, Optional.empty());
+        static final Outcome OUTDATED = new Outcome(false, Optional.empty());
+
+        static Outcome done(Optional<MoonSyncHistoryEntry> entry) {
+            return new Outcome(true, entry);
+        }
+    }
+
+    /** One sync of one book file: {@link #pull} and then, unless that took over Moon+'s position, maybe {@link #push}. */
+    private final class Sync {
 
         private final MoonLinkedFile link;
         private final MoonSyncSettings settings;
         private final boolean dryRun;
         private final boolean exact;
         private final MoonStore store;
-        private final @Nullable MoonSyncStateEntity state;
+        private @Nullable MoonSyncStateEntity state;
         /** Moon+'s position in the state. */
-        private final MoonPosition.@Nullable Epub last;
+        private MoonPosition.@Nullable Epub last;
+        /** Moon+'s file when the pull looked for it. */
+        private @Nullable MoonFile file;
         /** Null when the book can't be read. */
         private @Nullable MoonCfiConverter converter;
 
-        Pull(MoonLinkedFile link, MoonSyncSettings settings) {
+        Sync(MoonLinkedFile link, MoonSyncSettings settings) {
             this.link = link;
             this.settings = settings;
             this.dryRun = settings.getRunning().isDryRun();
             this.exact = settings.getProgress().getExactToGrimmory().isEpub();
             this.store = storeFactory.open(MoonBookLinkService.connection(settings.getConnection()));
-            this.state = stateRepository.findById(link.matchId()).orElse(null);
-            this.last = state == null ? null : (MoonPosition.Epub) MoonPosition.parse(state.getMoonPosition());
+            stateRepository.findById(link.matchId()).ifPresent(this::know);
         }
 
-        Optional<MoonSyncHistoryEntry> run() {
-            MoonFile file = store.find(MoonFile.positionName(link.moonFileName())).orElse(null);
+        private void know(MoonSyncStateEntity known) {
+            state = known;
+            last = (MoonPosition.Epub) MoonPosition.parse(known.getMoonPosition());
+        }
+
+        // ---- From Moon+ ----
+
+        Optional<MoonSyncHistoryEntry> pull() {
+            file = store.find(MoonFile.positionName(link.moonFileName())).orElse(null);
             if (file == null) {
                 return Optional.empty();
             }
             if (last != null && isLastSeen(file)) {
-                return addMissingCfi(file);
+                return addMissingCfi();
             }
             MoonPosition.Epub position;
             try {
@@ -201,18 +283,20 @@ class MoonProgressService {
                 position = parse(content);
             } catch (MoonFormatException e) {
                 log.warn("Moon+ sync: '{}' holds no position in an EPUB: {}", file.name(), e.getMessage());
-                return history.add(link.bookFileId(), entry(link, settings, MoonSyncResult.UNREADABLE).build());
+                return history.add(link.bookFileId(), entry(MoonSyncResult.UNREADABLE).build());
             }
             // At the end of the book Moon+ can say 100% later than it shows the last page.
             boolean finished = last != null && last.percent() < 100 && position.percent() == 100;
-            if (isLastPlace(position) && !finished) {
-                if (!dryRun) {
-                    remember(file);
-                }
-                return addMissingCfi(file);
+            if ((isLastPlace(position) || isWhereItWasSent(position)) && !finished) {
+                remember();
+                return addMissingCfi();
             }
             MoonPlace moon = convert(position);
-            return decideAndCommit(file, moon, grimmory -> decide(file, moon, grimmory));
+            return decideAndCommit(moon, grimmory -> decide(moon, grimmory));
+        }
+
+        private MoonSyncHistoryEntity.MoonSyncHistoryEntityBuilder entry(MoonSyncResult result) {
+            return MoonProgressService.entry(link, settings, MoonSyncDirection.TO_GRIMMORY, result);
         }
 
         private boolean isLastSeen(MoonFile file) {
@@ -223,6 +307,12 @@ class MoonProgressService {
             return last != null && placeOf(last).equals(placeOf(position));
         }
 
+        /** Moon+ went to the position it was sent, and gives it as the start of its own line. Nobody has read on there. */
+        private boolean isWhereItWasSent(MoonPosition.Epub position) {
+            return last != null && isNearby(placeOf(last), position)
+                    && history.placesSentToMoon(link.userId(), link.bookFileId(), link.matchedAt()).contains(placeOf(last));
+        }
+
         private static MoonPosition.Epub parse(byte[] content) {
             if (MoonPosition.parse(new String(content, StandardCharsets.UTF_8)) instanceof MoonPosition.Epub epub) {
                 return epub;
@@ -231,30 +321,41 @@ class MoonProgressService {
         }
 
         /** Moon+ wrote the same position again. */
-        private void remember(MoonFile file) {
-            transactionTemplate.executeWithoutResult(_ -> stateRepository.findById(link.matchId()).ifPresent(stored -> {
-                stored.setMoonModifiedAt(toMillis(file.modifiedAt()));
-                stored.setMoonMd5(file.md5());
-            }));
+        private void remember() {
+            changeState(known -> {
+                known.setMoonModifiedAt(toMillis(file.modifiedAt()));
+                known.setMoonMd5(file.md5());
+            });
+        }
+
+        /** In a dry run only for the rest of this sync: {@link #state} was read outside a transaction, so nobody stores it. */
+        private void changeState(Consumer<MoonSyncStateEntity> change) {
+            if (dryRun) {
+                change.accept(state);
+            } else {
+                transactionTemplate.executeWithoutResult(_ -> stateRepository.findById(link.matchId()).ifPresent(stored -> {
+                    change.accept(stored);
+                    state = stored;
+                }));
+            }
         }
 
         /**
          * Moon+ has nothing new, but its last position may have been taken over without its exact place: exact positions
          * were off, or the CFI got lost since. Not when Grimmory's own position was kept.
          */
-        private Optional<MoonSyncHistoryEntry> addMissingCfi(MoonFile file) {
+        private Optional<MoonSyncHistoryEntry> addMissingCfi() {
             if (!exact || !state.isInStep() || state.isPositionUnresolvable() || !lacksCfi(grimmoryPlace()) || isOnKobo()) {
                 return Optional.empty();
             }
             MoonPlace moon = convert(last);
             if (moon.place() == null) {
-                if (!dryRun && converter != null) {
-                    transactionTemplate.executeWithoutResult(_ -> stateRepository.findById(link.matchId())
-                            .ifPresent(stored -> stored.setPositionUnresolvable(true)));
+                if (converter != null) {
+                    changeState(known -> known.setPositionUnresolvable(true));
                 }
                 return Optional.empty();
             }
-            return decideAndCommit(file, moon, grimmory -> lacksCfi(grimmory) ? MoonSyncResult.APPLIED : null);
+            return decideAndCommit(moon, grimmory -> lacksCfi(grimmory) ? MoonSyncResult.APPLIED : null);
         }
 
         /** Kobo sync stores its place as a file in the book and a percentage, which can still be the same. */
@@ -268,14 +369,10 @@ class MoonProgressService {
         }
 
         private MoonPlace convert(MoonPosition.Epub position) {
+            loadConverter();
             Optional<ReaderPosition> place = Optional.empty();
             try {
-                // First what comes from Drive: if that fails, the pull is to be tried again.
-                List<MoonAnnotationRecord> records = readNotes();
-                converter = MoonCfiConverter.calibrated(EpubPackage.read(link.path()), records, Instant.now());
-                place = converter.toCfi(position.chapter(), position.split(), Math.toIntExact(position.offset()));
-            } catch (MoonStoreException e) {
-                throw e;
+                place = converter == null ? place : converter.toCfi(position.chapter(), position.split(), Math.toIntExact(position.offset()));
             } catch (RuntimeException e) {
                 log.warn("Moon+ sync: can't find Moon+'s position in book file {}, taking its percentage: {}", link.bookFileId(), e.toString());
             }
@@ -283,6 +380,19 @@ class MoonProgressService {
             // At the end Moon+ says 100% on a page whose start isn't quite there, and only 100% makes the book read.
             double percent = fraction.isPresent() && position.percent() < 100 ? fraction.getAsDouble() * 100 : position.percent();
             return new MoonPlace(position, place.orElse(null), Math.round(Math.min(percent, 100) * 10) / 10.0);
+        }
+
+        private void loadConverter() {
+            if (converter != null) {
+                return;
+            }
+            // First what comes from Drive: if that fails, the sync is to be tried again.
+            List<MoonAnnotationRecord> records = readNotes();
+            try {
+                converter = MoonCfiConverter.calibrated(EpubPackage.read(link.path()), records, Instant.now());
+            } catch (RuntimeException e) {
+                log.warn("Moon+ sync: can't read book file {}, so no exact places in it are known: {}", link.bookFileId(), e.toString());
+            }
         }
 
         /** Moon+'s highlights show how it counts characters. */
@@ -295,13 +405,13 @@ class MoonProgressService {
             }
         }
 
-        private MoonSyncResult decide(MoonFile file, MoonPlace moon, GrimmoryPlace grimmory) {
+        private MoonSyncResult decide(MoonPlace moon, GrimmoryPlace grimmory) {
             if (isSamePlace(grimmory, moon)) {
                 boolean givesCfi = exact && moon.place() != null && grimmory.cfi() == null;
                 return givesCfi || finishes(moon, grimmory) ? MoonSyncResult.APPLIED : MoonSyncResult.ALREADY_THERE;
             }
             if (state != null && !isLastPlace(moon.position()) && !finishesFromNearby(moon, grimmory)
-                    && history.hasSeen(link.userId(), link.bookFileId(), placeOf(moon.position()), link.matchedAt())) {
+                    && wasThereBefore(moon.position())) {
                 return MoonSyncResult.STALE;
             }
             boolean competing = state == null || hasChanged(grimmory) || mayHaveReadOn(grimmory) && percentBehind(moon, grimmory) > 0;
@@ -315,6 +425,11 @@ class MoonProgressService {
             return MoonSyncResult.APPLIED;
         }
 
+        private boolean wasThereBefore(MoonPosition.Epub position) {
+            return history.hasSeen(link.userId(), link.bookFileId(), placeOf(position), link.matchedAt())
+                    || history.placesSentToMoon(link.userId(), link.bookFileId(), link.matchedAt()).stream().anyMatch(place -> isNearby(place, position));
+        }
+
         private static boolean finishes(MoonPlace moon, GrimmoryPlace grimmory) {
             return moon.percent() == 100 && (!grimmory.exists() || !isSamePercent(grimmory.percent(), 100));
         }
@@ -325,7 +440,7 @@ class MoonProgressService {
         }
 
         /** When the place was read. Moon+ writes it again without anyone reading on, and a place can only lack its CFI. */
-        private Instant readAt(MoonFile file, MoonPlace moon, GrimmoryPlace grimmory) {
+        private Instant readAt(MoonPlace moon, GrimmoryPlace grimmory) {
             boolean readOn = finishes(moon, grimmory) || !isLastPlace(moon.position()) && !isSamePlace(grimmory, moon);
             return readOn || grimmory.readAt() == null ? file.modifiedAt() : grimmory.readAt();
         }
@@ -347,7 +462,10 @@ class MoonProgressService {
 
         /** Whether Grimmory is somewhere else than when both sides were last compared. Opening the book there isn't a change. */
         private boolean hasChanged(GrimmoryPlace grimmory) {
-            GrimmoryPlace before = GrimmoryPlace.of(state);
+            return isElsewhere(grimmory, GrimmoryPlace.of(state));
+        }
+
+        private boolean isElsewhere(GrimmoryPlace grimmory, GrimmoryPlace before) {
             if (!grimmory.exists() || !before.exists()) {
                 return grimmory.exists() != before.exists();
             }
@@ -390,15 +508,15 @@ class MoonProgressService {
          *
          * @param decision null for nothing to do
          */
-        private Optional<MoonSyncHistoryEntry> decideAndCommit(MoonFile file, MoonPlace moon, Function<GrimmoryPlace, @Nullable MoonSyncResult> decision) {
+        private Optional<MoonSyncHistoryEntry> decideAndCommit(MoonPlace moon, Function<GrimmoryPlace, @Nullable MoonSyncResult> decision) {
             for (int attempt = 0; attempt < ATTEMPTS; attempt++) {
                 GrimmoryPlace grimmory = grimmoryPlace();
                 MoonSyncResult result = decision.apply(grimmory);
                 if (result == null) {
                     return Optional.empty();
                 }
-                Instant readAt = readAt(file, moon, grimmory);
-                Commit commit = transactionTemplate.execute(_ -> commit(file, moon, grimmory, result, readAt));
+                Instant readAt = readAt(moon, grimmory);
+                Outcome commit = transactionTemplate.execute(_ -> commit(moon, grimmory, result, readAt));
                 if (commit.done()) {
                     return commit.entry();
                 }
@@ -407,30 +525,27 @@ class MoonProgressService {
             return Optional.empty();
         }
 
-        /** @param done false when Grimmory's position changed since the decision */
-        private record Commit(boolean done, Optional<MoonSyncHistoryEntry> entry) {
-        }
-
-        private Commit commit(MoonFile file, MoonPlace moon, GrimmoryPlace grimmory, MoonSyncResult result, Instant readAt) {
-            boolean linked = matchRepository.findById(link.matchId()).filter(match -> match.getMoonFileName().equals(link.moonFileName())).isPresent();
-            if (!linked) {
-                return new Commit(true, Optional.empty());
+        private Outcome commit(MoonPlace moon, GrimmoryPlace grimmory, MoonSyncResult result, Instant readAt) {
+            if (!isStillLinked()) {
+                return Outcome.NOTHING_TO_DO;
             }
             if (!grimmoryPlace().equals(grimmory)) {
-                return new Commit(false, Optional.empty());
+                return Outcome.OUTDATED;
             }
             ReaderPosition written = exact ? moon.place() : null;
             GrimmoryPlace incoming = new GrimmoryPlace(written == null ? null : written.cfi(), (float) moon.percent(), null);
-            if (!dryRun) {
-                if (result == MoonSyncResult.APPLIED) {
-                    write(incoming, written == null ? null : written.href(), readAt);
-                }
-                saveState(file, moon, result, result == MoonSyncResult.APPLIED ? incoming : grimmory);
+            if (!dryRun && result == MoonSyncResult.APPLIED) {
+                write(incoming, written == null ? null : written.href(), readAt);
             }
-            return new Commit(true, history.add(link.bookFileId(), entry(link, settings, result)
+            saveState(moon, result, result == MoonSyncResult.APPLIED ? incoming : grimmory);
+            return Outcome.done(history.add(link.bookFileId(), entry(result)
                     .note(result == MoonSyncResult.APPLIED ? note(moon) : null).moonPlace(placeOf(moon.position()))
                     .grimmoryPosition(grimmory.cfi()).grimmoryPercent(grimmory.percent())
                     .incomingPosition(incoming.cfi()).incomingPercent(incoming.percent()).build()));
+        }
+
+        private boolean isStillLinked() {
+            return matchRepository.findById(link.matchId()).filter(match -> match.getMoonFileName().equals(link.moonFileName())).isPresent();
         }
 
         private @Nullable MoonSyncNote note(MoonPlace moon) {
@@ -449,20 +564,143 @@ class MoonProgressService {
             readingProgressService.updateFileProgress(link.userId(), link.bookId(), progress, readAt);
         }
 
-        private void saveState(MoonFile file, MoonPlace moon, MoonSyncResult result, GrimmoryPlace grimmory) {
-            MoonSyncStateEntity stored = stateRepository.findById(link.matchId()).orElseGet(MoonSyncStateEntity::new);
-            stored.setMatchId(link.matchId());
-            stored.setMoonModifiedAt(toMillis(file.modifiedAt()));
-            stored.setMoonMd5(file.md5());
-            if (result != MoonSyncResult.STALE) {
-                stored.setMoonPosition(moon.position().serialize());
-                // A book that can't be read just now may be later.
-                stored.setPositionUnresolvable(moon.place() == null && converter != null);
-                stored.setInStep(result == MoonSyncResult.APPLIED || result == MoonSyncResult.ALREADY_THERE);
-                stored.setGrimmoryPosition(grimmory.cfi());
-                stored.setGrimmoryPercent(grimmory.percent());
+        private void saveState(MoonPlace moon, MoonSyncResult result, GrimmoryPlace grimmory) {
+            if (result == MoonSyncResult.STALE) {
+                remember();
+                return;
             }
-            stateRepository.save(stored);
+            MoonSyncStateEntity known = newState(file, moon.position(), grimmory);
+            // A book that can't be read just now may be later.
+            known.setPositionUnresolvable(moon.place() == null && converter != null);
+            known.setInStep(result == MoonSyncResult.APPLIED || result == MoonSyncResult.ALREADY_THERE);
+            known.setOverwriteMoon(result == MoonSyncResult.GRIMMORY_NEWER);
+            replaceState(known);
+        }
+
+        private MoonSyncStateEntity newState(MoonFile seen, MoonPosition.Epub position, GrimmoryPlace grimmory) {
+            MoonSyncStateEntity known = new MoonSyncStateEntity();
+            known.setMatchId(link.matchId());
+            known.setMoonModifiedAt(toMillis(seen.modifiedAt()));
+            known.setMoonMd5(seen.md5());
+            known.setMoonPosition(position.serialize());
+            known.setGrimmoryPosition(grimmory.cfi());
+            known.setGrimmoryPercent(grimmory.percent());
+            return known;
+        }
+
+        /** In a dry run only for the rest of this sync. */
+        private void replaceState(MoonSyncStateEntity known) {
+            know(dryRun ? known : stateRepository.save(known));
+        }
+
+        // ---- To Moon+ ----
+
+        /**
+         * Sends Grimmory's position if someone has read on in Grimmory, or if it is to replace Moon+'s anyway. Only ever an
+         * exact one: with a new percentage alone, Moon+'s old place would stay in the file and send the phone back there.
+         */
+        Outcome push() {
+            boolean decided = file != null ? state != null && isLastSeen(file) : store.find(MoonFile.notesName(link.moonFileName())).isPresent();
+            GrimmoryPlace grimmory = grimmoryPlace();
+            if (!decided || !isNews(grimmory)) {
+                return Outcome.NOTHING_TO_DO;
+            }
+            if (isFromBeforeLastPull(grimmory)) {
+                return skip(MoonSyncResult.STALE, grimmory);
+            }
+            loadConverter();
+            MoonPoint place = converter == null || grimmory.cfi() == null ? null : inMoon(grimmory.cfi()).orElse(null);
+            if (place == null) {
+                return skip(MoonSyncResult.UNRESOLVABLE, grimmory);
+            }
+            String device = device().orElse(null);
+            if (device == null) {
+                return skip(MoonSyncResult.NO_DEVICE_ID, grimmory);
+            }
+            return send(MoonPosition.epub(device, place.chapter(), place.split(), place.offset(), percentOf(grimmory), null), place.exact(), grimmory);
+        }
+
+        private boolean isNews(GrimmoryPlace grimmory) {
+            if (!grimmory.exists()) {
+                return false;
+            }
+            if (state == null || state.isOverwriteMoon()) {
+                return true;
+            }
+            if (Objects.equals(grimmory.cfi(), state.getGrimmoryPosition()) && grimmory.percent().equals(state.getGrimmoryPercent())) {
+                return false;
+            }
+            loadConverter();
+            return hasChanged(grimmory);
+        }
+
+        /**
+         * Whether Grimmory is back where it was before it took over Moon+'s position: a reader that was opened before that
+         * still shows its old place and saves it. Turning a page there does count as reading on.
+         */
+        private boolean isFromBeforeLastPull(GrimmoryPlace grimmory) {
+            MoonSyncHistoryEntity applied = state == null || !state.isInStep() ? null
+                    : history.lastApplied(link.userId(), link.bookFileId(), link.matchedAt()).orElse(null);
+            if (applied == null || applied.getDirection() != MoonSyncDirection.TO_GRIMMORY) {
+                return false;
+            }
+            GrimmoryPlace before = GrimmoryPlace.before(applied);
+            if (!before.exists()) {
+                return fraction(grimmory.cfi()).orElse(1) == 0;
+            }
+            boolean nearer = Math.abs(grimmory.percent() - before.percent()) < Math.abs(grimmory.percent() - state.getGrimmoryPercent());
+            return nearer && !isElsewhere(grimmory, before);
+        }
+
+        /** Some text is in two of Moon+'s chapters: it stays in the one it was in. */
+        private Optional<MoonPoint> inMoon(String cfi) {
+            return converter.startInMoon(cfi, last == null ? MoonCfiConverter.NO_CHAPTER : last.chapter());
+        }
+
+        /** As Moon+ counts it, too: that of the place, but 100% on the last page. */
+        private double percentOf(GrimmoryPlace grimmory) {
+            return grimmory.percent() >= 99.95 ? 100 : fraction(grimmory.cfi()).orElseThrow() * 100;
+        }
+
+        private Optional<String> device() {
+            return switch (settings.getProgress().getDeviceId()) {
+                // Made on first use, which a dry run isn't.
+                case GRIMMORY -> Optional.of(dryRun ? "0" : deviceId.own());
+                case BORROWED -> deviceId.borrowed(store, last);
+            };
+        }
+
+        private Outcome send(MoonPosition.Epub position, boolean exactly, GrimmoryPlace grimmory) {
+            MoonSyncHistoryEntity sent = toMoonEntry(MoonSyncResult.APPLIED, grimmory).note(exactly ? null : MoonSyncNote.INEXACT)
+                    .moonPlace(placeOf(position)).incomingPercent((float) position.percent()).build();
+            if (dryRun) {
+                return Outcome.done(history.add(link.bookFileId(), sent));
+            }
+            if (!isStillLinked()) {
+                return Outcome.NOTHING_TO_DO;
+            }
+            MoonFile written = store.writeIfUnchanged(MoonFile.positionName(link.moonFileName()), position.serialize().getBytes(StandardCharsets.UTF_8),
+                    Optional.ofNullable(file)).orElse(null);
+            if (written == null) {
+                return Outcome.OUTDATED;
+            }
+            return Outcome.done(transactionTemplate.execute(_ -> {
+                if (isStillLinked()) {
+                    MoonSyncStateEntity known = newState(written, position, grimmory);
+                    known.setInStep(true);
+                    replaceState(known);
+                }
+                return history.add(link.bookFileId(), sent);
+            }));
+        }
+
+        private Outcome skip(MoonSyncResult result, GrimmoryPlace grimmory) {
+            return Outcome.done(history.add(link.bookFileId(), toMoonEntry(result, grimmory).build()));
+        }
+
+        private MoonSyncHistoryEntity.MoonSyncHistoryEntityBuilder toMoonEntry(MoonSyncResult result, GrimmoryPlace grimmory) {
+            return MoonProgressService.entry(link, settings, MoonSyncDirection.TO_MOON, result)
+                    .grimmoryPosition(grimmory.cfi()).grimmoryPercent(grimmory.percent());
         }
     }
 }

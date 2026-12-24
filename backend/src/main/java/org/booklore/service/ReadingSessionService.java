@@ -16,6 +16,8 @@ import org.booklore.repository.BookRepository;
 import org.booklore.repository.ReadingSessionRepository;
 import org.booklore.repository.UserBookProgressRepository;
 import org.booklore.repository.UserRepository;
+import org.booklore.service.event.ReadingSessionEndedEvent;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
@@ -48,6 +50,7 @@ public class ReadingSessionService {
     private final BookRepository bookRepository;
     private final UserRepository userRepository;
     private final UserBookProgressRepository userBookProgressRepository;
+    private final ApplicationEventPublisher eventPublisher;
 
     record PeriodBounds(Instant start, Instant end) {}
 
@@ -146,6 +149,7 @@ public class ReadingSessionService {
                 .build();
 
         readingSessionRepository.save(session);
+        eventPublisher.publishEvent(new ReadingSessionEndedEvent(userId, book.getId()));
 
         log.info("Reading session persisted successfully: sessionId={}, userId={}, bookId={}, duration={}s", session.getId(), userId, request.getBookId(), request.getDurationSeconds());
     }

@@ -7,7 +7,9 @@ import {API_CONFIG} from '../../../core/config/api-config';
 import {reconcileBookCacheChangeSet} from '../../book/service/legacy-book-cache';
 import {moonSyncCommandKeys, moonSyncCommandScopes} from './moon-sync-command-keys';
 import {moonSyncQueryKeys} from './moon-sync-query-keys';
-import type {MoonConnection, MoonConnectionTestResult, MoonSyncHistoryEntry, MoonSyncSettings, MoonSyncSettingsResponse} from './moon-sync.models';
+import type {
+  MoonBookSync, MoonConnection, MoonConnectionTestResult, MoonSyncHistoryEntry, MoonSyncSettings, MoonSyncSettingsResponse,
+} from './moon-sync.models';
 
 @Service()
 export class MoonSyncCommandService {
@@ -50,17 +52,20 @@ export class MoonSyncCommandService {
     });
   }
 
-  /** Takes over what is new in Moon+ for a book. The answer says what was done or decided; it is empty for nothing new. */
-  pullBook() {
+  /**
+   * Takes over what is new in Moon+ for a book, or else sends Grimmory's position there. The answer says what was done or
+   * decided; it is empty for nothing new.
+   */
+  syncBook() {
     return mutationOptions({
-      mutationKey: moonSyncCommandKeys.pullBook(),
-      mutationFn: (bookId: number) =>
-        lastValueFrom(this.http.post<readonly MoonSyncHistoryEntry[]>(`${this.url}/books/${bookId}/pull`, null)),
-      onSuccess: async (entries, bookId, _onMutateResult, {client}) => {
+      mutationKey: moonSyncCommandKeys.syncBook(),
+      mutationFn: ({bookId, pullOnly}: MoonBookSync) =>
+        lastValueFrom(this.http.post<readonly MoonSyncHistoryEntry[]>(`${this.url}/books/${bookId}/${pullOnly ? 'pull' : 'sync'}`, null)),
+      onSuccess: async (entries, {bookId}, _onMutateResult, {client}) => {
         if (entries.length) {
           await client.invalidateQueries({queryKey: moonSyncQueryKeys.histories()});
         }
-        if (entries.some(entry => entry.result === 'APPLIED' && !entry.dryRun)) {
+        if (entries.some(entry => entry.direction === 'TO_GRIMMORY' && entry.result === 'APPLIED' && !entry.dryRun)) {
           await reconcileBookCacheChangeSet(client, {changedBookIds: [bookId]}, {legacyList: 'needs-refetch'});
         }
       },

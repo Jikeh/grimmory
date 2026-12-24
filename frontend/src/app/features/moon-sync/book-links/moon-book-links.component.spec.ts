@@ -69,6 +69,13 @@ describe('MoonBookLinksComponent', () => {
     await flushQueryAsync(2);
   }
 
+  async function syncNow(...entries: readonly MoonSyncHistoryEntry[]): Promise<void> {
+    button('Sync now')!.click();
+    await flushQueryAsync(2);
+    http.expectOne({method: 'POST', url: `${URL}/sync`}).flush(entries);
+    await flushQueryAsync(2);
+  }
+
   const element = () => fixture.nativeElement as HTMLElement;
   const textOf = (part: Element | null | undefined) => part?.textContent.replace(/\s+/g, ' ').trim();
   const links = () => [...element().querySelectorAll('li')].map(item => [...item.children].map(textOf).join(' '));
@@ -111,11 +118,19 @@ describe('MoonBookLinksComponent', () => {
     await answerPull();
     expect(outcome()).toBe('');
 
-    button('Sync now')!.click();
-    await flushQueryAsync(2);
+    await syncNow();
+
+    expect(outcome()).toBe('Nothing new to sync.');
+    expect(booksAreStale()).toEqual([false, false, false]);
+  });
+
+  it('sends Grimmory\'s position when asked, and leaves the book as it is', async () => {
+    await show(LINKED);
     await answerPull();
 
-    expect(outcome()).toBe('Nothing new in Moon+.');
+    await syncNow({...APPLIED, direction: 'TO_MOON', grimmoryPercent: 41.2, incomingPercent: 40.9});
+
+    expect(outcome()).toBe('Sent Grimmory\'s position to Moon+, 41.2%.');
     expect(booksAreStale()).toEqual([false, false, false]);
   });
 

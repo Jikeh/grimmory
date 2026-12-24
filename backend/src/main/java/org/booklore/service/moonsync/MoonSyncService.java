@@ -100,6 +100,32 @@ public class MoonSyncService {
     }
 
     /**
+     * {@link #pull}, and then sends Grimmory's position to Moon+ where that is the news.
+     *
+     * @return what was done or decided; empty when neither side has anything new
+     */
+    public List<MoonSyncHistoryEntry> sync(long bookId) {
+        MoonSyncSettings settings = currentSettings();
+        return linkService.filesToSync(bookId, authenticationService.getAuthenticatedUser(), settings).stream()
+                .flatMap(link -> progressService.sync(link, settings).stream())
+                .toList();
+    }
+
+    /**
+     * Syncs a book someone has read in Grimmory, without anyone being logged in. Does nothing unless that was the linked
+     * user, and only for formats that are sent to Moon+.
+     */
+    void syncAfterReading(long userId, long bookId) {
+        MoonSyncSettings settings = currentSettings();
+        if (!Objects.equals(settings.getConnection().getLinkedUserId(), userId)) {
+            return;
+        }
+        linkService.filesToSync(bookId, settings).stream()
+                .filter(link -> MoonProgressService.isSent(link.type(), settings))
+                .forEach(link -> progressService.sync(link, settings));
+    }
+
+    /**
      * The history of a book, newest first, as far as it concerns whoever asks. Also while sync is off.
      *
      * @param before {@link MoonSyncHistoryPage#next} of the page before, or null for the first

@@ -224,6 +224,7 @@ final class DriveClient {
             case 403 -> switch (reason) {
                 case "accessNotConfigured" -> Problem.DRIVE_API_DISABLED;
                 case "insufficientFilePermissions", "insufficientParentPermissions", "forbidden" -> Problem.READ_ONLY;
+                case "storageQuotaExceeded" -> Problem.NO_STORAGE;
                 case "dailyLimitExceeded" -> Problem.RATE_LIMITED;
                 default -> Problem.UNEXPECTED;
             };

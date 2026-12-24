@@ -41,9 +41,9 @@ import {MOON_LINK_COLORS} from '../moon-link-colors';
             </li>
           }
         </ul>
-        @if (canPull()) {
+        @if (canSync()) {
           <div class="flex flex-wrap items-center gap-x-3 gap-y-1">
-            <app-button size="sm" [label]="t('pull.action')" [loading]="pull.isPending()" (clicked)="syncNow()" />
+            <app-button size="sm" [label]="t('sync.action')" [loading]="sync.isPending()" (clicked)="syncNow()" />
             <div class="min-w-0 text-text-secondary" role="status">
               @for (entry of outcome(); track entry.id) {
                 @if (links().length > 1) {
@@ -52,12 +52,12 @@ import {MOON_LINK_COLORS} from '../moon-link-colors';
                 <app-moon-history-entry [entry]="entry" />
               } @empty {
                 @if (nothingNew()) {
-                  {{ t('pull.nothingNew') }}
+                  {{ t('sync.nothingNew') }}
                 }
               }
             </div>
-            @if (pull.isError()) {
-              <app-message color="red">{{ t('pull.error') }}</app-message>
+            @if (sync.isError()) {
+              <app-message color="red">{{ t('sync.error') }}</app-message>
             }
           </div>
         }
@@ -73,32 +73,32 @@ export class MoonBookLinksComponent {
   private readonly commands = inject(MoonSyncCommandService);
   readonly bookId = input.required<number>();
   private readonly query = injectQuery(() => this.queries.bookLinks(this.bookId()));
-  protected readonly pull = injectMutation(() => this.commands.pullBook());
+  protected readonly sync = injectMutation(() => this.commands.syncBook());
 
   protected readonly colors = MOON_LINK_COLORS;
   protected readonly links = computed(() => this.query.data() ?? []);
-  protected readonly canPull = computed(() =>
+  protected readonly canSync = computed(() =>
     this.links().some(link => link.synced && link.moonFileName !== null && link.state !== 'NO_ACCESS'));
-  /** The last pull's, unless another book is shown by now. */
-  protected readonly outcome = computed(() => this.pull.variables() === this.bookId() ? this.pull.data() ?? [] : []);
+  /** The last sync's, unless another book is shown by now. */
+  protected readonly outcome = computed(() => this.sync.variables()?.bookId === this.bookId() ? this.sync.data() ?? [] : []);
   /** Whether the button was pressed for the book: only then an answer is expected. */
   private readonly askedFor = signal<number | null>(null);
-  protected readonly nothingNew = computed(() => this.askedFor() === this.bookId() && this.pull.isSuccess());
+  protected readonly nothingNew = computed(() => this.askedFor() === this.bookId() && this.sync.isSuccess());
   private pulledBookId: number | null = null;
 
   constructor() {
     effect(() => {
       const bookId = this.bookId();
-      if (this.canPull() && this.pulledBookId !== bookId) {
+      if (this.canSync() && this.pulledBookId !== bookId) {
         this.pulledBookId = bookId;
-        untracked(() => this.pull.mutate(bookId));
+        untracked(() => this.sync.mutate({bookId, pullOnly: true}));
       }
     });
   }
 
   protected syncNow(): void {
     this.askedFor.set(this.bookId());
-    this.pull.mutate(this.bookId());
+    this.sync.mutate({bookId: this.bookId(), pullOnly: false});
   }
 
   protected format(link: MoonBookLink): string {

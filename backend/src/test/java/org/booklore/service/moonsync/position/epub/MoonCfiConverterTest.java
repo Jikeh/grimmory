@@ -191,7 +191,9 @@ class MoonCfiConverterTest {
         String second = converter.toCfi(0, 1, 7).orElseThrow().cfi().replaceAll("epubcfi\\(/6/2!/4(.*)\\)", "$1");
         assertThat(converter.toMoon("epubcfi(/6/2!/4,/2/1:3," + second + ")"))
                 .contains(new MoonRange(new MoonPoint(0, 0, 3, true), new MoonPoint(0, 1, 7, true)));
-        assertThat(converter.toMoon("epubcfi(/6/2!/4,/2/1:3,/9998/1:0)")).as("one end leads nowhere").isEmpty();
+        String endless = "epubcfi(/6/2!/4,/2/1:3,/9998/1:0)";
+        assertThat(converter.toMoon(endless)).as("one end leads nowhere").isEmpty();
+        assertThat(converter.startInMoon(endless, MoonCfiConverter.NO_CHAPTER)).as("its start").contains(converter.toMoon("epubcfi(/6/2!/4/2/1:3)").orElseThrow().start());
     }
 
     /**

@@ -6,6 +6,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
+import tools.jackson.databind.node.ObjectNode;
 
 import java.io.IOException;
 import java.net.URISyntaxException;
@@ -173,6 +174,39 @@ class EpubComparisonsTest {
                   "ranges": [[1, 6, "x", 1, 5], [6, 14, "x", 4, 9]]}]}""");
         assertThat(new EpubCfiComparison().ignoredFields(edgeCases(), reference, java)).containsOnlyKeys(
                 "/files/0/points/0/2", "/files/0/points/3/1", "/files/0/points/3/2", "/files/0/ranges/0/3", "/files/0/ranges/1/4");
+    }
+
+    @Test
+    void whatIsPushedForAPageIsTheFirstCharacterOfIt() {
+        JsonNode files = new EpubPoPushComparison().run(edgeCases()).get("files");
+        assertThat(files).hasSize(19);
+        JsonNode merged = files.get(10); // three chapters in one file
+        assertThat(merged.get("places")).hasSize(7);
+        assertThat(merged.get("places").get(0).get("po").asString()).isEqualTo("1738611943423*10@0#0:12.3%");
+        assertThat(merged.get("places").get(3).get("po").asString()).as("cut off, not rounded").startsWith("1738611943423*11@0#").endsWith(":12.3%");
+        assertThat(files.get(16).get("places")).as("a file without text").hasSize(1);
+        assertThat(new EpubPoPushComparison().run(notABook()).has(JsonDiff.ERROR)).isTrue();
+    }
+
+    @Test
+    void aPushedPlaceMayOnlyDifferFromReadsyncsWhereThePassageIsTheSame() {
+        EpubPoPushComparison comparison = new EpubPoPushComparison();
+        JsonNode java = comparison.run(edgeCases());
+        String place = "/files/10/places/3/po"; // Moon+ and readsync agree on it
+        String right = java.at(place).asString();
+        assertThat(right).contains("*11@0#");
+        assertThat(comparison.ignoredFields(edgeCases(), java, java)).isEmpty();
+        assertThat(comparison.ignoredFields(edgeCases(), withPlace(java, null), java)).containsOnlyKeys(place);
+        assertThat(comparison.ignoredFields(edgeCases(), withPlace(java, right.replace("*11@", "*10@")), java)).as("another chapter").isEmpty();
+        assertThat(comparison.ignoredFields(edgeCases(), java, withPlace(java, right.replaceFirst("#\\d+", "#9")))).as("another passage").isEmpty();
+        assertThat(comparison.ignoredFields(edgeCases(), java, withPlace(java, null))).as("nothing pushed").isEmpty();
+    }
+
+    /** {@code output} with another {@code .po} at the fourth place of the eleventh file. */
+    private static JsonNode withPlace(JsonNode output, String po) {
+        JsonNode copy = output.deepCopy();
+        ((ObjectNode) copy.at("/files/10/places/3")).put("po", po);
+        return copy;
     }
 
     @Test

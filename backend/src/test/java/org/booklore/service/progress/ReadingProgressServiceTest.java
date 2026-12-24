@@ -23,6 +23,7 @@ import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.MockitoAnnotations;
 
+import org.springframework.context.ApplicationEventPublisher;
 import java.time.Instant;
 import java.util.*;
 
@@ -49,6 +50,8 @@ class ReadingProgressServiceTest {
     private HardcoverSyncService hardcoverSyncService;
     @Mock
     private KoreaderService koreaderService;
+    @Mock
+    private ApplicationEventPublisher eventPublisher;
 
     @InjectMocks
     private ReadingProgressService readingProgressService;

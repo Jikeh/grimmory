@@ -4893,7 +4893,7 @@
       },
       "progress": {
         "title": "Progress",
-        "description": "Where you are in a book. So far only from Moon+ to Grimmory, and only for EPUB: opening a book's page takes over Moon+'s position. The switches for MOBI, AZW3 and PDF and for the way back to Moon+ are remembered, but do nothing yet.",
+        "description": "Where you are in a book. So far only for EPUB: the switches for MOBI, AZW3 and PDF are remembered, but do nothing yet. Opening a book's page takes over Moon+'s position. Grimmory's goes to Moon+ about 2 minutes after the last page you read here, or with Sync now.",
         "enabled": {
           "label": "Sync progress",
           "description": "Bring Moon+'s progress to Grimmory, and Grimmory's back for the formats chosen below."
@@ -4975,6 +4975,7 @@
       "FOLDER_NOT_SHARED": "The service account can't see this folder. Check the ID, and share the folder with it.",
       "NOT_A_FOLDER": "This is the ID of a file, not of a folder.",
       "READ_ONLY": "The service account can only view this folder. Share it as Editor.",
+      "NO_STORAGE": "Google doesn't let the service account add files to this folder, only change those that are there. Open the book in Moon+ and close it, so that Moon+ makes the file.",
       "DRIVE_API_DISABLED": "The Google Drive API is turned off for the service account's project. Turn it on in the Google Cloud console.",
       "RATE_LIMITED": "Google Drive is getting too many requests. Try again in a few minutes.",
       "UNREACHABLE": "The server can't reach Google Drive. Check its internet connection.",
@@ -5006,9 +5007,9 @@
         "NOT_CHECKED": "Not checked. To check it, turn Moon+ sync off and on. If that doesn't help, the server's log says why."
       }
     },
-    "pull": {
+    "sync": {
       "action": "Sync now",
-      "nothingNew": "Nothing new in Moon+.",
+      "nothingNew": "Nothing new to sync.",
       "error": "Couldn't sync with Moon+."
     },
     "history": {
@@ -5031,6 +5032,15 @@
         "UNREADABLE": "Moon+'s position file {{file}}.po holds no position in an EPUB book.",
         "FAILED": "Couldn't read Moon+'s position.",
         "FAILED_IN_GRIMMORY": "Something went wrong in Grimmory. The server's log has the details."
+      },
+      "toMoon": {
+        "APPLIED": "Sent Grimmory's position to Moon+, {{grimmory}}.",
+        "WOULD_APPLY": "Would send Grimmory's position to Moon+, {{grimmory}}.",
+        "STALE": "Didn't send Grimmory's position, {{grimmory}}: the book is back where it was before Moon+'s position was taken over. Most likely the reader was opened before that. To send it, turn a page.",
+        "UNRESOLVABLE": "Didn't send Grimmory's position, {{grimmory}}: its exact place in Moon+ isn't known, and a percentage alone would send the phone back to its old place.",
+        "NO_DEVICE_ID": "Didn't send Grimmory's position, {{grimmory}}: Moon+ has written no position yet to borrow a device ID from.",
+        "FAILED": "Couldn't send Grimmory's position to Moon+.",
+        "FAILED_IN_GRIMMORY": "Couldn't send Grimmory's position to Moon+. The server's log has the details."
       },
       "note": {
         "PERCENT_ONLY": "Its exact place wasn't found in Grimmory's file, so only the percentage was used.",

@@ -329,9 +329,14 @@ public class MoonBookLinkService {
         return requester.getPermissions().isAdmin() || Objects.equals(requester.getId(), settings.getConnection().getLinkedUserId());
     }
 
-    /** The book's files to sync for {@code requester}. None in a deleted book, or in one the linked user can't open. */
+    /** The book's files to sync for {@code requester}. */
     List<MoonLinkedFile> filesToSync(long bookId, BookLoreUser requester, MoonSyncSettings settings) {
-        if (!isActive(settings) || !concerns(requester, settings)) {
+        return isActive(settings) && concerns(requester, settings) ? filesToSync(bookId, settings) : List.of();
+    }
+
+    /** The book's files to sync, whoever asks. None in a deleted book, or in one the linked user can't open. */
+    List<MoonLinkedFile> filesToSync(long bookId, MoonSyncSettings settings) {
+        if (!isActive(settings)) {
             return List.of();
         }
         long userId = settings.getConnection().getLinkedUserId();

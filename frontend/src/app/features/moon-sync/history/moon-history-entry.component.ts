@@ -19,8 +19,8 @@ import type {MoonSyncHistoryEntry} from '../data/moon-sync.models';
       }
       @let moon = (entry.incomingPercent | number: '1.0-1') + '%';
       @let grimmory = (entry.grimmoryPercent | number: '1.0-1') + '%';
-      {{ t('history.result.' + textKey(), {moon, grimmory, file: entry.moonFileName}) }}
-      @if (entry.result === 'APPLIED' && entry.grimmoryPercent !== null) {
+      {{ t('history.' + textKey(), {moon, grimmory, file: entry.moonFileName}) }}
+      @if (entry.direction === 'TO_GRIMMORY' && entry.result === 'APPLIED' && entry.grimmoryPercent !== null) {
         {{ t('history.before', {grimmory}) }}
       }
       @if (entry.problem) {
@@ -36,10 +36,11 @@ export class MoonHistoryEntryComponent {
   readonly entry = input.required<MoonSyncHistoryEntry>();
 
   protected readonly textKey = computed(() => {
-    const {result, dryRun, problem} = this.entry();
+    const {direction, result, dryRun, problem} = this.entry();
+    const texts = direction === 'TO_MOON' ? 'toMoon.' : 'result.';
     if (result === 'APPLIED') {
-      return dryRun ? 'WOULD_APPLY' : 'APPLIED';
+      return texts + (dryRun ? 'WOULD_APPLY' : 'APPLIED');
     }
-    return result === 'FAILED' && !problem ? 'FAILED_IN_GRIMMORY' : result;
+    return texts + (result === 'FAILED' && !problem ? 'FAILED_IN_GRIMMORY' : result);
   });
 }

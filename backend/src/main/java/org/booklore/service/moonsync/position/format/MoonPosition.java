@@ -19,7 +19,8 @@ import java.util.regex.Matcher;
  * splits it off). It is carried verbatim and never interpreted.
  *
  * <p>The percent is kept as written so a parsed position serializes back to exactly the text it came from.
- * Positions built here format the percent with one decimal, rounded exactly as readsync does.
+ * Positions built here write it as Moon+ does ({@code T.getPercentStr}): cut off after one decimal, and {@code 100}
+ * without one. Only {@link #withPercent} rounds, as readsync does.
  */
 public sealed interface MoonPosition permits MoonPosition.Epub, MoonPosition.Pdf {
 
@@ -39,15 +40,15 @@ public sealed interface MoonPosition permits MoonPosition.Epub, MoonPosition.Pdf
     /** The {@code .po} file content for this position. */
     String serialize();
 
-    /** A copy with only the percent replaced; every position field Moon+ wrote is kept. */
+    /** A copy with only the percent replaced, rounded as readsync does; every position field Moon+ wrote is kept. */
     MoonPosition withPercent(double percent);
 
     static Epub epub(String deviceId, int chapter, int split, long offset, double percent, @Nullable String webViewScrollOffset) {
-        return new Epub(deviceId, chapter, split, offset, formatPercent(percent), webViewScrollOffset);
+        return new Epub(deviceId, chapter, split, offset, truncatedPercent(percent), webViewScrollOffset);
     }
 
     static Pdf pdf(String deviceId, int page, double percent, @Nullable String webViewScrollOffset) {
-        return new Pdf(deviceId, page, formatPercent(percent), webViewScrollOffset);
+        return new Pdf(deviceId, page, truncatedPercent(percent), webViewScrollOffset);
     }
 
     /**
@@ -77,10 +78,20 @@ public sealed interface MoonPosition permits MoonPosition.Epub, MoonPosition.Pdf
         throw new MoonFormatException("Unrecognized .po content: " + quote(text));
     }
 
-    private static String formatPercent(double percent) {
+    private static String truncatedPercent(double percent) {
+        requirePercent(percent);
+        // The shortest decimal form, not the exact binary value: that of 32.6 is a little less.
+        return percent == 100 ? "100" : BigDecimal.valueOf(percent).setScale(1, RoundingMode.DOWN).toPlainString();
+    }
+
+    private static void requirePercent(double percent) {
         if (!Double.isFinite(percent) || percent < 0) {
             throw new IllegalArgumentException("Moon+ percent must be a finite, non-negative number: " + percent);
         }
+    }
+
+    private static String roundedPercent(double percent) {
+        requirePercent(percent);
         // readsync writes f"{percent:.1f}": Python rounds the double's exact binary value half-to-even (0.25 -> 0.2,
         // 0.35 -> 0.3), where Java's %.1f rounds its shortest decimal form half-up (0.3, 0.4). One deliberate
         // difference: -0.0 (allowed by the guard above) gives "0.0" here and "-0.0" in Python; Moon+ never writes it.
@@ -109,7 +120,7 @@ public sealed interface MoonPosition permits MoonPosition.Epub, MoonPosition.Pdf
 
         @Override
         public Epub withPercent(double percent) {
-            return new Epub(deviceId, chapter, split, offset, formatPercent(percent), webViewScrollOffset);
+            return new Epub(deviceId, chapter, split, offset, roundedPercent(percent), webViewScrollOffset);
         }
     }
 
@@ -130,7 +141,7 @@ public sealed interface MoonPosition permits MoonPosition.Epub, MoonPosition.Pdf
 
         @Override
         public Pdf withPercent(double percent) {
-            return new Pdf(deviceId, page, formatPercent(percent), webViewScrollOffset);
+            return new Pdf(deviceId, page, roundedPercent(percent), webViewScrollOffset);
         }
     }
 }

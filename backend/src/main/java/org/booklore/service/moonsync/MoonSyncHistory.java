@@ -37,8 +37,8 @@ public class MoonSyncHistory {
     private final MoonSyncHistoryMapper mapper;
 
     /**
-     * Adds an entry. One that only repeats the last of its kind takes its place: a page that is opened again and again
-     * while Drive can't be reached, or in a dry run, would fill the history with it.
+     * Adds an entry. One that only repeats the last of its kind and direction takes its place: a page that is opened again
+     * and again while Drive can't be reached, or in a dry run, would fill the history with it.
      *
      * @param entry without its book file and time
      * @return empty when the book file is gone
@@ -46,7 +46,7 @@ public class MoonSyncHistory {
     @Transactional
     public Optional<MoonSyncHistoryEntry> add(long bookFileId, MoonSyncHistoryEntity entry) {
         return bookFileRepository.findById(bookFileId).map(bookFile -> {
-            repository.findFirstByUserIdAndBookFileIdAndKindOrderByIdDesc(entry.getUserId(), bookFileId, entry.getKind())
+            repository.findFirstByUserIdAndBookFileIdAndKindAndDirectionOrderByIdDesc(entry.getUserId(), bookFileId, entry.getKind(), entry.getDirection())
                     .filter(last -> isRepeated(last, entry)).ifPresent(repository::delete);
             entry.setBookFile(bookFile);
             entry.setCreatedAt(Instant.now());
@@ -56,7 +56,7 @@ public class MoonSyncHistory {
 
     /** Percentages are left out: the database rounds them, and they follow from the positions. */
     private static boolean isRepeated(MoonSyncHistoryEntity last, MoonSyncHistoryEntity entry) {
-        return last.getDirection() == entry.getDirection() && last.getResult() == entry.getResult() && last.getNote() == entry.getNote()
+        return last.getResult() == entry.getResult() && last.getNote() == entry.getNote()
                 && last.getProblem() == entry.getProblem() && last.isDryRun() == entry.isDryRun()
                 && last.getMoonFileName().equals(entry.getMoonFileName())
                 && Objects.equals(last.getMoonPlace(), entry.getMoonPlace())
@@ -77,6 +77,19 @@ public class MoonSyncHistory {
     @Transactional(readOnly = true)
     public boolean hasSeen(long userId, long bookFileId, String moonPlace, Instant since) {
         return repository.existsByUserIdAndBookFileIdAndMoonPlaceAndDryRunFalseAndCreatedAtGreaterThanEqual(userId, bookFileId, moonPlace, since);
+    }
+
+    /** The last position that was brought to the other side, whichever that was. */
+    @Transactional(readOnly = true)
+    public Optional<MoonSyncHistoryEntity> lastApplied(long userId, long bookFileId, Instant since) {
+        return repository.findFirstByUserIdAndBookFileIdAndKindAndResultAndDryRunFalseAndCreatedAtGreaterThanEqualOrderByIdDesc(
+                userId, bookFileId, MoonSyncKind.PROGRESS, MoonSyncResult.APPLIED, since);
+    }
+
+    /** Every place Moon+ was sent to. */
+    @Transactional(readOnly = true)
+    public List<String> placesSentToMoon(long userId, long bookFileId, Instant since) {
+        return repository.findPlacesSentToMoon(userId, bookFileId, since);
     }
 
     /** @param before {@link MoonSyncHistoryPage#next} of the page before, or null for the first */

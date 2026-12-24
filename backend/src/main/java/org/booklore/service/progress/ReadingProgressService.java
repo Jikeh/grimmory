@@ -18,11 +18,13 @@ import org.booklore.model.enums.ReadStatus;
 import org.booklore.model.enums.ResetProgressType;
 import org.booklore.model.enums.UserPermission;
 import org.booklore.repository.*;
+import org.booklore.service.event.BookReadEvent;
 import org.booklore.service.hardcover.HardcoverSyncService;
 import org.booklore.service.kobo.KoboReadingStateService;
 import org.booklore.service.koreader.KoreaderService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.security.core.userdetails.UsernameNotFoundException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -50,6 +52,7 @@ public class ReadingProgressService {
     private final KoboReadingStateService koboReadingStateService;
     private final KoreaderService koreaderService;
     private final HardcoverSyncService hardcoverSyncService;
+    private final ApplicationEventPublisher eventPublisher;
 
     // ==================== Methods from UserProgressService ====================
 
@@ -201,7 +204,9 @@ public class ReadingProgressService {
 
     @Transactional
     public void updateReadProgress(ReadProgressRequest request) {
-        updateReadProgress(authenticationService.getAuthenticatedUser().getId(), request, Instant.now());
+        Long userId = authenticationService.getAuthenticatedUser().getId();
+        updateReadProgress(userId, request, Instant.now());
+        eventPublisher.publishEvent(new BookReadEvent(userId, request.getBookId()));
     }
 
     /**

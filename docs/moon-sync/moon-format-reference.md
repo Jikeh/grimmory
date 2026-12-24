@@ -49,10 +49,12 @@ tested]. **Replace a file's content, never the file.**
 
 - `device` is a per-install random id; this phone always writes `1738611943423`. [device]
 - `percent` has one decimal (`0.0%`, `32.6%`), except at the very end of a book, which is **`100%` with no
-  decimal** [device: ulysses `po-end-of-book`, pride `po-end-of-book`]. Ticket 01's parser accepts it; positions
-  Grimmory builds format as `100.0`, which differs from what Moon+ writes. Built percents round like readsync's
-  `f"{p:.1f}"`: the double's exact binary value, half to even (`0.25` → `0.2`, `0.35` → `0.3`), not Java's
-  `%.1f` (`0.3`, `0.4`). [differential harness, ticket 03]
+  decimal** [device: ulysses `po-end-of-book`, pride `po-end-of-book`]. The decimal is
+  cut off, not rounded: 32.65% is `32.6%`. [decompiled `T.getPercentStr`; device: ulysses, starts of chapters III, XI and
+  XII] Positions that Grimmory builds do both the same. Only replacing the percent of a position rounds like readsync's
+  `f"{p:.1f}"` (`MoonPosition.withPercent`, for the differential harness).
+- At the start of a chapter, an EPUB's `percent` is the share of the files before it by their size, as Grimmory's reader
+  counts too. [device: ulysses, `MoonCfiConverterDeviceTest`]
 - With Moon+'s page numbers for the whole book on, an EPUB's `percent` is a rounded whole number (`12%`), so `100%` can
   come before the very end. [decompiled `ActivityTxt.getEbookTotalPageCount`, `getPercentByPageNum`; not seen on device]
 
@@ -534,7 +536,7 @@ Test file: `TEST - CS FOR DUMMIES.pdf` (338 pages, commercial, not committed). [
   `po-page1`, `po-page4`, `po-page23`, `po-last-page`]
 - **`percent` = (page + 1) / pages, truncated to one decimal**, not rounded: 1/338 = 0.296 → `0.2%`,
   4/338 = 1.18 → `1.1%`; the last page is `100%`. [device] EPUB percent truncates too [decompiled `T.getPercentStr`;
-  not yet confirmed on the device].
+  device: ulysses, starts of chapters].
 - **Text reflow doesn't change the format**: in reflow mode, page 24 was `…*23:7.1%`, with no in-page offset
   and no `|scroll` suffix. Reflow only has a button once PDF Options → "Text Reflow button on top bar" is on.
   [device: `po-reflow-page24`]

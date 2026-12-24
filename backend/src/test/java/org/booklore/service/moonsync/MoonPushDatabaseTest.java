@@ -1,0 +1,725 @@
+package org.booklore.service.moonsync;
+
+import org.booklore.model.dto.moonsync.MoonSyncHistoryEntry;
+import org.booklore.model.dto.request.BookFileProgress;
+import org.booklore.model.dto.request.ReadProgressRequest;
+import org.booklore.model.dto.request.ReadingSessionRequest;
+import org.booklore.model.dto.settings.MoonSyncSettings.DeviceId;
+import org.booklore.model.enums.BookFileType;
+import org.booklore.model.enums.MoonSyncDirection;
+import org.booklore.model.enums.MoonSyncResult;
+import org.booklore.repository.AppSettingsRepository;
+import org.booklore.service.ReadingSessionService;
+import org.booklore.service.moonsync.emulator.EmulatedMoonReader;
+import org.booklore.service.moonsync.emulator.MoonBook;
+import org.booklore.service.moonsync.emulator.MoonPage;
+import org.booklore.service.moonsync.emulator.MoonReader.PromptAnswer;
+import org.booklore.service.moonsync.emulator.MoonSettings;
+import org.booklore.service.moonsync.position.format.MoonPosition;
+import org.booklore.service.moonsync.store.MoonFile;
+import org.booklore.service.moonsync.store.MoonStore;
+import org.booklore.service.moonsync.store.MoonStoreException;
+import org.booklore.service.moonsync.store.MoonStoreException.Problem;
+import org.booklore.test.DatabaseTest;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.security.core.context.SecurityContextHolder;
+
+import java.io.IOException;
+import java.io.InputStream;
+import java.nio.file.Files;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.List;
+import java.util.Optional;
+import java.util.concurrent.ScheduledFuture;
+
+import static java.nio.charset.StandardCharsets.UTF_8;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.tuple;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.atLeastOnce;
+import static org.mockito.Mockito.clearInvocations;
+import static org.mockito.Mockito.doReturn;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+
+/** Sending Grimmory's position to Moon+, whose side is played by {@link EmulatedMoonReader}. */
+@DatabaseTest
+class MoonPushDatabaseTest extends MoonSyncDatabaseTest {
+
+    private static final String PHONE = "1738611943423";
+    private static final String POSITION = "Ulysses.epub.po";
+    private static final String NOTES = "Ulysses.epub.an";
+    private static final MoonBook ON_PHONE = new MoonBook("/sdcard/Books/Ulysses.epub", "Ulysses", 1);
+    private static final Instant SOON = NOW.plusSeconds(60);
+    private static final Instant LATER_ON = NOW.plusSeconds(3600);
+
+    @Autowired
+    private ReadingSessionService sessionService;
+    @Autowired
+    private AppSettingsRepository appSettingsRepository;
+
+    @BeforeEach
+    void sendToMoon() {
+        settings.getProgress().getExactToMoon().setEpub(true);
+        saveSettings();
+        doReturn(mock(ScheduledFuture.class)).when(taskScheduler).schedule(any(Runnable.class), any(Instant.class));
+        clearInvocations(taskScheduler);
+    }
+
+    @AfterEach
+    void forgetDeviceId() {
+        Optional.ofNullable(appSettingsRepository.findByName(MoonDeviceId.NAME)).ifPresent(appSettingsRepository::delete);
+    }
+
+    // ---- What is sent ----
+
+    @Test
+    void sendsTheTopOfGrimmorysPage() {
+        synced(PLACE);
+        grimmoryIsAt(page(LATER, EVEN_LATER), percent(EVEN_LATER), SOON);
+        drive.advance(Duration.ofHours(1));
+
+        MoonSyncHistoryEntry entry = syncOne();
+
+        assertThat(entry).extracting(MoonSyncHistoryEntry::direction, MoonSyncHistoryEntry::result, MoonSyncHistoryEntry::note,
+                MoonSyncHistoryEntry::moonPlace, MoonSyncHistoryEntry::dryRun).containsExactly(MoonSyncDirection.TO_MOON, MoonSyncResult.APPLIED, null, LATER, false);
+        MoonPosition.Epub sent = sent();
+        assertThat(sent.deviceId()).matches("\\d{13}").isNotEqualTo(PHONE);
+        assertThat(sent.serialize()).isEqualTo(sent.deviceId() + "*" + LATER + ":" + cutOff(percent(LATER)) + "%");
+        assertThat(progress().getPositionData()).as("Grimmory stays").isEqualTo(page(LATER, EVEN_LATER));
+        assertThat(sync()).isEmpty();
+        assertThat(pull()).isEmpty();
+    }
+
+    @Test
+    void thePhoneGoesThereAndGrimmoryDoesNotTakeItBack() {
+        EmulatedMoonReader phone = phoneAt(PLACE);
+        link();
+        assertThat(syncOne().result()).isEqualTo(MoonSyncResult.APPLIED);
+        String page = page(LATER, EVEN_LATER);
+        grimmoryIsAt(page, percent(EVEN_LATER), SOON);
+        drive.advance(Duration.ofHours(1));
+        syncOne();
+
+        phone.open(ON_PHONE);
+        assertThat(phone.isPromptShown()).isTrue();
+        phone.answerPrompt(PromptAnswer.OK);
+        assertThat(phone.page().offset()).isEqualTo(35533);
+        // The start of the line that holds the place, with a percentage of its own.
+        phone.readTo(MoonPage.of(15, 0, 35533 - 45, 33.9));
+        drive.advance(Duration.ofMinutes(5));
+        phone.close();
+
+        assertThat(sent().deviceId()).isEqualTo(PHONE);
+        assertThat(sync()).isEmpty();
+        assertThat(progress().getPositionData()).isEqualTo(page);
+
+        phone.open(ON_PHONE);
+        assertThat(phone.isPromptShown()).isFalse();
+        phone.readTo(MoonPage.of(15, 1, 0, 37.2));
+        drive.advance(Duration.ofMinutes(5));
+        phone.close();
+        assertThat(syncOne()).extracting(MoonSyncHistoryEntry::direction, MoonSyncHistoryEntry::result)
+                .containsExactly(MoonSyncDirection.TO_GRIMMORY, MoonSyncResult.APPLIED);
+        assertThat(progress().getPositionData()).isEqualTo(cfi("15@1#0"));
+    }
+
+    /** The phone went there after someone had read on in Grimmory, but nobody has read on in Moon+. */
+    @Test
+    void thePhoneGoingWhereItWasSentIsNotReadingOn() {
+        synced(PLACE);
+        grimmoryIsAt(cfi(LATER), percent(LATER), SOON);
+        syncOne();
+        grimmoryIsAt(cfi(EVEN_LATER), percent(EVEN_LATER), LATER_ON);
+        moonIsAt("15@0#35500", 33.9, LATER_ON.plusSeconds(60));
+
+        assertThat(syncOne()).extracting(MoonSyncHistoryEntry::direction, MoonSyncHistoryEntry::moonPlace)
+                .containsExactly(MoonSyncDirection.TO_MOON, EVEN_LATER);
+        assertThat(progress().getPositionData()).isEqualTo(cfi(EVEN_LATER));
+    }
+
+    @Test
+    void whereThePhoneWasSentEarlierIsAnOldPosition() {
+        synced(PLACE);
+        grimmoryIsAt(cfi(LATER), percent(LATER), SOON);
+        syncOne();
+        grimmoryIsAt(cfi(EVEN_LATER), percent(EVEN_LATER), LATER_ON);
+        syncOne();
+        moonIsAt("15@0#35500", 33.9, TOMORROW);
+
+        assertThat(syncOne()).extracting(MoonSyncHistoryEntry::direction, MoonSyncHistoryEntry::result)
+                .containsExactly(MoonSyncDirection.TO_GRIMMORY, MoonSyncResult.STALE);
+        assertThat(progress().getPositionData()).isEqualTo(cfi(EVEN_LATER));
+    }
+
+    @Test
+    void theEndOfTheBookIs100Percent() {
+        synced(PLACE);
+        grimmoryIsAt(cfi("24@0#1914"), 100, SOON);
+
+        syncOne();
+
+        assertThat(sent().serialize()).endsWith("*24@0#1914:100%");
+    }
+
+    // ---- When ----
+
+    @Test
+    void sendsNothingWhenNobodyReadOnInGrimmory() {
+        synced(PLACE);
+        byte[] before = store.read(POSITION).orElseThrow();
+        assertThat(sync()).isEmpty();
+        // The reader saves the page it shows.
+        grimmoryIsAt(page(CHAPTER_START, LATER), percent(LATER), TOMORROW);
+
+        assertThat(sync()).isEmpty();
+        assertThat(store.read(POSITION)).hasValue(before);
+    }
+
+    @Test
+    void openingTheBooksPageSendsNothing() {
+        synced(PLACE);
+        grimmoryIsAt(cfi(LATER), percent(LATER), SOON);
+
+        assertThat(pull()).isEmpty();
+        assertThat(sent().deviceId()).isEqualTo(PHONE);
+    }
+
+    @Test
+    void takesOverMoonsPositionInsteadWhenThatIsNewer() {
+        synced(PLACE);
+        grimmoryIsAt(cfi(LATER), percent(LATER), SOON);
+        moonIsAt(EVEN_LATER, 35.7, LATER_ON);
+
+        assertThat(syncOne().direction()).isEqualTo(MoonSyncDirection.TO_GRIMMORY);
+        assertThat(sent().deviceId()).isEqualTo(PHONE);
+        assertThat(sync()).isEmpty();
+    }
+
+    @Test
+    void whatGrimmoryKeptBecauseItIsNewerGoesToMoon() {
+        grimmoryIsAt(cfi(PLACE), percent(PLACE), NOW);
+        moonIsAt(FAR_BACK, 6, YESTERDAY);
+        link();
+
+        assertThat(sync()).extracting(MoonSyncHistoryEntry::direction, MoonSyncHistoryEntry::result).containsExactly(
+                tuple(MoonSyncDirection.TO_GRIMMORY, MoonSyncResult.GRIMMORY_NEWER), tuple(MoonSyncDirection.TO_MOON, MoonSyncResult.APPLIED));
+        assertThat(placeSent()).isEqualTo(PLACE);
+    }
+
+    @Test
+    void withTheSwitchOffNothingIsSentAndOnceItIsOnWhatWasKeptGoes() {
+        settings.getProgress().getExactToMoon().setEpub(false);
+        saveSettings();
+        grimmoryIsAt(cfi(PLACE), percent(PLACE), NOW);
+        moonIsAt(FAR_BACK, 6, YESTERDAY);
+        link();
+
+        assertThat(syncOne().result()).isEqualTo(MoonSyncResult.GRIMMORY_NEWER);
+        assertThat(sync()).isEmpty();
+        assertThat(placeSent()).isEqualTo(FAR_BACK);
+
+        settings.getProgress().getExactToMoon().setEpub(true);
+        saveSettings();
+        assertThat(syncOne().direction()).isEqualTo(MoonSyncDirection.TO_MOON);
+        assertThat(placeSent()).isEqualTo(PLACE);
+    }
+
+    /** Going back far in Moon+ can be meant, so Grimmory's place doesn't replace it until someone reads on here. */
+    @Test
+    void aSkippedStepBackInMoonIsOnlyOverwrittenByReadingOn() {
+        synced(PLACE);
+        moonIsAt(FAR_BACK, 6, SOON);
+        assertThat(syncOne().result()).isEqualTo(MoonSyncResult.BACKWARDS);
+        assertThat(sync()).isEmpty();
+        assertThat(placeSent()).isEqualTo(FAR_BACK);
+
+        grimmoryIsAt(cfi(LATER), percent(LATER), LATER_ON);
+        assertThat(syncOne().direction()).isEqualTo(MoonSyncDirection.TO_MOON);
+        assertThat(placeSent()).isEqualTo(LATER);
+    }
+
+    @Test
+    void goingBackFarInGrimmoryIsSent() {
+        synced(PLACE);
+        grimmoryIsAt(cfi(FAR_BACK), percent(FAR_BACK), SOON);
+
+        assertThat(syncOne().result()).isEqualTo(MoonSyncResult.APPLIED);
+        assertThat(placeSent()).isEqualTo(FAR_BACK);
+    }
+
+    /** What "Stay" in the reader's question leaves behind: Moon+'s position is known, and Grimmory's is to replace it. */
+    @Test
+    void stayingInGrimmorySendsItsPlaceAlthoughMoonsIsNewer() {
+        synced(PLACE);
+        moonIsAt(FAR_BACK, 6, TOMORROW);
+        assertThat(pullOne().result()).isEqualTo(MoonSyncResult.BACKWARDS);
+        assertThat(sync()).isEmpty();
+        transactionTemplate.executeWithoutResult(_ -> state().setOverwriteMoon(true));
+
+        assertThat(syncOne().direction()).isEqualTo(MoonSyncDirection.TO_MOON);
+        assertThat(placeSent()).isEqualTo(PLACE);
+        assertThat(state().isOverwriteMoon()).isFalse();
+        assertThat(sync()).isEmpty();
+    }
+
+    /** It saves the place it was opened at over the one that came from Moon+. */
+    @Test
+    void aReaderOpenedBeforeThePullDoesNotSendThePhoneBack() {
+        grimmoryIsAt(page(CHAPTER_START, PLACE), percent(PLACE), YESTERDAY);
+        moonIsAt(EVEN_LATER, 35.7, NOW);
+        link();
+        assertThat(pullOne().result()).isEqualTo(MoonSyncResult.APPLIED);
+        grimmoryIsAt(page(CHAPTER_START, "15@0#20000"), percent("15@0#20000"), SOON);
+
+        assertThat(syncOne()).extracting(MoonSyncHistoryEntry::direction, MoonSyncHistoryEntry::result)
+                .containsExactly(MoonSyncDirection.TO_MOON, MoonSyncResult.STALE);
+        assertThat(placeSent()).isEqualTo(EVEN_LATER);
+
+        grimmoryIsAt(page(PLACE, LATER), percent(LATER), LATER_ON);
+        assertThat(syncOne().result()).as("a page turned").isEqualTo(MoonSyncResult.APPLIED);
+        assertThat(placeSent()).isEqualTo(PLACE);
+    }
+
+    @Test
+    void aReaderOpenedAtTheStartBeforeTheFirstPullDoesNotSendThePhoneBack() {
+        synced(EVEN_LATER);
+        grimmoryIsAt("epubcfi(/6/2!/4)", 0, SOON);
+
+        assertThat(syncOne().result()).isEqualTo(MoonSyncResult.STALE);
+        assertThat(placeSent()).isEqualTo(EVEN_LATER);
+    }
+
+    /** The place that was added is where the book was before. */
+    @Test
+    void readingOnAfterTheExactPlaceWasAddedIsSent() {
+        settings.getProgress().getExactToGrimmory().setEpub(false);
+        saveSettings();
+        synced(PLACE);
+        settings.getProgress().getExactToGrimmory().setEpub(true);
+        saveSettings();
+        assertThat(pullOne().result()).isEqualTo(MoonSyncResult.APPLIED);
+        grimmoryIsAt(page("15@0#27000", LATER), percent(LATER), SOON);
+
+        assertThat(syncOne()).extracting(MoonSyncHistoryEntry::direction, MoonSyncHistoryEntry::result)
+                .containsExactly(MoonSyncDirection.TO_MOON, MoonSyncResult.APPLIED);
+    }
+
+    // ---- What can't be sent ----
+
+    /** readsync writes the percentage alone, with Moon+'s old place ({@code test_moon_grimmory_progress_interop.py}). */
+    @Test
+    void neverSendsAPercentageAlone() throws IOException {
+        synced(PLACE);
+        byte[] before = store.read(POSITION).orElseThrow();
+        grimmoryIsAt(null, 60, SOON);
+
+        assertThat(syncOne()).extracting(MoonSyncHistoryEntry::direction, MoonSyncHistoryEntry::result, MoonSyncHistoryEntry::grimmoryPercent)
+                .containsExactly(MoonSyncDirection.TO_MOON, MoonSyncResult.UNRESOLVABLE, 60f);
+
+        grimmoryIsAt("epubcfi(/6/998!/4/2/1:0)", 61, SOON.plusSeconds(1));
+        assertThat(syncOne().result()).isEqualTo(MoonSyncResult.UNRESOLVABLE);
+
+        grimmoryIsAt(cfi(LATER), percent(LATER), SOON.plusSeconds(2));
+        Files.writeString(file, "not a book");
+        assertThat(syncOne().result()).isEqualTo(MoonSyncResult.UNRESOLVABLE);
+        assertThat(store.read(POSITION)).hasValue(before);
+
+        restoreBook();
+        assertThat(syncOne().result()).isEqualTo(MoonSyncResult.APPLIED);
+    }
+
+    @Test
+    void saysWhyItCouldNotBeSentAndTriesAgain() {
+        synced(PLACE);
+        grimmoryIsAt(cfi(LATER), percent(LATER), SOON);
+        factory().store = new ChangingStore(() -> {
+            throw new MoonStoreException(Problem.READ_ONLY, "The test asked for it");
+        });
+
+        for (int i = 0; i < 2; i++) {
+            assertThat(syncOne()).extracting(MoonSyncHistoryEntry::direction, MoonSyncHistoryEntry::result, MoonSyncHistoryEntry::problem)
+                    .containsExactly(MoonSyncDirection.TO_MOON, MoonSyncResult.FAILED, Problem.READ_ONLY);
+        }
+
+        factory().store = store;
+        assertThat(syncOne().result()).isEqualTo(MoonSyncResult.APPLIED);
+    }
+
+    @Test
+    void aFileMoonCannotBeReadFromIsLeftAlone() {
+        synced(PLACE);
+        store.write(POSITION, "half a pos".getBytes(UTF_8));
+        grimmoryIsAt(cfi(LATER), percent(LATER), SOON);
+
+        assertThat(syncOne().result()).isEqualTo(MoonSyncResult.UNREADABLE);
+        assertThat(store.read(POSITION)).hasValue("half a pos".getBytes(UTF_8));
+    }
+
+    // ---- Moon+ writes, too ----
+
+    @Test
+    void aPositionThatArrivesRightBeforeTheWriteIsTakenOverInstead() {
+        synced(PLACE);
+        grimmoryIsAt(cfi(LATER), percent(LATER), SOON);
+        factory().store = new ChangingStore(() -> moonIsAt(EVEN_LATER, 35.7, LATER_ON));
+
+        assertThat(syncOne()).extracting(MoonSyncHistoryEntry::direction, MoonSyncHistoryEntry::result)
+                .containsExactly(MoonSyncDirection.TO_GRIMMORY, MoonSyncResult.APPLIED);
+        assertThat(placeSent()).isEqualTo(EVEN_LATER);
+        assertThat(progress().getPositionData()).isEqualTo(cfi(EVEN_LATER));
+    }
+
+    @Test
+    void anOlderOneThatArrivesRightBeforeTheWriteIsOverwrittenAfterAnotherLook() {
+        synced(PLACE);
+        grimmoryIsAt(cfi(LATER), percent(LATER), LATER_ON);
+        factory().store = new ChangingStore(() -> moonIsAt(EVEN_LATER, 35.7, SOON));
+
+        assertThat(sync()).extracting(MoonSyncHistoryEntry::direction, MoonSyncHistoryEntry::result).containsExactly(
+                tuple(MoonSyncDirection.TO_GRIMMORY, MoonSyncResult.GRIMMORY_NEWER), tuple(MoonSyncDirection.TO_MOON, MoonSyncResult.APPLIED));
+        assertThat(placeSent()).isEqualTo(LATER);
+    }
+
+    // ---- Books without a position in Moon+ ----
+
+    @Test
+    void makesThePositionFileOfABookMoonOnlyHasNotesFor() {
+        store.write(NOTES, "not a notes file".getBytes(UTF_8));
+        link();
+        assertThat(sync()).as("nothing read in Grimmory").isEmpty();
+        grimmoryIsAt(cfi(PLACE), percent(PLACE), NOW);
+
+        assertThat(syncOne().result()).isEqualTo(MoonSyncResult.APPLIED);
+        assertThat(placeSent()).isEqualTo(PLACE);
+        assertThat(sync()).isEmpty();
+    }
+
+    @Test
+    void leavesABookAloneThatIsGoneFromMoonsFolder() {
+        synced(PLACE);
+        store.remove(POSITION);
+        grimmoryIsAt(cfi(LATER), percent(LATER), SOON);
+
+        assertThat(sync()).isEmpty();
+        assertThat(store.list()).isEmpty();
+    }
+
+    // ---- The device ID ----
+
+    @Test
+    void grimmorysOwnDeviceIdStaysTheSame() {
+        synced(PLACE);
+        grimmoryIsAt(cfi(LATER), percent(LATER), SOON);
+        syncOne();
+        String device = sent().deviceId();
+        grimmoryIsAt(cfi(EVEN_LATER), percent(EVEN_LATER), LATER_ON);
+        syncOne();
+
+        assertThat(sent().deviceId()).isEqualTo(device);
+        assertThat(placeSent()).isEqualTo(EVEN_LATER);
+    }
+
+    @Test
+    void borrowsTheDeviceIdMoonWroteLastInTheBook() {
+        borrow();
+        synced(PLACE);
+        store.write("Other.epub.po", "42*1@0#5:1.0%".getBytes(UTF_8));
+        grimmoryIsAt(cfi(LATER), percent(LATER), SOON);
+
+        syncOne();
+
+        assertThat(sent().deviceId()).isEqualTo(PHONE);
+        assertThat(placeSent()).isEqualTo(LATER);
+    }
+
+    /** readsync: {@code test_moon_grimmory_progress_interop.py}, the device ID comes from the latest position of any book. */
+    @Test
+    void borrowsTheDeviceIdOfTheNewestPositionWhenTheBookHasNone() {
+        synced(PLACE);
+        grimmoryIsAt(cfi(LATER), percent(LATER), SOON);
+        syncOne();
+        String own = sent().deviceId();
+        borrow();
+        store.write("Old.epub.po", "41*1@0#5:1.0%".getBytes(UTF_8));
+        drive.advance(Duration.ofMinutes(1));
+        store.write("New.pdf.po", "42*3:1.0%".getBytes(UTF_8));
+        drive.advance(Duration.ofMinutes(1));
+        store.write("Sent.epub.po", (own + "*1@0#5:1.0%").getBytes(UTF_8));
+        store.write("Broken.epub.po", "?".getBytes(UTF_8));
+        grimmoryIsAt(cfi(EVEN_LATER), percent(EVEN_LATER), LATER_ON);
+
+        syncOne();
+
+        assertThat(sent().deviceId()).isEqualTo("42");
+    }
+
+    @Test
+    void sendsNothingWithoutADeviceIdToBorrow() {
+        borrow();
+        store.write(NOTES, "not a notes file".getBytes(UTF_8));
+        link();
+        grimmoryIsAt(cfi(PLACE), percent(PLACE), NOW);
+
+        assertThat(syncOne().result()).isEqualTo(MoonSyncResult.NO_DEVICE_ID);
+        assertThat(store.find(POSITION)).isEmpty();
+    }
+
+    // ---- Dry run ----
+
+    @Test
+    void aDryRunOnlySaysWhatItWouldSendAndTheRealRunSendsIt() {
+        settings.getRunning().setDryRun(true);
+        saveSettings();
+        grimmoryIsAt(cfi(PLACE), percent(PLACE), NOW);
+        moonIsAt(FAR_BACK, 6, YESTERDAY);
+        link();
+
+        for (int i = 0; i < 2; i++) {
+            assertThat(sync()).extracting(MoonSyncHistoryEntry::direction, MoonSyncHistoryEntry::result, MoonSyncHistoryEntry::moonPlace, MoonSyncHistoryEntry::dryRun)
+                    .containsExactly(tuple(MoonSyncDirection.TO_GRIMMORY, MoonSyncResult.GRIMMORY_NEWER, FAR_BACK, true),
+                            tuple(MoonSyncDirection.TO_MOON, MoonSyncResult.APPLIED, PLACE, true));
+        }
+        assertThat(moonSync.historyOf(bookId, null).entries()).as("the same results, once").hasSize(2);
+        assertThat(placeSent()).isEqualTo(FAR_BACK);
+        assertThat(stateRepository.findAll()).isEmpty();
+        assertThat(appSettingsRepository.findByName(MoonDeviceId.NAME)).isNull();
+
+        settings.getRunning().setDryRun(false);
+        saveSettings();
+        assertThat(sync()).hasSize(2);
+        assertThat(placeSent()).isEqualTo(PLACE);
+    }
+
+    @Test
+    void aDryRunLeavesWhatIsKnownAsItIs() {
+        synced(PLACE);
+        settings.getRunning().setDryRun(true);
+        saveSettings();
+        grimmoryIsAt(cfi(LATER), percent(LATER), SOON);
+        moonIsAt(PLACE, 33.8, LATER_ON);
+
+        assertThat(syncOne()).extracting(MoonSyncHistoryEntry::direction, MoonSyncHistoryEntry::dryRun).containsExactly(MoonSyncDirection.TO_MOON, true);
+        assertThat(state().getMoonModifiedAt()).isBefore(SOON);
+        assertThat(state().getGrimmoryPosition()).isEqualTo(cfi(PLACE));
+    }
+
+    // ---- After reading ----
+
+    @Test
+    void sendsTheLastPageTwoMinutesAfterItWasRead() {
+        synced(PLACE);
+        ScheduledFuture<?> first = mock(ScheduledFuture.class);
+        doReturn(first).when(taskScheduler).schedule(any(Runnable.class), any(Instant.class));
+        read(userId, LATER);
+        verify(first, never()).cancel(false);
+        read(userId, EVEN_LATER);
+        verify(first).cancel(false);
+        assertThat(sent().deviceId()).as("not yet").isEqualTo(PHONE);
+
+        runPlanned(MoonReadingListener.AFTER_LAST_PAGE);
+
+        assertThat(placeSent()).isEqualTo(EVEN_LATER);
+        assertThat(sent().deviceId()).isNotEqualTo(PHONE);
+    }
+
+    @Test
+    void theEndOfASessionBringsItForward() {
+        synced(PLACE);
+        read(userId, LATER);
+        endSession(userId);
+        // The reader sends both at once.
+        read(userId, EVEN_LATER);
+
+        runPlanned(MoonReadingListener.AFTER_SESSION);
+
+        assertThat(placeSent()).isEqualTo(EVEN_LATER);
+    }
+
+    @Test
+    void whatSomeoneElseReadsIsNotSent() {
+        synced(PLACE);
+        read(otherUserId, LATER);
+
+        runPlanned(MoonReadingListener.AFTER_LAST_PAGE);
+
+        assertThat(sent().deviceId()).isEqualTo(PHONE);
+    }
+
+    @Test
+    void afterReadingDriveIsLeftAloneWhenNothingIsSentToMoon() {
+        synced(PLACE);
+        settings.getProgress().getExactToMoon().setEpub(false);
+        saveSettings();
+        read(userId, LATER);
+        int opened = factory().opened;
+
+        runPlanned(MoonReadingListener.AFTER_LAST_PAGE);
+
+        assertThat(factory().opened).isEqualTo(opened);
+    }
+
+    @Test
+    void takingOverMoonsPositionPlansNothing() {
+        synced(PLACE);
+
+        verify(taskScheduler, never()).schedule(any(Runnable.class), any(Instant.class));
+    }
+
+    @Test
+    void neverSendsForABookTheLinkedUserCannotOpen() {
+        synced(PLACE);
+        read(userId, LATER);
+        transactionTemplate.executeWithoutResult(_ -> userRepository.findById(userId).orElseThrow().getLibraries().clear());
+
+        runPlanned(MoonReadingListener.AFTER_LAST_PAGE);
+
+        assertThat(sent().deviceId()).isEqualTo(PHONE);
+    }
+
+    // ---- The upgrade ----
+
+    /** V153 finds out from the history why Grimmory's position was kept. */
+    @Test
+    void whatWasKeptBeforeTheUpgradeGoesToMoonOnlyWhenItWasNewer() throws IOException {
+        synced(PLACE);
+        grimmoryIsAt(cfi(LATER), percent(LATER), LATER_ON);
+        moonIsAt(EVEN_LATER, 35.7, SOON);
+        assertThat(pullOne().result()).isEqualTo(MoonSyncResult.GRIMMORY_NEWER);
+        transactionTemplate.executeWithoutResult(_ -> state().setOverwriteMoon(false));
+        migrate();
+        assertThat(state().isOverwriteMoon()).isTrue();
+
+        transactionTemplate.executeWithoutResult(_ -> state().setOverwriteMoon(false));
+        moonIsAt(FAR_BACK, 6, TOMORROW);
+        assertThat(pullOne().result()).isEqualTo(MoonSyncResult.BACKWARDS);
+        migrate();
+        assertThat(state().isOverwriteMoon()).isFalse();
+    }
+
+    // ---- Steps ----
+
+    /** Something happens in Moon+'s folder right before the first write. */
+    private final class ChangingStore implements MoonStore {
+
+        private Runnable meanwhile;
+
+        ChangingStore(Runnable meanwhile) {
+            this.meanwhile = meanwhile;
+        }
+
+        @Override
+        public List<MoonFile> list() {
+            return store.list();
+        }
+
+        @Override
+        public Optional<MoonFile> find(String name) {
+            return store.find(name);
+        }
+
+        @Override
+        public Optional<byte[]> read(String name) {
+            return store.read(name);
+        }
+
+        @Override
+        public MoonFile write(String name, byte[] content) {
+            return store.write(name, content);
+        }
+
+        @Override
+        public Optional<MoonFile> writeIfUnchanged(String name, byte[] content, Optional<MoonFile> lastSeen) {
+            meanwhile.run();
+            meanwhile = () -> { };
+            return store.writeIfUnchanged(name, content, lastSeen);
+        }
+    }
+
+    private EmulatedMoonReader phoneAt(String place) {
+        MoonPosition.Epub position = (MoonPosition.Epub) MoonPosition.parse(PHONE + "*" + place + ":33.8%");
+        EmulatedMoonReader phone = new EmulatedMoonReader(store, drive, PHONE, MoonSettings.likeThePhone());
+        phone.open(ON_PHONE);
+        phone.readTo(MoonPage.of(position.chapter(), position.split(), position.offset(), position.percent()));
+        phone.close();
+        return phone;
+    }
+
+    private void borrow() {
+        settings.getProgress().setDeviceId(DeviceId.BORROWED);
+        saveSettings();
+    }
+
+    private List<MoonSyncHistoryEntry> sync() {
+        return controller.syncBook(bookId);
+    }
+
+    private MoonSyncHistoryEntry syncOne() {
+        List<MoonSyncHistoryEntry> entries = sync();
+        assertThat(entries).hasSize(1);
+        return entries.getFirst();
+    }
+
+    /** Moon+'s file as it is now, whoever wrote it. */
+    private MoonPosition.Epub sent() {
+        return (MoonPosition.Epub) MoonPosition.parse(new String(store.read(POSITION).orElseThrow(), UTF_8));
+    }
+
+    private String placeSent() {
+        MoonPosition.Epub sent = sent();
+        return sent.chapter() + "@" + sent.split() + "#" + sent.offset();
+    }
+
+    private static String cutOff(float percent) {
+        String text = Float.toString(percent);
+        return text.substring(0, text.indexOf('.') + 2);
+    }
+
+    /** As Grimmory's reader does. */
+    private void read(long readerId, String place) {
+        signIn(readerId, false);
+        ReadProgressRequest request = new ReadProgressRequest();
+        request.setBookId(bookId);
+        request.setFileProgress(new BookFileProgress(bookFileId, cfi(place), null, percent(place), null, null));
+        readingProgressService.updateReadProgress(request);
+        signIn(userId, false);
+    }
+
+    private void endSession(long readerId) {
+        signIn(readerId, false);
+        ReadingSessionRequest request = new ReadingSessionRequest();
+        request.setBookId(bookId);
+        request.setBookType(BookFileType.EPUB);
+        request.setStartTime(Instant.now().minusSeconds(60));
+        request.setEndTime(Instant.now());
+        request.setDurationSeconds(60);
+        sessionService.recordSession(request);
+        signIn(userId, false);
+    }
+
+    /** Runs what was planned last, which has to be after this long, with nobody logged in. */
+    private void runPlanned(Duration after) {
+        ArgumentCaptor<Runnable> run = ArgumentCaptor.forClass(Runnable.class);
+        ArgumentCaptor<Instant> at = ArgumentCaptor.forClass(Instant.class);
+        verify(taskScheduler, atLeastOnce()).schedule(run.capture(), at.capture());
+        assertThat(Duration.between(Instant.now(), at.getValue())).isCloseTo(after, Duration.ofSeconds(4));
+        SecurityContextHolder.clearContext();
+        run.getValue().run();
+        signIn(userId, false);
+    }
+
+    private void migrate() throws IOException {
+        String update;
+        try (InputStream migration = getClass().getResourceAsStream("/db/migration/V153__Add_overwrite_moon_to_moon_sync_state.sql")) {
+            String text = new String(migration.readAllBytes(), UTF_8);
+            update = text.substring(text.indexOf("UPDATE"), text.lastIndexOf(';'));
+        }
+        transactionTemplate.executeWithoutResult(_ -> em.createNativeQuery(update).executeUpdate());
+    }
+}

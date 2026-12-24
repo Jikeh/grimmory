@@ -77,7 +77,7 @@ public record ReaderText(ChapterText text, WrittenText written, boolean xml, boo
     /**
      * @throws EpubContentException when the file can't be read
      */
-    static ReaderText of(EpubPackage epub, int spineIndex) {
+    public static ReaderText of(EpubPackage epub, int spineIndex) {
         return of(epub.spineContent(spineIndex), epub.spineMediaType(spineIndex).orElse(null));
     }
 

@@ -77,6 +77,15 @@ public class MoonSyncController {
         return moonSyncService.pull(bookId);
     }
 
+    @Operation(summary = "Sync a book with Moon+ both ways",
+            description = "Takes over what is new in Moon+, or else sends Grimmory's position there if that is new and the switch for its format is on. "
+                    + "Returns what was done or decided: nothing when neither side has anything new, while sync is off, or for users it isn't linked to.")
+    @CheckBookAccess(bookIdParam = "bookId")
+    @PostMapping("/books/{bookId}/sync")
+    public List<MoonSyncHistoryEntry> syncBook(@Parameter(description = "ID of the book") @PathVariable long bookId) {
+        return moonSyncService.sync(bookId);
+    }
+
     @Operation(summary = "Get a page of a book's sync history", description = "Newest first; none for users sync isn't linked to.")
     @CheckBookAccess(bookIdParam = "bookId")
     @GetMapping("/books/{bookId}/history")

@@ -19,6 +19,7 @@ from harness import (
     epub_chapter_map,
     epub_moon_render,
     epub_parser_parity,
+    epub_po_push,
     epub_structure,
     mobi6_chapters,
     mobi_sections,
@@ -207,7 +208,7 @@ def epub_roots(tmp_path: Path) -> Roots:
 
 
 def test_epub_cases_are_corpus_books(epub_roots: Roots) -> None:
-    for module in (epub_structure, epub_parser_parity, epub_chapter_map, epub_moon_render, epub_cfi):
+    for module in (epub_structure, epub_parser_parity, epub_chapter_map, epub_moon_render, epub_cfi, epub_po_push):
         assert [c.id for c in module.cases(epub_roots)] == ["corpus/Broken.epub", "corpus/Small.epub"]
     with pytest.raises(ValueError):
         epub_books.book_id({"file": "samples/x.epub"})
@@ -277,6 +278,18 @@ def test_epub_cfi_makes_and_resolves_cfis_at_every_sample(epub_roots: Roots) -> 
     assert [2, 3, "epubcfi(/6/2!/4,/2/1:2,/4[two]/1:0)", 2, 3] in first["ranges"]
     assert second["points"][0] == [0, "epubcfi(/6/4!/4/2/1:0)", 0]
     assert "error" in epub_cfi.run({"file": "corpus/Broken.epub"}, epub_roots)
+
+
+@IN_IMAGE
+def test_epub_po_push_writes_a_position_for_every_sixth_of_a_file(epub_roots: Roots) -> None:
+    assert epub_po_push.samples(0) == [0]
+    assert epub_po_push.samples(100) == [0, 16, 33, 50, 66, 83, 100]
+    first, second = epub_po_push.run({"file": "corpus/Small.epub"}, epub_roots)["files"]
+    assert [p["offset"] for p in first["places"]] == [0, 1, 2, 3, 4, 5, 6]
+    assert first["places"][1]["po"] == "1738611943423*0@0#1:12.3%"
+    assert first["places"][4]["po"] == "1738611943423*1@0#2:12.3%"  # its second chapter, from the line break before it
+    assert second["length"] == len("three")
+    assert "error" in epub_po_push.run({"file": "corpus/Broken.epub"}, epub_roots)
 
 
 def _write_small_mobi(path: Path, text: bytes) -> None:
