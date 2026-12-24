@@ -6,6 +6,7 @@ CREATE TABLE IF NOT EXISTS moon_sync_state
     moon_md5              VARCHAR(32)   NOT NULL,
     moon_position         VARCHAR(255)  NOT NULL,
     position_unresolvable BOOLEAN       NOT NULL,
+    in_step               BOOLEAN       NOT NULL,
     grimmory_position     VARCHAR(1000) NULL,
     grimmory_percent      FLOAT         NULL,
     CONSTRAINT pk_moon_sync_state PRIMARY KEY (match_id),

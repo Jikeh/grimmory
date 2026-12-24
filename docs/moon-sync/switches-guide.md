@@ -107,7 +107,8 @@ the **Sync history** there and in the settings keeps it for 90 days.
   there.
 - **The percentage is Grimmory's**, for the place where Moon+ is, so it can differ a little from the one the phone shows.
   Only the end is Moon+'s: at 100% there, the book is read here.
-- When the exact place can't be found in Grimmory's file, Moon+'s percentage is used, and the history says so.
+- When the exact place can't be found in Grimmory's file, Moon+'s percentage is used. With *exact position in Grimmory*
+  on, the history says so.
 
 If Moon+'s folder has another copy of a linked book, the history of the book mentions that it isn't synced.
 

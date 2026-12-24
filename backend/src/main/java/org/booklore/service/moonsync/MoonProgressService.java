@@ -60,6 +60,8 @@ class MoonProgressService {
     private static final double BACKWARDS_LIMIT = 5;
     /** What a percentage may be off by after it was rounded and stored as a float. */
     private static final double PERCENT_TOLERANCE = 0.1;
+    /** In percentage points: how far off a page can seem that the reader opened by a percentage. */
+    private static final double PAGE_TOLERANCE = 1;
     /** How often Grimmory's position may change while deciding, before it is left to the next pull. */
     private static final int ATTEMPTS = 3;
 
@@ -136,7 +138,7 @@ class MoonProgressService {
                     : new GrimmoryPlace(cfiOrNull(progress.getPositionData()), progress.getProgressPercent(), progress.getLastReadTime());
         }
 
-        /** Where both sides last agreed. */
+        /** Where Grimmory was when both sides were last compared. */
         static GrimmoryPlace of(MoonSyncStateEntity state) {
             return new GrimmoryPlace(cfiOrNull(state.getGrimmoryPosition()), state.getGrimmoryPercent(), null);
         }
@@ -231,10 +233,10 @@ class MoonProgressService {
 
         /**
          * Moon+ has nothing new, but its last position may have been taken over without its exact place: exact positions
-         * were off, or the CFI got lost since.
+         * were off, or the CFI got lost since. Not when Grimmory's own position was kept.
          */
         private Optional<MoonSyncHistoryEntry> addMissingCfi(MoonFile file, MoonPosition.Epub last) {
-            if (!exact || state.isPositionUnresolvable() || !lacksCfi(grimmoryPlace())) {
+            if (!exact || !state.isInStep() || state.isPositionUnresolvable() || !lacksCfi(grimmoryPlace())) {
                 return Optional.empty();
             }
             MoonPlace moon = convert(last);
@@ -283,7 +285,8 @@ class MoonProgressService {
         private MoonSyncResult decide(MoonFile file, MoonPlace moon, GrimmoryPlace grimmory) {
             if (isSamePlace(grimmory, moon)) {
                 boolean givesCfi = exact && moon.place() != null && grimmory.cfi() == null;
-                return givesCfi ? MoonSyncResult.APPLIED : MoonSyncResult.ALREADY_THERE;
+                boolean finishes = moon.percent() == 100 && !isSamePercent(grimmory.percent(), 100);
+                return givesCfi || finishes ? MoonSyncResult.APPLIED : MoonSyncResult.ALREADY_THERE;
             }
             if (state != null && history.hasSeen(link.userId(), link.bookFileId(), placeOf(moon.position()), link.matchedAt())) {
                 return MoonSyncResult.STALE;
@@ -305,28 +308,31 @@ class MoonProgressService {
             if (grimmory.cfi() != null && moon.place() != null) {
                 return isOnPage(grimmory.cfi(), moon.place().cfi());
             }
-            return isSamePercent(grimmory.percent(), moon.percent());
+            // readsync wrote the percentage Moon+ gives itself.
+            return isSamePercent(grimmory.percent(), moon.percent()) || isSamePercent(grimmory.percent(), moon.position().percent());
         }
 
         private boolean isOnPage(String page, String cfi) {
             return page.equals(cfi) || converter != null && converter.covers(page, cfi);
         }
 
-        /** Whether Grimmory is somewhere else than when both sides last agreed. Opening the book there isn't a change. */
+        /** Whether Grimmory is somewhere else than when both sides were last compared. Opening the book there isn't a change. */
         private boolean hasChanged(GrimmoryPlace grimmory) {
-            GrimmoryPlace agreed = GrimmoryPlace.of(state);
-            if (!grimmory.exists() || !agreed.exists()) {
-                return grimmory.exists() != agreed.exists();
+            GrimmoryPlace before = GrimmoryPlace.of(state);
+            if (!grimmory.exists() || !before.exists()) {
+                return grimmory.exists() != before.exists();
             }
-            if (grimmory.cfi() != null && agreed.cfi() != null) {
-                return !isOnPage(grimmory.cfi(), agreed.cfi());
+            if (grimmory.cfi() != null && before.cfi() != null) {
+                return !isOnPage(grimmory.cfi(), before.cfi());
             }
             if (grimmory.cfi() != null) {
-                // The reader went there by the percentage and saved the page it found, with the percentage at its end.
+                // The reader went there by the percentage and saved the page it found, with the percentage at its end. That
+                // can be the page next to it, as the reader rounds, and it counts in pages where fraction() counts in text.
                 double start = fraction(grimmory.cfi()).orElse(1) * 100;
-                return agreed.percent() < start - PERCENT_TOLERANCE || agreed.percent() > grimmory.percent() + PERCENT_TOLERANCE;
+                double tolerance = Math.max(PAGE_TOLERANCE, grimmory.percent() - start);
+                return before.percent() < start - tolerance || before.percent() > grimmory.percent() + tolerance;
             }
-            return !isSamePercent(grimmory.percent(), agreed.percent());
+            return !isSamePercent(grimmory.percent(), before.percent());
         }
 
         /** By their places if both have one: percentages are counted differently, and Moon+'s can lag behind. */
@@ -419,8 +425,7 @@ class MoonProgressService {
                 stored.setMoonPosition(moon.position().serialize());
                 // A book that can't be read just now may be later.
                 stored.setPositionUnresolvable(moon.place() == null && converter != null);
-            }
-            if (result == MoonSyncResult.APPLIED || result == MoonSyncResult.ALREADY_THERE) {
+                stored.setInStep(result == MoonSyncResult.APPLIED || result == MoonSyncResult.ALREADY_THERE);
                 stored.setGrimmoryPosition(grimmory.cfi());
                 stored.setGrimmoryPercent(grimmory.percent());
             }

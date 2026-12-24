@@ -21,8 +21,10 @@ import org.booklore.model.enums.MoonSyncKind;
 import org.booklore.model.enums.MoonSyncNote;
 import org.booklore.model.enums.MoonSyncResult;
 import org.booklore.service.moonsync.store.MoonStoreException;
+import org.hibernate.Hibernate;
 
 import java.time.Instant;
+import java.util.Objects;
 
 /** One thing Moon+ sync did with a book file, or decided not to do. */
 @Entity
@@ -94,4 +96,17 @@ public class MoonSyncHistoryEntity {
     /** Only worked out: nothing was changed. */
     @Column(name = "dry_run", nullable = false)
     private boolean dryRun;
+
+    @Override
+    public final boolean equals(Object o) {
+        if (this == o) return true;
+        if (o == null || Hibernate.getClass(this) != Hibernate.getClass(o)) return false;
+        MoonSyncHistoryEntity that = (MoonSyncHistoryEntity) o;
+        return getId() != null && Objects.equals(getId(), that.getId());
+    }
+
+    @Override
+    public final int hashCode() {
+        return Hibernate.getClass(this).hashCode();
+    }
 }

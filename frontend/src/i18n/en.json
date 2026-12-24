@@ -4893,7 +4893,7 @@
       },
       "progress": {
         "title": "Progress",
-        "description": "Where you are in a book. So far only from Moon+ to Grimmory, and only for EPUB: opening a book's page takes over Moon+'s position. The other switches are remembered, but do nothing yet.",
+        "description": "Where you are in a book. So far only from Moon+ to Grimmory, and only for EPUB: opening a book's page takes over Moon+'s position. The switches for MOBI, AZW3 and PDF and for the way back to Moon+ are remembered, but do nothing yet.",
         "enabled": {
           "label": "Sync progress",
           "description": "Bring Moon+'s progress to Grimmory, and Grimmory's back for the formats chosen below."

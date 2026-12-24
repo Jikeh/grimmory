@@ -302,6 +302,33 @@ class MoonPullDatabaseTest {
         assertThat(progress().getPositionData()).isEqualTo(cfi("15@1#0"));
     }
 
+    @Test
+    void openingTheBookAfterGrimmoryWonIsNotReadingOn() {
+        grimmoryIsAt(cfi(PLACE), percent(PLACE), NOW);
+        moonIsAt(CHAPTER_START, 32.6, YESTERDAY);
+        link();
+        assertThat(pullOne().result()).isEqualTo(MoonSyncResult.GRIMMORY_NEWER);
+
+        moonIsAt(EVEN_LATER, 35.7, NOW.plusSeconds(60));
+        grimmoryIsAt(page(CHAPTER_START, LATER), percent(LATER), TOMORROW);
+
+        assertThat(pullOne().result()).isEqualTo(MoonSyncResult.APPLIED);
+    }
+
+    /** The reader rounds to a page, so it can show the one after the percentage (foliate's {@code paginator.js}). */
+    @Test
+    void openingTheBookAtAPercentageCanShowTheNextPage() {
+        settings.getProgress().getExactToGrimmory().setEpub(false);
+        saveSettings();
+        synced(PLACE);
+        String nextPage = page("15@0#30000", LATER);
+        assertThat(percent("15@0#30000")).isGreaterThan(percent(PLACE) + 0.11f);
+        grimmoryIsAt(nextPage, percent(LATER), TOMORROW);
+        moonIsAt("15@1#0", 37.2, NOW.plusSeconds(60));
+
+        assertThat(pullOne().result()).isEqualTo(MoonSyncResult.APPLIED);
+    }
+
     // ---- The first sync ----
 
     @Test
@@ -347,6 +374,22 @@ class MoonPullDatabaseTest {
 
         moonIsAt(CHAPTER_START, 32.6, TOMORROW.plusSeconds(60));
         assertThat(pullOne().result()).as("a little is fine").isEqualTo(MoonSyncResult.APPLIED);
+    }
+
+    /** Reviewed: the exact place was added for the position that had just been skipped. */
+    @Test
+    void aSkippedStepBackIsNotTakenOverLaterToAddTheExactPlace() {
+        settings.getProgress().getExactToGrimmory().setEpub(false);
+        saveSettings();
+        synced(PLACE);
+        moonIsAt(FAR_BACK, 6, TOMORROW);
+        assertThat(pullOne().result()).isEqualTo(MoonSyncResult.BACKWARDS);
+
+        settings.getProgress().getExactToGrimmory().setEpub(true);
+        saveSettings();
+
+        assertThat(pull()).isEmpty();
+        assertThat(progress().getProgressPercent()).isCloseTo(percent(PLACE), within(0.06f));
     }
 
     @Test
@@ -428,6 +471,28 @@ class MoonPullDatabaseTest {
         assertThat(progress().getPositionData()).isEqualTo(cfi(PLACE));
     }
 
+    /** What readsync wrote: Moon+'s own percentage, which differs from the place's. */
+    @Test
+    void aMissingCfiIsAddedToThePercentageMoonItselfGives() {
+        assertThat(percent(EVEN_LATER)).isGreaterThan(35.7f + 0.2f);
+        grimmoryIsAt(null, 35.7f, TOMORROW);
+        moonIsAt(EVEN_LATER, 35.7, NOW);
+        link();
+
+        assertThat(pullOne().result()).isEqualTo(MoonSyncResult.APPLIED);
+        assertThat(progress().getPositionData()).isEqualTo(cfi(EVEN_LATER));
+    }
+
+    @Test
+    void theEndOfTheBookMakesItReadAlsoWhenGrimmoryShowsThatPlace() {
+        grimmoryIsAt(cfi("24@0#1914"), 97, YESTERDAY);
+        moonIsAt("24@0#1914", 100, NOW);
+        link();
+
+        assertThat(pullOne().result()).isEqualTo(MoonSyncResult.APPLIED);
+        assertThat(bookProgress().getReadStatus()).isEqualTo(ReadStatus.READ);
+    }
+
     @Test
     void theEndOfTheBookMakesItRead() {
         moonIsAt("24@0#1914", 100, NOW);
@@ -450,6 +515,7 @@ class MoonPullDatabaseTest {
             assertThat(pullOne()).extracting(MoonSyncHistoryEntry::result, MoonSyncHistoryEntry::dryRun).containsExactly(MoonSyncResult.APPLIED, true);
         }
         assertThat(progressRepository.findByUserIdAndBookFileId(userId, bookFileId)).isEmpty();
+        assertThat(bookProgressRepository.findByUserIdAndBookId(userId, bookId)).as("nothing for KOReader either").isEmpty();
         assertThat(stateRepository.findAll()).isEmpty();
         assertThat(moonSync.historyOf(bookId, null).entries()).as("the same result, once").hasSize(1);
         verify(hardcover, never()).syncProgressToHardcover(anyLong(), anyFloat(), eq(userId));
@@ -599,7 +665,11 @@ class MoonPullDatabaseTest {
         eventPublisher.publishEvent(new BookFileReplacedEvent(bookFileId, "another book"));
 
         assertThat(stateRepository.findAll()).isEmpty();
-        assertThat(pull()).isEmpty();
+        assertThat(pull()).as("not linked").isEmpty();
+
+        moonIsAt(FAR_BACK, 6, TOMORROW);
+        link();
+        assertThat(pullOne().result()).as("a first sync again, without the guard against going back").isEqualTo(MoonSyncResult.APPLIED);
     }
 
     @Test

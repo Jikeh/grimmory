@@ -7,8 +7,10 @@ import jakarta.persistence.Table;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
+import org.hibernate.Hibernate;
 
 import java.time.Instant;
+import java.util.Objects;
 
 /**
  * Both sides of a linked book file as Moon+ sync last saw them, to tell which one changed since. The database deletes it
@@ -41,10 +43,27 @@ public class MoonSyncStateEntity {
     @Column(name = "position_unresolvable", nullable = false)
     private boolean positionUnresolvable;
 
-    /** Grimmory's position when both sides last agreed. This and the percentage are null while they never did. */
+    /** Whether Grimmory was at {@link #moonPosition} then, or was brought there. False when its own position was kept. */
+    @Column(name = "in_step", nullable = false)
+    private boolean inStep;
+
+    /** Grimmory's position when both sides were last compared. */
     @Column(name = "grimmory_position", length = 1000)
     private String grimmoryPosition;
 
     @Column(name = "grimmory_percent")
     private Float grimmoryPercent;
+
+    @Override
+    public final boolean equals(Object o) {
+        if (this == o) return true;
+        if (o == null || Hibernate.getClass(this) != Hibernate.getClass(o)) return false;
+        MoonSyncStateEntity that = (MoonSyncStateEntity) o;
+        return getMatchId() != null && Objects.equals(getMatchId(), that.getMatchId());
+    }
+
+    @Override
+    public final int hashCode() {
+        return Hibernate.getClass(this).hashCode();
+    }
 }

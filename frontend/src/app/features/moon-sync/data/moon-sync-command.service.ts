@@ -36,6 +36,8 @@ export class MoonSyncCommandService {
         }
         await client.invalidateQueries({queryKey: moonSyncQueryKeys.settings()});
         await client.invalidateQueries({queryKey: moonSyncQueryKeys.links()});
+        // It is the linked user's.
+        await client.invalidateQueries({queryKey: moonSyncQueryKeys.histories()});
       },
     });
   }

@@ -17,13 +17,11 @@ import type {MoonSyncHistoryEntry} from '../data/moon-sync.models';
       @if (entry.dryRun) {
         <app-tag class="mr-1.5" size="sm" color="neutral" [label]="t('history.dryRun')" />
       }
-      {{ t('history.result.' + textKey(), {
-        moon: (entry.incomingPercent | number: '1.0-1') + '%',
-        grimmory: (entry.grimmoryPercent | number: '1.0-1') + '%',
-        file: entry.moonFileName
-      }) }}
+      @let moon = (entry.incomingPercent | number: '1.0-1') + '%';
+      @let grimmory = (entry.grimmoryPercent | number: '1.0-1') + '%';
+      {{ t('history.result.' + textKey(), {moon, grimmory, file: entry.moonFileName}) }}
       @if (entry.result === 'APPLIED' && entry.grimmoryPercent !== null) {
-        {{ t('history.before', {grimmory: (entry.grimmoryPercent | number: '1.0-1') + '%'}) }}
+        {{ t('history.before', {grimmory}) }}
       }
       @if (entry.problem) {
         {{ t('problem.' + entry.problem) }}
