@@ -371,12 +371,17 @@ class KoreaderServiceTest {
     @Test
     void saveProgress_saysWhereTheBookWasReadBefore() {
         when(details.isSyncEnabled()).thenReturn(true);
+        var book = new BookEntity();
+        book.setId(7L);
         var file = new BookFileEntity();
         file.setId(70L);
         file.setBookType(BookFileType.EPUB);
         file.setBookFormat(true);
-        var book = new BookEntity();
-        book.setId(7L);
+        file.setFileSubPath("");
+        file.setFileName("book.epub");
+        var path = new LibraryPathEntity();
+        path.setPath("/library");
+        book.setLibraryPath(path);
         book.setBookFiles(Set.of(file));
         when(bookRepo.findByCurrentHash("h")).thenReturn(Optional.of(book));
         var user = new BookLoreUserEntity();
@@ -387,10 +392,12 @@ class KoreaderServiceTest {
         before.setPositionData("epubcfi(/6/2!/4)");
         before.setProgressPercent(10F);
         when(fileProgressRepo.findByUserIdAndBookFileId(42L, 70L)).thenReturn(Optional.of(before));
+        when(epubCfiService.convertXPointerToCfi(any(Path.class), eq("x"))).thenReturn("epubcfi(/6/8!/4)");
 
-        service.saveProgress("h", KoreaderProgress.builder().document("h").percentage(0.6F).device("d").device_id("id").build());
+        service.saveProgress("h", KoreaderProgress.builder().document("h").progress("x").percentage(0.6F).device("d").device_id("id").build());
 
-        verify(eventPublisher).publishEvent(new BookReadEvent(42L, 7L, 70L, "epubcfi(/6/2!/4)", 10F));
+        verify(eventPublisher).publishEvent(new BookReadEvent(42L, 7L, 70L,
+                new BookReadEvent.Place("epubcfi(/6/2!/4)", 10F), new BookReadEvent.Place("epubcfi(/6/8!/4)", 60F)));
     }
 
     @Test

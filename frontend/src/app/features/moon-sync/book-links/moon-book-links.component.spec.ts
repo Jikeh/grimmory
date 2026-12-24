@@ -120,7 +120,7 @@ describe('MoonBookLinksComponent', () => {
 
     await syncNow();
 
-    expect(outcome()).toBe('Nothing new to sync.');
+    expect(outcome()).toBe('Nothing new from Moon+, and nothing to send to it.');
     expect(booksAreStale()).toEqual([false, false, false]);
   });
 

@@ -205,10 +205,16 @@ public class ReadingProgressService {
     @Transactional
     public void updateReadProgress(ReadProgressRequest request) {
         Long userId = authenticationService.getAuthenticatedUser().getId();
-        Optional<BookReadEvent> read = readFile(request).map(bookFileId -> BookReadEvent.of(userId, request.getBookId(), bookFileId,
-                userBookFileProgressRepository.findByUserIdAndBookFileId(userId, bookFileId)));
+        Optional<Long> bookFileId = readFile(request);
+        BookReadEvent.Place before = bookFileId.map(id -> placeIn(userId, id)).orElse(BookReadEvent.Place.NONE);
         updateReadProgress(userId, request, Instant.now());
-        read.ifPresent(eventPublisher::publishEvent);
+        bookFileId.ifPresent(id -> eventPublisher.publishEvent(
+                new BookReadEvent(userId, request.getBookId(), id, before, placeIn(userId, id))));
+    }
+
+    private BookReadEvent.Place placeIn(Long userId, Long bookFileId) {
+        return userBookFileProgressRepository.findByUserIdAndBookFileId(userId, bookFileId).map(BookReadEvent.Place::of)
+                .orElse(BookReadEvent.Place.NONE);
     }
 
     /** The file whose place a request sets; empty when it sets none. */

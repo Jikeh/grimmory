@@ -87,7 +87,7 @@ public class MoonSyncHistory {
         return repository.findAppliedProgress(userId, bookFileId, since, Limit.of(1)).stream().findFirst();
     }
 
-    /** Every place Moon+ was sent to. */
+    /** Every place Moon+ was sent to since then, as far as the history goes back. */
     @Transactional(readOnly = true)
     public List<String> placesSentToMoon(long userId, long bookFileId, Instant since) {
         return repository.findPlacesSentToMoon(userId, bookFileId, since);

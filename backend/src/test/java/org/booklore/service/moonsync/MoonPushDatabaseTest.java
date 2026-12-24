@@ -7,6 +7,7 @@ import org.booklore.model.dto.request.ReadingSessionRequest;
 import org.booklore.model.dto.settings.MoonSyncSettings.DeviceId;
 import org.booklore.model.enums.BookFileType;
 import org.booklore.model.enums.MoonSyncDirection;
+import org.booklore.model.enums.MoonSyncNote;
 import org.booklore.model.enums.MoonSyncResult;
 import org.booklore.model.enums.ResetProgressType;
 import org.booklore.repository.AppSettingsRepository;
@@ -31,12 +32,16 @@ import org.springframework.security.core.context.SecurityContextHolder;
 
 import java.io.IOException;
 import java.io.InputStream;
+import java.nio.file.FileSystem;
+import java.nio.file.FileSystems;
 import java.nio.file.Files;
+import java.nio.file.Path;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.ScheduledFuture;
+import java.util.stream.Stream;
 
 import static java.nio.charset.StandardCharsets.UTF_8;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -335,18 +340,48 @@ class MoonPushDatabaseTest extends MoonSyncDatabaseTest {
         assertThat(placeSent()).isEqualTo(EVEN_LATER);
     }
 
-    /** Without the exact place, Grimmory's reader can open the page next to the one meant. */
+    /** Without the exact place, Grimmory's reader can open a page near the one meant. Leaving that page is reading on. */
     @Test
-    void afterAPercentageAloneReadingOnByMoreThanAPageIsSent() {
+    void afterAPercentageAloneThePageThatWasOpenedIsWhereReadingStarts() {
         settings.getProgress().getExactToGrimmory().setEpub(false);
         saveSettings();
         synced(PLACE);
-        grimmoryIsAt(page("15@0#27500", "15@0#31500"), percent("15@0#31500"), SOON);
-        assertThat(sync()).as("the next page").isEmpty();
+        String opened = page(LATER, "15@0#39000");
+        readPage(userId, opened, percent("15@0#39000"));
+        assertThat(sync()).isEmpty();
+        runPlanned(MoonReadingListener.AFTER_LAST_PAGE);
+        assertThat(sent().deviceId()).isEqualTo(PHONE);
+        assertThat(sync()).isEmpty();
 
-        grimmoryIsAt(page("15@0#33000", "15@0#37000"), percent("15@0#37000"), LATER_ON);
-        assertThat(syncOne().direction()).isEqualTo(MoonSyncDirection.TO_MOON);
-        assertThat(placeSent()).isEqualTo("15@0#33000");
+        readPage(userId, page("15@0#39000", "15@0#42000"), percent("15@0#42000"));
+        runPlanned(MoonReadingListener.AFTER_LAST_PAGE);
+        assertThat(placeSent()).isEqualTo("15@0#39000");
+    }
+
+    @Test
+    void afterAPercentageAloneAPageTurnedRightAfterOpeningIsSent() {
+        settings.getProgress().getExactToGrimmory().setEpub(false);
+        saveSettings();
+        synced(PLACE);
+        readPage(userId, page(PLACE, "15@0#28000"), percent("15@0#28000"));
+        readPage(userId, page("15@0#28000", "15@0#31000"), percent("15@0#31000"));
+        runPlanned(MoonReadingListener.AFTER_LAST_PAGE);
+
+        assertThat(placeSent()).isEqualTo("15@0#28000");
+    }
+
+    /** The phone goes back a bit; Grimmory's old page is further back than that, so nothing is lost by taking it over. */
+    @Test
+    void aReaderOpenedBeforeThePullDoesNotKeepAPositionAheadOfItsPage() {
+        grimmoryIsAt(cfi(FAR_BACK), percent(FAR_BACK), YESTERDAY);
+        moonIsAt("20@0#0", 60, NOW);
+        link();
+        assertThat(pullOne().result()).isEqualTo(MoonSyncResult.APPLIED);
+        grimmoryIsAt(cfi(FAR_BACK), percent(FAR_BACK), SOON);
+        moonIsAt(PLACE, 33.8, LATER_ON);
+
+        assertThat(syncOne()).extracting(MoonSyncHistoryEntry::direction, MoonSyncHistoryEntry::result)
+                .containsExactly(MoonSyncDirection.TO_GRIMMORY, MoonSyncResult.APPLIED);
     }
 
     @Test
@@ -408,6 +443,27 @@ class MoonPushDatabaseTest extends MoonSyncDatabaseTest {
 
         restoreBook();
         assertThat(syncOne().result()).isEqualTo(MoonSyncResult.APPLIED);
+    }
+
+    @Test
+    void aPlaceThatCanBeAFewWordsOffIsSentAndSaidToBe() throws IOException {
+        // The reader has other text than Moon+ for characters outside of ASCII.
+        inAnotherEncoding();
+        synced(PLACE);
+        grimmoryIsAt(cfi(LATER), percent(LATER), SOON);
+
+        assertThat(syncOne()).extracting(MoonSyncHistoryEntry::direction, MoonSyncHistoryEntry::result, MoonSyncHistoryEntry::note)
+                .containsExactly(MoonSyncDirection.TO_MOON, MoonSyncResult.APPLIED, MoonSyncNote.INEXACT);
+        assertThat(placeSent()).isEqualTo(LATER);
+    }
+
+    private void inAnotherEncoding() throws IOException {
+        try (FileSystem zip = FileSystems.newFileSystem(file); Stream<Path> files = Files.walk(zip.getPath("/"))) {
+            for (Path page : files.filter(path -> path.toString().endsWith("html")).toList()) {
+                String content = Files.readString(page);
+                Files.writeString(page, content.replaceFirst("(?i)encoding=[\"']utf-8[\"']", "encoding=\"iso-8859-1\""));
+            }
+        }
     }
 
     @Test
@@ -637,6 +693,43 @@ class MoonPushDatabaseTest extends MoonSyncDatabaseTest {
         assertThat(placeSent()).as("a page turned").isEqualTo(PLACE);
     }
 
+    /** Kobo's place is a whole percentage. */
+    @Test
+    void onlyOpeningABookThatWasReadOnAKoboSendsNothing() {
+        grimmoryIsAt(null, 34, YESTERDAY.minus(Duration.ofDays(9)));
+        moonIsAt(EVEN_LATER, 35.7, YESTERDAY);
+        link();
+        readPage(userId, page(LATER, "15@0#39000"), percent("15@0#39000"));
+        runPlanned(MoonReadingListener.AFTER_LAST_PAGE);
+
+        assertThat(placeSent()).isEqualTo(EVEN_LATER);
+        assertThat(historyRepository.findAll()).isEmpty();
+    }
+
+    /** It saves only the page it was closed at. */
+    @Test
+    void whatIsReadInKoreaderAfterAPercentageIsSent() {
+        grimmoryIsAt(null, 6, YESTERDAY.minus(Duration.ofDays(9)));
+        moonIsAt(FAR_BACK, 6, YESTERDAY);
+        link();
+        read(userId, PLACE);
+        runPlanned(MoonReadingListener.AFTER_LAST_PAGE);
+
+        assertThat(placeSent()).isEqualTo(PLACE);
+    }
+
+    @Test
+    void readingAnotherFileOfTheBookSendsNothing() {
+        moonIsAt(FAR_BACK, 6, YESTERDAY);
+        grimmoryIsAt(cfi(PLACE), percent(PLACE), NOW);
+        link();
+        long other = addAnotherFile(BookFileType.EPUB);
+        readPage(userId, other, cfi(LATER), percent(LATER));
+        runPlanned(MoonReadingListener.AFTER_LAST_PAGE);
+
+        assertThat(placeSent()).isEqualTo(FAR_BACK);
+    }
+
     @Test
     void onlyOpeningABookForTheFirstTimeSendsNothing() {
         moonIsAt(EVEN_LATER, 35.7, YESTERDAY);
@@ -803,12 +896,16 @@ class MoonPushDatabaseTest extends MoonSyncDatabaseTest {
         readPage(readerId, cfi(place), percent(place));
     }
 
-    /** As Grimmory's reader does. */
     private void readPage(long readerId, String page, float percent) {
+        readPage(readerId, bookFileId, page, percent);
+    }
+
+    /** As Grimmory's reader does. */
+    private void readPage(long readerId, long fileId, String page, float percent) {
         signIn(readerId, false);
         ReadProgressRequest request = new ReadProgressRequest();
         request.setBookId(bookId);
-        request.setFileProgress(new BookFileProgress(bookFileId, page, null, percent, null, null));
+        request.setFileProgress(new BookFileProgress(fileId, page, null, percent, null, null));
         readingProgressService.updateReadProgress(request);
         signIn(userId, false);
     }

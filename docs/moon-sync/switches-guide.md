@@ -92,13 +92,13 @@ Only the dry run is built yet.
 ## How progress is synced
 
 Opening a book's page in Grimmory looks at Moon+'s position for the book. **Sync now** on that page does too, and then sends
-Grimmory's to Moon+ if you read on here. Only the linked user and admins start this, and it is always the linked user's
+Grimmory's to Moon+ if you read on here and *exact position in Moon+* is on. Only the linked user and admins start this, and it is always the linked user's
 progress that is synced. The page says what was done, and the **Sync history** there and in the settings keeps it for 90
 days. With sync turned off, only the settings show it.
 
 Reading in Grimmory syncs the book by itself, for the formats that are sent to Moon+: about 2 minutes after the last page, or
-a few seconds after the reader was closed. If Grimmory is restarted in between, nothing is sent until you read on or
-press **Sync now**. Places from KOReader are sent as well, if Grimmory knows them exactly; only opening a book there can
+a few seconds after the reader was closed, if you read for at least half a minute. If Grimmory is restarted in between, or
+Google Drive can't be reached then, nothing is sent until you read on or press **Sync now**. Places from KOReader are sent as well, if Grimmory knows them exactly; only opening a book there can
 already send the start of its page. Kobo's are only a percentage, so they aren't. Only opening a book in Grimmory's reader and
 closing it sends nothing.
 
@@ -143,14 +143,13 @@ What goes to Moon+:
   changes while Grimmory is sending. A position of Moon+'s that was left alone for being more than 5% behind isn't written
   over either, until you read on in Grimmory.
 - **Never a percentage alone.** When the place isn't found in Moon+'s text, nothing is sent and the history says so.
+  One that can be a few words off is sent, and the history says that too.
 - **The percentage is Grimmory's here too**, for the first line of the page and cut to one decimal, as Moon+ does. On the
   last page it is 100%.
 - **What was sent isn't news.** Moon+ writes the place it jumped to as its own, a few words off at times. That doesn't come
   back to Grimmory; reading on by a page does.
 - **After Cancel**, Moon+ can write its old place over the one that was sent. Grimmory keeps its own and sends it again with
-  the next **Sync now**, or once you read on here.
-- **After a percentage alone** (*exact position in Grimmory* off, or a place that wasn't found), Grimmory's reader can open a
-  page next to the one meant. So only reading on by more than a page is sent.
+  the next **Sync now**, or once you read on here. Going back to that old place on the phone by hand looks the same.
 - **A book that Moon+ never wrote a position for** gets one if it has highlights in Moon+, which show that the phone has it.
   Otherwise nothing is sent until you opened and closed it on the phone. In a folder of a personal Google Drive this
   probably can't work with highlights alone (not checked): Google doesn't let a service account add files there. The history

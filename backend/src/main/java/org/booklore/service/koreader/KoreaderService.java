@@ -163,7 +163,7 @@ public class KoreaderService {
         try {
             BookFileEntity primaryFile = book.getPrimaryBookFile();
             Optional<UserBookFileProgressEntity> before = fileProgressRepository.findByUserIdAndBookFileId(user.getId(), primaryFile.getId());
-            BookReadEvent read = BookReadEvent.of(user.getId(), book.getId(), primaryFile.getId(), before);
+            BookReadEvent.Place placeBefore = before.map(BookReadEvent.Place::of).orElse(BookReadEvent.Place.NONE);
             UserBookFileProgressEntity fileProgress = before.orElseGet(UserBookFileProgressEntity::new);
 
             fileProgress.setUser(user);
@@ -190,7 +190,8 @@ public class KoreaderService {
             }
 
             fileProgressRepository.save(fileProgress);
-            eventPublisher.publishEvent(read);
+            eventPublisher.publishEvent(new BookReadEvent(user.getId(), book.getId(), primaryFile.getId(), placeBefore,
+                    BookReadEvent.Place.of(fileProgress)));
         } catch (Exception e) {
             log.warn("Failed to save file-level progress for book {}: {}", book.getId(), e.getMessage());
         }
