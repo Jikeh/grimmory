@@ -117,7 +117,8 @@ you read on in Moon+. The reader asking Moon+ itself is *not built yet*.
 - **Resetting the progress** in Grimmory doesn't bring back a position that was synced before. One in Moon+ that wasn't
   synced yet still comes.
 - **A status you set by hand stays** until you read on in Moon+. A book marked as read here that Moon+ left at 98% is still
-  read after its first sync; reading in it again on the phone makes it *Reading*, as in Grimmory's reader.
+  read after its first sync; reading in it again on the phone makes it *Reading*, as in Grimmory's reader. At the first sync,
+  opening and closing it on the phone after you set the status counts as reading.
 - When the exact place can't be found in Grimmory's file, Moon+'s percentage is used. With *exact position in Grimmory*
   on, the history says so, and also when the place can be off: past the end of a chapter's text, as in another edition of
   the book, the end of that text is taken.

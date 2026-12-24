@@ -243,7 +243,7 @@ class MoonProgressService {
          * were off, or the CFI got lost since. Not when Grimmory's own position was kept.
          */
         private Optional<MoonSyncHistoryEntry> addMissingCfi(MoonFile file) {
-            if (!exact || !state.isInStep() || state.isPositionUnresolvable() || !lacksCfi(grimmoryPlace())) {
+            if (!exact || !state.isInStep() || state.isPositionUnresolvable() || !lacksCfi(grimmoryPlace()) || isOnKobo()) {
                 return Optional.empty();
             }
             MoonPlace moon = convert(last);
@@ -255,6 +255,12 @@ class MoonProgressService {
                 return Optional.empty();
             }
             return decideAndCommit(file, moon, grimmory -> lacksCfi(grimmory) ? MoonSyncResult.APPLIED : null);
+        }
+
+        /** Kobo sync stores its place as a file in the book and a percentage, which can still be the same. */
+        private boolean isOnKobo() {
+            return progressRepository.findByUserIdAndBookFileId(link.userId(), link.bookFileId())
+                    .filter(progress -> progress.getPositionData() == null && progress.getPositionHref() != null).isPresent();
         }
 
         private boolean lacksCfi(GrimmoryPlace grimmory) {
@@ -294,7 +300,8 @@ class MoonProgressService {
                 boolean givesCfi = exact && moon.place() != null && grimmory.cfi() == null;
                 return givesCfi || finishes(moon, grimmory) ? MoonSyncResult.APPLIED : MoonSyncResult.ALREADY_THERE;
             }
-            if (state != null && !isLastPlace(moon.position()) && history.hasSeen(link.userId(), link.bookFileId(), placeOf(moon.position()), link.matchedAt())) {
+            if (state != null && !isLastPlace(moon.position()) && !finishesFromNearby(moon, grimmory)
+                    && history.hasSeen(link.userId(), link.bookFileId(), placeOf(moon.position()), link.matchedAt())) {
                 return MoonSyncResult.STALE;
             }
             boolean competing = state == null || hasChanged(grimmory) || mayHaveReadOn(grimmory) && percentBehind(moon, grimmory) > 0;
@@ -310,6 +317,11 @@ class MoonProgressService {
 
         private static boolean finishes(MoonPlace moon, GrimmoryPlace grimmory) {
             return moon.percent() == 100 && (!grimmory.exists() || !isSamePercent(grimmory.percent(), 100));
+        }
+
+        /** Who pages back on the last pages comes to the end again, and can't read on from there. */
+        private boolean finishesFromNearby(MoonPlace moon, GrimmoryPlace grimmory) {
+            return grimmory.exists() && finishes(moon, grimmory) && percentBehind(moon, grimmory) >= -BACKWARDS_LIMIT;
         }
 
         /** When the place was read. Moon+ writes it again without anyone reading on, and a place can only lack its CFI. */

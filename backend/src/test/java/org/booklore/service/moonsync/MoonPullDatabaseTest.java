@@ -602,6 +602,46 @@ class MoonPullDatabaseTest {
         assertThat(bookProgress().getReadStatus()).isEqualTo(ReadStatus.READING);
     }
 
+    @Test
+    void theEndOfTheBookIsNotAnOldPositionWhenGrimmoryIsNearIt() {
+        synced(EVEN_LATER);
+        moonIsAt(LATER, 98, NOW.plusSeconds(60));
+        assertThat(pullOne().result()).isEqualTo(MoonSyncResult.APPLIED);
+        moonIsAt(EVEN_LATER, 100, NOW.plusSeconds(120));
+
+        assertThat(pullOne().result()).isEqualTo(MoonSyncResult.APPLIED);
+        assertThat(bookProgress().getReadStatus()).isEqualTo(ReadStatus.READ);
+    }
+
+    @Test
+    void theEndOfTheBookIsAnOldPositionForWhoReadsItAgain() {
+        moonIsAt(EVEN_LATER, 100, YESTERDAY);
+        link();
+        pullOne();
+        grimmoryIsAt(cfi(FAR_BACK), percent(FAR_BACK), NOW);
+        moonIsAt(CHAPTER_START, 6, NOW.plusSeconds(60));
+        assertThat(pullOne().result()).isEqualTo(MoonSyncResult.APPLIED);
+        grimmoryIsAt(cfi(FAR_BACK), percent(FAR_BACK), NOW.plusSeconds(120));
+        moonIsAt(EVEN_LATER, 100, NOW.plusSeconds(180));
+
+        assertThat(pullOne().result()).isEqualTo(MoonSyncResult.STALE);
+        assertThat(progress().getPositionData()).isEqualTo(cfi(FAR_BACK));
+    }
+
+    /** Kobo sync keeps the percentage and the file in the book, but no CFI. */
+    @Test
+    void readingOnTheKoboIsNotAMissingExactPlace() {
+        synced(PLACE);
+        transactionTemplate.executeWithoutResult(_ -> {
+            UserBookFileProgressEntity onKobo = progress();
+            onKobo.setPositionData(null);
+            onKobo.setPositionHref("OEBPS/chapter-12.xhtml");
+        });
+
+        assertThat(pull()).isEmpty();
+        assertThat(progress().getPositionHref()).isEqualTo("OEBPS/chapter-12.xhtml");
+    }
+
     // ---- Several files of a book ----
 
     @Test
