@@ -20,7 +20,11 @@ import static org.assertj.core.api.Assumptions.assumeThat;
 /**
  * Every position captured on a real phone (ticket 00b's fixtures) as a CFI of Grimmory's reader: it leads to the text
  * Moon+ showed there, in the tree the reader has ({@link ReaderCaptureTest} checks that tree against the reader), and
- * back to the same Moon+ position, except for the few in {@link #ONLY_NEAR}. Books that aren't committed run when {@code MOON_LOCAL_BOOKS} holds them.
+ * back to the same Moon+ position, except for the few in {@link #ONLY_NEAR}. Books that aren't committed run when
+ * {@code MOON_LOCAL_BOOKS} holds them.
+ *
+ * <p>No text was captured for a {@code .po}: there it is the text this library has for Moon+. That this is Moon+'s own is
+ * checked by the probes, and by the tests of Moon+'s text for the places that a capture describes.
  */
 class MoonCfiConverterDeviceTest {
 

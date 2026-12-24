@@ -16,9 +16,9 @@ The decoder is `org.booklore.service.moonsync.position.mobi`: `MobiBook.read(pat
 | foliate's own output in Node: decoded text, size, media type and tree of every section (harness, `mobi-sections`) | the 4 committed books, and 53 local ones (Alice AZW is in both) | no difference |
 | the reader's own CFIs in Chromium: every text of every section that is exact (`MobiReaderCaptureTest`) | the same | no difference; all sections of real books are exact |
 | the files libmobi, Moon+'s MOBI library, makes of the book: HTML, stylesheets, table of contents (`LibmobiFilesTest`) | the same | the same bytes, except the names of fonts in stylesheets |
-| readsync: which section and text each chapter of a MOBI6 book starts at (harness, `mobi6-chapters`) | the same; readsync resolves 23 of them | no difference, apart from the known ones in the harness's README |
-| Moon+ positions all over the book as CFIs and back (`MobiRoundTripTest`) | the 53 local ones and the valid edge cases | each leads to its text and back to the same position, or with only blanks, pictures and Moon+'s own lines in between |
-| Moon+ on the phone: every probe and position of `alice-azw.json` and `alice-mobi.json` | both Alices | every one at its text, exactly at its captured offset, and as a CFI and back (`MoonCfiConverterDeviceTest`) |
+| readsync: which section and text each chapter of a MOBI6 book starts at (harness, `mobi6-chapters`) | the same; readsync resolves 23 of them | the same sections; the same text wherever the reader has an anchor at the chapter's start. Numbers and places that readsync is known to have wrong aren't compared (the harness's README) |
+| Moon+ positions all over the book as CFIs and back (`MobiRoundTripTest`) | the 53 local ones and the valid edge cases, 19,160 positions | 95% are exact, and each of these leads to its text and back to the same position, or with only blanks, pictures and Moon+'s own lines in between; the others, mostly behind tables that Moon+ pads, have a CFI that says it isn't exact |
+| Moon+ on the phone: `alice-azw.json` and `alice-mobi.json` | both Alices | every probe, whose text was captured, is exactly at its offset, and so are the starts of chapters. Every position, these included, becomes a CFI and comes back (`MoonMobiDeviceTest`, `MoonCfiConverterDeviceTest`); the text at the other `.po` positions wasn't captured |
 
 The local books are 21 conversions by Calibre (7 EPUBs as MOBI6, KF8 and joint), 28 of Project Gutenberg's own files (14
 books in both formats) and 4 others. They aren't committed: not all are free. Tests take them from a folder
@@ -45,10 +45,12 @@ differ, often by the whole chapter list: in 6 of 8 others, libmobi finds only a 
   (`EditedBytes`), and `SyncedMobi` finds a place in one through these in the other. In a KF8 book, libmobi's file *i* is the
   reader's section *i*, with the ones it skips counted. In a MOBI6 book, libmobi has one file, which is cut where the
   reader's sections start.
-- **Moon+'s EPUB loader treats MOBI books differently** (10.8, `Epub.java`, `isMobi`) [decompiled]: it takes
-  `<mbp:pagebreak/>`, written just so, out of chapters that it reads by their ids, and reads all chapters at once up to 3 MB
-  instead of 1 MB. A book with a single chapter is cut into the chapters that its own links lead to
-  (`trySplitChapters`), if there are enough of them.
+- **Moon+'s EPUB loader does three things only for MOBI books** (10.8, `Epub.java`, `isMobi`) [decompiled]: it takes
+  `<mbp:pagebreak/>`, written just so, out of chapters that it reads by their ids; it allows a book of 3 MB instead of 1 MB
+  when it decides whether to read all chapters at once (it also needs fewer than 60 chapters, and ids in the table of
+  contents); and it doesn't append a file of the front matter to a later chapter again.
+- **A book with a single chapter**, EPUB or MOBI, is cut into the chapters that its own links lead to
+  (`trySplitChapters`), if there are at least three of them [decompiled]. MOBI books without a table of contents have that.
 - **Chapters** are the compiled NCX (`INDX` records) in the order of its tree, as libmobi writes it. Text before the first
   one is chapter 0.
 - **Still open: the cover in chapter 0.** On the phone, Alice AZW opened on its cover, at offset 1. libmobi's text has no

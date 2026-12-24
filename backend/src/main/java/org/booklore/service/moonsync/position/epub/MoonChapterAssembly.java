@@ -58,13 +58,13 @@ import java.util.stream.Stream;
  * {@code deleteBrokenChapters} would drop. Chapters whose file is in the zip but not in the spine keep their numbers
  * but have no text here. When Moon+ takes the EPUB 3 nav over the NCX (a nav at least as long), its labels and
  * nesting are used; a nav whose entries differ from the NCX's, or that only Moon+ can repair and read, is reported
- * unsupported. Also not ported: finding files by name only, its tours and, for EPUBs, single-chapter splitting
- * ({@code trySplitChapters}).
+ * unsupported. Also not ported: finding files by name only, and its tours.
  *
  * <p>A MOBI-family book is to Moon+ an EPUB that its library made ({@link EpubPackage#ofMobi}). readsync has no chapters for
- * it, so here a chapter's number is always Moon+'s own. Moon+ treats such a book differently in two things that matter
- * here ({@code Epub.isMobi}): the size up to which it reads all chapters at once, and {@code <mbp:pagebreak/>}, which it
- * takes out of chapters that it reads by their ids.
+ * it, so here a chapter's number is always Moon+'s own. Moon+ treats such a book differently in three things that matter
+ * here ({@code Epub.isMobi}): the size up to which it reads all chapters at once; {@code <mbp:pagebreak/>}, which it
+ * takes out of chapters that it reads by their ids; and files in the front matter, which it doesn't append to a later
+ * chapter again ({@code checkChapterAdditionalText}).
  */
 public final class MoonChapterAssembly {
 
@@ -240,6 +240,7 @@ public final class MoonChapterAssembly {
         }
         if (!epub.isMobi() && !epub.ncxTrusted()) {
             addSpineFiles(list);
+            splitOnlyChapter(list);
             return null;
         }
         List<NavPoint> navPoints = epub.navPoints().orElse(List.of());
@@ -521,7 +522,7 @@ public final class MoonChapterAssembly {
             if (from != OUTSIDE_SPINE && to != OUTSIDE_SPINE && to - from > 1) {
                 boolean lazy = to - from > 3;
                 for (int file = from + 1; file < to && file < epub.spineLength(); file++) {
-                    if (claimed(list, file)) {
+                    if (claimed(list, file) || epub.isMobi() && contentBefore.contains(file)) {
                         continue;
                     }
                     chapter.usedFiles.add(file);

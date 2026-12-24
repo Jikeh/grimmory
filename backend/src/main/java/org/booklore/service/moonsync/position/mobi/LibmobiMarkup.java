@@ -59,7 +59,7 @@ final class LibmobiMarkup {
      * of each {@code filepos} and {@code recindex}. An anchor that would be inside one of those is left out.
      *
      * @param contents     the table of contents, whose links count too
-     * @param resourceName the file name of a resource, by its number from 0
+     * @param resourceName the file name of a resource, by its number from 0; for one that the book doesn't have, any of the same length
      */
     static EditedBytes withMobi6Links(EditedBytes text, String contents, LongFunction<String> resourceName) {
         String html = text.bytes();

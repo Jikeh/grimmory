@@ -91,6 +91,15 @@ final class TestEpubs {
         return zip(dir, "book.epub", entries);
     }
 
+    /** The files of an EPUB made by {@link #epub} as if Moon+'s library had made them of a MOBI book. */
+    static EpubPackage mobi(Path epub) {
+        try {
+            return EpubPackage.ofMobi(ZipBookFiles.of(epub), "OEBPS/content.opf");
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+    }
+
     /** A package document listing {@code hrefs} (ids {@code f0}, {@code f1}, …) in the spine, with an NCX item when asked. */
     static String opf(boolean withNcx, String... hrefs) {
         StringBuilder manifest = new StringBuilder();

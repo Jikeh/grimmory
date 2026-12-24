@@ -518,10 +518,12 @@ record 66, EXTH 121), from Project Gutenberg #19033. [file headers; fixtures `al
   Alice AZW both halves give the same text in every chapter.
 - **Moon+ reads what libmobi writes**: HTML files (KF8: one for each file of the book; MOBI6: a single one) and an NCX.
   The rules for EPUBs applied to them put every probe at exactly its captured offset. [device: `alice-azw`, `alice-mobi`]
-- **MOBI books differ in two things** (`Epub.isMobi`): `<mbp:pagebreak/>` is taken out of chapters that are read by their
-  ids, and all chapters are read at once up to 3 MB instead of 1 MB. [decompiled: 10.8 `Epub.java`]
-- **A book with a single chapter is cut at the targets of its own links** (`trySplitChapters`), if that makes more than 3
-  chapters. [decompiled: 10.8 `Epub.java`]
+- **MOBI books differ in three things** (`Epub.isMobi`): `<mbp:pagebreak/>` is taken out of chapters that are read by their
+  ids; all chapters are read at once in books of up to 3 MB instead of 1 MB (with fewer than 60 chapters, and ids in the
+  table of contents); and a file of the front matter isn't appended to a later chapter again (`checkChapterAdditionalText`).
+  [decompiled: 10.8 `Epub.java`]
+- **A book with a single chapter is cut at the targets of its own links** (`trySplitChapters`), if there are at least 3, in
+  EPUBs as well. [decompiled: 10.8 `Epub.java`]
 - How positions become CFIs, and what is still open: [mobi-decoding.md](mobi-decoding.md).
 
 ## PDF

@@ -42,13 +42,14 @@ test-database-class test_class database='mariadb' version='':
 test-docker filter='':
     docker compose -f ../dev.docker-compose.yml run --rm --no-deps -T backend sh -c 'cd /backend && ./gradlew test --no-daemon --build-cache {{ if filter == "" { "" } else { "--tests \"" + filter + "\"" } }}'
 
-# Run the Moon+ sync position conversion library tests in Docker. Books that can't be committed are mounted read-only when found: MOON_LOCAL_BOOKS (the device test books, any file names), MOON_READER_CAPTURES (books with the reader's CFIs, see tools/reader-cfi) and MOON_READSYNC_FIXTURES (readsync's tests/fixtures/grimmory, default: the readsync checkout next to this repo). Tests needing an absent book are reported as skipped.
+# Run the Moon+ sync position conversion library tests in Docker. Books that can't be committed are mounted read-only when found: MOON_LOCAL_BOOKS (the device test books, any file names), MOON_READER_CAPTURES (books with the reader's CFIs, see tools/reader-cfi), MOON_LIBMOBI_EPUBS (what libmobi makes of those that are MOBI books, see LibmobiFilesTest) and MOON_READSYNC_FIXTURES (readsync's tests/fixtures/grimmory, default: the readsync checkout next to this repo). Tests needing an absent book are reported as skipped.
 test-moon-position:
     abs() { (cd "$1" && (pwd -W 2>/dev/null || pwd)); }; args=(); \
     fixtures="${MOON_READSYNC_FIXTURES:-{{ source_directory() }}/../../readsync/tests/fixtures/grimmory}"; \
     if [[ -d "$fixtures" ]]; then args+=(-v "$(abs "$fixtures"):/moon-readsync-fixtures:ro" -e MOON_READSYNC_FIXTURES=/moon-readsync-fixtures); fi; \
     if [[ -n "${MOON_LOCAL_BOOKS:-}" ]]; then args+=(-v "$(abs "$MOON_LOCAL_BOOKS"):/moon-local-books:ro" -e MOON_LOCAL_BOOKS=/moon-local-books); fi; \
     if [[ -n "${MOON_READER_CAPTURES:-}" ]]; then args+=(-v "$(abs "$MOON_READER_CAPTURES"):/moon-reader-captures:ro" -e MOON_READER_CAPTURES=/moon-reader-captures); fi; \
+    if [[ -n "${MOON_LIBMOBI_EPUBS:-}" ]]; then args+=(-v "$(abs "$MOON_LIBMOBI_EPUBS"):/moon-libmobi-epubs:ro" -e MOON_LIBMOBI_EPUBS=/moon-libmobi-epubs); fi; \
     MSYS_NO_PATHCONV=1 docker compose -f ../dev.docker-compose.yml run --rm --no-deps -T ${args[@]+"${args[@]}"} backend \
       sh -c 'cd /backend && ./gradlew test --no-daemon --build-cache --rerun --tests "org.booklore.service.moonsync.position.*"'
 

@@ -24,7 +24,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 /**
  * Moon+ positions all over MOBI books, as CFIs and back. The CFI leads to the text Moon+ has there, and comes back to the
  * same position, or to another one with nothing but blanks, pictures and Moon+'s own lines in between: a CFI starts at a
- * character that Grimmory's reader shows. Only a position without any text of the book has no CFI.
+ * character that Grimmory's reader shows. Only a position without any text of the book has no CFI. A position whose CFI isn't
+ * exact, as behind a table that Moon+ pads, only has to have one.
  *
  * <p>Books that aren't committed run when {@code MOON_READER_CAPTURES} names a folder with them.
  */
@@ -40,7 +41,7 @@ class MobiRoundTripTest {
     /** Text that a stylesheet hides can come first where the position is on a blank before it. */
     private static final int HIDDEN = 40;
 
-    private record Result(int positions, List<String> problems) {
+    private record Result(int positions, int inexact, List<String> problems) {
     }
 
     @TestFactory
@@ -56,8 +57,9 @@ class MobiRoundTripTest {
         }
         Map<Path, Result> results = books.parallelStream().collect(Collectors.toConcurrentMap(Function.identity(), MobiRoundTripTest::check));
         return books.stream().map(book -> DynamicTest.dynamicTest(book.getFileName().toString(), () -> {
-            assertThat(results.get(book).problems()).as("%d positions", results.get(book).positions()).isEmpty();
-            assertThat(results.get(book).positions()).isPositive();
+            Result result = results.get(book);
+            assertThat(result.problems()).as("%d positions", result.positions()).isEmpty();
+            assertThat(result.positions()).isGreaterThan(result.inexact());
         }));
     }
 
@@ -72,6 +74,7 @@ class MobiRoundTripTest {
         private final Map<Integer, SyncedBook.Section> sections = new HashMap<>();
         private final List<String> problems = new ArrayList<>();
         private int positions;
+        private int inexact;
 
         Trip(SyncedMobi book) {
             this.book = book;
@@ -85,7 +88,7 @@ class MobiRoundTripTest {
                 check(number, MoonChapterText.of(assembly.chapter(number).orElseThrow(), book.moonFiles(), MoonRenderMode.DEFAULT,
                         section -> section(section).written()));
             }
-            return new Result(positions, problems);
+            return new Result(positions, inexact, problems);
         }
 
         private void check(int number, MoonChapterText chapter) {
@@ -112,6 +115,7 @@ class MobiRoundTripTest {
                 return hasText ? "unresolvable" : null;
             }
             if (!reader.exact()) {
+                inexact++;
                 return null;
             }
             String here = visible(shown.substring(point.offset(), Math.min(shown.length(), point.offset() + READ)));
@@ -123,7 +127,7 @@ class MobiRoundTripTest {
                 return reader.cfi() + " is '" + there.substring(0, Math.min(COMPARED, there.length())) + "', not '" + here.substring(0, compared) + "'";
             }
             MoonPoint back = converter.toMoon(reader.cfi(), point.chapter()).map(MoonCfiConverter.MoonRange::start).orElse(null);
-            return back != null && isNear(point, back, shown) ? null : reader.cfi() + " is " + back;
+            return back != null && isNear(point, back, shown, point.split() == chapter.chunkCount() - 1) ? null : reader.cfi() + " is " + back;
         }
 
         private SyncedBook.Section section(int number) {
@@ -148,12 +152,14 @@ class MobiRoundTripTest {
         }
     }
 
-    private static boolean isNear(MoonPoint from, MoonPoint back, String shown) {
+    private static boolean isNear(MoonPoint from, MoonPoint back, String shown, boolean lastChunk) {
         if (back.chapter() == from.chapter() && back.split() == from.split()) {
             return visible(shown.substring(Math.min(from.offset(), back.offset()), Math.max(from.offset(), back.offset()))).isEmpty();
         }
-        // The text after the end of a chunk is the next one's first.
-        return visible(shown.substring(from.offset())).isEmpty() && back.offset() == 0;
+        // The text after the end of a chunk is the next one's first, or that of a chapter further on: one can have no text.
+        boolean next = lastChunk ? back.chapter() > from.chapter() && back.split() == 0
+                : back.chapter() == from.chapter() && back.split() == from.split() + 1;
+        return next && visible(shown.substring(from.offset())).isEmpty() && back.offset() == 0;
     }
 
     private static boolean isBlank(char c) {

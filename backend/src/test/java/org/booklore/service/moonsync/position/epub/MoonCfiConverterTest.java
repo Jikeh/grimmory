@@ -131,6 +131,20 @@ class MoonCfiConverterTest {
         assertThat(converter.toCfi(2, 0, 1)).contains(new ReaderPosition("epubcfi(/6/6!/4/2/1:1)", "OEBPS/50%25.xhtml", true));
     }
 
+    /**
+     * The contents name a later place first, so its chapter is cut at an id that belongs to no chapter
+     * ({@code getIdPTagInHtml}). As a MOBI book, since the numbers of such an EPUB aren't readsync's.
+     */
+    @Test
+    void aPlaceWhereAnotherChapterEndsBelongsToTheChapterThatHasItsText() {
+        Map<String, String> files = Map.of("a.xhtml", page("<p id=\"top\">Top.</p><p id=\"b1\">First.</p><p id=\"b2\">Second.</p>"));
+        MoonCfiConverter converter = new MoonCfiConverter(TestEpubs.mobi(TestEpubs.epub(dir, TestEpubs.opf(true, "a.xhtml"),
+                TestEpubs.ncx(TestEpubs.navPoint("1", "One", "a.xhtml#b1") + TestEpubs.navPoint("2", "Two", "a.xhtml#top")), files)),
+                MoonRenderMode.DEFAULT);
+        assertThat(converter.toMoon("epubcfi(/6/2!/4/4/1:0)")).as("both have it").contains(at(0, 0, 0));
+        assertThat(converter.toMoon("epubcfi(/6/2!/4/6/1:0)")).contains(at(1, 0, "Top.\nFirst.\n".length()));
+    }
+
     /** Adapted, as in {@link MoonChapterTextTest}: Moon+ renders the chapter on its own, so its offset 5 is the file's 19. */
     @Test
     void aMergedChaptersOffsetCountsFromItsOwnStart() {

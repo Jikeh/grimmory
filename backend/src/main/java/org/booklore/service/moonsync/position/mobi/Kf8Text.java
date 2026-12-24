@@ -23,10 +23,6 @@ record Kf8Text(byte[] text, List<Range> flows, List<File> files, List<MobiIndex.
     private static final long MAX_MOVED = 1L << 32;
 
     record Range(int start, int end) {
-
-        int length() {
-            return end - start;
-        }
     }
 
     /**

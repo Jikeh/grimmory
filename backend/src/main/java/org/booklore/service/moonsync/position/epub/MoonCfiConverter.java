@@ -140,7 +140,7 @@ public final class MoonCfiConverter {
     /**
      * The Moon+ positions of a CFI's start and end, if both have one. Several chapters can hold the same text, as Moon+
      * appends files that no chapter starts in to the last chapter in reading order: the one that starts closest before
-     * the place is meant.
+     * the place is meant. One that ends right there only counts when no other has the text after it.
      */
     public Optional<MoonRange> toMoon(String cfi) {
         return toMoon(cfi, NO_CHAPTER);
@@ -219,10 +219,19 @@ public final class MoonCfiConverter {
     private Optional<MoonPoint> moonPoint(SpinePosition place, int lastChapter) {
         // One chapter after the other: preparing all of a file with hundreds takes seconds.
         List<Integer> withFile = content.assembly().chaptersWith(place.spineIndex());
-        return Optional.of(lastChapter).filter(withFile::contains)
-                .filter(number -> chapter(number).filter(text -> text.holds(place.spineIndex(), place.offset())).isPresent())
-                .flatMap(number -> moonPoint(number, place))
-                .or(() -> withFile.stream().flatMap(number -> moonPoint(number, place).stream()).findFirst());
+        if (withFile.contains(lastChapter) && holds(lastChapter, place)) {
+            return moonPoint(lastChapter, place);
+        }
+        Optional<MoonPoint> closest = withFile.stream().flatMap(number -> moonPoint(number, place).stream()).findFirst();
+        // Where a chapter's text ends, another one can go on that started earlier. At the end of the file none does.
+        boolean atEnd = closest.isPresent() && place.offset() < content.section(place.spineIndex()).orElseThrow().text().length()
+                && !holds(closest.get().chapter(), place);
+        return atEnd ? withFile.stream().filter(number -> holds(number, place)).findFirst().flatMap(number -> moonPoint(number, place)).or(() -> closest)
+                : closest;
+    }
+
+    private boolean holds(int chapter, SpinePosition place) {
+        return chapter(chapter).filter(text -> text.holds(place.spineIndex(), place.offset())).isPresent();
     }
 
     private Optional<MoonPoint> moonPoint(int number, SpinePosition place) {

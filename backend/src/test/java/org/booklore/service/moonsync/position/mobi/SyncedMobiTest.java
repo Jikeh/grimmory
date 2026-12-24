@@ -223,6 +223,9 @@ class SyncedMobiTest {
     }
 
     // ---- readsync's tests (test_moon_mobi_util.py, mobi_cfi.test.js) on its fixture ----
+    // Not here, as there is nothing like it: a .po without a chapter (a PDF's), and a negative length for the CFI to cover
+    // (readsync's charSpan). A KF8 book, and a book without contents, are unresolvable in readsync; here they are resolved, as
+    // the tests above show. A file that is no MOBI book is above, too.
 
     private static Read hitchhikersGuide() {
         String fixtures = System.getenv("MOON_READSYNC_FIXTURES");
@@ -258,10 +261,30 @@ class SyncedMobiTest {
     }
 
     /**
-     * {@code real_fixture_offset_is_added_to_chapter_base_filepos}: here an offset counts Moon+'s characters, not bytes
-     * [device: {@code alice-mobi.json}]. {@code generateMobiCfi resolves a real anchor-backed filepos to the exact anchor
-     * position}: 70819, in section 10.
+     * {@code real_fixture_offset_is_added_to_chapter_base_filepos}, with offset 5 in chapter 0: here an offset counts Moon+'s
+     * characters, not bytes [device: {@code alice-mobi.json}].
      */
+    @Test
+    void readsyncsRealOffsetCountsFromTheChaptersStart() {
+        Read book = hitchhikersGuide();
+        String text = book.moonText(0);
+        assertThat(book.readerText(book.converter().toCfi(0, 0, 5).orElseThrow().cfi())).startsWith(text.substring(5, text.indexOf('\n', 5)));
+    }
+
+    /** {@code generateMobiCfi with a charSpan produces a range CFI covering that many characters}: read, not made, here. */
+    @Test
+    void aRangeInReadsyncsRealBookIsReadAtBothEnds() {
+        Read book = hitchhikersGuide();
+        String from = book.cfiOf(39, "The aircar");
+        String to = book.cfiOf(39, "rocketed them");
+        String parent = "/6/82!/4";
+        String range = "epubcfi(" + parent + "," + from.substring(("epubcfi(" + parent).length(), from.length() - 1) + ","
+                + to.substring(("epubcfi(" + parent).length(), to.length() - 1) + ")";
+        MoonRange moon = book.converter().toMoon(range).orElseThrow();
+        assertThat(book.moonText(39).substring(moon.start().offset(), moon.end().offset())).isEqualTo("The aircar ");
+    }
+
+    /** {@code generateMobiCfi resolves a real anchor-backed filepos to the exact anchor position}: 70819, in section 10. */
     @Test
     void readsyncsRealAnchorLeadsToMoonsCharacterThere() {
         Read book = hitchhikersGuide();

@@ -104,6 +104,37 @@ class MoonChapterAssemblyTest {
                 + "<a name=s3.xhtml><hr2><p>s3</p><a name=diz.xhtml><hr2><p>diz</p>");
     }
 
+    /** {@code checkChapterAdditionalText}: only in a MOBI book does a file in the front matter count as used. */
+    @Test
+    void aMobiBooksFrontMatterIsNotRepeatedInALaterChapter() {
+        Map<String, String> files = new LinkedHashMap<>();
+        for (String name : List.of("a", "b", "c", "d", "e")) {
+            files.put(name + ".html", body("<p>" + name + "</p>"));
+        }
+        // The last entry points back to the second file; the first and the third one are in no chapter's range.
+        String ncx = np("1", "d.html") + np("2", "e.html") + np("3", "b.html");
+        MoonChapterAssembly epub = book(ncx, files);
+        MoonChapterAssembly mobi = MoonChapterAssembly.of(TestEpubs.mobi(dir.resolve("book.epub")));
+        String front = "<a name=a.html><p>a</p><a name=c.html><hr2><p>c</p>";
+        assertThat(html(epub, 0)).isEqualTo(front);
+        assertThat(html(mobi, 0)).isEqualTo(front);
+        assertThat(html(epub, 3)).isEqualTo("<p>b</p><a name=c.html><hr2><p>c</p><a name=d.html><hr2><p>d</p><a name=e.html><hr2><p>e</p>");
+        assertThat(html(mobi, 3)).isEqualTo("<p>b</p>");
+    }
+
+    /** {@code trySplitChapters}: a book that is one chapter is cut where its first links lead. */
+    @Test
+    void theOnlyChapterIsSplitAtItsLinks() {
+        String links = "<p><a href=\"#c1\">One</a> <a href=\"#c2\">Two</a> <a href=\"#c3\">Three</a></p>";
+        String text = "<h2 id=\"c1\">One</h2><p>1</p><h2 id=\"c2\">Two</h2><p>2</p><h2 id=\"c3\">Three</h2><p>3</p>";
+        MoonChapterAssembly assembly = book(null, files("a.xhtml", body(links + text)));
+        assertThat(assembly.unsupportedReason()).isEmpty();
+        assertThat(html(assembly, 0)).isEqualTo(links);
+        assertThat(html(assembly, 2)).isEqualTo("<h2 id=\"c2\">Two</h2><p>2</p>");
+        assertThat(html(assembly, 3)).isEqualTo("<h2 id=\"c3\">Three</h2><p>3</p>");
+        assertThat(assembly.chapter(4)).isEmpty();
+    }
+
     @Test
     void anUnclaimedFileAfterAChapterIsAppendedToIt() {
         Map<String, String> files = new LinkedHashMap<>();

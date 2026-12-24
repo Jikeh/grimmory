@@ -48,7 +48,7 @@ public final class WrittenText {
     private final NavigableMap<Integer, Stretch> inOrder = new TreeMap<>();
 
     /** The plain text of the tree {@link MoonHtml} makes of {@code raw}. */
-    public WrittenText(String raw) {
+    WrittenText(String raw) {
         this(raw, MoonHtml.textRuns(raw));
     }
 
@@ -70,7 +70,7 @@ public final class WrittenText {
         this.text = plain.toString();
     }
 
-    public String text() {
+    String text() {
         return text;
     }
 

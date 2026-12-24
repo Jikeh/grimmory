@@ -138,7 +138,7 @@ public final class MoonHtml {
     }
 
     /** The plain text of {@link #parse}'s tree, in order, piece by piece. */
-    public static List<TextRun> textRuns(String html) {
+    static List<TextRun> textRuns(String html) {
         Unmerged parsed = parseUnmerged(html);
         List<TextRun> runs = new ArrayList<>();
         NodeTraversor.traverse((node, depth) -> {
@@ -241,7 +241,7 @@ public final class MoonHtml {
     }
 
     /** The WHATWG input stream's newline normalization. */
-    public static String normalizeNewlines(String html) {
+    static String normalizeNewlines(String html) {
         if (html.indexOf('\r') < 0) {
             return html;
         }

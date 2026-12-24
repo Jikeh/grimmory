@@ -36,7 +36,7 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
- * An EPUB's package structure, or that of the files Moon+'s library makes of a MOBI-family book ({@link #of}), as Moon+ sync
+ * An EPUB's package structure, or that of the files Moon+'s library makes of a MOBI-family book ({@link #ofMobi}), as Moon+ sync
  * needs it: the spine (in reading order, as manifest hrefs), the NCX
  * navPoints, and each spine item's content. A port of readsync's {@code EpubContentCache}
  * ({@code connectors/grimmory/epub_content.py}), which the differential harness compares it against
