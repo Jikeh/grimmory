@@ -17,6 +17,7 @@ import org.jsoup.select.NodeTraversor;
 import org.jsoup.select.NodeVisitor;
 
 import java.util.HashMap;
+import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -32,6 +33,9 @@ final class ReaderTree {
     private static final Set<String> VOID = Set.of("area", "base", "basefont", "bgsound", "br", "col", "embed", "frame", "hr",
             "img", "input", "keygen", "link", "meta", "param", "source", "track", "wbr");
 
+    /** In characters: a CFI has the ids of all elements around its place, which can be of any length and depth. */
+    private static final long MAX_COMPARED = 100_000_000;
+
     private ReaderTree() {
     }
 
@@ -45,12 +49,30 @@ final class ReaderTree {
         return drawings.isEmpty() ? document : ReaderText.of(written(document), ReaderText.XHTML).text().document();
     }
 
+    /**
+     * Whether two trees have the same text to see in the same places. {@code false} as well when that takes too long to
+     * find out.
+     */
+    static boolean haveSamePlaces(Document one, Document other) {
+        Iterator<String> places = places(one);
+        Iterator<String> others = places(other);
+        long compared = 0;
+        while (places.hasNext() && others.hasNext()) {
+            String place = places.next();
+            compared += place.length();
+            if (compared > MAX_COMPARED || !place.equals(others.next())) {
+                return false;
+            }
+        }
+        return !places.hasNext() && !others.hasNext();
+    }
+
     /** All text there is to see, each with the CFI of its start. */
-    static List<String> places(Document document) {
+    private static Iterator<String> places(Document document) {
         ChapterText text = ChapterText.of(document);
         ChapterCfi cfi = new ChapterCfi(text);
         return text.segments().stream().filter(segment -> !segment.node().isBlank())
-                .map(segment -> cfi.point(segment.start()).orElseThrow() + " " + segment.node().getWholeText()).toList();
+                .map(segment -> cfi.point(segment.start()).orElseThrow() + " " + segment.node().getWholeText()).iterator();
     }
 
     /**

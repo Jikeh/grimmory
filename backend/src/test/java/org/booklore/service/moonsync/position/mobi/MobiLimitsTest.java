@@ -115,6 +115,21 @@ class MobiLimitsTest {
         assertThat(read(TestMobis.ofText(text)).sections()).isNotEmpty();
     }
 
+    /** What follows the body is searched for text, which belongs into it. */
+    @ParameterizedTest
+    @ValueSource(strings = {"<!--", "<!-- -->"})
+    void theEndOfASectionIsReadInOneGo(String repeated) {
+        String text = "<html><body><p>x</p></body>" + repeated.repeat(400_000 / (int) repeated.chars().filter(c -> c == '<').count());
+        assertThat(read(TestMobis.ofText(text)).sections()).isNotEmpty();
+    }
+
+    @Test
+    void aSectionThatGoesOnAfterManyEndsIsRefused() {
+        assertThat(read(TestMobis.ofText("<body><p>x</p>" + "</body><p>y</p>".repeat(200))).sections()).isNotEmpty();
+        assertThatThrownBy(() -> read(TestMobis.ofText("<body><p>x</p>" + "</body><p>y</p>".repeat(100_000))))
+                .isInstanceOf(MobiContentException.class).hasMessageContaining("too many ends");
+    }
+
     @Test
     void tooManySectionsAreRefused() {
         assertThat(read(TestMobis.ofText("<pagebreak>".repeat(50_000))).sections()).hasSize(50_001);
@@ -227,6 +242,14 @@ class MobiLimitsTest {
     }
 
     @Test
+    void anAddressTheReaderReplacesInTheTextIsNotExact() {
+        MobiBook book = read(kf8(DRAWING.formatted("<text>kindle:flow:0001</text>"), xhtml("", "<p>see kindle:embed:0001</p>"),
+                xhtml("", IMAGE), xhtml("", "<p>kindle:embed, <a href=\"kindle:pos:fid:0001:off:0000000000\">kindle:pos:fid:0001</a></p>"
+                        + "<img src=\"kindle:embed:0001?mime=image/png\"/>")));
+        assertThat(book.sections()).extracting(book::isExact).containsExactly(false, false, true);
+    }
+
+    @Test
     void aDrawingIsInTheEncodingItsSectionSays() {
         String declaration = "<?xml version=\"1.0\" encoding=\"windows-1252\"?>";
         MobiBook book = read(kf8(DRAWING.formatted("<text>Caf\u00E9</text>"), xhtml(declaration, IMAGE), xhtml(declaration, "ASCII")));
@@ -272,6 +295,14 @@ class MobiLimitsTest {
     @Test
     void aLargeSectionIsNotComparedInABookWithDamagedFiles() {
         MobiBook book = read(kf8("", xhtml("", "<p>not<br>well-formed</p>"), xhtml("", "a<br/>".repeat(200_000)), xhtml("", "a<br/>".repeat(5_000))));
+        assertThat(book.sections()).extracting(book::isExact).containsExactly(true, false, true);
+    }
+
+    /** The CFI of each text has the ids of everything around it. */
+    @Test
+    void aSectionWithEndlessIdsIsNotComparedInABookWithDamagedFiles() {
+        String longId = "<p id=\"" + "i".repeat(1_000_000) + "\">" + "x<br/>".repeat(9_000) + "</p>";
+        MobiBook book = read(kf8("", xhtml("", "<p>not<br>well-formed</p>"), xhtml("", longId), xhtml("", longId.replace("x<br/>", ""))));
         assertThat(book.sections()).extracting(book::isExact).containsExactly(true, false, true);
     }
 }

@@ -41,7 +41,8 @@ async function readerTexts(name) {
   const blob = await (await fetch(`/books/${encodeURIComponent(name)}`)).blob();
   const book = await makeBook(new File([blob], name));
   // The reader shows a section in a frame like this one (paginator.js), except that it lets scripts run. In a file taken
-  // as HTML, a <noscript> is then text and not elements; nothing here follows that, and no book has been seen with one.
+  // as HTML, a <noscript> is then text and not elements; this frame has it as elements, and Java
+  // calls such a file inexact (ReaderText.exact). No real book has been seen with one.
   const frame = document.createElement('iframe');
   frame.setAttribute('sandbox', 'allow-same-origin');
   document.body.append(frame);

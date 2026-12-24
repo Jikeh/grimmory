@@ -517,8 +517,9 @@ record 66, EXTH 121), from Project Gutenberg #19033. [file headers; fixtures `al
   with KF8 preferred. [disassembled: `libmloader.so`, the same file in 10.6 and 11.0] The fixture can't confirm it: in
   Alice AZW both halves give the same text in every chapter.
 - **Moon+ reads what libmobi writes**: HTML files (KF8: one for each file of the book; MOBI6: a single one) and an NCX.
-  The rules for EPUBs applied to them put every probe at exactly its captured offset. [device: `alice-azw`
-  and `alice-mobi`, `MoonMobiDeviceTest`] More on decoding, and what is still open: [mobi-decoding.md](mobi-decoding.md).
+  The rules for EPUBs applied to them put every probe at exactly its captured offset. [device: `alice-azw` with libmobi's
+  own files, `alice-mobi` with its text in the reader's sections, `MoonMobiDeviceTest`; libmobi's single MOBI6 file
+  was only compared by hand] More on decoding, and what is still open: [mobi-decoding.md](mobi-decoding.md).
 
 ## PDF
 

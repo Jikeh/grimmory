@@ -12,7 +12,7 @@ The decoder is `org.booklore.service.moonsync.position.mobi`: `MobiBook.read(pat
 
 | Against | Books | Result |
 |---|---|---|
-| foliate's own output in Node: decoded text, size, media type and tree of every section (harness, `mobi-sections`) | the 3 committed books, and 53 local ones | no difference |
+| foliate's own output in Node: decoded text, size, media type and tree of every section (harness, `mobi-sections`) | the 3 committed books, and 53 local ones (Alice AZW is in both) | no difference |
 | the reader's own CFIs in Chromium: every text of every section that is exact (`MobiReaderCaptureTest`) | the same | no difference; all sections of real books are exact |
 | the text libmobi, Moon+'s MOBI library, makes of the book | the 53 local ones | the same text; in KF8 books, blanks between elements can differ |
 | Moon+ on the phone: every probe of `alice-azw.json` and `alice-mobi.json` | both Alices | every probe at exactly its captured offset |
@@ -44,14 +44,15 @@ differ, often by the whole chapter list: in 6 of 8 others, libmobi finds only a 
 - **Moon+'s EPUB loader does three things only for MOBI books** (10.8, `Epub.java`, `isMobi`) [decompiled]: it takes
   `<mbp:pagebreak/>` out of the text, it allows files of 3 MB instead of 1 MB before it stops reading all chapters at once,
   and it doesn't add a file between two chapters again when it has been used.
-- **To find out: chapter 0.** On the phone, Alice AZW opened on its cover, at offset 1. libmobi's first file has no picture; it
-  starts with a line break, so offset 1 is also its first word. If Moon+ adds the cover itself, offsets in chapter 0 count it.
+- **To find out: chapter 0.** On the phone, Alice AZW opened on its cover, at offset 1. libmobi's text has no picture
+  before chapter 1; it starts with a line break, so offset 1 is also its first word. If Moon+ adds the cover itself, offsets
+  in chapter 0 count it.
 - **Chapters** come from the book's compiled NCX (`INDX` records), which the decoder doesn't read yet: `MobiIndex` reads such
   records, but without their labels.
 
 ## Known gaps
 
-None of the 53 books has any of these. For the first six, `MobiBook.isExact(section)` says so, and a position in such a
+None of the 53 books has any of these. For the first seven, `MobiBook.isExact(section)` says so, and a position in such a
 section should count as unresolvable.
 
 - **A KF8 file that isn't well-formed XML.** Once the reader has opened one, it takes everything it opens later as HTML
@@ -67,13 +68,18 @@ section should count as unresolvable.
   well, Java doesn't read it.
 - **`<noscript>` in a section read as HTML.** The reader's frame allows scripts, so its browser takes the content as
   text, and Java takes it as elements. This also goes for EPUB files read as HTML.
+- **The address of a resource in the text itself** (`kindle:flow:…`, `kindle:embed:…`, say in a manual about Kindle books).
+  The reader replaces it there as well.
+- **A KF8 book with a fixed layout** (EXTH 122, as comics and picture books have). The reader shows whole pages of it: its
+  position is a section without a place in the text, and it doesn't go to such a place either. Java decodes the text and
+  calls it exact, and doesn't read that header: ticket 08 has to look for it.
 - **A section the reader can't open**, because it refers to a picture or another part that the file doesn't have. Java decodes
   it and calls it exact, but there is no place in it to go to: ticket 08 has to look for such references.
 - **Books with DRM** are refused (`MobiContentException`). Grimmory's reader doesn't notice the encryption and shows
   gibberish.
 - **Books made to exhaust memory or time** mostly are refused too: more than 32 MB of text, 500,000 tags in a section, 100,000
-  sections, more in an index or a dictionary than any real book has (`MobiBudget`), or records that overlap. That isn't a guarantee: HTML
-  can also be made to give a large tree from little text, and the code for EPUBs has no limits at all.
+  sections, a large section that goes on after many `</body>`, more in an index or a dictionary than any real book has
+  (`MobiBudget`), or records that overlap. That isn't a guarantee: HTML can also be made to give a large tree from little text, and the code for EPUBs has no limits at all.
 - **A KF8 book whose text isn't as long as it says** is refused as a whole. Grimmory's reader still opens the sections before
   the first damaged part.
 - **Huffman compression and Windows-1252** are only covered by a synthetic book (`edge-cases-mobi6.mobi`): no real one

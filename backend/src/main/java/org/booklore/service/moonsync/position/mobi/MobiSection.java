@@ -5,6 +5,7 @@ import org.booklore.service.moonsync.position.epub.ReaderText;
 import org.jsoup.nodes.Document;
 
 import java.util.Map;
+import java.util.regex.Pattern;
 import java.util.stream.Stream;
 
 /**
@@ -24,10 +25,17 @@ public record MobiSection(int index, String html, int size, boolean xml, Map<Str
     /** A tree takes a hundred times the bytes of a short tag. The largest section at hand has 17,000, all of Shakespeare 350,000. */
     private static final int MAX_TAGS = 500_000;
 
+    /** {@code </body>} or {@code </html>}. A section is parsed again for each that isn't its end ({@code MoonHtml}). */
+    private static final Pattern END = Pattern.compile("</(?:body|html)", Pattern.CASE_INSENSITIVE);
+    private static final long MAX_PARSED_AGAIN = 200_000_000;
+
     public MobiSection {
         drawings = Map.copyOf(drawings);
         if (tags(html, drawings) > MAX_TAGS) {
             throw new MobiContentException("section " + index + " has too many tags");
+        }
+        if (END.matcher(html).results().skip(2).count() * html.length() > MAX_PARSED_AGAIN) {
+            throw new MobiContentException("section " + index + " has too many ends");
         }
     }
 

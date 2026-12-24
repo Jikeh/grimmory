@@ -1,6 +1,8 @@
 package org.booklore.service.moonsync.position.mobi;
 
+import org.booklore.service.moonsync.position.epub.ChapterText;
 import org.booklore.service.moonsync.position.epub.ReaderText;
+import org.jsoup.nodes.TextNode;
 import org.jspecify.annotations.Nullable;
 
 import java.io.IOException;
@@ -9,6 +11,7 @@ import java.io.UncheckedIOException;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.regex.Pattern;
+import java.util.stream.Stream;
 
 /**
  * A MOBI-family book ({@code .mobi}, {@code .azw}, {@code .azw3}) as Grimmory's reader has it: a port of the parts of
@@ -27,6 +30,9 @@ public final class MobiBook {
     private static final int MAX_COMPARED_TAGS = 20_000;
 
     private static final Pattern EMBEDDED_DRAWING = Pattern.compile("kindle:embed:\\w+\\?mime=image/svg\\+xml");
+
+    /** The reader puts another address in the place of these wherever they are, in a KF8 book. */
+    private static final Pattern REPLACED_ADDRESS = Pattern.compile("kindle:(?:flow|embed):\\w");
 
     private final Format format;
     private final List<MobiSection> sections;
@@ -103,7 +109,9 @@ public final class MobiBook {
      *       {@code <noscript>} in HTML;</li>
      *   <li>with a drawing (SVG) that isn't well-formed, of which the browser shows a part and an error message, or that has
      *       other text there for the same reasons as a section or because it defines entities;</li>
-     *   <li>with a drawing that is a file of its own in the book ({@code kindle:embed}), which isn't read here.</li>
+     *   <li>with a drawing that is a file of its own in the book ({@code kindle:embed}), which isn't read here;</li>
+     *   <li>with the address of a resource ({@code kindle:flow} or {@code kindle:embed}) in the text itself, which the reader
+     *       replaces there as well.</li>
      * </ul>
      * None of the real books the decoder was compared on has such a section ({@code docs/moon-sync/mobi-decoding.md}).
      */
@@ -115,17 +123,23 @@ public final class MobiBook {
             return isExact(section, null);
         }
         return isExact(section, ReaderText.XHTML) && (allXml || section.tags() <= MAX_COMPARED_TAGS && isExact(section, null)
-                && ReaderTree.places(section.tree(true)).equals(ReaderTree.places(section.tree(false))));
+                && ReaderTree.haveSamePlaces(section.tree(true), section.tree(false)));
     }
 
     private static boolean isExact(String drawing) {
         ReaderText text = ReaderText.of(drawing, ReaderText.XHTML);
-        return text.xml() && text.exact() && !drawing.contains("<!ENTITY");
+        return text.xml() && text.exact() && !drawing.contains("<!ENTITY")
+                && !hasReplacedAddress(text.text().document().nodeStream(TextNode.class));
+    }
+
+    private static boolean hasReplacedAddress(Stream<TextNode> texts) {
+        return texts.anyMatch(text -> REPLACED_ADDRESS.matcher(text.getWholeText()).find());
     }
 
     /** The text of a drawing is put into the section, and is then in the encoding that the section says as well. */
-    private static boolean isExact(MobiSection section, @Nullable String mediaType) {
+    private boolean isExact(MobiSection section, @Nullable String mediaType) {
         ReaderText text = ReaderText.of(section.html(), mediaType);
-        return text.exact() && (section.drawings().isEmpty() || !text.saysOtherEncoding());
+        return text.exact() && (section.drawings().isEmpty() || !text.saysOtherEncoding())
+                && (format == Format.MOBI6 || !hasReplacedAddress(text.text().segments().stream().map(ChapterText.Segment::node)));
     }
 }
