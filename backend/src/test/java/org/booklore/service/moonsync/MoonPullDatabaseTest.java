@@ -11,7 +11,6 @@ import org.booklore.model.dto.moonsync.MoonBookLink;
 import org.booklore.model.dto.moonsync.MoonSyncHistoryEntry;
 import org.booklore.model.dto.moonsync.MoonSyncHistoryPage;
 import org.booklore.model.dto.request.BookFileProgress;
-import org.booklore.model.dto.request.ReadProgressRequest;
 import org.booklore.model.dto.settings.AppSettingKey;
 import org.booklore.model.dto.settings.MoonSyncSettings;
 import org.booklore.model.entity.BookEntity;
@@ -51,6 +50,8 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.ApplicationEventPublisher;
@@ -73,6 +74,7 @@ import java.time.LocalDateTime;
 import java.time.temporal.ChronoUnit;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.stream.Stream;
 
@@ -368,6 +370,15 @@ class MoonPullDatabaseTest {
     }
 
     @Test
+    void grimmoryWinsATie() {
+        moonIsAt(PLACE, 33.8, NOW);
+        grimmoryIsAt(cfi(FAR_BACK), percent(FAR_BACK), store.find("Ulysses.epub.po").orElseThrow().modifiedAt());
+        link();
+
+        assertThat(pullOne().result()).isEqualTo(MoonSyncResult.GRIMMORY_NEWER);
+    }
+
+    @Test
     void theFirstSyncOfTwoSidesAtOnePlaceOnlyRemembersThem() {
         String page = page(CHAPTER_START, LATER);
         grimmoryIsAt(page, percent(LATER), YESTERDAY);
@@ -523,6 +534,52 @@ class MoonPullDatabaseTest {
 
         assertThat(pullOne().incomingPercent()).isEqualTo(100);
         assertThat(bookProgress().getReadStatus()).isEqualTo(ReadStatus.READ);
+    }
+
+    /** Moon+ can give one place several percentages. */
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void theEndOfTheBookMakesItReadAlsoWhenMoonOnlyChangesThePercentage(boolean exact) {
+        settings.getProgress().getExactToGrimmory().setEpub(exact);
+        saveSettings();
+        synced(EVEN_LATER);
+        assertThat(bookProgress().getReadStatus()).isEqualTo(ReadStatus.READING);
+        moonIsAt(EVEN_LATER, 100, NOW.plusSeconds(60));
+
+        assertThat(pullOne().result()).isEqualTo(MoonSyncResult.APPLIED);
+        assertThat(bookProgress().getReadStatus()).isEqualTo(ReadStatus.READ);
+        moonIsAt(EVEN_LATER, 100, NOW.plusSeconds(120));
+        assertThat(pull()).isEmpty();
+    }
+
+    // ---- Several files of a book ----
+
+    @Test
+    void theBookStaysWithTheFileThatWasReadLast() {
+        long otherFileId = addAnotherFile();
+        grimmoryIsAt(otherFileId, null, 80, NOW);
+        moonIsAt(FAR_BACK, 6, YESTERDAY);
+        link();
+
+        assertThat(pullOne().result()).isEqualTo(MoonSyncResult.APPLIED);
+
+        assertThat(progress().getPositionData()).isEqualTo(cfi(FAR_BACK));
+        assertThat(progress().getLastReadTime()).isCloseTo(YESTERDAY, within(1, ChronoUnit.SECONDS));
+        assertThat(bookProgress().getEpubProgressPercent()).isEqualTo(80);
+        assertThat(readingProgressService.fetchUserFileProgress(userId, Set.of(bookId)).get(bookId).getBookFile().getId()).isEqualTo(otherFileId);
+        verify(hardcover, never()).syncProgressToHardcover(anyLong(), anyFloat(), eq(userId));
+    }
+
+    @Test
+    void theBookFollowsMoonWhenItsFileWasReadLast() {
+        grimmoryIsAt(addAnotherFile(), null, 80, YESTERDAY);
+        moonIsAt(PLACE, 33.8, NOW);
+        link();
+
+        assertThat(pullOne().result()).isEqualTo(MoonSyncResult.APPLIED);
+
+        assertThat(bookProgress().getEpubProgress()).isEqualTo(cfi(PLACE));
+        assertThat(readingProgressService.fetchUserFileProgress(userId, Set.of(bookId)).get(bookId).getBookFile().getId()).isEqualTo(bookFileId);
     }
 
     // ---- Dry run ----
@@ -766,12 +823,25 @@ class MoonPullDatabaseTest {
     }
 
     private void grimmoryIsAt(String position, float percent, Instant at) {
-        ReadProgressRequest request = new ReadProgressRequest();
-        request.setBookId(bookId);
-        request.setFileProgress(new BookFileProgress(bookFileId, position, null, percent, null, null));
-        readingProgressService.updateReadProgress(userId, request);
-        transactionTemplate.executeWithoutResult(_ -> progressRepository.findByUserIdAndBookFileId(userId, bookFileId).orElseThrow().setLastReadTime(at));
+        grimmoryIsAt(bookFileId, position, percent, at);
+    }
+
+    private void grimmoryIsAt(long fileId, String position, float percent, Instant at) {
+        readingProgressService.updateFileProgress(userId, bookId, new BookFileProgress(fileId, position, null, percent, null, null), at);
+        // Also when it goes back in time.
+        transactionTemplate.executeWithoutResult(_ -> progressRepository.findByUserIdAndBookFileId(userId, fileId).orElseThrow().setLastReadTime(at));
         clearInvocations(hardcover);
+    }
+
+    /** One that isn't on the phone. */
+    private long addAnotherFile() {
+        return transactionTemplate.execute(_ -> {
+            BookFileEntity other = BookFileEntity.builder().book(em.getReference(BookEntity.class, bookId)).fileName("Ulysses (illustrated).epub")
+                    .fileSubPath("").isBookFormat(true).bookType(BookFileType.EPUB).fileSizeKb(0L).initialHash("other").currentHash("other")
+                    .addedOn(Instant.now()).build();
+            em.persist(other);
+            return other.getId();
+        });
     }
 
     private void link() {

@@ -95,9 +95,9 @@ Opening a book's page in Grimmory, or pressing **Sync now** on it, looks at Moon
 user and admins start this, and it is always the linked user's progress that changes. The page says what was done, and
 the **Sync history** there and in the settings keeps it for 90 days. With sync turned off, only the settings show it.
 
-Wait until the page says what was done before you open the reader. A reader opened earlier still shows the old place and
-saves it over Moon+'s, and the book then stays there until you read on in Moon+ (the reader doing this itself is *not built
-yet*).
+On a book's page, wait until **Sync now** has stopped loading before you open the reader; without a message there was
+nothing new. A reader opened earlier still shows the old place and saves it over Moon+'s, and the book then stays there until
+you read on in Moon+. The reader asking Moon+ itself is *not built yet*.
 
 - **Only what changed counts.** Grimmory remembers where both sides were when it last compared them. Moon+ writing its
   position again without anyone having read, or a book that was only opened in Grimmory, isn't a change.
@@ -109,6 +109,8 @@ yet*).
 - **Old positions are ignored.** Moon+ sometimes uploads a position it was at earlier. One that was synced or decided on
   before and isn't the last one is taken for that. If you did go back to exactly the same place on the phone, turn a page
   there.
+- **Each file has its own progress.** When a book has several, it shows the one that was read last, and only that one goes
+  on to KOReader and Hardcover.
 - **The percentage is Grimmory's**, for the place where Moon+ is, so it can differ a little from the one the phone shows.
   Only the end is Moon+'s: at 100% there, the book is read here.
 - When the exact place can't be found in Grimmory's file, Moon+'s percentage is used. With *exact position in Grimmory*

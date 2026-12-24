@@ -75,6 +75,7 @@ describe('MoonHistoryComponent', () => {
       'Something went wrong in Grimmory. The server\'s log has the details.',
     ]);
     expect(element().querySelector('a')).toBeNull();
+    expect(element().querySelector('li')!.textContent).toContain('Dune.epub');
     expect(more()).toBeUndefined();
   });
 

@@ -200,12 +200,31 @@ public class ReadingProgressService {
 
     @Transactional
     public void updateReadProgress(ReadProgressRequest request) {
-        updateReadProgress(authenticationService.getAuthenticatedUser().getId(), request);
+        updateReadProgress(authenticationService.getAuthenticatedUser().getId(), request, Instant.now());
     }
 
-    /** Updates the progress of a given user, whoever is logged in, or nobody. */
+    /**
+     * Takes over progress that a given user made in another app, whoever is logged in, or nobody. The book as a whole only
+     * follows when no other of its files was read since.
+     */
     @Transactional
-    public void updateReadProgress(Long userId, ReadProgressRequest request) {
+    public void updateFileProgress(Long userId, Long bookId, BookFileProgress fileProgress, Instant readAt) {
+        Map<Long, Instant> lastReadTimes = userBookFileProgressRepository.findByUserIdAndBookFileBookId(userId, bookId).stream()
+                .filter(saved -> saved.getLastReadTime() != null && saved.getLastReadTime().isAfter(readAt))
+                .collect(Collectors.toMap(saved -> saved.getBookFile().getId(), UserBookFileProgressEntity::getLastReadTime));
+        Instant lastReadTime = lastReadTimes.getOrDefault(fileProgress.bookFileId(), readAt);
+        if (lastReadTimes.values().stream().anyMatch(time -> time.isAfter(lastReadTime))) {
+            saveToUserBookFileProgress(findUserOrThrow(userId), fileProgress, lastReadTime);
+            return;
+        }
+        ReadProgressRequest request = new ReadProgressRequest();
+        request.setBookId(bookId);
+        request.setFileProgress(fileProgress);
+        updateReadProgress(userId, request, lastReadTime);
+    }
+
+    /** @param fileReadAt when the file was read; the book's own time is now, which Kobo sync goes by */
+    private void updateReadProgress(Long userId, ReadProgressRequest request, Instant fileReadAt) {
         BookEntity book = bookRepository.findByIdWithBookFiles(request.getBookId())
                 .orElseThrow(() -> ApiError.BOOK_NOT_FOUND.createException(request.getBookId()));
         BookLoreUserEntity userEntity = findUserOrThrow(userId);
@@ -232,7 +251,7 @@ public class ReadingProgressService {
                 BookFileProgress fileProgress = request.getFileProgress();
                 percentage = fileProgress.progressPercent();
 
-                saveToUserBookFileProgress(userEntity, fileProgress, now);
+                saveToUserBookFileProgress(userEntity, fileProgress, fileReadAt);
 
                 BookFileEntity bookFile = bookFileRepository.findById(fileProgress.bookFileId())
                         .orElseThrow(() -> ApiError.GENERIC_NOT_FOUND.createException("Book file not found"));
@@ -297,7 +316,7 @@ public class ReadingProgressService {
         return buildResetResponses(bookIds, existingProgressBookIds, now);
     }
 
-    private void saveToUserBookFileProgress(BookLoreUserEntity user, BookFileProgress fileProgress, Instant now) {
+    private void saveToUserBookFileProgress(BookLoreUserEntity user, BookFileProgress fileProgress, Instant readAt) {
         UserBookFileProgressEntity entity = userBookFileProgressRepository
                 .findByUserIdAndBookFileId(user.getId(), fileProgress.bookFileId())
                 .orElseGet(UserBookFileProgressEntity::new);
@@ -312,7 +331,7 @@ public class ReadingProgressService {
         entity.setProgressPercent(fileProgress.progressPercent());
         entity.setTtsPositionCfi(fileProgress.ttsPositionCfi());
         entity.setContentSourceProgressPercent(fileProgress.contentSourceProgressPercent());
-        entity.setLastReadTime(now);
+        entity.setLastReadTime(readAt);
 
         userBookFileProgressRepository.save(entity);
     }

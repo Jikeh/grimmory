@@ -46,6 +46,9 @@ import {MOON_LINK_COLORS} from '../moon-link-colors';
             <app-button size="sm" [label]="t('pull.action')" [loading]="pull.isPending()" (clicked)="syncNow()" />
             <div class="min-w-0 text-text-secondary" role="status">
               @for (entry of outcome(); track entry.id) {
+                @if (links().length > 1) {
+                  <span class="break-words font-medium">{{ entry.fileName }}</span>
+                }
                 <app-moon-history-entry [entry]="entry" />
               } @empty {
                 @if (nothingNew()) {

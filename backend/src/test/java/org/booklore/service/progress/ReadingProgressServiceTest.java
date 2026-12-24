@@ -325,7 +325,7 @@ class ReadingProgressServiceTest {
     }
 
     @Test
-    void updateReadProgress_ofAGivenUser_shouldNotAskWhoIsLoggedIn() {
+    void updateFileProgress_shouldNotAskWhoIsLoggedIn() {
         BookEntity book = new BookEntity();
         book.setId(1L);
         BookFileEntity file = new BookFileEntity();
@@ -340,14 +340,13 @@ class ReadingProgressServiceTest {
         when(userRepository.findById(2L)).thenReturn(Optional.of(userEntity));
         when(userBookProgressRepository.findByUserIdAndBookId(2L, 1L)).thenReturn(Optional.empty());
         when(userBookFileProgressRepository.findByUserIdAndBookFileId(2L, 3L)).thenReturn(Optional.empty());
-        ReadProgressRequest request = new ReadProgressRequest();
-        request.setBookId(1L);
-        request.setFileProgress(new BookFileProgress(3L, "cfi", null, 50f, null, null));
+        Instant readAt = Instant.parse("2026-12-01T10:00:00Z");
 
-        readingProgressService.updateReadProgress(2L, request);
+        readingProgressService.updateFileProgress(2L, 1L, new BookFileProgress(3L, "cfi", null, 50f, null, null), readAt);
 
         verifyNoInteractions(authenticationService);
-        verify(userBookFileProgressRepository).save(argThat(saved -> saved.getUser() == userEntity && saved.getProgressPercent() == 50f));
+        verify(userBookFileProgressRepository).save(argThat(saved ->
+                saved.getUser() == userEntity && saved.getProgressPercent() == 50f && saved.getLastReadTime().equals(readAt)));
         verify(hardcoverSyncService).syncProgressToHardcover(1L, 50f, 2L);
     }
 

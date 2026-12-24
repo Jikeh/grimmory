@@ -10,6 +10,7 @@ import {getTranslocoModule} from '../../../core/testing/transloco-testing';
 import {AuthService} from '../../../shared/service/auth.service';
 import {bookQueryKeys} from '../../book/data/book-query-keys';
 import {UserService} from '../../settings/user-management/user.service';
+import {moonSyncQueryKeys} from '../data/moon-sync-query-keys';
 import type {MoonBookLink, MoonSyncHistoryEntry} from '../data/moon-sync.models';
 import {MoonBookLinksComponent} from './moon-book-links.component';
 
@@ -79,6 +80,13 @@ describe('MoonBookLinksComponent', () => {
     expect(links()).toEqual(['Moon+ (EPUB): Linked Dune_12.epub', 'Moon+ (PDF): Not linked']);
   });
 
+  it('says which file was synced when the book has several', async () => {
+    await show(LINKED, {...LINKED, bookFileId: 31, fileName: 'Dune (illustrated).epub'});
+    await answerPull(APPLIED, {...APPLIED, id: 2, fileName: 'Dune (illustrated).epub', result: 'GRIMMORY_NEWER'});
+
+    expect(outcome()).toMatch(/^Dune\.epub ?Took over .* Dune \(illustrated\)\.epub ?Kept /);
+  });
+
   it('shows nothing when sync is off or not the user\'s', async () => {
     await show();
 
@@ -110,7 +118,7 @@ describe('MoonBookLinksComponent', () => {
     await show(LINKED);
     await answerPull();
 
-    client.setQueryData(['moon-sync', 'query', 'links', 'book', 3], [{...LINKED, matchedAt: '2026-12-24T10:00:00Z'}]);
+    client.setQueryData(moonSyncQueryKeys.bookLinks(3), [{...LINKED, matchedAt: '2026-12-24T10:00:00Z'}]);
     await flushQueryAsync(2);
 
     http.expectNone({method: 'POST', url: `${URL}/pull`});

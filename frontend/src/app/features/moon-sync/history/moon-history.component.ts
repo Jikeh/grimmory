@@ -33,6 +33,9 @@ import {MoonHistoryEntryComponent} from './moon-history-entry.component';
                   <a class="font-medium text-text-strong underline-offset-2 hover:underline" [routerLink]="['/book', entry.bookId]">{{ entry.bookTitle || entry.fileName }}</a>
                 }
                 <time class="text-text-secondary" [attr.datetime]="entry.createdAt">{{ entry.createdAt | date: 'medium' }}</time>
+                @if (entry.bookTitle || bookId() !== null) {
+                  <span class="min-w-0 break-words text-text-secondary">{{ entry.fileName }}</span>
+                }
               </div>
               <app-moon-history-entry [entry]="entry" />
             </li>
