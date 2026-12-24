@@ -556,6 +556,20 @@ class MoonPullDatabaseTest {
         assertThat(pull()).isEmpty();
     }
 
+    /** Finished on the phone, where the last page isn't 100%, and marked as read here. */
+    @Test
+    void aStatusSetByHandAfterThatReadingStays() {
+        moonIsAt(PLACE, 33.8, YESTERDAY);
+        markAsRead(NOW);
+        link();
+        assertThat(pullOne().result()).isEqualTo(MoonSyncResult.APPLIED);
+        assertThat(bookProgress().getReadStatus()).isEqualTo(ReadStatus.READ);
+
+        moonIsAt(LATER, 34, TOMORROW);
+        assertThat(pullOne().result()).isEqualTo(MoonSyncResult.APPLIED);
+        assertThat(bookProgress().getReadStatus()).as("read again").isEqualTo(ReadStatus.READING);
+    }
+
     // ---- Several files of a book ----
 
     @Test
@@ -852,6 +866,17 @@ class MoonPullDatabaseTest {
         // Also when it goes back in time.
         transactionTemplate.executeWithoutResult(_ -> progressRepository.findByUserIdAndBookFileId(userId, fileId).orElseThrow().setLastReadTime(at));
         clearInvocations(hardcover);
+    }
+
+    private void markAsRead(Instant at) {
+        transactionTemplate.executeWithoutResult(_ -> {
+            UserBookProgressEntity progress = new UserBookProgressEntity();
+            progress.setUser(em.getReference(BookLoreUserEntity.class, userId));
+            progress.setBook(em.getReference(BookEntity.class, bookId));
+            progress.setReadStatus(ReadStatus.READ);
+            progress.setReadStatusModifiedTime(at);
+            em.persist(progress);
+        });
     }
 
     /** One that isn't on the phone. */

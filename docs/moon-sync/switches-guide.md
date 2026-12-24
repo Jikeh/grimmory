@@ -114,8 +114,11 @@ you read on in Moon+. The reader asking Moon+ itself is *not built yet*.
   Grimmory's reader opens them: that of the one read last.
 - **The percentage is Grimmory's**, for the place where Moon+ is, so it can differ a little from the one the phone shows.
   Only the end is Moon+'s: at 100% there, the book is read here, unless another file of it was read since.
+- **A status you set by hand stays** until you read on in Moon+. A book marked as read here that Moon+ left at 98% is still
+  read after its first sync; reading in it again on the phone makes it *Reading*, as in Grimmory's reader.
 - When the exact place can't be found in Grimmory's file, Moon+'s percentage is used. With *exact position in Grimmory*
-  on, the history says so.
+  on, the history says so, and also when the place can be off: past the end of a chapter's text, as in another edition of
+  the book, the end of that text is taken.
 - **Moon+'s web view mode** (not checked on a phone): only going to another chapter counts, as Moon+ gives the start of the
   chapter as its place.
 

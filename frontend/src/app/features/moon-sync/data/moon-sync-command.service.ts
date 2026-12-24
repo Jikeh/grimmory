@@ -4,7 +4,7 @@ import {mutationOptions} from '@tanstack/angular-query';
 import {lastValueFrom} from 'rxjs';
 
 import {API_CONFIG} from '../../../core/config/api-config';
-import {applyBookQueryChangeSet} from '../../book/data/book-query-cache';
+import {reconcileBookCacheChangeSet} from '../../book/service/legacy-book-cache';
 import {moonSyncCommandKeys, moonSyncCommandScopes} from './moon-sync-command-keys';
 import {moonSyncQueryKeys} from './moon-sync-query-keys';
 import type {MoonConnection, MoonConnectionTestResult, MoonSyncHistoryEntry, MoonSyncSettings, MoonSyncSettingsResponse} from './moon-sync.models';
@@ -61,7 +61,7 @@ export class MoonSyncCommandService {
           await client.invalidateQueries({queryKey: moonSyncQueryKeys.histories()});
         }
         if (entries.some(entry => entry.result === 'APPLIED' && !entry.dryRun)) {
-          await applyBookQueryChangeSet(client, {changedBookIds: [bookId]});
+          await reconcileBookCacheChangeSet(client, {changedBookIds: [bookId]}, {legacyList: 'needs-refetch'});
         }
       },
     });

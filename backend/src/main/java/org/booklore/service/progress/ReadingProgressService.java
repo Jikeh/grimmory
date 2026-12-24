@@ -239,7 +239,10 @@ public class ReadingProgressService {
         return a == b || EBOOK_TYPES.contains(a) && EBOOK_TYPES.contains(b);
     }
 
-    /** @param fileReadAt when the file was read; the book's own time is now, which Kobo sync goes by */
+    /**
+     * @param fileReadAt when the file was read: a status that was set by hand since stays. The book's own time is now, which
+     *                   Kobo sync goes by.
+     */
     private void updateReadProgress(Long userId, ReadProgressRequest request, Instant fileReadAt) {
         BookEntity book = bookRepository.findByIdWithBookFiles(request.getBookId())
                 .orElseThrow(() -> ApiError.BOOK_NOT_FOUND.createException(request.getBookId()));
@@ -285,7 +288,6 @@ public class ReadingProgressService {
             }
 
             if (percentage != null) {
-                progress.setReadStatus(calculateReadStatus(percentage, progress.getReadStatus()));
                 BookFileEntity primaryFile = book.getPrimaryBookFile();
                 if (primaryFile != null) {
                     setProgressPercent(progress, primaryFile.getBookType(), percentage);
@@ -294,14 +296,15 @@ public class ReadingProgressService {
         }
 
         if (percentage != null) {
-            ReadStatus newStatus = calculateReadStatus(percentage, progress.getReadStatus());
+            boolean statusSetSince = progress.getReadStatusModifiedTime() != null && progress.getReadStatusModifiedTime().isAfter(fileReadAt);
+            ReadStatus newStatus = statusSetSince ? progress.getReadStatus() : calculateReadStatus(percentage, progress.getReadStatus());
             progress.setReadStatus(newStatus);
             BookFileEntity primaryFile = book.getPrimaryBookFile();
             if (primaryFile != null) {
                 setProgressPercent(progress, primaryFile.getBookType(), percentage);
             }
             // Auto-set dateFinished when the book transitions to READ and no date is set yet
-            if (newStatus == ReadStatus.READ && progress.getDateFinished() == null) {
+            if (!statusSetSince && newStatus == ReadStatus.READ && progress.getDateFinished() == null) {
                 progress.setDateFinished(now);
             }
         }

@@ -5034,7 +5034,7 @@
       },
       "note": {
         "PERCENT_ONLY": "Its exact place wasn't found in Grimmory's file, so only the percentage was used.",
-        "INEXACT": "The place can be a few words off."
+        "INEXACT": "The place can be off by a few words, or by more if the phone has another edition."
       }
     }
   }

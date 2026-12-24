@@ -9,6 +9,7 @@ import {createAuthServiceStub, createQueryClientHarness, flushQueryAsync} from '
 import {getTranslocoModule} from '../../../core/testing/transloco-testing';
 import {AuthService} from '../../../shared/service/auth.service';
 import {bookQueryKeys} from '../../book/data/book-query-keys';
+import {bookDetailQueryKey, BOOKS_QUERY_KEY} from '../../book/service/book-query-keys';
 import {UserService} from '../../settings/user-management/user.service';
 import {moonSyncQueryKeys} from '../data/moon-sync-query-keys';
 import type {MoonBookLink, MoonSyncHistoryEntry} from '../data/moon-sync.models';
@@ -46,6 +47,8 @@ describe('MoonBookLinksComponent', () => {
     http = TestBed.inject(HttpTestingController);
     client = TestBed.inject(QueryClient);
     client.setQueryData(bookQueryKeys.detail(3, true), {});
+    client.setQueryData(bookDetailQueryKey(3, true), {});
+    client.setQueryData(BOOKS_QUERY_KEY, []);
   });
 
   afterEach(() => {
@@ -71,7 +74,9 @@ describe('MoonBookLinksComponent', () => {
   const links = () => [...element().querySelectorAll('li')].map(item => [...item.children].map(textOf).join(' '));
   const outcome = () => textOf(element().querySelector('[role=status]'));
   const button = (label: string) => [...element().querySelectorAll('button')].find(candidate => textOf(candidate) === label);
-  const bookIsStale = () => client.getQueryState(bookQueryKeys.detail(3, true))?.isInvalidated;
+  /** In every cache of books: the book's page and the series page still read the old ones. */
+  const booksAreStale = () => [bookQueryKeys.detail(3, true), bookDetailQueryKey(3, true), BOOKS_QUERY_KEY]
+    .map(queryKey => client.getQueryState(queryKey)?.isInvalidated);
 
   it('names the format when the book has several files', async () => {
     await show(LINKED, NOT_LINKED);
@@ -98,7 +103,7 @@ describe('MoonBookLinksComponent', () => {
     await answerPull(APPLIED);
 
     expect(outcome()).toBe('Took over Moon+\'s position, 33.8%. Grimmory was at 12%.');
-    expect(bookIsStale()).toBe(true);
+    expect(booksAreStale()).toEqual([true, true, true]);
   });
 
   it('stays quiet when there is nothing new, unless asked', async () => {
@@ -111,7 +116,7 @@ describe('MoonBookLinksComponent', () => {
     await answerPull();
 
     expect(outcome()).toBe('Nothing new in Moon+.');
-    expect(bookIsStale()).toBe(false);
+    expect(booksAreStale()).toEqual([false, false, false]);
   });
 
   it('pulls once per opened book, also when the links are read again', async () => {
@@ -121,7 +126,7 @@ describe('MoonBookLinksComponent', () => {
     client.setQueryData(moonSyncQueryKeys.bookLinks(3), [{...LINKED, matchedAt: '2026-12-24T10:00:00Z'}]);
     await flushQueryAsync(2);
 
-    http.expectNone({method: 'POST', url: `${URL}/pull`});
+    expect(http.match({method: 'POST', url: `${URL}/pull`})).toEqual([]);
   });
 
   it('says what a dry run would do and leaves the book as it is', async () => {
@@ -129,7 +134,7 @@ describe('MoonBookLinksComponent', () => {
     await answerPull({...APPLIED, dryRun: true});
 
     expect(outcome()).toBe('Dry run Would take over Moon+\'s position, 33.8%. Grimmory was at 12%.');
-    expect(bookIsStale()).toBe(false);
+    expect(booksAreStale()).toEqual([false, false, false]);
   });
 
   it.each<[string, MoonBookLink]>([
