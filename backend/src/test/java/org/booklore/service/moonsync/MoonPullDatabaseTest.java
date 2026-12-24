@@ -329,6 +329,29 @@ class MoonPullDatabaseTest {
         assertThat(pullOne().result()).isEqualTo(MoonSyncResult.APPLIED);
     }
 
+    @Test
+    void readingOnByLessThanAPageAfterAPercentageIsNotLostToOlderReading() {
+        settings.getProgress().getExactToGrimmory().setEpub(false);
+        saveSettings();
+        synced(PLACE);
+        grimmoryIsAt(page("15@0#30000", LATER), percent(LATER), TOMORROW);
+        moonIsAt("15@0#27000", 33.8, NOW.plusSeconds(60));
+
+        assertThat(pullOne().result()).isEqualTo(MoonSyncResult.GRIMMORY_NEWER);
+    }
+
+    /** Moon+'s own percentage can lag behind its place. */
+    @Test
+    void readingOnInMoonCountsAlthoughItsPercentageStaysTheSame() {
+        settings.getProgress().getExactToGrimmory().setEpub(false);
+        saveSettings();
+        synced(PLACE);
+        moonIsAt(EVEN_LATER, progress().getProgressPercent(), NOW.plusSeconds(60));
+
+        assertThat(pullOne().result()).isEqualTo(MoonSyncResult.APPLIED);
+        assertThat(progress().getProgressPercent()).isCloseTo(percent(EVEN_LATER), within(0.1f));
+    }
+
     // ---- The first sync ----
 
     @Test

@@ -8,7 +8,7 @@ import {API_CONFIG} from '../../../../../core/config/api-config';
 import {createAuthServiceStub, createQueryClientHarness, flushQueryAsync} from '../../../../../core/testing/query-testing';
 import {getTranslocoModule} from '../../../../../core/testing/transloco-testing';
 import {AuthService} from '../../../../../shared/service/auth.service';
-import type {MoonConnectionTestResult, MoonLinkOverview, MoonSyncSettings, MoonSyncSettingsResponse} from '../../../../moon-sync/data/moon-sync.models';
+import type {MoonConnectionTestResult, MoonLinkOverview, MoonSyncHistoryEntry, MoonSyncSettings, MoonSyncSettingsResponse} from '../../../../moon-sync/data/moon-sync.models';
 import {UserService} from '../../../user-management/user.service';
 import {MoonSyncSettingsComponent} from './moon-sync-settings.component';
 
@@ -25,6 +25,11 @@ const CONNECTED: MoonSyncSettings = {
   connection: {enabled: false, linkedUserId: 7, driveFolderId: 'folder1', serviceAccountFile: null},
 };
 const NO_LINKS: MoonLinkOverview = {linked: [], unlinked: [], problem: null, linking: false};
+const OTHER_COPY: MoonSyncHistoryEntry = {
+  id: 1, createdAt: '2026-12-24T10:00:00Z', bookId: 3, bookTitle: 'Dune', bookFileId: 4, fileName: 'Dune.epub', direction: 'TO_GRIMMORY',
+  kind: 'LINK', result: 'OTHER_COPY', note: null, problem: null, moonFileName: 'Dune_2.epub', moonPlace: null, grimmoryPercent: null,
+  incomingPercent: null, dryRun: false,
+};
 
 describe('MoonSyncSettingsComponent', () => {
   let fixture: ComponentFixture<MoonSyncSettingsComponent>;
@@ -57,12 +62,12 @@ describe('MoonSyncSettingsComponent', () => {
   }
 
   /** Lets the page run, answering its reads from what is stored. */
-  async function answer(links: MoonLinkOverview = NO_LINKS): Promise<void> {
+  async function answer(links: MoonLinkOverview = NO_LINKS, history: readonly MoonSyncHistoryEntry[] = []): Promise<void> {
     for (let round = 0; round < 3; round++) {
       await flushQueryAsync(2);
       const response: MoonSyncSettingsResponse = {settings: stored, defaultServiceAccountFile: '/run/secrets/moon.json'};
       http.match({method: 'GET', url: `${URL}/settings`}).filter(open).forEach(request => request.flush(response));
-      http.match({method: 'GET', url: `${URL}/history`}).filter(open).forEach(request => request.flush({entries: [], next: null}));
+      http.match({method: 'GET', url: `${URL}/history`}).filter(open).forEach(request => request.flush({entries: history, next: null}));
       http.match({method: 'GET', url: `${URL}/links`}).filter(open).forEach(request => request.flush(links));
     }
     await flushQueryAsync(2);
@@ -323,6 +328,25 @@ describe('MoonSyncSettingsComponent', () => {
       expect(text()).toContain('Emma.epub');
     }, {timeout: 10000, interval: 100});
     expect(text()).not.toContain("Linking Moon+'s books…");
+  });
+
+  it('reads the history again once books are linked, as linking adds to it', async () => {
+    stored = {...CONNECTED, connection: {...CONNECTED.connection, enabled: true}};
+    fixture = TestBed.createComponent(MoonSyncSettingsComponent);
+    await answer({...NO_LINKS, linking: true});
+    expect(text()).not.toContain('Dune_2.epub');
+
+    await vi.waitFor(async () => {
+      await answer(NO_LINKS, [OTHER_COPY]);
+      expect(text()).toContain('Dune_2.epub');
+    }, {timeout: 10000, interval: 100});
+  });
+
+  it('still shows what sync did after it was turned off', async () => {
+    await show(CONNECTED);
+
+    expect(text()).toContain('Sync history');
+    expect(text()).not.toContain('Linked books');
   });
 
   async function test(): Promise<TestRequest> {

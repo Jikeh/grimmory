@@ -291,7 +291,7 @@ class MoonProgressService {
             if (state != null && history.hasSeen(link.userId(), link.bookFileId(), placeOf(moon.position()), link.matchedAt())) {
                 return MoonSyncResult.STALE;
             }
-            boolean competing = state == null || hasChanged(grimmory);
+            boolean competing = state == null || hasChanged(grimmory) || mayHaveReadOn(grimmory) && percentBehind(moon, grimmory) > 0;
             if (competing && grimmory.readAt() != null && !grimmory.readAt().isBefore(file.modifiedAt())) {
                 return MoonSyncResult.GRIMMORY_NEWER;
             }
@@ -308,8 +308,8 @@ class MoonProgressService {
             if (grimmory.cfi() != null && moon.place() != null) {
                 return isOnPage(grimmory.cfi(), moon.place().cfi());
             }
-            // readsync wrote the percentage Moon+ gives itself.
-            return isSamePercent(grimmory.percent(), moon.percent()) || isSamePercent(grimmory.percent(), moon.position().percent());
+            // Before the first sync it can be readsync's: the percentage Moon+ gives itself, which lags behind its place.
+            return isSamePercent(grimmory.percent(), moon.percent()) || state == null && isSamePercent(grimmory.percent(), moon.position().percent());
         }
 
         private boolean isOnPage(String page, String cfi) {
@@ -333,6 +333,11 @@ class MoonProgressService {
                 return before.percent() < start - tolerance || before.percent() > grimmory.percent() + tolerance;
             }
             return !isSamePercent(grimmory.percent(), before.percent());
+        }
+
+        /** {@link #hasChanged} can't tell opening the book at a percentage from reading on by about a page. */
+        private boolean mayHaveReadOn(GrimmoryPlace grimmory) {
+            return grimmory.cfi() != null && GrimmoryPlace.of(state).cfi() == null;
         }
 
         /** By their places if both have one: percentages are counted differently, and Moon+'s can lag behind. */

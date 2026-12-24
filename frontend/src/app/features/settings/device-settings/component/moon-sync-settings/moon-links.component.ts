@@ -1,11 +1,12 @@
-import {ChangeDetectionStrategy, Component, inject} from '@angular/core';
+import {ChangeDetectionStrategy, Component, effect, inject} from '@angular/core';
 import {RouterLink} from '@angular/router';
 import {TranslocoDirective} from '@jsverse/transloco';
-import {injectQuery} from '@tanstack/angular-query';
+import {injectQuery, QueryClient} from '@tanstack/angular-query';
 
 import {AppButtonComponent} from '../../../../../shared/ui/button/app-button.component';
 import {AppMessageComponent} from '../../../../../shared/ui/message/app-message.component';
 import {AppTagComponent} from '../../../../../shared/ui/tag/app-tag.component';
+import {moonSyncQueryKeys} from '../../../../moon-sync/data/moon-sync-query-keys';
 import {MoonSyncQueryService} from '../../../../moon-sync/data/moon-sync-query.service';
 import {MOON_LINK_COLORS} from '../../../../moon-sync/moon-link-colors';
 
@@ -66,6 +67,19 @@ import {MOON_LINK_COLORS} from '../../../../moon-sync/moon-link-colors';
 })
 export class MoonLinksComponent {
   private readonly queries = inject(MoonSyncQueryService);
+  private readonly queryClient = inject(QueryClient);
   protected readonly overview = injectQuery(() => this.queries.overview());
   protected readonly colors = MOON_LINK_COLORS;
+
+  constructor() {
+    let wasLinking = false;
+    effect(() => {
+      const linking = this.overview.data()?.linking ?? false;
+      if (wasLinking && !linking) {
+        // Linking tells the history about books that Moon+ has twice.
+        void this.queryClient.invalidateQueries({queryKey: moonSyncQueryKeys.histories()});
+      }
+      wasLinking = linking;
+    });
+  }
 }

@@ -211,6 +211,9 @@
             <app-moon-links />
           </div>
         </section>
+      }
+
+      @if (settings.connection.linkedUserId !== null) {
         <section>
           <div class="section-header">
             <h3 class="section-title">{{ t('history.title') }}</h3>
