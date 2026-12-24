@@ -57,6 +57,9 @@ public final class MoonCfiConverter {
     public record MoonRange(MoonPoint start, MoonPoint end) {
     }
 
+    /** In characters. A page is longer. */
+    private static final int HIDDEN_AT_START = 100;
+
     /** For a book without a known Moon+ position. */
     public static final int NO_CHAPTER = -1;
 
@@ -186,6 +189,16 @@ public final class MoonCfiConverter {
         double inFile = length == 0 ? 0 : (double) place.get().offset() / length;
         double before = IntStream.range(0, spineIndex).mapToLong(book::size).sum();
         return OptionalDouble.of((before + inFile * book.size(spineIndex)) / total);
+    }
+
+    /**
+     * Whether a CFI starts where Grimmory's reader opens a book that wasn't read yet: at the start of its first file. Blanks
+     * come before the first thing that a page shows, and maybe a heading that a stylesheet hides.
+     */
+    public boolean isAtStart(@Nullable String cfi) {
+        return ifReadable(() -> EpubCfi.parse(cfi).flatMap(parsed -> place(parsed.spine(), parsed.start()))
+                .filter(place -> place.spineIndex() == 0)
+                .map(place -> content.section(0).orElseThrow().text().visibleBefore(place.offset()) <= HIDDEN_AT_START)).orElse(false);
     }
 
     /**

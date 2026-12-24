@@ -83,6 +83,13 @@ public final class ChapterText {
         return segments.isEmpty() ? 0 : segments.getLast().end();
     }
 
+    /** How many characters before {@code offset} aren't blank. */
+    long visibleBefore(int offset) {
+        return segments.stream().filter(segment -> segment.start() < offset)
+                .flatMapToInt(segment -> segment.node().getWholeText().chars().limit(offset - segment.start()))
+                .filter(c -> !Character.isWhitespace(c) && !Character.isSpaceChar(c)).count();
+    }
+
     /**
      * Where the element with {@code id} starts in the text: the start of the first text segment at or after it
      * (inside it or later in the document), the end of the text when none follows, 0 when there is no text at all.

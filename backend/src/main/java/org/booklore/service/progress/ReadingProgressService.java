@@ -205,8 +205,27 @@ public class ReadingProgressService {
     @Transactional
     public void updateReadProgress(ReadProgressRequest request) {
         Long userId = authenticationService.getAuthenticatedUser().getId();
+        Optional<BookReadEvent> read = readFile(request).map(bookFileId -> BookReadEvent.of(userId, request.getBookId(), bookFileId,
+                userBookFileProgressRepository.findByUserIdAndBookFileId(userId, bookFileId)));
         updateReadProgress(userId, request, Instant.now());
-        eventPublisher.publishEvent(new BookReadEvent(userId, request.getBookId()));
+        read.ifPresent(eventPublisher::publishEvent);
+    }
+
+    /** The file whose place a request sets; empty when it sets none. */
+    private Optional<Long> readFile(ReadProgressRequest request) {
+        if (request.getFileProgress() != null) {
+            return Optional.ofNullable(request.getFileProgress().bookFileId());
+        }
+        return hasProgress(request) ? bookRepository.findByIdWithBookFiles(request.getBookId()).map(BookEntity::getPrimaryBookFile).map(BookFileEntity::getId)
+                : Optional.empty();
+    }
+
+    private static boolean hasProgress(ReadProgressRequest request) {
+        return request.getFileProgress() != null
+                || request.getEpubProgress() != null
+                || request.getPdfProgress() != null
+                || request.getCbxProgress() != null
+                || request.getAudiobookProgress() != null;
     }
 
     /**
@@ -264,13 +283,7 @@ public class ReadingProgressService {
 
         Float percentage = null;
 
-        boolean hasProgressData = request.getFileProgress() != null
-                || request.getEpubProgress() != null
-                || request.getPdfProgress() != null
-                || request.getCbxProgress() != null
-                || request.getAudiobookProgress() != null;
-
-        if (hasProgressData) {
+        if (hasProgress(request)) {
             if (request.getFileProgress() != null) {
                 BookFileProgress fileProgress = request.getFileProgress();
                 percentage = fileProgress.progressPercent();

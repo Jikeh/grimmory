@@ -3,6 +3,7 @@ package org.booklore.service.moonsync;
 import lombok.extern.slf4j.Slf4j;
 import org.booklore.service.event.BookReadEvent;
 import org.booklore.service.event.ReadingSessionEndedEvent;
+import org.jspecify.annotations.Nullable;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.scheduling.TaskScheduler;
 import org.springframework.stereotype.Component;
@@ -11,6 +12,7 @@ import org.springframework.transaction.event.TransactionalEventListener;
 
 import java.time.Duration;
 import java.time.Instant;
+import java.util.HashMap;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ScheduledFuture;
@@ -30,7 +32,8 @@ class MoonReadingListener {
     private record Reading(long userId, long bookId) {
     }
 
-    private record Planned(boolean sessionEnded, ScheduledFuture<?> sync) {
+    /** @param firstRead by book file; the places read since only count from there */
+    private record Planned(boolean sessionEnded, Map<Long, BookReadEvent> firstRead, ScheduledFuture<?> sync) {
     }
 
     private final MoonSyncService moonSync;
@@ -44,32 +47,40 @@ class MoonReadingListener {
 
     @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT, fallbackExecution = true)
     void onBookRead(BookReadEvent event) {
-        plan(new Reading(event.userId(), event.bookId()), false);
+        plan(new Reading(event.userId(), event.bookId()), event);
     }
 
     @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT, fallbackExecution = true)
     void onSessionEnded(ReadingSessionEndedEvent event) {
-        plan(new Reading(event.userId(), event.bookId()), true);
+        plan(new Reading(event.userId(), event.bookId()), null);
     }
 
-    private void plan(Reading reading, boolean sessionEnded) {
+    /** @param read null when a session ended */
+    private void plan(Reading reading, @Nullable BookReadEvent read) {
         planned.compute(reading, (_, before) -> {
-            if (before != null && before.sessionEnded() && !sessionEnded) {
-                return before;
+            Map<Long, BookReadEvent> firstRead = before == null ? new HashMap<>() : new HashMap<>(before.firstRead());
+            if (read != null) {
+                firstRead.putIfAbsent(read.bookFileId(), read);
+            }
+            if (before != null && before.sessionEnded() && read != null) {
+                return new Planned(true, firstRead, before.sync());
             }
             if (before != null) {
                 before.sync().cancel(false);
             }
-            Instant at = Instant.now().plus(sessionEnded ? AFTER_SESSION : AFTER_LAST_PAGE);
-            return new Planned(sessionEnded, scheduler.schedule(() -> sync(reading), at));
+            Instant at = Instant.now().plus(read == null ? AFTER_SESSION : AFTER_LAST_PAGE);
+            return new Planned(read == null, firstRead, scheduler.schedule(() -> sync(reading), at));
         });
     }
 
     private void sync(Reading reading) {
         // First, so that a page saved from here on plans another one.
-        planned.remove(reading);
+        Planned due = planned.remove(reading);
+        if (due == null) {
+            return;
+        }
         try {
-            moonSync.syncAfterReading(reading.userId(), reading.bookId());
+            moonSync.syncAfterReading(reading.userId(), reading.bookId(), due.firstRead());
         } catch (RuntimeException e) {
             log.error("Moon+ sync: syncing book {} after reading failed", reading.bookId(), e);
         }

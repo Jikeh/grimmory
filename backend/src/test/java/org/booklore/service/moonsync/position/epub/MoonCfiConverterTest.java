@@ -403,6 +403,20 @@ class MoonCfiConverterTest {
         assertThat(converter.covers("not a CFI", page)).isFalse();
     }
 
+    @Test
+    void theReaderOpensABookAtItsFirstTextOrAHeadingLater() {
+        String text = page("\n  <h1>Hidden</h1>\n  <p>" + "0123456789".repeat(20) + "</p>");
+        Map<String, String> files = new LinkedHashMap<>();
+        files.put("one.xhtml", text);
+        files.put("two.xhtml", text);
+        MoonCfiConverter converter = book(files);
+        assertThat(converter.isAtStart("epubcfi(/6/2!/4,/2,/4/1:150)")).isTrue();
+        assertThat(converter.isAtStart("epubcfi(/6/2!/4/4/1:0)")).as("after a heading that may be hidden").isTrue();
+        assertThat(converter.isAtStart("epubcfi(/6/2!/4/4/1:150)")).as("read on").isFalse();
+        assertThat(converter.isAtStart("epubcfi(/6/4!/4/2/1:0)")).as("the next file").isFalse();
+        assertThat(converter.isAtStart(null)).isFalse();
+    }
+
     // ---- Calibration ----
 
     @Test

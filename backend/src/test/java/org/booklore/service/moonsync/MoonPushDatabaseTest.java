@@ -8,6 +8,7 @@ import org.booklore.model.dto.settings.MoonSyncSettings.DeviceId;
 import org.booklore.model.enums.BookFileType;
 import org.booklore.model.enums.MoonSyncDirection;
 import org.booklore.model.enums.MoonSyncResult;
+import org.booklore.model.enums.ResetProgressType;
 import org.booklore.repository.AppSettingsRepository;
 import org.booklore.service.ReadingSessionService;
 import org.booklore.service.moonsync.emulator.EmulatedMoonReader;
@@ -55,6 +56,8 @@ class MoonPushDatabaseTest extends MoonSyncDatabaseTest {
     private static final String PHONE = "1738611943423";
     private static final String POSITION = "Ulysses.epub.po";
     private static final String NOTES = "Ulysses.epub.an";
+    /** What Grimmory's reader saves when it opens the book for the first time (foliate in Chromium). */
+    private static final String FIRST_PAGE = "epubcfi(/6/2!/4/2[titlepage],,/2)";
     private static final MoonBook ON_PHONE = new MoonBook("/sdcard/Books/Ulysses.epub", "Ulysses", 1);
     private static final Instant SOON = NOW.plusSeconds(60);
     private static final Instant LATER_ON = NOW.plusSeconds(3600);
@@ -349,10 +352,23 @@ class MoonPushDatabaseTest extends MoonSyncDatabaseTest {
     @Test
     void aReaderOpenedAtTheStartBeforeTheFirstPullDoesNotSendThePhoneBack() {
         synced(EVEN_LATER);
-        grimmoryIsAt("epubcfi(/6/2!/4)", 0, SOON);
+        grimmoryIsAt(FIRST_PAGE, 0.04f, SOON);
 
         assertThat(syncOne().result()).isEqualTo(MoonSyncResult.STALE);
         assertThat(placeSent()).isEqualTo(EVEN_LATER);
+    }
+
+    @Test
+    void afterAResetWhatIsReadInMoonComes() {
+        grimmoryIsAt(cfi(FAR_BACK), percent(FAR_BACK), YESTERDAY);
+        synced(PLACE);
+        signIn(userId, true);
+        readingProgressService.resetProgress(List.of(bookId), ResetProgressType.BOOKLORE);
+        assertThat(sync()).isEmpty();
+        moonIsAt(LATER, 33.9, SOON);
+
+        assertThat(syncOne().result()).isEqualTo(MoonSyncResult.APPLIED);
+        assertThat(progress().getPositionData()).isEqualTo(cfi(LATER));
     }
 
     /** The place that was added is where the book was before. */
@@ -601,6 +617,49 @@ class MoonPushDatabaseTest extends MoonSyncDatabaseTest {
         assertThat(placeSent()).isEqualTo(EVEN_LATER);
     }
 
+    /** The reader saves the page when it opens the book, which is later than anything Moon+ wrote. */
+    @Test
+    void onlyOpeningABookThatWasNeverSyncedSendsNothing() {
+        String page = page(CHAPTER_START, PLACE);
+        grimmoryIsAt(page, percent(PLACE), YESTERDAY.minus(Duration.ofDays(9)));
+        moonIsAt(EVEN_LATER, 35.7, YESTERDAY);
+        link();
+        readPage(userId, page, percent(PLACE));
+        // Opened in a wider window.
+        readPage(userId, page(CHAPTER_START, LATER), percent(LATER));
+        endSession(userId);
+        runPlanned(MoonReadingListener.AFTER_SESSION);
+        assertThat(placeSent()).isEqualTo(EVEN_LATER);
+        assertThat(historyRepository.findAll()).isEmpty();
+
+        readPage(userId, page(PLACE, LATER), percent(LATER));
+        runPlanned(MoonReadingListener.AFTER_LAST_PAGE);
+        assertThat(placeSent()).as("a page turned").isEqualTo(PLACE);
+    }
+
+    @Test
+    void onlyOpeningABookForTheFirstTimeSendsNothing() {
+        moonIsAt(EVEN_LATER, 35.7, YESTERDAY);
+        link();
+        readPage(userId, FIRST_PAGE, 0.04f);
+        runPlanned(MoonReadingListener.AFTER_LAST_PAGE);
+
+        assertThat(placeSent()).isEqualTo(EVEN_LATER);
+        assertThat(historyRepository.findAll()).isEmpty();
+    }
+
+    @Test
+    void whatIsReadAfterOpeningABookForTheFirstTimeIsSent() {
+        moonIsAt(FAR_BACK, 6, YESTERDAY);
+        link();
+        readPage(userId, FIRST_PAGE, 0.04f);
+        read(userId, PLACE);
+        endSession(userId);
+        runPlanned(MoonReadingListener.AFTER_SESSION);
+
+        assertThat(placeSent()).isEqualTo(PLACE);
+    }
+
     @Test
     void whatSomeoneElseReadsIsNotSent() {
         synced(PLACE);
@@ -740,12 +799,16 @@ class MoonPushDatabaseTest extends MoonSyncDatabaseTest {
         return text.substring(0, text.indexOf('.') + 2);
     }
 
-    /** As Grimmory's reader does. */
     private void read(long readerId, String place) {
+        readPage(readerId, cfi(place), percent(place));
+    }
+
+    /** As Grimmory's reader does. */
+    private void readPage(long readerId, String page, float percent) {
         signIn(readerId, false);
         ReadProgressRequest request = new ReadProgressRequest();
         request.setBookId(bookId);
-        request.setFileProgress(new BookFileProgress(bookFileId, cfi(place), null, percent(place), null, null));
+        request.setFileProgress(new BookFileProgress(bookFileId, page, null, percent, null, null));
         readingProgressService.updateReadProgress(request);
         signIn(userId, false);
     }

@@ -15,12 +15,14 @@ import org.booklore.model.dto.settings.AppSettingKey;
 import org.booklore.model.dto.settings.MoonSyncSettings;
 import org.booklore.repository.UserRepository;
 import org.booklore.service.appsettings.AppSettingService;
+import org.booklore.service.event.BookReadEvent;
 import org.booklore.service.moonsync.store.MoonConnection;
 import org.booklore.service.moonsync.store.MoonStoreException;
 import org.booklore.service.moonsync.store.MoonStoreFactory;
 import org.springframework.stereotype.Service;
 
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -112,17 +114,19 @@ public class MoonSyncService {
     }
 
     /**
-     * Syncs a book someone has read in Grimmory, without anyone being logged in. Does nothing unless that was the linked
-     * user, and only for formats that are sent to Moon+.
+     * Syncs the files of a book that someone has read on in, without anyone being logged in. Does nothing unless that was the
+     * linked user, and only for formats that are sent to Moon+.
+     *
+     * @param firstRead by book file, the first place saved since the last such sync
      */
-    void syncAfterReading(long userId, long bookId) {
+    void syncAfterReading(long userId, long bookId, Map<Long, BookReadEvent> firstRead) {
         MoonSyncSettings settings = currentSettings();
         if (!Objects.equals(settings.getConnection().getLinkedUserId(), userId)) {
             return;
         }
         linkService.filesToSync(bookId, settings).stream()
-                .filter(link -> MoonProgressService.isSent(link.type(), settings))
-                .forEach(link -> progressService.sync(link, settings));
+                .filter(link -> firstRead.containsKey(link.bookFileId()) && MoonProgressService.isSent(link.type(), settings))
+                .forEach(link -> progressService.syncAfterReading(link, settings, firstRead.get(link.bookFileId())));
     }
 
     /**

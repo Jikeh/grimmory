@@ -22,6 +22,7 @@ import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.Instant;
 import java.util.Map;
+import java.util.Optional;
 
 @Slf4j
 @AllArgsConstructor
@@ -103,7 +104,6 @@ public class KoreaderService {
 
         // Also save to file-level progress table (dual-write)
         saveToFileProgress(user, book, userProgress);
-        eventPublisher.publishEvent(new BookReadEvent(user.getId(), book.getId()));
 
         log.info("saveProgress: saved progress='{}' percentage={} for userId={} bookHash={}", koProgress.getProgress(), koProgress.getPercentage(), authDetails.getBookLoreUserId(), bookHash);
 
@@ -162,9 +162,9 @@ public class KoreaderService {
     private void saveToFileProgress(BookLoreUserEntity user, BookEntity book, UserBookProgressEntity progress) {
         try {
             BookFileEntity primaryFile = book.getPrimaryBookFile();
-            UserBookFileProgressEntity fileProgress = fileProgressRepository
-                    .findByUserIdAndBookFileId(user.getId(), primaryFile.getId())
-                    .orElseGet(UserBookFileProgressEntity::new);
+            Optional<UserBookFileProgressEntity> before = fileProgressRepository.findByUserIdAndBookFileId(user.getId(), primaryFile.getId());
+            BookReadEvent read = BookReadEvent.of(user.getId(), book.getId(), primaryFile.getId(), before);
+            UserBookFileProgressEntity fileProgress = before.orElseGet(UserBookFileProgressEntity::new);
 
             fileProgress.setUser(user);
             fileProgress.setBookFile(primaryFile);
@@ -190,6 +190,7 @@ public class KoreaderService {
             }
 
             fileProgressRepository.save(fileProgress);
+            eventPublisher.publishEvent(read);
         } catch (Exception e) {
             log.warn("Failed to save file-level progress for book {}: {}", book.getId(), e.getMessage());
         }

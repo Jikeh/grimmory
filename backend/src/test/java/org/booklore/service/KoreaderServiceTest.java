@@ -12,6 +12,7 @@ import org.booklore.model.entity.BookFileEntity;
 import org.booklore.model.entity.BookLoreUserEntity;
 import org.booklore.model.entity.KoreaderUserEntity;
 import org.booklore.model.entity.LibraryPathEntity;
+import org.booklore.model.entity.UserBookFileProgressEntity;
 import org.booklore.model.entity.UserBookProgressEntity;
 import org.booklore.model.enums.BookFileType;
 import org.booklore.model.enums.ReadStatus;
@@ -20,6 +21,7 @@ import org.booklore.repository.UserBookFileProgressRepository;
 import org.booklore.repository.UserBookProgressRepository;
 import org.booklore.repository.UserRepository;
 import org.booklore.repository.KoreaderUserRepository;
+import org.booklore.service.event.BookReadEvent;
 import org.booklore.service.hardcover.HardcoverSyncService;
 import org.booklore.service.koreader.KoreaderService;
 import org.booklore.util.koreader.EpubCfiService;
@@ -363,6 +365,32 @@ class KoreaderServiceTest {
         verify(progressRepo).save(existing);
         assertEquals("y", existing.getKoreaderProgress());
         assertEquals(0.4F, existing.getKoreaderProgressPercent());
+    }
+
+    /** Moon+ sync goes by it. */
+    @Test
+    void saveProgress_saysWhereTheBookWasReadBefore() {
+        when(details.isSyncEnabled()).thenReturn(true);
+        var file = new BookFileEntity();
+        file.setId(70L);
+        file.setBookType(BookFileType.EPUB);
+        file.setBookFormat(true);
+        var book = new BookEntity();
+        book.setId(7L);
+        book.setBookFiles(Set.of(file));
+        when(bookRepo.findByCurrentHash("h")).thenReturn(Optional.of(book));
+        var user = new BookLoreUserEntity();
+        user.setId(42L);
+        when(userRepo.findById(42L)).thenReturn(Optional.of(user));
+        when(progressRepo.findByUserIdAndBookId(42L, 7L)).thenReturn(Optional.empty());
+        var before = new UserBookFileProgressEntity();
+        before.setPositionData("epubcfi(/6/2!/4)");
+        before.setProgressPercent(10F);
+        when(fileProgressRepo.findByUserIdAndBookFileId(42L, 70L)).thenReturn(Optional.of(before));
+
+        service.saveProgress("h", KoreaderProgress.builder().document("h").percentage(0.6F).device("d").device_id("id").build());
+
+        verify(eventPublisher).publishEvent(new BookReadEvent(42L, 7L, 70L, "epubcfi(/6/2!/4)", 10F));
     }
 
     @Test

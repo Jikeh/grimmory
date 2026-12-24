@@ -99,7 +99,8 @@ days. With sync turned off, only the settings show it.
 Reading in Grimmory syncs the book by itself, for the formats that are sent to Moon+: about 2 minutes after the last page, or
 a few seconds after the reader was closed. If Grimmory is restarted in between, nothing is sent until you read on or
 press **Sync now**. Places from KOReader are sent as well, if Grimmory knows them exactly; only opening a book there can
-already send the start of its page. Kobo's are only a percentage, so they aren't.
+already send the start of its page. Kobo's are only a percentage, so they aren't. Only opening a book in Grimmory's reader and
+closing it sends nothing.
 
 On a book's page, wait until **Sync now** has stopped loading before you open the reader; without a message there was
 nothing new. A reader opened earlier still shows the old place and saves it over Moon+'s in Grimmory. As long as you stay
