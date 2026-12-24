@@ -9,7 +9,8 @@
 // processing instructions and the doctype are left out. Names are local names, prefixed "svg:" / "math:" / "{uri}"
 // outside the HTML namespace. `digest` is SHA-256 over every event as "<length>:" (ASCII) plus its UTF-16LE code
 // units; `textLength` / `textDigest` are readsync's own walk (walk.js) over <body>. With TREE_EVENTS set, each
-// document's event list is written instead, for diffing against EpubParserParityComparison.events.
+// document's event list is written instead, for diffing against TreeSignature.events. foliate_mobi.mjs uses the same
+// signature for the sections of MOBI books.
 
 const crypto = require('crypto');
 const path = require('path');
@@ -54,12 +55,8 @@ function events(document) {
   return out;
 }
 
-function signature(html) {
-  const document = new JSDOM(html).window.document;
+function signature(document) {
   const all = events(document);
-  if (process.env.TREE_EVENTS) {
-    return all;
-  }
   const hash = crypto.createHash('sha256');
   for (const event of all) {
     update(hash, event);
@@ -79,10 +76,19 @@ function signature(html) {
   };
 }
 
-let input = '';
-process.stdin.setEncoding('utf8');
-process.stdin.on('data', (chunk) => { input += chunk; });
-process.stdin.on('end', () => {
-  const htmls = JSON.parse(input);
-  process.stdout.write(JSON.stringify(htmls.map((html) => (html === null ? null : signature(html)))));
-});
+function of(html) {
+  const { document } = new JSDOM(html).window;
+  return process.env.TREE_EVENTS ? events(document) : signature(document);
+}
+
+if (require.main === module) {
+  let input = '';
+  process.stdin.setEncoding('utf8');
+  process.stdin.on('data', (chunk) => { input += chunk; });
+  process.stdin.on('end', () => {
+    const htmls = JSON.parse(input);
+    process.stdout.write(JSON.stringify(htmls.map((html) => (html === null ? null : of(html)))));
+  });
+}
+
+module.exports = { signature, events };

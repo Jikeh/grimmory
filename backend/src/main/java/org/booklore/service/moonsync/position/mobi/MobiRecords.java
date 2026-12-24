@@ -1,0 +1,58 @@
+package org.booklore.service.moonsync.position.mobi;
+
+import java.io.IOException;
+import java.io.RandomAccessFile;
+
+/**
+ * The records of a Palm database, the container of every MOBI file. The second half of a joint MOBI6+KF8 file counts its
+ * records from its own header ({@link #from}).
+ *
+ * @param starts where each record starts in the file, and at the end the file's length
+ */
+record MobiRecords(RandomAccessFile file, long[] starts, int first) {
+
+    private static final int HEADER_LENGTH = 78;
+
+    /** @throws MobiContentException when it isn't a MOBI book */
+    static MobiRecords of(RandomAccessFile file) throws IOException {
+        byte[] header = read(file, 0, HEADER_LENGTH);
+        if (!MobiBytes.hasMagic(header, 60, "BOOKMOBI")) {
+            throw new MobiContentException("not a MOBI book");
+        }
+        int count = MobiBytes.uint16(header, 76);
+        byte[] list = read(file, HEADER_LENGTH, HEADER_LENGTH + 8L * count);
+        long[] starts = new long[count + 1];
+        for (int i = 0; i < count; i++) {
+            starts[i] = MobiBytes.uint32(list, 8 * i);
+        }
+        starts[count] = file.length();
+        return new MobiRecords(file, starts, 0);
+    }
+
+    MobiRecords from(int record) {
+        return new MobiRecords(file, starts, record);
+    }
+
+    byte[] record(long index) {
+        long record = first + index;
+        if (index < 0 || record >= starts.length - 1) {
+            throw new MobiContentException("no record " + index);
+        }
+        try {
+            return read(file, starts[(int) record], starts[(int) record + 1]);
+        } catch (IOException e) {
+            throw new MobiContentException("can't read record " + index, e);
+        }
+    }
+
+    /** What the file has of {@code [from, to)}. */
+    private static byte[] read(RandomAccessFile file, long from, long to) throws IOException {
+        long end = Math.min(to, file.length());
+        byte[] bytes = new byte[Math.toIntExact(Math.max(0, end - from))];
+        if (bytes.length > 0) {
+            file.seek(from);
+            file.readFully(bytes);
+        }
+        return bytes;
+    }
+}

@@ -26,7 +26,7 @@ import java.util.List;
  * @param exact   false when the reader has other text somewhere in the file ({@link WellFormedXhtml}), so that a place
  *                can be some characters off
  */
-record ReaderText(ChapterText text, WrittenText written, boolean xml, boolean exact) {
+public record ReaderText(ChapterText text, WrittenText written, boolean xml, boolean exact) {
 
     private static final String XHTML = "application/xhtml+xml";
     private static final String BYTE_ORDER_MARK = "\uFEFF";
@@ -38,10 +38,15 @@ record ReaderText(ChapterText text, WrittenText written, boolean xml, boolean ex
         return of(epub.spineContent(spineIndex), epub.spineMediaType(spineIndex).orElse(null));
     }
 
+    /** Whether the reader's browser reads {@code content}, of the media type XHTML, as XML. */
+    public static boolean isXml(String content) {
+        return WellFormedXhtml.read(content) != WellFormedXhtml.Reading.HTML;
+    }
+
     /**
      * @param mediaType the manifest's
      */
-    static ReaderText of(String content, @Nullable String mediaType) {
+    public static ReaderText of(String content, @Nullable String mediaType) {
         // The browser drops a byte-order mark before it parses. Kept, it would open the body before the head.
         int dropped = content.startsWith(BYTE_ORDER_MARK) ? 1 : 0;
         String html = content.substring(dropped);
