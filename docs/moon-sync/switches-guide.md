@@ -114,21 +114,23 @@ asking Moon+ itself is *not built yet*.
   position again without anyone having read, or a book that was only opened in Grimmory, isn't a change.
 - **When both changed, the newer one wins**: the time of Moon+'s file against the time Grimmory saved its progress. That goes
   for going back, too, however far.
-- **The first sync of a book** goes by these times alone, so it can also go back. Opening a book in Grimmory's reader
+- **The first sync of a book** goes by these times alone, except for the start of the book, see below. Opening a book in Grimmory's reader
   counts there, too, unless the book is still at its start. If you read a book on the phone last, sync it before you open it
   here. Turn on **Dry run** first and look at the history if you aren't sure what it will do.
 - **Never back to the start of the book on its own.** When Moon+ is in the first 1% of a book and Grimmory more than 5% further,
   Moon+ may have been reset or installed again, so its position is left alone. If you are reading the book again, it is
   taken over once you are past that first 1%.
-- **What was left alone is said on the book's page**, at the top, until it is settled: *Moon+'s position wasn't taken over*. **Use
-  Moon+'s position** takes it over after all, **Keep Grimmory's** sends Grimmory's to Moon+ (with *exact position in Moon+* on).
-  Reading on in either settles it, too. The same is shown for an old position that was ignored, see below. In a dry run
-  only the line next to **Sync now** says it.
-- **A sync from Moon+ can be undone**, the last one of each file: **Undo: back to …** on the book's page brings Grimmory back to
-  where it was before, also in KOReader and Hardcover, and after you read on here. If that sync had finished the book, it
-  is no longer finished. The status is worked out from the percentage again, so one you had set by hand doesn't come back. Moon+
-  gets the old place with the next **Sync now**, or once you read on here; reading on in Moon+ before that counts as
-  usual. A book that wasn't read here before goes back to 0%, and nothing is sent. Possible for 90 days.
+- **What was left alone is said on the book's page**, at the top, until it is settled, for 90 days: *Moon+'s position wasn't taken
+  over*. **Use Moon+'s position** takes it over after all, **Keep Grimmory's** keeps Grimmory's and sends it to Moon+ (with *exact
+  position in Moon+* on). Reading on in either settles it, too. The same is shown for an old position that was ignored,
+  see below. In a dry run only the line next to **Sync now** says it.
+- **A sync from Moon+ can be undone**, the last one of each file, for 90 days: **Undo: back to …** on the book's page brings
+  Grimmory back to where it was before, also in KOReader and Hardcover, and after you read on here. The book's status and
+  the day it was finished go back too, unless you set the status by hand since or read another file of the book; for syncs from
+  before this was built, only the percentage decides. With *exact position in Moon+* on, Moon+ gets the old place at once,
+  or with the next **Sync now** when Google Drive can't be reached. The phone asks about it when it opens the book: reading on there
+  from its own place counts as the newer reading and is taken over again. A book that wasn't read here before goes back to
+  0%, and nothing is sent.
 - **Old positions are ignored.** Moon+ sometimes uploads a position it was at earlier. One that was synced or decided on
   before and isn't the last one is taken for that, and so is one within a line or two of a place that Grimmory sent earlier.
   If you did go to such a place on the phone, back or by reading on, press **Use Moon+'s position** on the book's page, or turn a page on the phone. The end of the book is never old when Grimmory is within 5% of it.

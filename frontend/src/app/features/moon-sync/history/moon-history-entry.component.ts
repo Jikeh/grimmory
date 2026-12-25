@@ -1,14 +1,15 @@
-import {DecimalPipe} from '@angular/common';
 import {ChangeDetectionStrategy, Component, computed, input} from '@angular/core';
 import {TranslocoDirective} from '@jsverse/transloco';
 
 import {AppTagComponent} from '../../../shared/ui/tag/app-tag.component';
 import type {MoonSyncHistoryEntry} from '../data/moon-sync.models';
+import {MoonPercentPipe} from '../moon-percent.pipe';
+import {skippedAs} from '../skipped-as';
 
 /** What sync did with a book file, in words. */
 @Component({
   selector: 'app-moon-history-entry',
-  imports: [DecimalPipe, TranslocoDirective, AppTagComponent],
+  imports: [MoonPercentPipe, TranslocoDirective, AppTagComponent],
   host: {class: 'block'},
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
@@ -17,8 +18,8 @@ import type {MoonSyncHistoryEntry} from '../data/moon-sync.models';
       @if (entry.dryRun) {
         <app-tag class="mr-1.5" size="sm" color="neutral" [label]="t('history.dryRun')" />
       }
-      @let moon = (entry.incomingPercent | number: '1.0-1') + '%';
-      @let grimmory = (entry.grimmoryPercent | number: '1.0-1') + '%';
+      @let moon = entry.incomingPercent | moonPercent;
+      @let grimmory = entry.grimmoryPercent | moonPercent;
       {{ t('history.' + textKey(), {moon, grimmory, file: entry.moonFileName}) }}
       @if (entry.direction === 'TO_GRIMMORY' && entry.result === 'APPLIED' && entry.grimmoryPercent !== null) {
         {{ t('history.before', {grimmory}) }}
@@ -40,6 +41,9 @@ export class MoonHistoryEntryComponent {
     const texts = direction === 'TO_MOON' ? 'toMoon.' : 'result.';
     if (result === 'APPLIED' || result === 'KEPT' || result === 'UNDONE') {
       return texts + (dryRun ? 'WOULD_BE_' : '') + result;
+    }
+    if (result === 'BACKWARDS') {
+      return texts + skippedAs(this.entry());
     }
     return texts + (result === 'FAILED' && !problem ? 'FAILED_IN_GRIMMORY' : result);
   });

@@ -11,6 +11,7 @@ import org.booklore.model.dto.settings.MoonSyncSettings;
 import org.booklore.model.entity.MoonSyncHistoryEntity;
 import org.booklore.model.entity.MoonSyncStateEntity;
 import org.booklore.model.entity.UserBookFileProgressEntity;
+import org.booklore.model.entity.UserBookProgressEntity;
 import org.booklore.model.enums.BookFileType;
 import org.booklore.model.enums.MoonSyncDirection;
 import org.booklore.model.enums.MoonSyncKind;
@@ -19,6 +20,7 @@ import org.booklore.model.enums.MoonSyncResult;
 import org.booklore.repository.MoonBookMatchRepository;
 import org.booklore.repository.MoonSyncStateRepository;
 import org.booklore.repository.UserBookFileProgressRepository;
+import org.booklore.repository.UserBookProgressRepository;
 import org.booklore.service.event.BookReadEvent;
 import org.booklore.service.moonsync.position.epub.EpubCfi;
 import org.booklore.service.moonsync.position.epub.EpubPackage;
@@ -34,6 +36,7 @@ import org.booklore.service.moonsync.store.MoonStore;
 import org.booklore.service.moonsync.store.MoonStoreException;
 import org.booklore.service.moonsync.store.MoonStoreFactory;
 import org.booklore.service.progress.ReadingProgressService;
+import org.booklore.service.progress.ReadingProgressService.TakenOver;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -51,6 +54,7 @@ import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.function.Supplier;
 import java.util.stream.IntStream;
+import java.util.stream.Stream;
 
 /**
  * Reading progress between Moon+ and Grimmory.
@@ -84,6 +88,7 @@ class MoonProgressService {
     private final MoonBookMatchRepository matchRepository;
     private final MoonSyncStateRepository stateRepository;
     private final UserBookFileProgressRepository progressRepository;
+    private final UserBookProgressRepository bookProgressRepository;
     private final ReadingProgressService readingProgressService;
     private final MoonSyncHistory history;
     private final MoonDeviceId deviceId;
@@ -135,16 +140,14 @@ class MoonProgressService {
         if (!isSynced(link.type(), settings)) {
             return MoonSyncChoices.NONE;
         }
-        return new MoonSyncChoices(skipped(link).stream().toList(), history.undoable(link.userId(), link.bookFileId(), link.matchedAt()).stream().toList());
-    }
-
-    private Optional<MoonSyncHistoryEntry> skipped(MoonLinkedFile link) {
-        return stateRepository.findById(link.matchId()).filter(MoonSyncStateEntity::isSkipped)
-                .flatMap(_ -> history.lastSkipped(link.userId(), link.bookFileId(), link.matchedAt()));
+        return transactionTemplate.execute(_ -> new MoonSyncChoices(
+                stateRepository.findById(link.matchId()).map(MoonSyncStateEntity::getSkippedPlace)
+                        .flatMap(place -> history.lastSkipped(link.userId(), link.bookFileId(), link.matchedAt(), place)).stream().map(history::toDto).toList(),
+                history.lastTakenOver(link.userId(), link.bookFileId(), link.matchedAt()).stream().map(history::toDto).toList()));
     }
 
     /**
-     * Takes over the position of Moon+'s that was left alone. If Moon+ has moved on since, that is looked at as in any sync.
+     * Takes over the position of Moon+'s that was left alone.
      *
      * @param entryId of the history, which has to be what {@link #choices} still gives
      * @return as {@link #sync}; empty when there is no such choice any more
@@ -160,13 +163,18 @@ class MoonProgressService {
     }
 
     /**
-     * Brings Grimmory back to where it was before it took over Moon+'s position. Moon+ gets that with the next {@link #sync}.
+     * Brings Grimmory back to where it was before it took over Moon+'s position, and sends that to Moon+ if its format is sent
+     * and Moon+ hasn't moved on. When Moon+'s folder can't be reached, it gets it with the next {@link #sync}.
      *
      * @param entryId of the history, which has to be what {@link #choices} still gives
      * @return what was done; empty when there is no such choice any more
      */
     List<MoonSyncHistoryEntry> undo(MoonLinkedFile link, MoonSyncSettings settings, long entryId) {
-        return choose(link, settings, MoonSyncChoices::undoable, entryId, () -> sync(link, settings, false, null, Sync::undo));
+        return choose(link, settings, MoonSyncChoices::undoable, entryId, () -> {
+            List<MoonSyncHistoryEntry> undone = sync(link, settings, false, null, Sync::undo);
+            boolean send = isSent(link.type(), settings) && undone.stream().anyMatch(entry -> entry.result() == MoonSyncResult.UNDONE && !entry.dryRun());
+            return send ? Stream.concat(undone.stream(), sync(link, settings, true, null, Sync::findFile).stream()).toList() : undone;
+        });
     }
 
     /** The page can show a choice that a sync has settled meanwhile. */
@@ -249,7 +257,7 @@ class MoonProgressService {
         return place.startsWith(chunk) && Math.abs(Long.parseLong(place.substring(chunk.length())) - position.offset()) <= NEARBY;
     }
 
-    private static boolean isSamePercent(double a, double b) {
+    static boolean isSamePercent(double a, double b) {
         return Math.abs(a - b) <= PERCENT_TOLERANCE;
     }
 
@@ -316,14 +324,18 @@ class MoonProgressService {
         }
     }
 
-    /** One sync of one book file: {@link #pull} and then, unless that took over Moon+'s position, maybe {@link #push}. */
+    /**
+     * One sync of one book file: {@link #pull}, or what someone chose instead, and then, unless that took over Moon+'s
+     * position, maybe {@link #push}.
+     */
     private final class Sync {
 
         private final MoonLinkedFile link;
         private final MoonSyncSettings settings;
         private final boolean dryRun;
         private final boolean exact;
-        private final MoonStore store;
+        /** Opened when it is needed first: an undo works without Moon+'s folder. */
+        private @Nullable MoonStore store;
         private @Nullable MoonSyncStateEntity state;
         /** Moon+'s position in the state. */
         private MoonPosition.@Nullable Epub last;
@@ -337,8 +349,14 @@ class MoonProgressService {
             this.settings = settings;
             this.dryRun = settings.getRunning().isDryRun();
             this.exact = settings.getProgress().getExactToGrimmory().isEpub();
-            this.store = storeFactory.open(MoonBookLinkService.connection(settings.getConnection()));
             stateRepository.findById(link.matchId()).ifPresent(this::know);
+        }
+
+        private MoonStore store() {
+            if (store == null) {
+                store = storeFactory.open(MoonBookLinkService.connection(settings.getConnection()));
+            }
+            return store;
         }
 
         private void know(MoonSyncStateEntity known) {
@@ -349,16 +367,20 @@ class MoonProgressService {
         // ---- From Moon+ ----
 
         Optional<MoonSyncHistoryEntry> pull() {
-            file = store.find(MoonFile.positionName(link.moonFileName())).orElse(null);
+            file = store().find(MoonFile.positionName(link.moonFileName())).orElse(null);
             if (file == null) {
                 return Optional.empty();
             }
             if (last != null && isLastSeen(file)) {
+                if (state.getSkippedPlace() != null) {
+                    settleSkipped();
+                    return Optional.empty();
+                }
                 return addMissingCfi();
             }
             MoonPosition.Epub position;
             try {
-                byte[] content = store.read(file.name()).orElse(null);
+                byte[] content = store().read(file.name()).orElse(null);
                 if (content == null) {
                     return Optional.empty();
                 }
@@ -370,7 +392,7 @@ class MoonProgressService {
             // At the end of the book Moon+ can say 100% later than it shows the last page.
             boolean finished = last != null && last.percent() < 100 && position.percent() == 100;
             if ((isLastPlace(position) || isWhereItWasSent(position)) && !finished) {
-                remember();
+                remember(position);
                 return addMissingCfi();
             }
             MoonPlace moon = convert(position);
@@ -402,37 +424,64 @@ class MoonProgressService {
         }
 
         /** Moon+ wrote the same position again, or the start of the line that a sent one is in. */
-        private void remember() {
+        private void remember(MoonPosition.Epub position) {
             changeState(known -> {
                 seen(known);
-                // It is back from an old place that was left alone, unless this is itself the one that was.
-                known.setSkipped(known.isSkipped() && !known.isInStep() && !known.isOverwriteMoon());
+                // It can be back from an old place that was left alone, to one that was left alone before that.
+                boolean leftAlone = isLastPlace(position) && !known.isInStep() && !known.isOverwriteMoon();
+                known.setSkippedPlace(leftAlone ? placeOf(position) : null);
             });
         }
 
         // ---- What someone chose ----
 
+        /** If Moon+ has moved on since, that is looked at as in any sync. */
         Optional<MoonSyncHistoryEntry> useMoon() {
-            return onSkipped(position -> {
-                MoonPlace moon = convert(position);
-                return decideAndCommit(moon, _ -> MoonSyncResult.APPLIED);
-            });
+            Optional<MoonPosition.Epub> now = lookAtMoon();
+            return now.filter(this::isSkipped).isPresent() ? now.flatMap(position -> decideAndCommit(convert(position), _ -> MoonSyncResult.APPLIED)) : pull();
         }
 
+        /** Whatever Moon+ has by now: someone wants what Grimmory has. */
         Optional<MoonSyncHistoryEntry> keepGrimmory() {
-            return onSkipped(position -> {
-                MoonPlace moon = convert(position);
-                return decideAndCommit(moon, _ -> MoonSyncResult.KEPT);
-            });
+            return lookAtMoon().flatMap(position -> decideAndCommit(convert(position), _ -> MoonSyncResult.KEPT));
         }
 
-        /** With the position that was left alone, or a pull if Moon+ has moved on since. */
-        private Optional<MoonSyncHistoryEntry> onSkipped(Function<MoonPosition.Epub, Optional<MoonSyncHistoryEntry>> choice) {
-            file = store.find(MoonFile.positionName(link.moonFileName())).orElse(null);
-            if (file == null || !isLastSeen(file)) {
-                return pull();
+        private Optional<MoonPosition.Epub> lookAtMoon() {
+            findFile();
+            return file == null ? Optional.empty() : store().read(file.name()).map(Sync::parse);
+        }
+
+        /** Without looking for news in it. */
+        Optional<MoonSyncHistoryEntry> findFile() {
+            file = store().find(MoonFile.positionName(link.moonFileName())).orElse(null);
+            return Optional.empty();
+        }
+
+        private boolean isSkipped(MoonPosition.Epub position) {
+            return placeOf(position).equals(state.getSkippedPlace());
+        }
+
+        /**
+         * Reading on in Grimmory settles which side is to be kept, also when that isn't sent. Then Moon+'s place is one that
+         * is known, so it isn't left alone once more when Moon+ writes it again.
+         */
+        private void settleSkipped() {
+            GrimmoryPlace then = history.lastSkipped(link.userId(), link.bookFileId(), link.matchedAt(), state.getSkippedPlace())
+                    .map(GrimmoryPlace::before).orElse(null);
+            GrimmoryPlace now = grimmoryPlace();
+            if (then == null || Objects.equals(now.cfi(), then.cfi()) && Objects.equals(now.percent(), then.percent())) {
+                return;
             }
-            return store.read(file.name()).map(Sync::parse).flatMap(choice);
+            loadConverter();
+            if (isElsewhere(now, then) && !isFromBeforePull(now)) {
+                store().read(file.name()).map(Sync::parse).filter(this::isSkipped).ifPresent(position -> transactionTemplate.executeWithoutResult(_ -> {
+                    if (isStillLinked()) {
+                        MoonSyncStateEntity known = newState(file, position, now);
+                        known.setOverwriteMoon(true);
+                        replaceState(known);
+                    }
+                }));
+            }
         }
 
         Optional<MoonSyncHistoryEntry> undo() {
@@ -446,14 +495,16 @@ class MoonProgressService {
                 GrimmoryPlace restored = before.exists() ? before : new GrimmoryPlace(null, 0f, null);
                 if (!dryRun) {
                     BookFileProgress progress = new BookFileProgress(link.bookFileId(), restored.cfi(), null, restored.percent(), null, null);
-                    readingProgressService.restoreFileProgress(link.userId(), link.bookId(), progress, state.getMoonModifiedAt());
+                    readingProgressService.restoreFileProgress(link.userId(), link.bookId(), progress,
+                            new TakenOver(undone.getCreatedAt(), undone.getReadAt(), undone.getStatusBefore()));
                 }
                 changeState(known -> {
                     known.setGrimmoryPosition(restored.cfi());
                     known.setGrimmoryPercent(restored.percent());
                     known.setInStep(false);
-                    // Someone who hadn't read here before has nothing to send, and what was left alone is still to be decided.
-                    known.setOverwriteMoon(before.exists() && !known.isSkipped());
+                    known.setSkippedPlace(null);
+                    // Someone who hadn't read here before has nothing to send.
+                    known.setOverwriteMoon(before.exists());
                 });
                 return history.add(link.bookFileId(), entry(MoonSyncResult.UNDONE).grimmoryPosition(now.cfi()).grimmoryPercent(now.percent())
                         .incomingPosition(restored.cfi()).incomingPercent(restored.percent()).build());
@@ -486,7 +537,7 @@ class MoonProgressService {
          * were off, or the CFI got lost since. Not when Grimmory's own position was kept.
          */
         private Optional<MoonSyncHistoryEntry> addMissingCfi() {
-            if (!exact || !state.isInStep() || state.isSkipped() || state.isPositionUnresolvable() || !lacksCfi(grimmoryPlace()) || isOnDevice()) {
+            if (!exact || !state.isInStep() || state.isPositionUnresolvable() || !lacksCfi(grimmoryPlace()) || isOnDevice()) {
                 return Optional.empty();
             }
             MoonPlace moon = convert(last);
@@ -540,7 +591,7 @@ class MoonProgressService {
         /** Moon+'s highlights show how it counts characters. */
         private List<MoonAnnotationRecord> readNotes() {
             try {
-                return store.read(MoonFile.notesName(link.moonFileName())).map(content -> MoonAnnotationFile.parse(content).records()).orElse(List.of());
+                return store().read(MoonFile.notesName(link.moonFileName())).map(content -> MoonAnnotationFile.parse(content).records()).orElse(List.of());
             } catch (MoonFormatException e) {
                 log.debug("Moon+ sync: can't read the highlights of '{}'", link.moonFileName(), e);
                 return List.of();
@@ -587,7 +638,7 @@ class MoonProgressService {
 
         /** When the place was read. Moon+ writes it again without anyone reading on, and a place can only lack its CFI. */
         private Instant readAt(MoonPlace moon, GrimmoryPlace grimmory) {
-            boolean readOn = state != null && state.isSkipped() || finishes(moon, grimmory) || !isLastPlace(moon.position()) && !isSamePlace(grimmory, moon);
+            boolean readOn = state != null && isSkipped(moon.position()) || finishes(moon, grimmory) || !isLastPlace(moon.position()) && !isSamePlace(grimmory, moon);
             return readOn || grimmory.readAt() == null ? file.modifiedAt() : grimmory.readAt();
         }
 
@@ -691,11 +742,14 @@ class MoonProgressService {
             }
             ReaderPosition written = exact ? moon.place() : null;
             GrimmoryPlace incoming = new GrimmoryPlace(written == null ? null : written.cfi(), (float) moon.percent(), null);
+            MoonSyncHistoryEntity.MoonSyncHistoryEntityBuilder entry = entry(result);
             if (!dryRun && result == MoonSyncResult.APPLIED) {
+                entry.statusBefore(bookProgressRepository.findByUserIdAndBookId(link.userId(), link.bookId()).map(UserBookProgressEntity::getReadStatus).orElse(null));
                 write(incoming, written == null ? null : written.href(), readAt);
+                entry.readAt(grimmoryPlace().readAt());
             }
             saveState(moon, result, result == MoonSyncResult.APPLIED ? incoming : grimmory);
-            return Outcome.done(history.add(link.bookFileId(), entry(result)
+            return Outcome.done(history.add(link.bookFileId(), entry
                     .note(result == MoonSyncResult.APPLIED ? note(moon) : null).moonPlace(placeOf(moon.position()))
                     .grimmoryPosition(grimmory.cfi()).grimmoryPercent(grimmory.percent())
                     .incomingPosition(incoming.cfi()).incomingPercent(incoming.percent()).build()));
@@ -728,7 +782,7 @@ class MoonProgressService {
                 changeState(known -> {
                     seen(known);
                     known.setOverwriteMoon(known.isOverwriteMoon() || replacedSent);
-                    known.setSkipped(true);
+                    known.setSkippedPlace(placeOf(moon.position()));
                 });
                 return;
             }
@@ -737,7 +791,7 @@ class MoonProgressService {
             known.setPositionUnresolvable(moon.place() == null && converter != null);
             known.setInStep(result == MoonSyncResult.APPLIED || result == MoonSyncResult.ALREADY_THERE);
             known.setOverwriteMoon(result == MoonSyncResult.GRIMMORY_NEWER || result == MoonSyncResult.KEPT);
-            known.setSkipped(result == MoonSyncResult.BACKWARDS);
+            known.setSkippedPlace(result == MoonSyncResult.BACKWARDS ? placeOf(moon.position()) : null);
             replaceState(known);
         }
 
@@ -764,7 +818,7 @@ class MoonProgressService {
          * percentage alone: Moon+'s old place would stay in the file and send the phone back there.
          */
         Outcome push() {
-            boolean decided = file != null ? state != null && isLastSeen(file) : store.find(MoonFile.notesName(link.moonFileName())).isPresent();
+            boolean decided = file != null ? state != null && isLastSeen(file) : store().find(MoonFile.notesName(link.moonFileName())).isPresent();
             GrimmoryPlace grimmory = grimmoryPlace();
             if (!decided || !isNews(grimmory)) {
                 return Outcome.NOTHING_TO_DO;
@@ -880,7 +934,7 @@ class MoonProgressService {
             return switch (settings.getProgress().getDeviceId()) {
                 // Made on first use, which a dry run isn't.
                 case GRIMMORY -> Optional.of(dryRun ? "0" : deviceId.own());
-                case BORROWED -> deviceId.borrowed(store, last);
+                case BORROWED -> deviceId.borrowed(store(), last);
             };
         }
 
@@ -893,7 +947,7 @@ class MoonProgressService {
             if (!isStillLinked()) {
                 return Outcome.NOTHING_TO_DO;
             }
-            MoonFile written = store.writeIfUnchanged(MoonFile.positionName(link.moonFileName()), position.serialize().getBytes(StandardCharsets.UTF_8),
+            MoonFile written = store().writeIfUnchanged(MoonFile.positionName(link.moonFileName()), position.serialize().getBytes(StandardCharsets.UTF_8),
                     Optional.ofNullable(file)).orElse(null);
             if (written == null) {
                 return Outcome.OUTDATED;

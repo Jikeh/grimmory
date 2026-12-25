@@ -97,10 +97,7 @@ public class MoonSyncService {
      * @return what was done or decided; empty when Moon+ has nothing new
      */
     public List<MoonSyncHistoryEntry> pull(long bookId) {
-        MoonSyncSettings settings = currentSettings();
-        return linkService.filesToSync(bookId, authenticationService.getAuthenticatedUser(), settings).stream()
-                .flatMap(link -> progressService.pull(link, settings).stream())
-                .toList();
+        return forEachFile(bookId, progressService::pull);
     }
 
     /**
@@ -109,10 +106,7 @@ public class MoonSyncService {
      * @return what was done or decided; empty when neither side has anything new
      */
     public List<MoonSyncHistoryEntry> sync(long bookId) {
-        MoonSyncSettings settings = currentSettings();
-        return linkService.filesToSync(bookId, authenticationService.getAuthenticatedUser(), settings).stream()
-                .flatMap(link -> progressService.sync(link, settings).stream())
-                .toList();
+        return forEachFile(bookId, progressService::sync);
     }
 
     /** What can be decided about a book's sync; nothing for anyone but the linked user and admins. */
@@ -131,29 +125,29 @@ public class MoonSyncService {
      * @return what was done or decided; empty when that isn't up for decision any more, or not for whoever asks
      */
     public List<MoonSyncHistoryEntry> useMoon(long bookId, long entryId) {
-        return choose(bookId, (link, settings) -> progressService.useMoon(link, settings, entryId));
+        return forEachFile(bookId, (link, settings) -> progressService.useMoon(link, settings, entryId));
     }
 
     /** As {@link #useMoon}, but keeps Grimmory's position, and sends it to Moon+ if its format is sent. */
     public List<MoonSyncHistoryEntry> keepGrimmory(long bookId, long entryId) {
-        return choose(bookId, (link, settings) -> progressService.keepGrimmory(link, settings, entryId));
+        return forEachFile(bookId, (link, settings) -> progressService.keepGrimmory(link, settings, entryId));
     }
 
     /**
-     * Brings Grimmory back to where it was before it took over Moon+'s position.
+     * Brings Grimmory back to where it was before it took over Moon+'s position, and sends that to Moon+ if its format is sent.
      *
      * @param entryId the entry of the history that says that it did, which has to be the last one
      * @return what was done; empty when it isn't the last one, was undone, or for whoever may not
      */
     public List<MoonSyncHistoryEntry> undo(long bookId, long entryId) {
-        return choose(bookId, (link, settings) -> progressService.undo(link, settings, entryId));
+        return forEachFile(bookId, (link, settings) -> progressService.undo(link, settings, entryId));
     }
 
-    /** Only the file that the entry is about has that choice. */
-    private List<MoonSyncHistoryEntry> choose(long bookId, BiFunction<MoonLinkedFile, MoonSyncSettings, List<MoonSyncHistoryEntry>> choice) {
+    /** The files that whoever asks may sync. What was chosen about one of them does nothing for the others. */
+    private List<MoonSyncHistoryEntry> forEachFile(long bookId, BiFunction<MoonLinkedFile, MoonSyncSettings, List<MoonSyncHistoryEntry>> step) {
         MoonSyncSettings settings = currentSettings();
         return linkService.filesToSync(bookId, authenticationService.getAuthenticatedUser(), settings).stream()
-                .flatMap(link -> choice.apply(link, settings).stream()).toList();
+                .flatMap(link -> step.apply(link, settings).stream()).toList();
     }
 
     /**

@@ -41,10 +41,18 @@ public interface MoonSyncHistoryRepository extends JpaRepository<MoonSyncHistory
     List<MoonSyncHistoryEntity> findAppliedProgress(@Param("userId") Long userId, @Param("bookFileId") Long bookFileId,
                                                     @Param("since") Instant since);
 
-    /** From Moon+, the last one first. */
+    /** What came of Moon+'s positions, the last one first. */
     @EntityGraph(attributePaths = {"bookFile", "bookFile.book", "bookFile.book.metadata"})
-    List<MoonSyncHistoryEntity> findByUserIdAndBookFileIdAndKindAndDirectionAndResultInAndDryRunFalseAndCreatedAtGreaterThanEqualOrderByIdDesc(
-            Long userId, Long bookFileId, MoonSyncKind kind, MoonSyncDirection direction, Collection<MoonSyncResult> results, Instant since);
+    @Query("""
+            SELECT h FROM MoonSyncHistoryEntity h
+            WHERE h.userId = :userId AND h.bookFile.id = :bookFileId AND h.createdAt >= :since AND h.dryRun = false
+              AND h.kind = org.booklore.model.enums.MoonSyncKind.PROGRESS
+              AND h.direction = org.booklore.model.enums.MoonSyncDirection.TO_GRIMMORY
+              AND h.result IN :results
+            ORDER BY h.id DESC
+            """)
+    List<MoonSyncHistoryEntity> findProgressFromMoon(@Param("userId") Long userId, @Param("bookFileId") Long bookFileId,
+                                                     @Param("since") Instant since, @Param("results") Collection<MoonSyncResult> results);
 
     @Query("""
             SELECT DISTINCT h.moonPlace FROM MoonSyncHistoryEntity h

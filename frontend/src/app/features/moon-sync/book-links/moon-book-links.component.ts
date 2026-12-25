@@ -1,6 +1,6 @@
 import {ChangeDetectionStrategy, Component, computed, effect, inject, input, signal, untracked} from '@angular/core';
 import {TranslocoDirective} from '@jsverse/transloco';
-import {injectMutation, injectMutationState, injectQuery} from '@tanstack/angular-query';
+import {injectMutation, injectQuery} from '@tanstack/angular-query';
 
 import {AppAccordionComponent} from '../../../shared/ui/accordion/app-accordion.component';
 import {AppAccordionContentDirective} from '../../../shared/ui/accordion/app-accordion.directives';
@@ -9,12 +9,12 @@ import {AppMessageComponent} from '../../../shared/ui/message/app-message.compon
 import {AppTagComponent} from '../../../shared/ui/tag/app-tag.component';
 import {canSync} from '../can-sync';
 import {MoonUndoComponent} from '../choices/moon-undo.component';
-import {moonSyncCommandKeys} from '../data/moon-sync-command-keys';
 import {MoonSyncCommandService} from '../data/moon-sync-command.service';
-import type {MoonBookLink, MoonSyncDecision} from '../data/moon-sync.models';
+import type {MoonBookLink} from '../data/moon-sync.models';
 import {MoonSyncQueryService} from '../data/moon-sync-query.service';
 import {MoonHistoryComponent} from '../history/moon-history.component';
 import {MoonHistoryEntryComponent} from '../history/moon-history-entry.component';
+import {injectLatestMoonAction} from '../latest-moon-action';
 import {MOON_LINK_COLORS} from '../moon-link-colors';
 
 /**
@@ -82,14 +82,9 @@ export class MoonBookLinksComponent {
   protected readonly colors = MOON_LINK_COLORS;
   protected readonly links = computed(() => this.query.data() ?? []);
   protected readonly canSync = computed(() => canSync(this.links()));
-  private readonly decisions = injectMutationState(() => ({
-    filters: {mutationKey: moonSyncCommandKeys.decide(), status: 'success'},
-    // SAFETY: only decide() has this key, and it is always given a MoonSyncDecision.
-    select: ({state}) => ({bookId: (state.variables as MoonSyncDecision).bookId, at: state.submittedAt}),
-  }));
   /** Whether someone has chosen something else since the last sync, which says itself what came of it. */
-  private readonly overruled = computed(() =>
-    this.decisions().some(decision => decision.bookId === this.bookId() && decision.at >= this.sync.submittedAt()));
+  private readonly latestAction = injectLatestMoonAction(this.bookId);
+  private readonly overruled = computed(() => this.latestAction() > this.sync.submittedAt());
   /** The last sync's, unless another book is shown by now. */
   protected readonly outcome = computed(() =>
     this.sync.variables()?.bookId === this.bookId() && !this.overruled() ? this.sync.data() ?? [] : []);

@@ -1149,13 +1149,13 @@ class MoonPushDatabaseTest extends MoonSyncDatabaseTest {
         synced(PLACE);
         moonIsAt(START, 0, SOON);
         MoonSyncHistoryEntry skipped = pullOne();
-        transactionTemplate.executeWithoutResult(_ -> state().setSkipped(false));
+        transactionTemplate.executeWithoutResult(_ -> state().setSkippedPlace(null));
 
-        migrate("V154__Add_skipped_to_moon_sync_state.sql");
+        migrate("V154__Let_moon_sync_be_decided_and_undone.sql");
 
         assertThat(controller.getBookChoices(bookId).skipped()).extracting(MoonSyncHistoryEntry::id).containsExactly(skipped.id());
         assertThat(controller.useMoon(bookId, skipped.id())).extracting(MoonSyncHistoryEntry::result).containsExactly(MoonSyncResult.APPLIED);
-        migrate("V154__Add_skipped_to_moon_sync_state.sql");
+        migrate("V154__Let_moon_sync_be_decided_and_undone.sql");
         assertThat(controller.getBookChoices(bookId).skipped()).isEmpty();
     }
 

@@ -9,6 +9,7 @@ import {getTranslocoModule} from '../../../core/testing/transloco-testing';
 import {AuthService} from '../../../shared/service/auth.service';
 import {bookQueryKeys} from '../../book/data/book-query-keys';
 import {UserService} from '../../settings/user-management/user.service';
+import {MoonSyncCommandService} from '../data/moon-sync-command.service';
 import type {MoonBookLink, MoonSyncHistoryEntry} from '../data/moon-sync.models';
 import {MoonSkippedNoticeComponent} from './moon-skipped-notice.component';
 
@@ -49,6 +50,7 @@ describe('MoonSkippedNoticeComponent', () => {
 
   async function show(...skipped: readonly MoonSyncHistoryEntry[]): Promise<void> {
     fixture = TestBed.createComponent(MoonSkippedNoticeComponent);
+    document.body.append(element());
     fixture.componentRef.setInput('bookId', 3);
     await flushQueryAsync(2);
     http.expectOne(`${URL}/links`).flush([LINKED]);
@@ -104,11 +106,18 @@ describe('MoonSkippedNoticeComponent', () => {
     expect(text()).toContain('Moon+ is at 66.9%, where it was once before, while Grimmory is at 70%.');
   });
 
+  it('doesn\'t call a place further on the start of the book', async () => {
+    await show({...SKIPPED, incomingPercent: 66.9});
+
+    expect(text()).toContain('Moon+ went back to 66.9%, while Grimmory is at 70%.');
+  });
+
   it('takes over Moon+\'s position when asked', async () => {
     await show(SKIPPED);
     await choose('Use Moon+\'s position, 0.4%', 'use-moon', {...SKIPPED, id: 8, result: 'APPLIED'});
 
     expect(text()).toBe('Took over Moon+\'s position, 0.4%. Grimmory was at 70%.');
+    expect(document.activeElement?.localName).toBe('app-moon-choice-result');
     expect(bookIsStale()).toBe(true);
   });
 
@@ -119,6 +128,21 @@ describe('MoonSkippedNoticeComponent', () => {
 
     expect(text()).toMatch(/^You kept Grimmory's position, 70%, instead of Moon\+'s, 0\.4%\. ?Sent Grimmory's position to Moon\+, 70%\.$/);
     expect(bookIsStale()).toBe(false);
+  });
+
+  it('takes back what it said once something else was done', async () => {
+    await show(SKIPPED);
+    await choose('Use Moon+\'s position, 0.4%', 'use-moon', {...SKIPPED, id: 8, result: 'APPLIED'});
+
+    const undo = client.getMutationCache().build(client, TestBed.inject(MoonSyncCommandService).decide()).execute({bookId: 3, entryId: 8, choice: 'undo'});
+    await flushQueryAsync(2);
+    http.expectOne({method: 'POST', url: `${URL}/history/8/undo`}).flush([]);
+    await flushQueryAsync(2);
+    await answerChoices();
+    await undo;
+    await flushQueryAsync(2);
+
+    expect(text()).toBe('');
   });
 
   it('says when it was settled in the meantime', async () => {

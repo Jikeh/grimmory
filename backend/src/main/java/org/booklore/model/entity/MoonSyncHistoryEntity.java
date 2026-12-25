@@ -20,6 +20,7 @@ import org.booklore.model.enums.MoonSyncDirection;
 import org.booklore.model.enums.MoonSyncKind;
 import org.booklore.model.enums.MoonSyncNote;
 import org.booklore.model.enums.MoonSyncResult;
+import org.booklore.model.enums.ReadStatus;
 import org.booklore.service.moonsync.store.MoonStoreException;
 import org.hibernate.Hibernate;
 
@@ -95,6 +96,15 @@ public class MoonSyncHistoryEntity {
 
     @Column(name = "incoming_percent")
     private Float incomingPercent;
+
+    /** When the position that was taken over was read, as it was saved with it. Null for others, and before V154. */
+    @Column(name = "read_at")
+    private Instant readAt;
+
+    /** The book's status before the position was taken over; null when it had none. */
+    @Enumerated(EnumType.STRING)
+    @Column(name = "status_before", length = 30)
+    private ReadStatus statusBefore;
 
     /** Only worked out: nothing was changed. */
     @Column(name = "dry_run", nullable = false)

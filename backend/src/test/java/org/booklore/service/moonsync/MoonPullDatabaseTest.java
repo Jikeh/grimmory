@@ -246,7 +246,7 @@ class MoonPullDatabaseTest extends MoonSyncDatabaseTest {
 
         moonIsAt(FAR_BACK, 6, TOMORROW.plusSeconds(60));
         assertThat(pullOne().result()).as("someone reads the book again").isEqualTo(MoonSyncResult.APPLIED);
-        assertThat(state().isSkipped()).isFalse();
+        assertThat(state().getSkippedPlace()).isNull();
     }
 
     @Test

@@ -88,34 +88,28 @@ public class MoonSyncHistory {
                 .takeWhile(entry -> entry.getDirection() == MoonSyncDirection.TO_GRIMMORY).toList();
     }
 
-    /** The last position of Moon+'s that was left alone. */
+    /** The last time that a place of Moon+'s was left alone. */
     @Transactional(readOnly = true)
-    public Optional<MoonSyncHistoryEntry> lastSkipped(long userId, long bookFileId, Instant since) {
-        return fromMoon(userId, bookFileId, since, List.of(MoonSyncResult.BACKWARDS, MoonSyncResult.STALE)).stream().findFirst().map(mapper::toDto);
+    public Optional<MoonSyncHistoryEntity> lastSkipped(long userId, long bookFileId, Instant since, String moonPlace) {
+        return repository.findProgressFromMoon(userId, bookFileId, since, List.of(MoonSyncResult.BACKWARDS, MoonSyncResult.STALE)).stream()
+                .filter(entry -> moonPlace.equals(entry.getMoonPlace())).findFirst();
+    }
+
+    MoonSyncHistoryEntry toDto(MoonSyncHistoryEntity entry) {
+        return mapper.toDto(entry);
     }
 
     /** The last position taken over from Moon+; empty if that was undone. Earlier ones aren't offered then. */
     @Transactional(readOnly = true)
     public Optional<MoonSyncHistoryEntity> lastTakenOver(long userId, long bookFileId, Instant since) {
-        return fromMoon(userId, bookFileId, since, List.of(MoonSyncResult.APPLIED, MoonSyncResult.UNDONE)).stream()
+        return repository.findProgressFromMoon(userId, bookFileId, since, List.of(MoonSyncResult.APPLIED, MoonSyncResult.UNDONE)).stream()
                 .filter(entry -> !onlyAddedCfi(entry)).findFirst().filter(entry -> entry.getResult() == MoonSyncResult.APPLIED);
-    }
-
-    /** As {@link #lastTakenOver}, for the page of the book. */
-    @Transactional(readOnly = true)
-    public Optional<MoonSyncHistoryEntry> undoable(long userId, long bookFileId, Instant since) {
-        return lastTakenOver(userId, bookFileId, since).map(mapper::toDto);
-    }
-
-    private List<MoonSyncHistoryEntity> fromMoon(long userId, long bookFileId, Instant since, List<MoonSyncResult> results) {
-        return repository.findByUserIdAndBookFileIdAndKindAndDirectionAndResultInAndDryRunFalseAndCreatedAtGreaterThanEqualOrderByIdDesc(
-                userId, bookFileId, MoonSyncKind.PROGRESS, MoonSyncDirection.TO_GRIMMORY, results, since);
     }
 
     /** Grimmory was there already, but only knew the percentage. */
     private static boolean onlyAddedCfi(MoonSyncHistoryEntity entry) {
         return entry.getResult() == MoonSyncResult.APPLIED && entry.getGrimmoryPosition() == null && entry.getIncomingPosition() != null
-                && entry.getGrimmoryPercent() != null && Math.abs(entry.getGrimmoryPercent() - entry.getIncomingPercent()) <= 0.1;
+                && entry.getGrimmoryPercent() != null && MoonProgressService.isSamePercent(entry.getGrimmoryPercent(), entry.getIncomingPercent());
     }
 
     /** Every place Moon+ was sent to since then, as far as the history goes back. */

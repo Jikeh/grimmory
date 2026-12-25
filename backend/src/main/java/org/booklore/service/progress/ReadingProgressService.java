@@ -26,6 +26,7 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.security.core.userdetails.UsernameNotFoundException;
+import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -268,21 +269,41 @@ public class ReadingProgressService {
     }
 
     /**
-     * Goes back to progress from before {@link #updateFileProgress} took some over. What came with that goes too: that it
-     * finished the book.
+     * Goes back to progress from before {@link #updateFileProgress} took some over. The book's status and finish date go
+     * back, too, unless another of its files was read since, or the status was set by hand.
      *
-     * @param undoneReadAt when the progress that is undone was read
+     * @param taken what is known of the progress that is undone
      */
     @Transactional
-    public void restoreFileProgress(Long userId, Long bookId, BookFileProgress before, Instant undoneReadAt) {
-        userBookProgressRepository.findByUserIdAndBookId(userId, bookId)
-                .filter(progress -> progress.getDateFinished() != null && before.progressPercent() < COMPLETED_THRESHOLD)
-                .filter(progress -> Duration.between(progress.getDateFinished(), undoneReadAt).abs().compareTo(Duration.ofSeconds(1)) <= 0)
-                .ifPresent(progress -> {
-                    progress.setDateFinished(null);
-                    progress.setReadStatus(null);
-                });
-        updateFileProgress(userId, bookId, before, Instant.now());
+    public void restoreFileProgress(Long userId, Long bookId, BookFileProgress before, TakenOver taken) {
+        List<UserBookFileProgressEntity> files = userBookFileProgressRepository.findByUserIdAndBookFileBookId(userId, bookId);
+        Instant lastReadTime = files.stream().filter(saved -> saved.getBookFile().getId().equals(before.bookFileId()))
+                .map(UserBookFileProgressEntity::getLastReadTime).filter(Objects::nonNull).findFirst().orElseGet(Instant::now);
+        boolean otherReadSince = files.stream().anyMatch(saved -> saved.getLastReadTime() != null && saved.getLastReadTime().isAfter(lastReadTime));
+        updateFileProgress(userId, bookId, before, lastReadTime);
+        if (otherReadSince || taken.readAt() == null) {
+            return;
+        }
+        userBookProgressRepository.findByUserIdAndBookId(userId, bookId).ifPresent(progress -> {
+            boolean finishedByIt = progress.getDateFinished() != null
+                    && Duration.between(progress.getDateFinished(), taken.readAt()).abs().compareTo(Duration.ofSeconds(1)) <= 0;
+            if (finishedByIt && before.progressPercent() < COMPLETED_THRESHOLD) {
+                progress.setDateFinished(null);
+            }
+            if (progress.getReadStatusModifiedTime() == null || !progress.getReadStatusModifiedTime().isAfter(taken.at())) {
+                progress.setReadStatus(taken.statusBefore());
+            }
+        });
+    }
+
+    /**
+     * Progress that {@link #updateFileProgress} took over.
+     *
+     * @param at           when that was done
+     * @param readAt       the time that was saved with it; null when that isn't known, nor the status
+     * @param statusBefore the book's; null when it had none
+     */
+    public record TakenOver(Instant at, @Nullable Instant readAt, @Nullable ReadStatus statusBefore) {
     }
 
     /** Whether a book has one position for both formats. */

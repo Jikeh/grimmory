@@ -116,7 +116,8 @@ public class MoonSyncController {
     }
 
     @Operation(summary = "Undo the last position taken over from Moon+",
-            description = "Grimmory goes back to where it was before. Returns what was done: nothing when the entry isn't the last one, or was undone.")
+            description = "Grimmory goes back to where it was before, and Moon+ gets that if the switch for its format is on. "
+                    + "Returns what was done: nothing when the entry isn't the last one, or was undone.")
     @CheckBookAccess(bookIdParam = "bookId")
     @PostMapping("/books/{bookId}/history/{entryId}/undo")
     public List<MoonSyncHistoryEntry> undo(
