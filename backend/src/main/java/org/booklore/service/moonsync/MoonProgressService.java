@@ -1,5 +1,6 @@
 package org.booklore.service.moonsync;
 
+import com.github.benmanes.caffeine.cache.Cache;
 import com.github.benmanes.caffeine.cache.Caffeine;
 import com.github.benmanes.caffeine.cache.LoadingCache;
 import lombok.RequiredArgsConstructor;
@@ -44,6 +45,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionTemplate;
 
 import java.nio.charset.StandardCharsets;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
@@ -92,6 +94,9 @@ class MoonProgressService {
 
     /** One sync at a time per book file. A lock is forgotten once nobody holds it. */
     private final LoadingCache<Long, ReentrantLock> locks = Caffeine.newBuilder().weakValues().build(_ -> new ReentrantLock());
+
+    /** By match, what a reader is asking about, so that the answer is kept also when Moon+'s folder can't be reached then. */
+    private final Cache<Long, Question> questions = Caffeine.newBuilder().expireAfterWrite(Duration.ofDays(1)).build();
 
     /** Whether progress is synced for a format, as things are now. */
     static boolean isSynced(BookFileType type, MoonSyncSettings settings) {
@@ -196,16 +201,20 @@ class MoonProgressService {
         List<MoonSyncHistoryEntry> entries = sync(link, settings, false, null, sync -> sync.jump(moonPlace));
         boolean there = entries.stream().anyMatch(MoonProgressService::isTakenOver);
         return new MoonJump(entries, there ? readingProgressService.fetchUserFileProgressForFile(link.userId(), link.bookFileId())
-                .map(progress -> new MoonJump.Place(progress.getPositionData(), progress.getPositionHref(), progress.getProgressPercent())).orElse(null) : null);
+                .map(GrimmoryPlace::of).map(place -> new MoonJump.Place(place.cfi(), place.percent())).orElse(null) : null);
     }
 
     /**
-     * Keeps Grimmory's position instead of the one of Moon+'s that the reader asked about, wherever Moon+ is by now, and sends it
-     * if its format is sent. Not when the reader opens the file where another one of the book was read: then what is read from
-     * there goes to Moon+.
+     * Keeps Grimmory's position instead of the one of Moon+'s that the reader asked about, and sends it if its format is sent.
+     * Not when the reader opens the file where another one of the book was read: then what is read from there goes to Moon+.
+     * When Moon+'s folder can't be reached, it gets it with the next {@link #sync}. If Moon+ has moved on since, that is still
+     * to be decided, and nothing is sent.
+     *
+     * @param moonPlace {@link MoonReaderPlace#moonPlace}
      */
-    List<MoonSyncHistoryEntry> stay(MoonLinkedFile link, MoonSyncSettings settings) {
-        return sync(link, settings, isSent(link.type(), settings) && opensWhereItWasRead(link), null, Sync::keepGrimmory);
+    List<MoonSyncHistoryEntry> stay(MoonLinkedFile link, MoonSyncSettings settings, String moonPlace) {
+        boolean send = isSent(link.type(), settings) && opensWhereItWasRead(link);
+        return sync(link, settings, send, null, sync -> sync.stay(moonPlace, send));
     }
 
     /** The reader opens every e-book file of a book where the one read last is. */
@@ -295,6 +304,10 @@ class MoonProgressService {
         return time.truncatedTo(ChronoUnit.MILLIS);
     }
 
+    /** @param file as it was when {@code moon} was read from it */
+    private record Question(MoonFile file, MoonPlace moon) {
+    }
+
     /** @param done false when a side changed since the decision, so it has to be made again */
     private record Outcome(boolean done, Optional<MoonSyncHistoryEntry> entry) {
 
@@ -350,7 +363,7 @@ class MoonProgressService {
         // ---- From Moon+ ----
 
         Optional<MoonSyncHistoryEntry> pull() {
-            MoonPlace moon = news();
+            MoonPlace moon = findNews();
             if (moon != null) {
                 return decideAndCommit(moon, grimmory -> decide(moon, grimmory));
             }
@@ -358,7 +371,7 @@ class MoonProgressService {
         }
 
         /** Moon+'s position if it isn't the one that both sides were last compared at. Null without {@link #file}, too. */
-        private @Nullable MoonPlace news() {
+        private @Nullable MoonPlace findNews() {
             findFile();
             if (file == null || last != null && isLastSeen(file)) {
                 return null;
@@ -428,7 +441,7 @@ class MoonProgressService {
          * @param opening where the reader opens the book, by what it knows
          */
         Optional<MoonSyncHistoryEntry> openReader(GrimmoryPlace opening, Consumer<MoonReaderPlace> found) {
-            MoonPlace moon = news();
+            MoonPlace moon = findNews();
             if (file == null) {
                 return Optional.empty();
             }
@@ -485,8 +498,11 @@ class MoonProgressService {
         }
 
         private MoonReaderPlace readerPlace(MoonPlace moon, boolean ask, @Nullable MoonSyncResult result) {
+            if (ask) {
+                questions.put(link.matchId(), new Question(file, moon));
+            }
             ReaderPosition place = exact ? moon.place() : null;
-            return new MoonReaderPlace(ask, moon.key(), place == null ? null : place.cfi(), place == null ? null : place.href(), (float) moon.percent(),
+            return new MoonReaderPlace(ask, moon.key(), place == null ? null : place.cfi(), (float) moon.percent(),
                     converter == null ? null : converter.chapterTitle(moon.position().chapter()).orElse(null), file.modifiedAt(),
                     result != null && result.isLeftAlone() ? result : null, isSent(link.type(), settings), dryRun);
         }
@@ -501,6 +517,19 @@ class MoonProgressService {
             return decideAndCommit(moon, grimmory -> ifSamePlace(moon, grimmory).orElse(MoonSyncResult.APPLIED));
         }
 
+        Optional<MoonSyncHistoryEntry> stay(String asked, boolean send) {
+            Question question = questions.getIfPresent(link.matchId());
+            if (question == null || !question.moon().key().equals(asked)) {
+                return lookAtMoon().filter(now -> MoonPlace.keyOf(now).equals(asked)).flatMap(this::keepGrimmory);
+            }
+            file = question.file();
+            Optional<MoonSyncHistoryEntry> kept = keepGrimmory(question.moon());
+            if (send) {
+                findFile();
+            }
+            return kept;
+        }
+
         // ---- What someone chose ----
 
         /** If Moon+ has moved on since, that is looked at as in any sync. */
@@ -512,7 +541,15 @@ class MoonProgressService {
         /** Whatever Moon+ has by now: someone wants what Grimmory has. */
         Optional<MoonSyncHistoryEntry> keepGrimmory() {
             MoonPosition.Epub position = lookAtMoon().orElse(null);
-            return position == null ? keepWithoutMoon() : decideAndCommit(convert(position), _ -> MoonSyncResult.KEPT);
+            return position == null ? keepWithoutMoon() : keepGrimmory(position);
+        }
+
+        private Optional<MoonSyncHistoryEntry> keepGrimmory(MoonPosition.Epub position) {
+            return keepGrimmory(convert(position));
+        }
+
+        private Optional<MoonSyncHistoryEntry> keepGrimmory(MoonPlace moon) {
+            return decideAndCommit(moon, _ -> MoonSyncResult.KEPT);
         }
 
         /** Moon+'s file is gone from its folder: only a place that was left alone before is still there to decide about. */
@@ -634,6 +671,7 @@ class MoonProgressService {
                     change.accept(stored);
                     state = stored;
                 }));
+                questions.invalidate(link.matchId());
             }
         }
 
@@ -912,6 +950,9 @@ class MoonProgressService {
         /** In a dry run only for the rest of this sync. */
         private void replaceState(MoonSyncStateEntity known) {
             know(dryRun ? known : stateRepository.save(known));
+            if (!dryRun) {
+                questions.invalidate(link.matchId());
+            }
         }
 
         // ---- To Moon+ ----

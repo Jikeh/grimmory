@@ -178,10 +178,14 @@ public class MoonSyncService {
         return fileInReader(bookId, bookFileId, settings).map(link -> progressService.jump(link, settings, moonPlace)).orElse(MoonJump.NOWHERE);
     }
 
-    /** Keeps Grimmory's position instead of the one of Moon+'s that the reader asked about, and sends it to Moon+ if its format is sent. */
-    public List<MoonSyncHistoryEntry> stay(long bookId, long bookFileId) {
+    /**
+     * Keeps Grimmory's position instead of the one of Moon+'s that the reader asked about, and sends it to Moon+ if its format is sent.
+     *
+     * @param moonPlace {@link MoonReaderPlace#moonPlace}
+     */
+    public List<MoonSyncHistoryEntry> stay(long bookId, long bookFileId, String moonPlace) {
         MoonSyncSettings settings = currentSettings();
-        return fileInReader(bookId, bookFileId, settings).map(link -> progressService.stay(link, settings)).orElse(List.of());
+        return fileInReader(bookId, bookFileId, settings).map(link -> progressService.stay(link, settings, moonPlace)).orElse(List.of());
     }
 
     /** Only for the linked user: an admin who opens a book reads it at a place of their own. */

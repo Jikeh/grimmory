@@ -357,7 +357,7 @@ class MoonPushDatabaseTest extends MoonSyncDatabaseTest {
         factory().store = new ChangingStore(() -> {
             throw new MoonStoreException(Problem.UNREACHABLE, "offline");
         });
-        assertThat(controller.stayInGrimmory(bookId, bookFileId)).extracting(MoonSyncHistoryEntry::result)
+        assertThat(controller.stayInGrimmory(bookId, bookFileId, START)).extracting(MoonSyncHistoryEntry::result)
                 .containsExactly(MoonSyncResult.KEPT, MoonSyncResult.FAILED);
         factory().store = store;
 

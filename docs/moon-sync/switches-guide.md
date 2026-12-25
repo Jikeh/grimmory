@@ -112,19 +112,26 @@ When the linked user opens a book in Grimmory's reader, it first looks where Moo
 the book would open, it asks: *Moon+ is at another place in this book*, with Moon+'s percentage, its chapter and when it was saved.
 
 - **Jump** takes over Moon+'s position and goes there.
-- **Stay** keeps Grimmory's, also when Moon+'s is newer, and sends it to Moon+ (with *exact position in Moon+* on). If that
-  fails, a message says so, and the next **Sync now** sends it. When you read another file of the book last, that
-  one's place is where the reader opens, and it is only sent once you read on.
-- **Escape** decides nothing: the book opens where Grimmory is, and the next time it asks again. If you read on, that is the
-  newer position and goes to Moon+.
+- **Stay** keeps Grimmory's, also when Moon+'s is newer, and sends it to Moon+ (with *exact position in Moon+* on). If
+  Google Drive can't be reached then, a message says so, and the next **Sync now** sends it. (If Grimmory's own server can't be
+  reached, or was started again since it asked, the answer can be lost: the reader asks again.) When you read another file of the
+  book last, that one's place is where the reader opens, and it is only sent once you read on. When Moon+ has moved on while the
+  question was open, its new place is left as it is, and asked about the next time.
+- **Escape** decides nothing: the book opens where Grimmory is, and the next time the reader asks again. Until then a sync
+  can decide it by [the rules](#the-rules): opening the book's page takes over Moon+'s position if that is the newer one, and
+  reading on here makes Grimmory's the newer one. On the first sync of a book, having opened it here is enough for that. The same
+  goes for closing the reader without an answer.
 
-After **Jump** or **Stay** it doesn't ask about that position again. It never asks when nothing changed in Moon+, or when Moon+ is
-on the page that opens. A place less than 1% away is taken over without a question. A position that would be left
-alone, see below, is asked about however far away it is, and the question says why.
+After **Jump** or **Stay** it doesn't ask about that position again, with two exceptions. When the phone uploads it once more
+after Grimmory's was sent, for example because you answered *Cancel* there, it can be where you want to be. And when you jump, go
+back to the page you came from and close the book there, that looks like a reader that was opened too early; **Stay** settles it.
+
+It doesn't ask when Moon+ has nothing new, or is on the page that opens. A place less than 1% away is taken over without a
+question. A position that would be left alone, see below, is asked about however far away it is, and the question says why.
 
 The reader waits as long as is set under *Wait before opening a book*. If the answer takes longer, the book opens where Grimmory
 is, and the question comes while you are reading; a place less than 1% away is then taken over in Grimmory without
-moving your page. As long as you haven't answered and stay on that page, it isn't sent to Moon+; once you turn a page, it is.
+moving your page.
 If Google Drive can't be reached, the book opens without a question.
 
 In a dry run the question is there too, but the answer is only written down in the history, and the book opens where Grimmory
@@ -173,8 +180,8 @@ A reader that is already open doesn't look again. If you read on the phone in th
 - **The percentage is Grimmory's**, for the place where Moon+ is, so it can differ a little from the one the phone shows.
   Only the end is Moon+'s: at 100% there, the book is read here, unless another file of it was read since. The day it was
   finished is that of Moon+'s file, not the day Grimmory looked.
-- **Resetting the progress** in Grimmory doesn't bring back a position that was synced before. One in Moon+ that wasn't
-  synced yet still comes.
+- **Resetting the progress** in Grimmory doesn't bring back a position that was synced before, but the reader can ask about it.
+  One in Moon+ that wasn't synced yet still comes.
 - **A status you set by hand stays** until you read on in Moon+. A book marked as read here that Moon+ left at 98% is still
   read after its first sync; reading in it again on the phone makes it *Reading*, as in Grimmory's reader. At the first sync,
   opening and closing it on the phone after you set the status counts as reading.

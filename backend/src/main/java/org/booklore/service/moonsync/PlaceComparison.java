@@ -39,7 +39,7 @@ final class PlaceComparison {
     /** Whether Moon+ is in the line that a page of Grimmory's reader starts with, or next to it: it can give the one before as its place. */
     boolean isAtTopOf(GrimmoryPlace page, MoonPlace moon) {
         return converter != null && page.cfi() != null && converter.startInMoon(page.cfi(), moon.position().chapter())
-                .filter(top -> MoonPlace.isNearby(top.chapter() + "@" + top.split() + "#" + top.offset(), moon.position())).isPresent();
+                .filter(top -> MoonPlace.isNearby(top, moon.position())).isPresent();
     }
 
     private boolean isOnPage(String page, String cfi) {

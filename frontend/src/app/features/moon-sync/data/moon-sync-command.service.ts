@@ -115,8 +115,9 @@ export class MoonSyncCommandService {
   stay() {
     return mutationOptions({
       mutationKey: moonSyncCommandKeys.stay(),
-      mutationFn: async (file: MoonReaderFile) => {
-        const entries = await lastValueFrom(this.http.post<readonly MoonSyncHistoryEntry[]>(`${this.readerUrl(file)}/stay`, null));
+      mutationFn: async ({moonPlace, ...file}: MoonReaderFile & {readonly moonPlace: string}) => {
+        const entries = await lastValueFrom(
+          this.http.post<readonly MoonSyncHistoryEntry[]>(`${this.readerUrl(file)}/stay`, null, {params: {moonPlace}}));
         if (entries.some(({result}) => result === 'FAILED' || result === 'UNREADABLE')) {
           throw new Error(this.t.translate('moonSync.sync.error'));
         }

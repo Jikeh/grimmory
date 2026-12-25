@@ -11,7 +11,7 @@ const TOO_LATE = Symbol('too late');
 /**
  * Finds out where Moon+ is while a reader opens a book, and has someone choose when that is well away from Grimmory's place.
  * For one reader, which provides it: {@link look} as early as it can, {@link placeToOpen} once it could go there, and it shows
- * `app-moon-jump-prompt` while there is an {@link offer}.
+ * `app-moon-jump-prompt` while there is an {@link offer}. Part of that component, so it holds the mutations.
  */
 @Injectable()
 export class MoonReaderService {
@@ -71,13 +71,14 @@ export class MoonReaderService {
 
   /** Doesn't keep anyone from reading until Moon+ was told. */
   stay(): void {
-    if (this._offer() && this.file && !this.isJumping()) {
-      this.staying.mutate(this.file);
+    const offer = this._offer();
+    if (offer && this.file && !this.isJumping()) {
+      this.staying.mutate({...this.file, moonPlace: offer.moonPlace});
       this.close(null);
     }
   }
 
-  /** Stays for now. Nothing is remembered, so the next time the book is opened they are asked again. */
+  /** Stays for now. Nothing is remembered: the next time the book is opened they are asked again, unless a sync has decided it. */
   decideLater(): void {
     if (!this.isJumping()) {
       this.close(null);

@@ -165,13 +165,14 @@ public class MoonSyncController {
     }
 
     @Operation(summary = "Stay at Grimmory's position instead of the one of Moon+ that the reader asked about",
-            description = "Also sends it to Moon+ if the switch for its format is on. Returns what was done or decided.")
+            description = "Also sends it to Moon+ if the switch for its format is on, unless Moon+ has moved on meanwhile. Returns what was done or decided.")
     @CheckBookAccess(bookIdParam = "bookId")
     @PostMapping("/books/{bookId}/files/{bookFileId}/reader/stay")
     public List<MoonSyncHistoryEntry> stayInGrimmory(
             @Parameter(description = "ID of the book") @PathVariable long bookId,
-            @Parameter(description = "ID of the book file") @PathVariable long bookFileId) {
-        return moonSyncService.stay(bookId, bookFileId);
+            @Parameter(description = "ID of the book file") @PathVariable long bookFileId,
+            @Parameter(description = "'moonPlace' of the position asked about") @RequestParam String moonPlace) {
+        return moonSyncService.stay(bookId, bookFileId, moonPlace);
     }
 
     @Operation(summary = "Get a page of a book's sync history", description = "Newest first; none for users sync isn't linked to.")

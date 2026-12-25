@@ -13,6 +13,6 @@ public record MoonJump(List<MoonSyncHistoryEntry> entries, Place place) {
     public static final MoonJump NOWHERE = new MoonJump(List.of(), null);
 
     /** @param cfi null when only the percentage is known */
-    public record Place(String cfi, String href, Float percent) {
+    public record Place(String cfi, Float percent) {
     }
 }

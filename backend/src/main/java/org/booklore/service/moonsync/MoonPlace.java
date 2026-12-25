@@ -1,5 +1,6 @@
 package org.booklore.service.moonsync;
 
+import org.booklore.service.moonsync.position.epub.MoonCfiConverter.MoonPoint;
 import org.booklore.service.moonsync.position.epub.MoonCfiConverter.ReaderPosition;
 import org.booklore.service.moonsync.position.format.MoonPosition;
 import org.jspecify.annotations.Nullable;
@@ -23,7 +24,15 @@ record MoonPlace(MoonPosition.Epub position, @Nullable ReaderPosition place, dou
     }
 
     private static String chunkOf(MoonPosition.Epub position) {
-        return position.chapter() + "@" + position.split() + "#";
+        return chunkOf(position.chapter(), position.split());
+    }
+
+    private static String chunkOf(int chapter, int split) {
+        return chapter + "@" + split + "#";
+    }
+
+    static boolean isNearby(MoonPoint point, MoonPosition.Epub position) {
+        return isNearby(chunkOf(point.chapter(), point.split()) + point.offset(), position);
     }
 
     /** @param key as {@link #keyOf} gives it */

@@ -53,7 +53,6 @@ export function createMoonJumpScenario(): MoonJumpScenario {
       ask: true,
       moonPlace: '11@4#24956',
       cfi: sectionCfi(20),
-      href: null,
       percent: 48.7,
       chapter: 'A chapter Moon+ splits',
       readAt: new Date(Date.now() - 2 * 3_600_000).toISOString(),
