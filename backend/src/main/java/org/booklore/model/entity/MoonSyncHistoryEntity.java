@@ -88,6 +88,13 @@ public class MoonSyncHistoryEntity {
     private Float grimmoryPercent;
 
     /**
+     * How far the book was read, when that was in another of its files, read later than this one: then the book's page shows
+     * that one's progress. Null otherwise.
+     */
+    @Column(name = "book_percent")
+    private Float bookPercent;
+
+    /**
      * What Moon+'s position is in Grimmory, whether it was applied or not. Of one sent to Moon+ only the percentage it says;
      * of one undone, what Grimmory went back to.
      */
@@ -101,6 +108,10 @@ public class MoonSyncHistoryEntity {
     @Column(name = "read_at")
     private Instant readAt;
 
+    /** When the file was read last before that. */
+    @Column(name = "read_before")
+    private Instant readBefore;
+
     /** The book's status before the position was taken over; null when it had none. */
     @Enumerated(EnumType.STRING)
     @Column(name = "status_before", length = 30)
@@ -109,6 +120,11 @@ public class MoonSyncHistoryEntity {
     /** Only worked out: nothing was changed. */
     @Column(name = "dry_run", nullable = false)
     private boolean dryRun;
+
+    /** Where Grimmory was, as the book's page showed it. */
+    public Float getShownPercent() {
+        return bookPercent != null ? bookPercent : grimmoryPercent;
+    }
 
     @Override
     public final boolean equals(Object o) {

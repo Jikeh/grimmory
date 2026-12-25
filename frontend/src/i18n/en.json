@@ -5025,7 +5025,7 @@
       "undo": "Undo: back to {{grimmory}}",
       "undoHeader": "Undo the last sync from Moon+?",
       "undoMessage": "Grimmory goes back to {{grimmory}}, where it was before it took over Moon+'s position. Your place now, also if you read on here since, is replaced. Go there on the phone, too: reading on from its place now is taken over again.",
-      "outdated": "Nothing was changed: the book was synced again in the meantime."
+      "outdated": "Nothing was changed: the book was synced again in the meantime, or its position is gone from Moon+'s folder."
     },
     "history": {
       "title": "Sync history",

@@ -12,5 +12,6 @@ public interface MoonSyncHistoryMapper {
     @Mapping(source = "bookFile.fileName", target = "fileName")
     @Mapping(source = "bookFile.book.id", target = "bookId")
     @Mapping(source = "bookFile.book.metadata.title", target = "bookTitle")
+    @Mapping(source = "shownPercent", target = "grimmoryPercent")
     MoonSyncHistoryEntry toDto(MoonSyncHistoryEntity entity);
 }

@@ -149,7 +149,7 @@ describe('MoonSkippedNoticeComponent', () => {
     await show(SKIPPED);
     await choose('Use Moon+\'s position, 0.4%', 'use-moon');
 
-    expect(text()).toBe('Nothing was changed: the book was synced again in the meantime.');
+    expect(text()).toBe('Nothing was changed: the book was synced again in the meantime, or its position is gone from Moon+\'s folder.');
   });
 
   it('names the file when several were left alone', async () => {

@@ -75,24 +75,29 @@ public class MoonSyncHistory {
         }
     }
 
-    /** Whether Moon+ was at a place before. What a dry run saw doesn't count, as nothing came of it. */
+    /** Whether Moon+ was at a place before, since the file was linked, as all that follow. What a dry run saw doesn't count, as nothing came of it. */
     @Transactional(readOnly = true)
-    public boolean hasSeen(long userId, long bookFileId, String moonPlace, Instant since) {
-        return repository.existsByUserIdAndBookFileIdAndMoonPlaceAndDryRunFalseAndCreatedAtGreaterThanEqual(userId, bookFileId, moonPlace, since);
+    public boolean hasSeen(MoonLinkedFile link, String moonPlace) {
+        return repository.existsByUserIdAndBookFileIdAndMoonPlaceAndDryRunFalseAndCreatedAtGreaterThanEqual(
+                link.userId(), link.bookFileId(), moonPlace, link.matchedAt());
     }
 
     /** The positions taken over from Moon+ since one was last sent there, the last one first. */
     @Transactional(readOnly = true)
-    public List<MoonSyncHistoryEntity> takenOverSinceLastSent(long userId, long bookFileId, Instant since) {
-        return repository.findAppliedProgress(userId, bookFileId, since).stream()
+    public List<MoonSyncHistoryEntity> takenOverSinceLastSent(MoonLinkedFile link) {
+        return repository.findAppliedProgress(link.userId(), link.bookFileId(), link.matchedAt()).stream()
                 .takeWhile(entry -> entry.getDirection() == MoonSyncDirection.TO_GRIMMORY).toList();
     }
 
     /** The last time that a place of Moon+'s was left alone. */
     @Transactional(readOnly = true)
-    public Optional<MoonSyncHistoryEntity> lastSkipped(long userId, long bookFileId, Instant since, String moonPlace) {
-        return repository.findProgressFromMoon(userId, bookFileId, since, List.of(MoonSyncResult.BACKWARDS, MoonSyncResult.STALE)).stream()
+    public Optional<MoonSyncHistoryEntity> lastSkipped(MoonLinkedFile link, String moonPlace) {
+        return progressFromMoon(link, MoonSyncResult.BACKWARDS, MoonSyncResult.STALE).stream()
                 .filter(entry -> moonPlace.equals(entry.getMoonPlace())).findFirst();
+    }
+
+    private List<MoonSyncHistoryEntity> progressFromMoon(MoonLinkedFile link, MoonSyncResult... results) {
+        return repository.findProgressFromMoon(link.userId(), link.bookFileId(), link.matchedAt(), List.of(results));
     }
 
     MoonSyncHistoryEntry toDto(MoonSyncHistoryEntity entry) {
@@ -101,8 +106,8 @@ public class MoonSyncHistory {
 
     /** The last position taken over from Moon+; empty if that was undone. Earlier ones aren't offered then. */
     @Transactional(readOnly = true)
-    public Optional<MoonSyncHistoryEntity> lastTakenOver(long userId, long bookFileId, Instant since) {
-        return repository.findProgressFromMoon(userId, bookFileId, since, List.of(MoonSyncResult.APPLIED, MoonSyncResult.UNDONE)).stream()
+    public Optional<MoonSyncHistoryEntity> lastTakenOver(MoonLinkedFile link) {
+        return progressFromMoon(link, MoonSyncResult.APPLIED, MoonSyncResult.UNDONE).stream()
                 .filter(entry -> !onlyAddedCfi(entry)).findFirst().filter(entry -> entry.getResult() == MoonSyncResult.APPLIED);
     }
 
@@ -112,10 +117,10 @@ public class MoonSyncHistory {
                 && entry.getGrimmoryPercent() != null && MoonProgressService.isSamePercent(entry.getGrimmoryPercent(), entry.getIncomingPercent());
     }
 
-    /** Every place Moon+ was sent to since then, as far as the history goes back. */
+    /** Every place Moon+ was sent to, as far as the history goes back. */
     @Transactional(readOnly = true)
-    public List<String> placesSentToMoon(long userId, long bookFileId, Instant since) {
-        return repository.findPlacesSentToMoon(userId, bookFileId, since);
+    public List<String> placesSentToMoon(MoonLinkedFile link) {
+        return repository.findPlacesSentToMoon(link.userId(), link.bookFileId(), link.matchedAt());
     }
 
     /** @param before {@link MoonSyncHistoryPage#next} of the page before, or null for the first */

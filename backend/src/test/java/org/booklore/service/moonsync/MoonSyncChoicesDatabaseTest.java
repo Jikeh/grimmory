@@ -3,6 +3,7 @@ package org.booklore.service.moonsync;
 import org.booklore.exception.APIException;
 import org.booklore.model.dto.moonsync.MoonSyncChoices;
 import org.booklore.model.dto.moonsync.MoonSyncHistoryEntry;
+import org.booklore.model.entity.UserBookFileProgressEntity;
 import org.booklore.model.enums.BookFileType;
 import org.booklore.model.enums.MoonSyncDirection;
 import org.booklore.model.enums.MoonSyncResult;
@@ -16,6 +17,7 @@ import org.junit.jupiter.api.Test;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
+import java.util.Set;
 import java.util.stream.Stream;
 
 import static java.nio.charset.StandardCharsets.UTF_8;
@@ -249,6 +251,78 @@ class MoonSyncChoicesDatabaseTest extends MoonSyncDatabaseTest {
         assertThat(choices().skipped()).as("nobody has read on in Moon+").isEmpty();
     }
 
+    /** The newest place won already, whether it is sent or not. */
+    @Test
+    void anOldPositionIsNotUpForDecisionWhenSomeoneReadOnHereSince() {
+        settings.getProgress().getExactToMoon().setEpub(false);
+        saveSettings();
+        synced(PLACE);
+        moonIsAt(LATER, 34.3, SOON);
+        pullOne();
+        moonIsAt(PLACE, 33.8, LATER_ON);
+        grimmoryIsAt(cfi(EVEN_LATER), percent(EVEN_LATER), LATER_ON.plusSeconds(60));
+
+        assertThat(pullOne().result()).isEqualTo(MoonSyncResult.STALE);
+
+        assertThat(choices().skipped()).isEmpty();
+        assertThat(progress().getPositionData()).isEqualTo(cfi(EVEN_LATER));
+        assertThat(pull()).isEmpty();
+    }
+
+    @Test
+    void theStartOfTheBookIsLeftAloneWhenAnotherFileWasReadFurther() {
+        long azw3 = addAnotherFile(BookFileType.AZW3);
+        grimmoryIsAt(azw3, "epubcfi(/6/8!/4/2)", 80, YESTERDAY);
+        moonIsAt(START, 0, NOW);
+        link();
+
+        MoonSyncHistoryEntry skipped = pullOne();
+
+        assertThat(skipped.result()).isEqualTo(MoonSyncResult.BACKWARDS);
+        assertThat(skipped.grimmoryPercent()).as("what the book's page shows").isEqualTo(80);
+        assertThat(bookProgress().getEpubProgressPercent()).isEqualTo(80);
+        assertThat(pull()).isEmpty();
+        assertThat(choices().skipped()).extracting(MoonSyncHistoryEntry::id).containsExactly(skipped.id());
+
+        grimmoryIsAt(azw3, "epubcfi(/6/10!/4/2)", 85, SOON);
+        assertThat(pull()).isEmpty();
+        assertThat(choices().skipped()).as("read on in the other file").isEmpty();
+    }
+
+    /** The place in the other file is the newer one, and stays the book's. */
+    @Test
+    void theStartOfTheBookIsNoLossWhenAnotherFileWasReadSince() {
+        long azw3 = addAnotherFile(BookFileType.AZW3);
+        grimmoryIsAt(azw3, "epubcfi(/6/8!/4/2)", 80, SOON);
+        moonIsAt(START, 0, NOW);
+        link();
+
+        assertThat(pullOne().result()).isEqualTo(MoonSyncResult.APPLIED);
+
+        assertThat(bookProgress().getEpubProgressPercent()).isEqualTo(80);
+    }
+
+    @Test
+    void keepsGrimmorysPositionAlsoWhenMoonsIsGone() {
+        synced(PLACE);
+        moonIsAt(START, 0, SOON);
+        long skipped = pullOne().id();
+        store.remove("Ulysses.epub.po");
+
+        assertThat(controller.useMoon(bookId, skipped)).isEmpty();
+        assertThat(choices().skipped()).hasSize(1);
+        assertThat(controller.keepGrimmory(bookId, skipped)).singleElement().satisfies(entry -> {
+            assertThat(entry.result()).isEqualTo(MoonSyncResult.KEPT);
+            assertThat(entry.grimmoryPercent()).isCloseTo(percent(PLACE), within(0.06f));
+        });
+
+        assertThat(choices().skipped()).isEmpty();
+        assertThat(progress().getPositionData()).isEqualTo(cfi(PLACE));
+        moonIsAt(START, 0, LATER_ON);
+        pull();
+        assertThat(progress().getPositionData()).as("nobody has read on in Moon+").isEqualTo(cfi(PLACE));
+    }
+
     /** It saves the place it was opened at, which is no reading on. */
     @Test
     void aReaderOpenedBeforeThePullDoesNotSettleIt() {
@@ -451,16 +525,94 @@ class MoonSyncChoicesDatabaseTest extends MoonSyncDatabaseTest {
         verify(hardcover, never()).syncProgressToHardcover(anyLong(), anyFloat(), eq(userId));
     }
 
+    @Test
+    void undoingBringsBackAnotherFileThatWasReadLast() {
+        long azw3 = addAnotherFile(BookFileType.AZW3);
+        String there = "epubcfi(/6/8!/4/2)";
+        grimmoryIsAt(cfi(FAR_BACK), percent(FAR_BACK), YESTERDAY.minusSeconds(60));
+        grimmoryIsAt(azw3, there, 80, YESTERDAY);
+        moonIsAt(PLACE, 33.8, NOW);
+        link();
+        MoonSyncHistoryEntry takenOver = pullOne();
+        assertThat(takenOver.grimmoryPercent()).as("what the book's page showed").isEqualTo(80);
+        assertThat(bookProgress().getEpubProgressPercent()).isCloseTo(percent(PLACE), within(0.06f));
+
+        assertThat(controller.undo(bookId, takenOver.id())).first().satisfies(entry -> assertThat(entry.incomingPercent()).isEqualTo(80));
+
+        assertThat(progress().getPositionData()).isEqualTo(cfi(FAR_BACK));
+        assertThat(progress().getLastReadTime()).isCloseTo(YESTERDAY.minusSeconds(60), within(Duration.ofSeconds(1)));
+        assertThat(lastRead().getBookFile().getId()).isEqualTo(azw3);
+        assertThat(bookProgress().getEpubProgress()).isEqualTo(there);
+        assertThat(bookProgress().getEpubProgressPercent()).isEqualTo(80);
+        assertThat(bookProgress().getReadStatus()).isEqualTo(ReadStatus.READING);
+        verify(hardcover).syncProgressToHardcover(bookId, 80f, userId);
+    }
+
+    @Test
+    void undoingLeavesABookReadThatWasFinishedInAnotherFile() {
+        long azw3 = addAnotherFile(BookFileType.AZW3);
+        grimmoryIsAt(azw3, "epubcfi(/6/8!/4/2)", 100, YESTERDAY);
+        Instant finished = bookProgress().getDateFinished();
+        moonIsAt(PLACE, 33.8, NOW);
+        link();
+
+        controller.undo(bookId, pullOne().id());
+
+        assertThat(progressRepository.findByUserIdAndBookFileId(userId, bookFileId)).as("never read").isEmpty();
+        assertThat(bookProgress().getEpubProgressPercent()).isEqualTo(100);
+        assertThat(bookProgress().getReadStatus()).isEqualTo(ReadStatus.READ);
+        assertThat(bookProgress().getDateFinished()).isEqualTo(finished).isNotNull();
+        assertThat(pull()).isEmpty();
+    }
+
+    @Test
+    void undoingForgetsThatTheBookWasFinishedHereSince() {
+        grimmoryIsAt(cfi(PLACE), percent(PLACE), YESTERDAY);
+        moonIsAt(LATER, 34.3, NOW);
+        link();
+        long takenOver = pullOne().id();
+        grimmoryIsAt(cfi(EVEN_LATER), 100, LATER_ON);
+        assertThat(bookProgress().getDateFinished()).isNotNull();
+
+        controller.undo(bookId, takenOver);
+
+        assertThat(bookProgress().getReadStatus()).isEqualTo(ReadStatus.READING);
+        assertThat(bookProgress().getDateFinished()).isNull();
+    }
+
+    /** Before V100 a book had one place, and no file its own. */
+    @Test
+    void aPlaceFromBeforeFilesHadTheirOwnCounts() {
+        grimmoryIsAt(cfi(PLACE), percent(PLACE), YESTERDAY);
+        transactionTemplate.executeWithoutResult(_ -> {
+            progressRepository.delete(progress());
+            bookProgress().setLastReadTime(YESTERDAY);
+        });
+        moonIsAt(START, 0, NOW);
+        link();
+
+        MoonSyncHistoryEntry skipped = pullOne();
+        assertThat(skipped.result()).isEqualTo(MoonSyncResult.BACKWARDS);
+        controller.useMoon(bookId, skipped.id());
+        assertThat(progress().getPositionData()).isEqualTo(cfi(START));
+
+        controller.undo(bookId, choices().undoable().getFirst().id());
+        assertThat(progress().getPositionData()).isEqualTo(cfi(PLACE));
+        assertThat(bookProgress().getEpubProgress()).isEqualTo(cfi(PLACE));
+    }
+
     /** The start of the book would send the phone back there. */
     @Test
-    void aBookThatWasNotReadHereGoesBackToItsStartWithoutTellingMoon() {
+    void aBookThatWasNotReadHereIsUnreadAgainWithoutTellingMoon() {
         synced(PLACE);
 
         controller.undo(bookId, choices().undoable().getFirst().id());
 
-        assertThat(progress().getProgressPercent()).isZero();
-        assertThat(progress().getPositionData()).isNull();
-        assertThat(bookProgress().getReadStatus()).isNotEqualTo(ReadStatus.READING);
+        assertThat(progressRepository.findByUserIdAndBookFileId(userId, bookFileId)).isEmpty();
+        assertThat(bookProgress().getEpubProgress()).isNull();
+        assertThat(bookProgress().getEpubProgressPercent()).isNull();
+        assertThat(bookProgress().getLastReadTime()).isNull();
+        assertThat(bookProgress().getReadStatus()).isNull();
         assertThat(sync()).isEmpty();
         assertThat(placeInMoon()).isEqualTo(PLACE);
     }
@@ -558,6 +710,11 @@ class MoonSyncChoicesDatabaseTest extends MoonSyncDatabaseTest {
 
     private List<MoonSyncHistoryEntry> sync() {
         return controller.syncBook(bookId);
+    }
+
+    /** That is the file whose progress the book's page shows. */
+    private UserBookFileProgressEntity lastRead() {
+        return readingProgressService.fetchUserFileProgress(userId, Set.of(bookId)).get(bookId);
     }
 
     private String placeInMoon() {

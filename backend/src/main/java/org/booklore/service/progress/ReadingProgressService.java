@@ -269,41 +269,92 @@ public class ReadingProgressService {
     }
 
     /**
-     * Goes back to progress from before {@link #updateFileProgress} took some over. The book's status and finish date go
-     * back, too, unless another of its files was read since, or the status was set by hand.
+     * Goes back to before {@link #updateFileProgress} took progress over. If another of the book's files was the one read last
+     * then, it is again, and the book is where that one is. The book's status and finish date go back, too, unless another of
+     * its files was read since, or the status was set by hand.
      *
-     * @param taken what is known of the progress that is undone
+     * @param before the file's progress; null when it had none
+     * @param taken  what is known of the progress that is undone
      */
     @Transactional
-    public void restoreFileProgress(Long userId, Long bookId, BookFileProgress before, TakenOver taken) {
-        List<UserBookFileProgressEntity> files = userBookFileProgressRepository.findByUserIdAndBookFileBookId(userId, bookId);
-        Instant lastReadTime = files.stream().filter(saved -> saved.getBookFile().getId().equals(before.bookFileId()))
-                .map(UserBookFileProgressEntity::getLastReadTime).filter(Objects::nonNull).findFirst().orElseGet(Instant::now);
-        boolean otherReadSince = files.stream().anyMatch(saved -> saved.getLastReadTime() != null && saved.getLastReadTime().isAfter(lastReadTime));
-        updateFileProgress(userId, bookId, before, lastReadTime);
-        if (otherReadSince || taken.readAt() == null) {
+    public void restoreFileProgress(Long userId, Long bookId, Long bookFileId, @Nullable BookFileProgress before, TakenOver taken) {
+        BookFileType type = bookFileRepository.findById(bookFileId)
+                .orElseThrow(() -> ApiError.GENERIC_NOT_FOUND.createException("Book file not found")).getBookType();
+        Optional<UserBookFileProgressEntity> current = userBookFileProgressRepository.findByUserIdAndBookFileId(userId, bookFileId);
+        Instant lastReadTime = current.map(UserBookFileProgressEntity::getLastReadTime).orElseGet(Instant::now);
+        if (before == null) {
+            current.ifPresent(userBookFileProgressRepository::delete);
+        } else {
+            saveToUserBookFileProgress(findUserOrThrow(userId), before, taken.readBefore() == null ? lastReadTime : taken.readBefore());
+        }
+
+        List<UserBookFileProgressEntity> newestFirst = userBookFileProgressRepository.findByUserIdAndBookFileBookId(userId, bookId).stream()
+                .filter(file -> file.getProgressPercent() != null && file.getLastReadTime() != null)
+                .sorted(Comparator.comparing(UserBookFileProgressEntity::getLastReadTime).reversed()).toList();
+        BookFileProgress shared = newestFirst.stream().filter(file -> sharesBookProgress(file.getBookFile().getBookType(), type)).findFirst()
+                .map(ReadingProgressService::toFileProgress).orElseGet(() -> new BookFileProgress(bookFileId, null, null, null, null, null));
+        userBookProgressRepository.findByUserIdAndBookId(userId, bookId)
+                .ifPresent(progress -> updateProgressFromFileProgress(progress, type, shared));
+
+        Optional<UserBookFileProgressEntity> last = newestFirst.stream().findFirst();
+        if (last.filter(file -> file.getLastReadTime().isAfter(lastReadTime)).isPresent()) {
             return;
         }
+        last.ifPresentOrElse(file -> {
+            ReadProgressRequest request = new ReadProgressRequest();
+            request.setBookId(bookId);
+            request.setFileProgress(toFileProgress(file));
+            updateReadProgress(userId, request, file.getLastReadTime());
+        }, () -> forgetReading(userId, bookId));
+        boolean otherReadSince = taken.readAt() == null
+                || last.filter(file -> !file.getBookFile().getId().equals(bookFileId) && file.getLastReadTime().isAfter(taken.readAt())).isPresent();
+        if (!otherReadSince) {
+            userBookProgressRepository.findByUserIdAndBookId(userId, bookId)
+                    .ifPresent(progress -> restoreStatus(progress, taken, last.map(UserBookFileProgressEntity::getProgressPercent).orElse(0f)));
+        }
+    }
+
+    /** None of the book's files is read any more. */
+    private void forgetReading(Long userId, Long bookId) {
         userBookProgressRepository.findByUserIdAndBookId(userId, bookId).ifPresent(progress -> {
-            boolean finishedByIt = progress.getDateFinished() != null
-                    && Duration.between(progress.getDateFinished(), taken.readAt()).abs().compareTo(Duration.ofSeconds(1)) <= 0;
-            if (finishedByIt && before.progressPercent() < COMPLETED_THRESHOLD) {
-                progress.setDateFinished(null);
-            }
-            if (progress.getReadStatusModifiedTime() == null || !progress.getReadStatusModifiedTime().isAfter(taken.at())) {
-                progress.setReadStatus(taken.statusBefore());
+            progress.setLastReadTime(null);
+            BookFileEntity primaryFile = progress.getBook().getPrimaryBookFile();
+            if (primaryFile != null) {
+                setProgressPercent(progress, primaryFile.getBookType(), null);
             }
         });
+        koreaderService.syncProgressToKoreader(bookId, 0f, userId);
+        hardcoverSyncService.syncProgressToHardcover(bookId, 0f, userId);
+    }
+
+    private static void restoreStatus(UserBookProgressEntity progress, TakenOver taken, float percent) {
+        boolean setByHandSince = progress.getReadStatusModifiedTime() != null && progress.getReadStatusModifiedTime().isAfter(taken.at());
+        // Nothing but reading sets the day without the status' time, and only when there is none. The database keeps seconds.
+        Instant finished = progress.getDateFinished();
+        boolean finishedByIt = finished != null && Duration.between(finished, taken.readAt()).abs().compareTo(Duration.ofSeconds(1)) <= 0;
+        boolean finishedSince = finished != null && !setByHandSince && !finished.isBefore(taken.at().minusSeconds(1));
+        if (percent < COMPLETED_THRESHOLD && (finishedByIt || finishedSince)) {
+            progress.setDateFinished(null);
+        }
+        if (!setByHandSince) {
+            progress.setReadStatus(taken.statusBefore());
+        }
+    }
+
+    private static BookFileProgress toFileProgress(UserBookFileProgressEntity progress) {
+        return new BookFileProgress(progress.getBookFile().getId(), progress.getPositionData(), progress.getPositionHref(),
+                progress.getProgressPercent(), progress.getTtsPositionCfi(), progress.getContentSourceProgressPercent());
     }
 
     /**
      * Progress that {@link #updateFileProgress} took over.
      *
      * @param at           when that was done
-     * @param readAt       the time that was saved with it; null when that isn't known, nor the status
+     * @param readAt       the time that was saved with it; null when that isn't known, nor what follows
+     * @param readBefore   the time that was saved in the file before
      * @param statusBefore the book's; null when it had none
      */
-    public record TakenOver(Instant at, @Nullable Instant readAt, @Nullable ReadStatus statusBefore) {
+    public record TakenOver(Instant at, @Nullable Instant readAt, @Nullable Instant readBefore, @Nullable ReadStatus statusBefore) {
     }
 
     /** Whether a book has one position for both formats. */

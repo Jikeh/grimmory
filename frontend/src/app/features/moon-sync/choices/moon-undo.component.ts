@@ -7,7 +7,7 @@ import {injectMutation, injectQuery} from '@tanstack/angular-query';
 import {AppButtonComponent} from '../../../shared/ui/button/app-button.component';
 import {MoonSyncCommandService} from '../data/moon-sync-command.service';
 import {MoonSyncQueryService} from '../data/moon-sync-query.service';
-import {injectLatestMoonAction} from '../latest-moon-action';
+import {injectIsLatestMoonAction} from '../latest-moon-action';
 import {MoonPercentPipe} from '../moon-percent.pipe';
 import {MoonChoiceResultComponent} from './moon-choice-result.component';
 
@@ -46,16 +46,13 @@ export class MoonUndoComponent {
   protected readonly undo = injectMutation(() => this.commands.decide());
 
   protected readonly undoable = computed(() => this.choices.data()?.undoable ?? []);
-  private readonly latestAction = injectLatestMoonAction(this.bookId);
-  protected readonly undoneHere = computed(() => this.undo.variables()?.bookId === this.bookId() && !this.undo.isPending()
-    && this.undo.submittedAt() >= this.latestAction());
+  protected readonly undoneHere = injectIsLatestMoonAction(this.undo, this.bookId);
 
   protected confirmUndo(entryId: number, grimmory: string): void {
     const bookId = this.bookId();
     this.confirmation.confirm({
       header: this.transloco.translate('moonSync.choice.undoHeader'),
       message: this.transloco.translate('moonSync.choice.undoMessage', {grimmory}),
-      icon: 'pi pi-exclamation-triangle',
       acceptLabel: this.transloco.translate('moonSync.choice.undo', {grimmory}),
       rejectLabel: this.transloco.translate('common.cancel'),
       accept: () => this.undo.mutate({bookId, entryId, choice: 'undo'}),

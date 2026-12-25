@@ -8,7 +8,7 @@ import {canSync} from '../can-sync';
 import {MoonSyncCommandService} from '../data/moon-sync-command.service';
 import type {MoonSyncDecision} from '../data/moon-sync.models';
 import {MoonSyncQueryService} from '../data/moon-sync-query.service';
-import {injectLatestMoonAction} from '../latest-moon-action';
+import {injectIsLatestMoonAction} from '../latest-moon-action';
 import {MoonPercentPipe} from '../moon-percent.pipe';
 import {skippedAs} from '../skipped-as';
 import {MoonChoiceResultComponent} from './moon-choice-result.component';
@@ -52,9 +52,7 @@ export class MoonSkippedNoticeComponent {
 
   protected readonly skipped = computed(() => this.choices.data()?.skipped ?? []);
   protected readonly skippedAs = skippedAs;
-  private readonly latestAction = injectLatestMoonAction(this.bookId);
-  protected readonly decidedHere = computed(() => this.decision.variables()?.bookId === this.bookId() && !this.decision.isPending()
-    && this.decision.submittedAt() >= this.latestAction());
+  protected readonly decidedHere = injectIsLatestMoonAction(this.decision, this.bookId);
 
   protected decide(entryId: number, choice: MoonSyncDecision['choice']): void {
     this.decision.mutate({bookId: this.bookId(), entryId, choice});
