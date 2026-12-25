@@ -251,6 +251,29 @@ class MoonSyncChoicesDatabaseTest extends MoonSyncDatabaseTest {
         assertThat(choices().skipped()).as("nobody has read on in Moon+").isEmpty();
     }
 
+    /** Reviewed: as an old position it was written over by the next sync, and nobody was asked. */
+    @Test
+    void theStartOfTheBookIsLeftAloneAndUnwrittenAlsoWhenMoonWasThereOnce() {
+        synced(START);
+        moonIsAt(PLACE, 33.8, SOON);
+        pullOne();
+        grimmoryIsAt(cfi(LATER), percent(LATER), LATER_ON);
+        assertThat(sync()).extracting(MoonSyncHistoryEntry::direction).containsExactly(MoonSyncDirection.TO_MOON);
+
+        moonIsAt(START, 0, TOMORROW);
+        assertThat(sync()).extracting(MoonSyncHistoryEntry::result).containsExactly(MoonSyncResult.BACKWARDS);
+        long skipped = choices().skipped().getFirst().id();
+        assertThat(sync()).isEmpty();
+        assertThat(placeInMoon()).isEqualTo(START);
+
+        controller.keepGrimmory(bookId, skipped);
+        assertThat(placeInMoon()).isEqualTo(LATER);
+        moonIsAt(START, 0, TOMORROW.plusSeconds(60));
+        assertThat(sync()).as("reset once more").extracting(MoonSyncHistoryEntry::result).containsExactly(MoonSyncResult.BACKWARDS);
+        assertThat(placeInMoon()).isEqualTo(START);
+        assertThat(choices().skipped()).hasSize(1);
+    }
+
     /** The newest place won already, whether it is sent or not. */
     @Test
     void anOldPositionIsNotUpForDecisionWhenSomeoneReadOnHereSince() {
@@ -578,6 +601,46 @@ class MoonSyncChoicesDatabaseTest extends MoonSyncDatabaseTest {
 
         assertThat(bookProgress().getReadStatus()).isEqualTo(ReadStatus.READING);
         assertThat(bookProgress().getDateFinished()).isNull();
+    }
+
+    @Test
+    void undoingLeavesADayThatWasSetByHandSince() {
+        grimmoryIsAt(cfi(PLACE), percent(PLACE), YESTERDAY);
+        moonIsAt(LATER, 34.3, NOW);
+        link();
+        long takenOver = pullOne().id();
+        transactionTemplate.executeWithoutResult(_ -> bookProgress().setDateFinished(LATER_ON));
+
+        controller.undo(bookId, takenOver);
+
+        assertThat(bookProgress().getDateFinished()).isCloseTo(LATER_ON, within(Duration.ofSeconds(1)));
+    }
+
+    @Test
+    void undoingDoesNotSendTheStartOfABookThatWasOnlyOpenedHere() {
+        grimmoryIsAt(cfi(START), 0, YESTERDAY);
+        synced(PLACE);
+
+        controller.undo(bookId, choices().undoable().getFirst().id());
+
+        assertThat(progress().getPositionData()).isEqualTo(cfi(START));
+        assertThat(sync()).isEmpty();
+        assertThat(placeInMoon()).isEqualTo(PLACE);
+    }
+
+    @Test
+    void whatWasDecidedAndUndoneIsNotAskedAgain() {
+        grimmoryIsAt(addAnotherFile(BookFileType.AZW3), "epubcfi(/6/8!/4/2)", 80, YESTERDAY);
+        moonIsAt(START, 0, NOW);
+        link();
+        controller.useMoon(bookId, pullOne().id());
+        controller.undo(bookId, choices().undoable().getFirst().id());
+
+        moonIsAt(START, 0.1, SOON);
+
+        assertThat(pull()).isEmpty();
+        assertThat(choices().skipped()).isEmpty();
+        assertThat(bookProgress().getEpubProgressPercent()).isEqualTo(80);
     }
 
     /** Before V100 a book had one place, and no file its own. */

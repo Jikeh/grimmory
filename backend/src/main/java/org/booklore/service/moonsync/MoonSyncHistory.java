@@ -96,6 +96,13 @@ public class MoonSyncHistory {
                 .filter(entry -> moonPlace.equals(entry.getMoonPlace())).findFirst();
     }
 
+    /** Whether nothing was taken over, undone or kept since a place of Moon+'s was left alone. */
+    @Transactional(readOnly = true)
+    public boolean wasLastLeftAlone(MoonLinkedFile link) {
+        return progressFromMoon(link, MoonSyncResult.BACKWARDS, MoonSyncResult.STALE, MoonSyncResult.APPLIED, MoonSyncResult.UNDONE, MoonSyncResult.KEPT)
+                .stream().findFirst().filter(entry -> entry.getResult() == MoonSyncResult.BACKWARDS || entry.getResult() == MoonSyncResult.STALE).isPresent();
+    }
+
     private List<MoonSyncHistoryEntity> progressFromMoon(MoonLinkedFile link, MoonSyncResult... results) {
         return repository.findProgressFromMoon(link.userId(), link.bookFileId(), link.matchedAt(), List.of(results));
     }

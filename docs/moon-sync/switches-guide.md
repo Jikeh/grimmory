@@ -123,7 +123,8 @@ asking Moon+ itself is *not built yet*.
   taken over once you are past that first 1%.
 - **What was left alone is said on the book's page**, at the top, until it is settled, for 90 days: *Moon+'s position wasn't taken
   over*. **Use Moon+'s position** takes it over after all, **Keep Grimmory's** keeps Grimmory's and sends it to Moon+ (with *exact
-  position in Moon+* on). Reading on in either settles it, too. The same is shown for an old position that was ignored,
+  position in Moon+* on): that of the linked file, when the page shows the place of another file of the book, and nothing when
+  the linked one wasn't read here. Reading on in either settles it, too. The same is shown for an old position that was ignored,
   see below. In a dry run only the line next to **Sync now** says it.
 - **A sync from Moon+ can be undone**, the last one of each file, for 90 days: **Undo: back to …** on the book's page brings
   Grimmory back to where it was before, also in KOReader and Hardcover, and after you read on here. If another file of the

@@ -433,7 +433,7 @@ class MoonProgressService {
             changeState(known -> {
                 seen(known);
                 // It can be back from an old place that was left alone, to one that was left alone before that.
-                boolean leftAlone = isLastPlace(position) && !known.isInStep() && !known.isOverwriteMoon();
+                boolean leftAlone = isLastPlace(position) && !known.isInStep() && !known.isOverwriteMoon() && history.wasLastLeftAlone(link);
                 known.setSkippedPlace(leftAlone ? placeOf(position) : null);
             });
         }
@@ -500,7 +500,7 @@ class MoonProgressService {
             GrimmoryPlace then = inOtherFile ? new GrimmoryPlace(null, skipped.getBookPercent(), null) : GrimmoryPlace.before(skipped);
             Float percentThere = inOtherFile ? percentInOtherFile(Instant.now()) : null;
             GrimmoryPlace now = percentThere == null ? grimmory : new GrimmoryPlace(null, percentThere, null);
-            if ( Objects.equals(now.cfi(), then.cfi()) && Objects.equals(now.percent(), then.percent())) {
+            if (Objects.equals(now.cfi(), then.cfi()) && Objects.equals(now.percent(), then.percent())) {
                 return;
             }
             loadConverter();
@@ -536,8 +536,8 @@ class MoonProgressService {
                     known.setGrimmoryPercent(restored.percent());
                     known.setInStep(false);
                     known.setSkippedPlace(null);
-                    // Someone who hadn't read here before has nothing to send.
-                    known.setOverwriteMoon(before.exists());
+                    // Someone who hadn't read here before has nothing to send, also when the book was opened.
+                    known.setOverwriteMoon(!isAtStart(restored));
                 });
                 return history.add(link.bookFileId(), entry(MoonSyncResult.UNDONE).grimmoryPosition(now.cfi()).grimmoryPercent(now.percent())
                         .bookPercent(shownNow).incomingPosition(restored.cfi())
@@ -637,14 +637,15 @@ class MoonProgressService {
                 boolean givesCfi = exact && moon.place() != null && grimmory.cfi() == null;
                 return givesCfi || finishes(moon, grimmory) ? MoonSyncResult.APPLIED : MoonSyncResult.ALREADY_THERE;
             }
+            // Before the check for an old place: Moon+ was at the start of any book once, and an old place can be written over.
+            if (moon.percent() <= START_OF_BOOK && isFurther(grimmory, moon) && !isGrimmoryNewer(moon, grimmory)) {
+                return MoonSyncResult.BACKWARDS;
+            }
             if (state != null && !isLastPlace(moon.position()) && !finishesFromNearby(moon, grimmory)
                     && wasThereBefore(moon.position())) {
                 return MoonSyncResult.STALE;
             }
-            if (isGrimmoryNewer(moon, grimmory)) {
-                return MoonSyncResult.GRIMMORY_NEWER;
-            }
-            return moon.percent() <= START_OF_BOOK && isFurther(grimmory, moon) ? MoonSyncResult.BACKWARDS : MoonSyncResult.APPLIED;
+            return isGrimmoryNewer(moon, grimmory) ? MoonSyncResult.GRIMMORY_NEWER : MoonSyncResult.APPLIED;
         }
 
         /** Nobody read the place that a reader opened too early saves: what counts is the one it was saved over. */

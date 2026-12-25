@@ -136,7 +136,7 @@ export interface MoonSyncHistoryEntry {
   readonly moonFileName: string;
   /** Moon+'s position as it counts it: chapter@split#offset. */
   readonly moonPlace: string | null;
-  /** Where Grimmory was before, or what was to be sent; null when it had no progress. */
+  /** Where Grimmory was before, as the book's page showed it, also when that was another of its files; or what was to be sent; null when it had no progress. */
   readonly grimmoryPercent: number | null;
   /** Where Moon+'s position is in Grimmory, whether it was applied or not; of one sent to Moon+ the percentage it says, of one undone where Grimmory went back to. */
   readonly incomingPercent: number | null;

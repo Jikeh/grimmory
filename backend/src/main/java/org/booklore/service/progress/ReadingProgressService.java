@@ -2,6 +2,7 @@ package org.booklore.service.progress;
 
 import org.booklore.config.security.service.AuthenticationService;
 import org.booklore.exception.ApiError;
+import org.booklore.mapper.BookFileProgressMapper;
 import org.booklore.model.dto.*;
 import org.booklore.model.dto.progress.AudiobookProgress;
 import org.booklore.model.dto.progress.CbxProgress;
@@ -55,6 +56,7 @@ public class ReadingProgressService {
     private final KoreaderService koreaderService;
     private final HardcoverSyncService hardcoverSyncService;
     private final ApplicationEventPublisher eventPublisher;
+    private final BookFileProgressMapper fileProgressMapper;
 
     // ==================== Methods from UserProgressService ====================
 
@@ -282,6 +284,8 @@ public class ReadingProgressService {
                 .orElseThrow(() -> ApiError.GENERIC_NOT_FOUND.createException("Book file not found")).getBookType();
         Optional<UserBookFileProgressEntity> current = userBookFileProgressRepository.findByUserIdAndBookFileId(userId, bookFileId);
         Instant lastReadTime = current.map(UserBookFileProgressEntity::getLastReadTime).orElseGet(Instant::now);
+        boolean wasRead = userBookProgressRepository.findByUserIdAndBookId(userId, bookId)
+                .filter(progress -> progress.getReadStatus() == ReadStatus.READ).isPresent();
         if (before == null) {
             current.ifPresent(userBookFileProgressRepository::delete);
         } else {
@@ -292,7 +296,7 @@ public class ReadingProgressService {
                 .filter(file -> file.getProgressPercent() != null && file.getLastReadTime() != null)
                 .sorted(Comparator.comparing(UserBookFileProgressEntity::getLastReadTime).reversed()).toList();
         BookFileProgress shared = newestFirst.stream().filter(file -> sharesBookProgress(file.getBookFile().getBookType(), type)).findFirst()
-                .map(ReadingProgressService::toFileProgress).orElseGet(() -> new BookFileProgress(bookFileId, null, null, null, null, null));
+                .map(fileProgressMapper::toDto).orElseGet(() -> new BookFileProgress(bookFileId, null, null, null, null, null));
         userBookProgressRepository.findByUserIdAndBookId(userId, bookId)
                 .ifPresent(progress -> updateProgressFromFileProgress(progress, type, shared));
 
@@ -303,14 +307,14 @@ public class ReadingProgressService {
         last.ifPresentOrElse(file -> {
             ReadProgressRequest request = new ReadProgressRequest();
             request.setBookId(bookId);
-            request.setFileProgress(toFileProgress(file));
+            request.setFileProgress(fileProgressMapper.toDto(file));
             updateReadProgress(userId, request, file.getLastReadTime());
         }, () -> forgetReading(userId, bookId));
         boolean otherReadSince = taken.readAt() == null
                 || last.filter(file -> !file.getBookFile().getId().equals(bookFileId) && file.getLastReadTime().isAfter(taken.readAt())).isPresent();
         if (!otherReadSince) {
             userBookProgressRepository.findByUserIdAndBookId(userId, bookId)
-                    .ifPresent(progress -> restoreStatus(progress, taken, last.map(UserBookFileProgressEntity::getProgressPercent).orElse(0f)));
+                    .ifPresent(progress -> restoreStatus(progress, taken, wasRead, last.map(UserBookFileProgressEntity::getProgressPercent).orElse(0f)));
         }
     }
 
@@ -327,23 +331,18 @@ public class ReadingProgressService {
         hardcoverSyncService.syncProgressToHardcover(bookId, 0f, userId);
     }
 
-    private static void restoreStatus(UserBookProgressEntity progress, TakenOver taken, float percent) {
+    private static void restoreStatus(UserBookProgressEntity progress, TakenOver taken, boolean wasRead, float percent) {
         boolean setByHandSince = progress.getReadStatusModifiedTime() != null && progress.getReadStatusModifiedTime().isAfter(taken.at());
-        // Nothing but reading sets the day without the status' time, and only when there is none. The database keeps seconds.
+        // Finishing the book sets the day, if there is none, and makes it read; by hand it can be set alone. The database keeps seconds.
         Instant finished = progress.getDateFinished();
         boolean finishedByIt = finished != null && Duration.between(finished, taken.readAt()).abs().compareTo(Duration.ofSeconds(1)) <= 0;
-        boolean finishedSince = finished != null && !setByHandSince && !finished.isBefore(taken.at().minusSeconds(1));
+        boolean finishedSince = finished != null && !setByHandSince && wasRead && !finished.isBefore(taken.at().minusSeconds(1));
         if (percent < COMPLETED_THRESHOLD && (finishedByIt || finishedSince)) {
             progress.setDateFinished(null);
         }
         if (!setByHandSince) {
             progress.setReadStatus(taken.statusBefore());
         }
-    }
-
-    private static BookFileProgress toFileProgress(UserBookFileProgressEntity progress) {
-        return new BookFileProgress(progress.getBookFile().getId(), progress.getPositionData(), progress.getPositionHref(),
-                progress.getProgressPercent(), progress.getTtsPositionCfi(), progress.getContentSourceProgressPercent());
     }
 
     /**
