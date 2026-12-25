@@ -79,7 +79,7 @@ test.describe('opening a book while Moon+ is further', () => {
     expect(requests.answers).toEqual(['stay']);
   });
 
-  test('goes to a place nearby that was taken over, unless someone turned a page', async ({page}) => {
+  test('goes to a place nearby that was taken over, also after a new layout', async ({page}) => {
     const scenario = createMoonJumpScenario();
     let answer = () => {};
     scenario.sync.waitSeconds = 0;

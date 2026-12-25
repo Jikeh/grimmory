@@ -121,7 +121,8 @@ it was saved.
   last, the reader opens at that one's place, and that is only sent once you read on from there or press **Sync now**. After
   a Kobo or KOReader Grimmory only has a percentage, and nothing is sent before the reader has found the page. A book you
   never read here, or that is at its start, has nothing to send either. In all these cases your place is sent at once if you
-  turned a page before the question came; the question says so.
+  turned a page before the question came, and the question says so. Only the start of the book, or a page that Moon+ has no
+  place for, such as one with just a picture, isn't sent even then.
 - **Escape** decides nothing: the book opens where Grimmory is, and the next time the reader asks again. Until then a sync
   can decide it by [the rules](#the-rules): opening the book's page takes over Moon+'s position if that is the newer one, and
   reading on here makes Grimmory's the newer one. Having opened the book here can be enough for that: on its first sync, when
@@ -147,17 +148,17 @@ says why.
 The reader waits as long as is set under *Wait before opening a book*. If the answer takes longer, the book opens where
 Grimmory is, and the question comes then. For a place less than 1% away the newer side wins then, too, and the reader goes
 there if it comes within about 10 seconds after the book is open and you haven't turned a page. Otherwise your page doesn't
-move, and the next one you turn to is the newer place, also for Moon+. If Google Drive can't be reached, the book opens
-without a question. When Grimmory's own server is slow to say whether to look at all, the reader waits up to 3 seconds for
-that, whatever is set.
+move, and the page you turned to, or else the next one, is the newer place, also for Moon+. If Google Drive can't be reached,
+the book opens without a question. When Grimmory's own server is slow to say whether to look at all, the reader waits up to 3
+seconds for that, whatever is set.
 
 Until the answer is there, pages you turn aren't saved yet, for about 10 seconds at most: a saved page counts as read just
 now. If you close the browser tab in that time, they are lost; closing the book saves them. If Google Drive takes longer than
 that, or you close the book before, what you read here can win over Moon+'s position without a question, when the book's page
 is syncing at the same time. The page that was only opened is never saved over a position of Moon+'s that was taken over. It
-is saved when there is nothing new, and after **Stay** or **Escape**. In a book of which Grimmory had no exact place, never
-read here or read on a Kobo, a page you turn to in that time counts as the one that was opened: it is sent once you turn
-another one or press **Sync now**.
+is saved when there is nothing new or Moon+ couldn't be reached, and after **Stay** or **Escape**. In a book of which
+Grimmory had no exact place, never read here or read on a Kobo, a page you turn to in that time counts as the one that was
+opened: it is sent once you turn another one or press **Sync now**.
 
 In a dry run the question is there too, but the answer is only written down in the history, and the book opens where Grimmory
 is. Because nothing is remembered in a dry run, it asks every time.
