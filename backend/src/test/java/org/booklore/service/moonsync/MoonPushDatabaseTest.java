@@ -785,6 +785,30 @@ class MoonPushDatabaseTest extends MoonSyncDatabaseTest {
         assertThat(placeSent()).as("a page turned").isEqualTo(PLACE);
     }
 
+    /** The reader only saves which file it shows. */
+    @Test
+    void onlyOpeningABookWithAFixedLayoutSendsNothing() {
+        synced(PLACE);
+        moonIsAt("16@0#0", 40, NOW.plusMillis(1));
+        readPage(userId, "epubcfi(/6/32)", 33);
+        runPlanned(MoonReadingListener.AFTER_LAST_PAGE);
+        assertThat(placeSent()).isEqualTo("16@0#0");
+
+        readPage(userId, "epubcfi(/6/36)", 45);
+        runPlanned(MoonReadingListener.AFTER_LAST_PAGE);
+        assertThat(placeSent()).as("a page turned").startsWith("17@0#");
+    }
+
+    @Test
+    void aFirstPageKnownOnlyAsAPercentageDoesNotWinOnTheFirstSync() {
+        moonIsAt(PLACE, 33.8, YESTERDAY);
+        grimmoryIsAt(null, 0.2f, NOW);
+        link();
+
+        assertThat(syncOne()).extracting(MoonSyncHistoryEntry::direction, MoonSyncHistoryEntry::result)
+                .containsExactly(MoonSyncDirection.TO_GRIMMORY, MoonSyncResult.APPLIED);
+    }
+
     /** Kobo's place is a whole percentage. */
     @Test
     void onlyOpeningABookThatWasReadOnAKoboSendsNothing() {
@@ -799,24 +823,26 @@ class MoonPushDatabaseTest extends MoonSyncDatabaseTest {
     }
 
     /** Grimmory's KOReader sync often finds another paragraph than KOReader was at. */
-    @Test
-    void whatIsReadInKoreaderIsNotSent() {
+    @ParameterizedTest
+    @ValueSource(strings = {"p[174]/text().35", "p[174]", "p[174].0"})
+    void whatIsReadInKoreaderIsNotSent(String paragraph) {
         synced(PLACE);
         clearInvocations(taskScheduler);
-        inKoreader("/body/DocFragment[16]/body/div/p[174]/text().35", 0.4f);
+        inKoreader("/body/DocFragment[16]/body/div/" + paragraph, 0.4f);
         verify(taskScheduler, never()).schedule(any(Runnable.class), any(Instant.class));
-        assertThat(progress().getPositionData()).as("an offset into an element").matches("epubcfi\\(/6/32!.*/\\d*[02468]:35\\)");
+        assertThat(progress().getPositionData()).as("an element").matches("epubcfi\\(/6/32!.*/\\d*[02468](:35)?\\)");
 
         assertThat(syncOne()).extracting(MoonSyncHistoryEntry::direction, MoonSyncHistoryEntry::result)
                 .containsExactly(MoonSyncDirection.TO_MOON, MoonSyncResult.UNRESOLVABLE);
         assertThat(placeSent()).isEqualTo(PLACE);
     }
 
-    /** Which can't open the place there, and shows the start of the chapter. */
-    @Test
-    void onlyOpeningTheReaderAfterKoreaderSendsNothing() {
+    /** It can't open most of these places, and shows the start of the chapter. */
+    @ParameterizedTest
+    @ValueSource(strings = {"p[174]/text().35", "p[174]", "p[174].0"})
+    void onlyOpeningTheReaderAfterKoreaderSendsNothing(String paragraph) {
         synced(PLACE);
-        inKoreader("/body/DocFragment[16]/body/div/p[174]/text().35", 0.4f);
+        inKoreader("/body/DocFragment[16]/body/div/" + paragraph, 0.4f);
         readPage(userId, page(CHAPTER_START, "15@0#2000"), percent("15@0#2000"));
         runPlanned(MoonReadingListener.AFTER_LAST_PAGE);
         assertThat(placeSent()).isEqualTo(PLACE);

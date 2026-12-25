@@ -439,30 +439,23 @@ class MoonCfiConverterTest {
         MoonCfiConverter converter = smallAndLargeFile();
         assertThat(converter.isAtStart("epubcfi(/6/2)")).isTrue();
         assertThat(converter.isAtStart("epubcfi(/6/4)")).isFalse();
+        assertThat(converter.covers("epubcfi(/6/4)", "epubcfi(/6/4!/4/2/1:50)")).isTrue();
+        assertThat(converter.covers("epubcfi(/6/4)", "epubcfi(/6/2!/4/2/1:50)")).isFalse();
         assertThat(converter.startInMoon("epubcfi(/6/4)", MoonCfiConverter.NO_CHAPTER)).hasValue(converter.toMoon("epubcfi(/6/4!/4/2/1:0)").orElseThrow().start());
-    }
-
-    @Test
-    void whereTheReaderGoesForACfiThatLeadsNowhereIsTheStartOfItsFile() {
-        MoonCfiConverter converter = smallAndLargeFile();
-        String lost = "epubcfi(/6/4!/4/98/1:7)";
-        assertThat(converter.isWhereReaderGoesFor(lost, "epubcfi(/6/4!/4/2,/1:0,/1:90)")).isTrue();
-        assertThat(converter.isWhereReaderGoesFor(lost, "epubcfi(/6/4!/4/2,/1:150,/1:190)")).as("read on").isFalse();
-        assertThat(converter.isWhereReaderGoesFor(lost, "epubcfi(/6/2!/4/2,/1:0,/1:90)")).as("another file").isFalse();
-        assertThat(converter.isWhereReaderGoesFor("epubcfi(/6/4!/4/2/1:150)", "epubcfi(/6/4!/4/2/1:0)")).as("not lost").isFalse();
-        assertThat(converter.isWhereReaderGoesFor("epubcfi(/6/98!/4)", "epubcfi(/6/4!/4/2/1:0)")).as("no such file").isFalse();
     }
 
     /** As the reader saves them (foliate in Chromium). */
     @Test
     void aPageWithOnlyAPictureIsThePicture() {
         Map<String, String> files = new LinkedHashMap<>();
-        files.put("cover.xhtml", page("<img src=\"a.png\"/>"));
+        files.put("cover.xhtml", page("<img src=\"a.png\"/>\n"));
         files.put("one.xhtml", page("<p>Before.</p><div><img src=\"a.png\"/></div><p>After.</p>"));
         MoonCfiConverter converter = book(files);
         assertThat(converter.isAtStart("epubcfi(/6/2!/4/2)")).isTrue();
         assertThat(converter.isAtStart("epubcfi(/6/2!/4)")).as("larger than the window").isTrue();
         assertThat(converter.isAtStart("epubcfi(/6/4!/4)")).isFalse();
+        assertThat(converter.covers("epubcfi(/6/2!/4)", "epubcfi(/6/2!/4/3:1)")).as("the blank after the picture").isTrue();
+        assertThat(converter.covers("epubcfi(/6/2!/4/2)", "epubcfi(/6/4!/4/2/1:0)")).isFalse();
         assertThat(converter.startInMoon("epubcfi(/6/4!/4/4)", MoonCfiConverter.NO_CHAPTER)).map(MoonPoint::offset)
                 .as("the text after it").hasValue("Before.\n?\n".length());
     }
@@ -473,7 +466,9 @@ class MoonCfiConverterTest {
         assertThat(converter.startInMoon("epubcfi(/6/4!/4)", MoonCfiConverter.NO_CHAPTER)).isEmpty();
         assertThat(converter.fraction("epubcfi(/6/4!/4)")).isEmpty();
         assertThat(converter.covers("epubcfi(/6/4!/4/2,/1:0,/1:90)", "epubcfi(/6/4!/4)")).isFalse();
-        assertThat(converter.isWhereReaderGoesFor("epubcfi(/6/4!/4)", "epubcfi(/6/4!/4/2,/1:0,/1:90)")).isTrue();
+        assertThat(converter.leadsToAPlace("epubcfi(/6/4!/4)")).isFalse();
+        assertThat(converter.leadsToAPlace("epubcfi(/6/4!/4/2)")).as("a paragraph from KOReader sync").isFalse();
+        assertThat(converter.leadsToAPlace("epubcfi(/6/4!/4,/2,/2/1:90)")).as("a page that starts with it").isTrue();
         assertThat(converter.isAtStart("epubcfi(/6/2!/4)")).as("the first file").isTrue();
     }
 

@@ -89,13 +89,19 @@ public record EpubCfi(List<Step> spine, List<Step> start, List<Step> end, boolea
     }
 
     /**
-     * Whether a CFI is one that Grimmory's KOReader sync made: it has an offset into an element ({@code /4/20:35}), which
+     * Whether a CFI is surely one that Grimmory's KOReader sync made: it has an offset into an element ({@code /4/20:35}), which
      * Grimmory's reader never writes. Such a CFI is no place to go by. The element is often another than KOReader was at,
-     * thousands of characters off, and Grimmory's reader can't open most of them.
+     * thousands of characters off, and Grimmory's reader can't open most of them. KOReader sync makes some without an offset,
+     * too, that only name a paragraph: see {@link MoonCfiConverter#leadsToAPlace}.
      */
     public static boolean isFromKoreader(@Nullable String cfi) {
         return parse(cfi).filter(place -> !place.range()).map(place -> place.start().getLast())
                 .filter(step -> step.element() && step.offset() != null).isPresent();
+    }
+
+    /** Whether it only names the file, and nothing in it. */
+    boolean isWholeFile() {
+        return !range && start.equals(List.of(FILE_START));
     }
 
     private static List<List<Step>> newPart() {

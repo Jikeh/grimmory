@@ -185,7 +185,7 @@ public final class MoonCfiConverter {
             return OptionalDouble.empty();
         }
         int spineIndex = place.get().spineIndex();
-        int length = content.section(spineIndex).orElseThrow().text().length();
+        int length = textOf(spineIndex).length();
         double inFile = length == 0 ? 0 : (double) place.get().offset() / length;
         double before = IntStream.range(0, spineIndex).mapToLong(book::size).sum();
         return OptionalDouble.of((before + inFile * book.size(spineIndex)) / total);
@@ -197,17 +197,13 @@ public final class MoonCfiConverter {
      * in that file, as for a cover that is an SVG file or larger than the window.
      */
     public boolean isAtStart(@Nullable String cfi) {
-        return startPlace(cfi).map(place -> isAtStartOf(0, place)).orElseGet(() -> namedFile(cfi).equals(OptionalInt.of(0)));
+        return startPlace(cfi).map(place -> place.spineIndex() == 0 && textOf(0).visibleBefore(place.offset()) <= HIDDEN_AT_START)
+                .orElseGet(() -> namedFile(cfi).equals(OptionalInt.of(0)));
     }
 
-    /**
-     * Whether a CFI starts where Grimmory's reader goes for {@code lost}, one that leads nowhere, as it can when it was saved in
-     * another file of the book: at the start of the spine file it names.
-     */
-    public boolean isWhereReaderGoesFor(String lost, @Nullable String cfi) {
-        OptionalInt named = namedFile(lost);
-        return named.isPresent() && startPlace(lost).isEmpty()
-                && startPlace(cfi).filter(place -> isAtStartOf(named.getAsInt(), place)).isPresent();
+    /** Whether the place where a CFI starts is known. Otherwise all there is to go by is the percentage that comes with it. */
+    public boolean leadsToAPlace(String cfi) {
+        return startPlace(cfi).isPresent();
     }
 
     private OptionalInt namedFile(@Nullable String cfi) {
@@ -220,16 +216,16 @@ public final class MoonCfiConverter {
 
     /**
      * Grimmory's reader names a single element for a page that only shows a picture. When that is larger than the window, it
-     * names the whole body ({@code /4}), wherever in the file the picture is: with text in there, this is no place.
+     * names the whole body ({@code /4}), wherever in the file the picture is: with text in there, this is no place. Neither is a
+     * paragraph from KOReader sync, which can be another one than KOReader was at ({@link EpubCfi#isFromKoreader}).
      */
     private Optional<SpinePosition> start(EpubCfi cfi) {
         return place(cfi.spine(), cfi.start()).filter(place -> cfi.range()
-                || !new ChapterCfi(content.section(place.spineIndex()).orElseThrow().text()).isElementWithText(cfi.start()));
+                || !new ChapterCfi(textOf(place.spineIndex())).isElementWithText(cfi.start()));
     }
 
-    private boolean isAtStartOf(int spineIndex, SpinePosition place) {
-        return place.spineIndex() == spineIndex
-                && content.section(spineIndex).orElseThrow().text().visibleBefore(place.offset()) <= HIDDEN_AT_START;
+    private ChapterText textOf(int spineIndex) {
+        return content.section(spineIndex).orElseThrow().text();
     }
 
     /**
@@ -239,9 +235,16 @@ public final class MoonCfiConverter {
      * <p>The end of a page is the character after it. Mostly that is the first one of the next page, and isn't shown. But a
      * place at a blank where the line and the page break is one that the reader opens at the page before (tried in Chromium).
      *
+     * <p>A page of a book with a fixed layout is a whole file, and so is one in a file that only has pictures, as far as can be
+     * told.
+     *
      * @param page the CFI of the text on the page, as the reader saves it
      */
     public boolean covers(@Nullable String page, @Nullable String cfi) {
+        OptionalInt file = namedFile(page);
+        if (file.isPresent() && file.equals(namedFile(cfi)) && isOnePage(page, file.getAsInt())) {
+            return true;
+        }
         return ifReadable(() -> EpubCfi.parse(page).flatMap(shown -> EpubCfi.parse(cfi).flatMap(there ->
                 start(shown).flatMap(from -> place(shown.spine(), shown.end()).flatMap(to ->
                         start(there).map(at -> at.spineIndex() == from.spineIndex() && at.offset() >= from.offset()
@@ -249,8 +252,13 @@ public final class MoonCfiConverter {
                                 && (from.offset() == to.offset() || isShownAtEnd(at, there.range()))))))))).orElse(false);
     }
 
+    private boolean isOnePage(@Nullable String page, int file) {
+        return EpubCfi.parse(page).filter(EpubCfi::isWholeFile).isPresent()
+                || ifReadable(() -> content.sectionWithPlaces(file)).filter(section -> section.text().visibleBefore(section.text().length()) == 0).isPresent();
+    }
+
     private boolean isShownAtEnd(SpinePosition end, boolean ofPage) {
-        ChapterText text = content.section(end.spineIndex()).orElseThrow().text();
+        ChapterText text = textOf(end.spineIndex());
         return !ofPage && text.isBlankAt(end.offset()) || text.visibleBefore(text.length()) == text.visibleBefore(end.offset());
     }
 

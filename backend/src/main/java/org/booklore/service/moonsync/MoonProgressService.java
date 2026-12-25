@@ -479,7 +479,7 @@ class MoonProgressService {
             if (!grimmory.exists()) {
                 return false;
             }
-            if (grimmory.cfi() != null && moon.place() != null) {
+            if (moon.place() != null && definite(grimmory).cfi() != null) {
                 return isOnPage(grimmory.cfi(), moon.place().cfi());
             }
             // Before the first sync it can be readsync's: the percentage Moon+ gives itself, which lags behind its place.
@@ -495,10 +495,15 @@ class MoonProgressService {
             return isElsewhere(grimmory, GrimmoryPlace.of(state));
         }
 
-        private boolean isElsewhere(GrimmoryPlace grimmory, GrimmoryPlace before) {
-            if (!grimmory.exists() || !before.exists()) {
-                return grimmory.exists() != before.exists();
+        private boolean isElsewhere(GrimmoryPlace now, GrimmoryPlace then) {
+            if (!now.exists() || !then.exists()) {
+                return now.exists() != then.exists();
             }
+            if (now.cfi() != null && now.cfi().equals(then.cfi())) {
+                return false;
+            }
+            GrimmoryPlace grimmory = definite(now);
+            GrimmoryPlace before = definite(then);
             if (grimmory.cfi() != null && before.cfi() != null) {
                 return !isOnPage(grimmory.cfi(), before.cfi());
             }
@@ -512,9 +517,15 @@ class MoonProgressService {
             return !isSamePercent(grimmory.percent(), before.percent());
         }
 
+        /** Without its CFI where that leads nowhere in this book, or to no certain place. */
+        private GrimmoryPlace definite(GrimmoryPlace place) {
+            return place.cfi() == null || converter == null || converter.leadsToAPlace(place.cfi()) ? place
+                    : new GrimmoryPlace(null, place.percent(), place.readAt());
+        }
+
         /** {@link #hasChanged} can't tell opening the book at a percentage from reading on by about a page. */
         private boolean mayHaveReadOn(GrimmoryPlace grimmory) {
-            return grimmory.cfi() != null && GrimmoryPlace.of(state).cfi() == null;
+            return definite(grimmory).cfi() != null && definite(GrimmoryPlace.of(state)).cfi() == null;
         }
 
         /** By their places if both have one: percentages are counted differently, and Moon+'s can lag behind. */
@@ -687,18 +698,12 @@ class MoonProgressService {
                 return false;
             }
             loadConverter();
-            if (!before.exists()) {
-                return !isAtStart(grimmory);
+            if (definite(before).cfi() == null && opened.cfi() != null) {
+                // Wherever the reader went for that: to a page near the percentage, or the start of the book or a chapter.
+                rememberOpened(opened);
+                return isElsewhere(grimmory, opened);
             }
-            if (before.cfi() != null && converter != null && converter.isWhereReaderGoesFor(before.cfi(), grimmory.cfi())) {
-                return false;
-            }
-            if (before.cfi() != null || opened.cfi() == null) {
-                return isElsewhere(grimmory, before);
-            }
-            // Wherever the reader went for the percentage: after KOReader that can be the start of the chapter.
-            rememberOpened(opened);
-            return isElsewhere(grimmory, opened);
+            return before.exists() ? isElsewhere(grimmory, before) : !isAtStart(grimmory);
         }
 
         /**
@@ -706,7 +711,7 @@ class MoonProgressService {
          * that place, and leaving that page is reading on, which can't be told from the percentage.
          */
         private void rememberOpened(GrimmoryPlace opened) {
-            if (state != null && state.getGrimmoryPercent() != null && GrimmoryPlace.of(state).cfi() == null && !hasChanged(opened)) {
+            if (state != null && state.getGrimmoryPercent() != null && definite(GrimmoryPlace.of(state)).cfi() == null && !hasChanged(opened)) {
                 changeState(known -> {
                     known.setGrimmoryPosition(opened.cfi());
                     known.setGrimmoryPercent(opened.percent());
@@ -715,7 +720,8 @@ class MoonProgressService {
         }
 
         private boolean isAtStart(GrimmoryPlace grimmory) {
-            return converter != null && converter.isAtStart(grimmory.cfi());
+            return grimmory.cfi() == null ? grimmory.exists() && grimmory.percent() < PAGE_TOLERANCE
+                    : converter != null && converter.isAtStart(grimmory.cfi());
         }
 
         /**
@@ -729,7 +735,7 @@ class MoonProgressService {
             }
             List<GrimmoryPlace> before = history.takenOverSinceLastSent(link.userId(), link.bookFileId(), link.matchedAt()).stream()
                     .map(GrimmoryPlace::before).toList();
-            return IntStream.range(0, before.size()).filter(i -> i == 0 || before.get(i).cfi() != null)
+            return IntStream.range(0, before.size()).filter(i -> i == 0 || definite(before.get(i)).cfi() != null)
                     .anyMatch(i -> isBackAt(before.get(i), grimmory));
         }
 
