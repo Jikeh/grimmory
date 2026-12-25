@@ -7,7 +7,9 @@ import {httpGet, QUERY_DEFAULTS, toAbortablePromise} from '../../../core/data/qu
 import {AuthService} from '../../../shared/service/auth.service';
 import {UserService} from '../../settings/user-management/user.service';
 import {moonSyncQueryKeys} from './moon-sync-query-keys';
-import type {MoonBookLink, MoonLinkOverview, MoonSyncChoices, MoonSyncHistoryPage, MoonSyncSettingsResponse} from './moon-sync.models';
+import type {
+  MoonBookLink, MoonLinkOverview, MoonReaderFile, MoonReaderSync, MoonSyncChoices, MoonSyncHistoryPage, MoonSyncSettingsResponse,
+} from './moon-sync.models';
 
 @Service()
 export class MoonSyncQueryService {
@@ -56,6 +58,16 @@ export class MoonSyncQueryService {
       queryKey: moonSyncQueryKeys.bookLinks(bookId),
       queryFn: ({signal}) => httpGet<readonly MoonBookLink[]>(this.http, `${this.url}/books/${bookId}/links`, signal),
       ...QUERY_DEFAULTS,
+    });
+  }
+
+  /** Whether the reader is to ask Moon+ for its position. A book waits for this to open, so it is asked once and each time. */
+  reader({bookId, bookFileId}: MoonReaderFile) {
+    return queryOptions({
+      queryKey: moonSyncQueryKeys.reader(bookId, bookFileId),
+      queryFn: ({signal}) => httpGet<MoonReaderSync>(this.http, `${this.url}/books/${bookId}/files/${bookFileId}/reader`, signal),
+      staleTime: 0,
+      retry: false,
     });
   }
 

@@ -4,6 +4,9 @@ export const moonSyncCommandKeys = {
   testConnection: () => [...moonSyncCommandKeys.all(), 'test-connection'] as const,
   syncBook: () => [...moonSyncCommandKeys.all(), 'sync-book'] as const,
   decide: () => [...moonSyncCommandKeys.all(), 'decide'] as const,
+  openReader: () => [...moonSyncCommandKeys.all(), 'open-reader'] as const,
+  jump: () => [...moonSyncCommandKeys.all(), 'jump'] as const,
+  stay: () => [...moonSyncCommandKeys.all(), 'stay'] as const,
 };
 
 export const moonSyncCommandScopes = {

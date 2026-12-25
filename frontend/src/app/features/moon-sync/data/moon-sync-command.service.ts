@@ -1,5 +1,6 @@
 import {HttpClient} from '@angular/common/http';
 import {inject, Service} from '@angular/core';
+import {TranslocoService} from '@jsverse/transloco';
 import {mutationOptions, type QueryClient} from '@tanstack/angular-query';
 import {lastValueFrom} from 'rxjs';
 
@@ -8,12 +9,14 @@ import {reconcileBookCacheChangeSet} from '../../book/service/legacy-book-cache'
 import {moonSyncCommandKeys, moonSyncCommandScopes} from './moon-sync-command-keys';
 import {moonSyncQueryKeys} from './moon-sync-query-keys';
 import type {
-  MoonBookSync, MoonConnection, MoonConnectionTestResult, MoonSyncDecision, MoonSyncHistoryEntry, MoonSyncSettings, MoonSyncSettingsResponse,
+  MoonBookSync, MoonConnection, MoonConnectionTestResult, MoonJump, MoonReaderFile, MoonReaderOpening, MoonReaderPlace, MoonSyncDecision,
+  MoonSyncHistoryEntry, MoonSyncSettings, MoonSyncSettingsResponse,
 } from './moon-sync.models';
 
 @Service()
 export class MoonSyncCommandService {
   private readonly http = inject(HttpClient);
+  private readonly t = inject(TranslocoService);
   private readonly url = `${API_CONFIG.BASE_URL}/api/v1/moon-sync`;
 
   /**
@@ -78,11 +81,63 @@ export class MoonSyncCommandService {
     });
   }
 
+  /**
+   * Looks for Moon+'s position before the reader opens a file. The answer is null when it can open its own place. When it
+   * fails, too, so nobody is told.
+   */
+  openReader() {
+    return mutationOptions({
+      mutationKey: moonSyncCommandKeys.openReader(),
+      mutationFn: ({opening, ...file}: MoonReaderFile & {readonly opening: MoonReaderOpening}) =>
+        lastValueFrom(this.http.post<MoonReaderPlace | null>(`${this.readerUrl(file)}/open`, opening)),
+      // The reader waits for the answer, but not for this.
+      onSuccess: (place, {bookId}, _onMutateResult, {client}) => {
+        void client.invalidateQueries({queryKey: moonSyncQueryKeys.histories()});
+        if (place && !place.ask) {
+          void this.refetchBook(client, bookId);
+        }
+      },
+      meta: {errorToast: false},
+    });
+  }
+
+  /** Takes over the position of Moon+'s that the reader asked about, or the one it has by now. */
+  jump() {
+    return mutationOptions({
+      mutationKey: moonSyncCommandKeys.jump(),
+      mutationFn: ({moonPlace, ...file}: MoonReaderFile & {readonly moonPlace: string}) =>
+        lastValueFrom(this.http.post<MoonJump>(`${this.readerUrl(file)}/jump`, null, {params: {moonPlace}})),
+      onSuccess: ({entries}, {bookId}, _onMutateResult, {client}) => void this.refresh(client, bookId, entries),
+    });
+  }
+
+  /** Keeps Grimmory's position instead of the one of Moon+'s that the reader asked about. Fails, too, when Moon+ couldn't be told. */
+  stay() {
+    return mutationOptions({
+      mutationKey: moonSyncCommandKeys.stay(),
+      mutationFn: async (file: MoonReaderFile) => {
+        const entries = await lastValueFrom(this.http.post<readonly MoonSyncHistoryEntry[]>(`${this.readerUrl(file)}/stay`, null));
+        if (entries.some(({result}) => result === 'FAILED' || result === 'UNREADABLE')) {
+          throw new Error(this.t.translate('moonSync.sync.error'));
+        }
+      },
+      onSettled: (_data, _error, _file, _onMutateResult, {client}) => void client.invalidateQueries({queryKey: moonSyncQueryKeys.histories()}),
+    });
+  }
+
+  private readerUrl({bookId, bookFileId}: MoonReaderFile): string {
+    return `${this.url}/books/${bookId}/files/${bookFileId}/reader`;
+  }
+
   private async refresh(client: QueryClient, bookId: number, entries: readonly MoonSyncHistoryEntry[]): Promise<void> {
     // A sync can settle a choice without having anything to say.
     await client.invalidateQueries({queryKey: entries.length ? moonSyncQueryKeys.histories() : moonSyncQueryKeys.choices(bookId)});
     if (entries.some(entry => entry.direction === 'TO_GRIMMORY' && (entry.result === 'APPLIED' || entry.result === 'UNDONE') && !entry.dryRun)) {
-      await reconcileBookCacheChangeSet(client, {changedBookIds: [bookId]}, {legacyList: 'needs-refetch'});
+      await this.refetchBook(client, bookId);
     }
+  }
+
+  private refetchBook(client: QueryClient, bookId: number): Promise<void> {
+    return reconcileBookCacheChangeSet(client, {changedBookIds: [bookId]}, {legacyList: 'needs-refetch'});
   }
 }

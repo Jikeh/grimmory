@@ -121,7 +121,7 @@ public class MoonSyncHistory {
     /** Grimmory was there already, but only knew the percentage. */
     private static boolean onlyAddedCfi(MoonSyncHistoryEntity entry) {
         return entry.getResult() == MoonSyncResult.APPLIED && entry.getGrimmoryPosition() == null && entry.getIncomingPosition() != null
-                && entry.getGrimmoryPercent() != null && MoonProgressService.isSamePercent(entry.getGrimmoryPercent(), entry.getIncomingPercent());
+                && entry.getGrimmoryPercent() != null && PlaceComparison.isSamePercent(entry.getGrimmoryPercent(), entry.getIncomingPercent());
     }
 
     /** Every place Moon+ was sent to, as far as the history goes back. */

@@ -95,4 +95,15 @@
   @if (showShortcutsHelp()) {
     <app-ebook-shortcuts-help (closed)="showShortcutsHelp.set(false)" />
   }
+
+  @if (moonReader.offer(); as place) {
+    <app-moon-jump-prompt
+      [place]="place"
+      [grimmoryPercent]="currentPercent()"
+      [jumping]="moonReader.isJumping()"
+      (jump)="moonReader.jump()"
+      (stay)="moonReader.stay()"
+      (later)="moonReader.decideLater()"
+    />
+  }
 </div>

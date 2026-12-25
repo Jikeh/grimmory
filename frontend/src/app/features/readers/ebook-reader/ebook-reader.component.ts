@@ -1,4 +1,4 @@
-import {ChangeDetectionStrategy, Component, CUSTOM_ELEMENTS_SCHEMA, DestroyRef, effect, HostListener, inject, OnInit, signal, ViewChild} from '@angular/core';
+import {ChangeDetectionStrategy, Component, computed, CUSTOM_ELEMENTS_SCHEMA, DestroyRef, effect, HostListener, inject, OnInit, signal, ViewChild} from '@angular/core';
 import {takeUntilDestroyed} from '@angular/core/rxjs-interop';
 import {forkJoin, from, Observable, of, throwError} from 'rxjs';
 import {catchError, map, switchMap, tap} from 'rxjs/operators';
@@ -18,7 +18,10 @@ import {ReaderNoteService} from './features/notes/note.service';
 import {BookService} from '../../book/service/book.service';
 import {BookFileService} from '../../book/service/book-file.service';
 import {ActivatedRoute} from '@angular/router';
-import {AdditionalFile, Book, BookType} from '../../book/model/book.model';
+import {AdditionalFile, Book, BookType, EpubProgress} from '../../book/model/book.model';
+import type {MoonPlace} from '../../moon-sync/data/moon-sync.models';
+import {MoonJumpPromptComponent} from '../../moon-sync/reader/moon-jump-prompt.component';
+import {MoonReaderService} from '../../moon-sync/reader/moon-reader.service';
 import {ReaderHeaderComponent} from './layout/header/header.component';
 import {ReaderSidebarComponent} from './layout/sidebar/sidebar.component';
 import {ReaderLeftSidebarComponent} from './layout/panel/panel.component';
@@ -58,6 +61,7 @@ interface PendingInitialChapterRestore {
     TextSelectionPopupComponent,
     ReaderNoteDialogComponent,
     EbookShortcutsHelpComponent,
+    MoonJumpPromptComponent,
     TranslocoPipe
   ],
   schemas: [CUSTOM_ELEMENTS_SCHEMA],
@@ -74,7 +78,8 @@ interface PendingInitialChapterRestore {
     ReaderSidebarService,
     ReaderLeftSidebarService,
     ReaderHeaderService,
-    ReaderNoteService
+    ReaderNoteService,
+    MoonReaderService
   ],
   templateUrl: './ebook-reader.component.html',
   styleUrls: ['./ebook-reader.component.scss'],
@@ -104,6 +109,7 @@ export class EbookReaderComponent implements OnInit {
   public leftSidebarService = inject(ReaderLeftSidebarService);
   public viewManager = inject(ReaderViewManagerService);
   public stateService = inject(ReaderStateService);
+  protected readonly moonReader = inject(MoonReaderService);
 
   protected bookId!: number;
   protected altBookType?: string;
@@ -132,6 +138,11 @@ export class EbookReaderComponent implements OnInit {
   readonly immersiveMode = signal(false);
   private immersiveAutoHideTimer?: ReturnType<typeof setTimeout>;
   protected readonly progressData = signal<RelocateProgressData | null>(null);
+  /** Before the book is open, where it will be. */
+  protected readonly currentPercent = computed(() => {
+    const fraction = this.progressData()?.fraction;
+    return fraction === undefined ? this.book()?.epubProgress?.percentage ?? null : fraction * 100;
+  });
 
   readonly readerState = this.stateService.state;
   private readonly requestAutoFullscreen = setupReaderEdges(() => this.readerState().theme.bg ?? '');
@@ -203,6 +214,13 @@ export class EbookReaderComponent implements OnInit {
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe(() => this.showShortcutsHelp.set(true));
 
+    this.moonReader.lateJumps$
+      .pipe(
+        switchMap(place => this.goToMoon(place).pipe(catchError(() => of(undefined)))),
+        takeUntilDestroyed(this.destroyRef)
+      )
+      .subscribe();
+
     // Enable wake lock after a short delay
     setTimeout(() => this.wakeLockService.enable(), 1000);
 
@@ -230,6 +248,11 @@ export class EbookReaderComponent implements OnInit {
           bookFileId = altFile?.id;
         } else {
           bookFileId = book.primaryFile?.id;
+        }
+
+        if (bookFileId) {
+          const {cfi = null, percentage = null} = book.epubProgress ?? {};
+          this.moonReader.look({bookId: this.bookId, bookFileId}, {cfi, percentage});
         }
 
         // Parallelize font loading/view setup and state initialization
@@ -266,7 +289,9 @@ export class EbookReaderComponent implements OnInit {
           switchMap(() => {
             if (!this.hasLoadedOnce) {
               this.hasLoadedOnce = true;
-              return this.restoreSavedPosition(book);
+              return from(this.moonReader.placeToOpen()).pipe(
+                switchMap(place => place ? this.goToMoon(place) : this.restorePosition(book.epubProgress))
+              );
             }
             return of(undefined);
           })
@@ -399,10 +424,12 @@ export class EbookReaderComponent implements OnInit {
     this.sectionFractions.set(this.viewManager.getSectionFractions());
   }
 
-  private restoreSavedPosition(book: Book): Observable<void> {
-    this.pendingInitialChapterRestore = null;
+  private goToMoon({cfi, percent}: MoonPlace): Observable<void> {
+    return this.restorePosition({cfi, percentage: percent});
+  }
 
-    const progress = book.epubProgress;
+  private restorePosition(progress: EpubProgress | undefined): Observable<void> {
+    this.pendingInitialChapterRestore = null;
 
     if (progress?.cfi) {
       return this.viewManager.goTo(progress.cfi);

@@ -1,0 +1,508 @@
+package org.booklore.service.moonsync;
+
+import org.booklore.exception.APIException;
+import org.booklore.model.dto.moonsync.MoonJump;
+import org.booklore.model.dto.moonsync.MoonReaderOpening;
+import org.booklore.model.dto.moonsync.MoonReaderPlace;
+import org.booklore.model.dto.moonsync.MoonReaderSync;
+import org.booklore.model.dto.moonsync.MoonSyncHistoryEntry;
+import org.booklore.model.enums.BookFileType;
+import org.booklore.model.enums.MoonSyncDirection;
+import org.booklore.model.enums.MoonSyncResult;
+import org.booklore.service.moonsync.position.format.MoonPosition;
+import org.booklore.service.moonsync.store.MoonStoreException.Problem;
+import org.booklore.test.DatabaseTest;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+
+import java.time.temporal.ChronoUnit;
+import java.util.List;
+import java.util.Optional;
+
+import static java.nio.charset.StandardCharsets.UTF_8;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.tuple;
+import static org.assertj.core.api.Assertions.within;
+
+/** What Grimmory's reader learns of Moon+'s position when it opens a book, and what someone chooses there. */
+@DatabaseTest
+class MoonReaderDatabaseTest extends MoonSyncDatabaseTest {
+
+    @BeforeEach
+    void sendToMoon() {
+        settings.getProgress().getExactToMoon().setEpub(true);
+        saveSettings();
+    }
+
+    // ---- When it asks ----
+
+    @Test
+    void asksBeforeItTakesOverAPlaceFurtherAway() {
+        synced(PLACE);
+        moonIsAt(EVEN_LATER, 35.7, SOON);
+
+        assertThat(open()).hasValueSatisfying(place -> {
+            assertThat(place.ask()).isTrue();
+            assertThat(place.moonPlace()).isEqualTo(EVEN_LATER);
+            assertThat(place.cfi()).isEqualTo(cfi(EVEN_LATER));
+            assertThat(place.href()).isNotBlank();
+            assertThat(place.percent()).isCloseTo(percent(EVEN_LATER), within(0.06f));
+            assertThat(place.chapter()).isNotBlank();
+            assertThat(place.readAt()).isCloseTo(SOON, within(1, ChronoUnit.SECONDS));
+            assertThat(place.skipped()).isNull();
+            assertThat(place.sentToMoon()).isTrue();
+            assertThat(place.dryRun()).isFalse();
+        });
+    }
+
+    /** Someone can close the reader without an answer. */
+    @Test
+    void changesNothingUntilItIsAnswered() {
+        synced(PLACE);
+        long entries = historyRepository.count();
+        moonIsAt(EVEN_LATER, 35.7, SOON);
+
+        assertThat(open()).isPresent();
+        assertThat(open()).as("asks again").isPresent();
+
+        assertThat(progress().getPositionData()).isEqualTo(cfi(PLACE));
+        assertThat(historyRepository.count()).isEqualTo(entries);
+        assertThat(pullOne().result()).as("still news for the book's page").isEqualTo(MoonSyncResult.APPLIED);
+    }
+
+    @Test
+    void opensAPlaceNearbyWithoutAsking() {
+        synced(PLACE);
+        moonIsAt(LATER, 34.3, SOON);
+
+        assertThat(open()).hasValueSatisfying(place -> {
+            assertThat(place.ask()).isFalse();
+            assertThat(place.cfi()).isEqualTo(cfi(LATER));
+        });
+
+        assertThat(progress().getPositionData()).isEqualTo(cfi(LATER));
+        assertThat(open()).isEmpty();
+    }
+
+    @Test
+    void saysNothingWhenMoonIsOnThePageThatOpens() {
+        String page = page(PLACE, LATER);
+        grimmoryIsAt(page, percent(LATER), YESTERDAY);
+        moonIsAt("15@0#26000", 33.8, NOW);
+        link();
+
+        assertThat(open()).isEmpty();
+
+        assertThat(progress().getPositionData()).isEqualTo(page);
+    }
+
+    /** Moon+ gives the start of the line above for a place in it. */
+    @Test
+    void doesNotAskAboutAnOldPlaceInTheLineThatThePageStartsWith() {
+        synced(PLACE);
+        moonIsAt(EVEN_LATER, 35.7, SOON);
+        pullOne();
+        grimmoryIsAt(cfi("15@0#24990"), percent("15@0#24990"), SOON.plusSeconds(60));
+        moonIsAt(PLACE, 33.8, LATER_ON);
+
+        assertThat(open()).isEmpty();
+    }
+
+    @Test
+    void saysNothingWhenNothingChanged() {
+        synced(PLACE);
+
+        assertThat(open()).isEmpty();
+        assertThat(store.read("Ulysses.epub.po")).isPresent();
+    }
+
+    /** The newest place wins on the book's page, but here someone can say which one they mean. */
+    @Test
+    void asksAlsoWhenGrimmorysPlaceIsNewer() {
+        synced(PLACE);
+        moonIsAt(EVEN_LATER, 35.7, SOON);
+        grimmoryIsAt(cfi(FAR_BACK), percent(FAR_BACK), LATER_ON);
+
+        assertThat(open()).hasValueSatisfying(place -> {
+            assertThat(place.ask()).isTrue();
+            assertThat(place.skipped()).isNull();
+        });
+    }
+
+    @Test
+    void asksForABookThatWasNotReadHere() {
+        moonIsAt(PLACE, 33.8, NOW);
+        link();
+
+        assertThat(openAt(null, null)).hasValueSatisfying(place -> assertThat(place.ask()).isTrue());
+    }
+
+    @Test
+    void asksAboutThePlaceThatWasLeftAlone() {
+        synced(PLACE);
+        moonIsAt(START, 0, SOON);
+        assertThat(pullOne().result()).isEqualTo(MoonSyncResult.BACKWARDS);
+
+        assertThat(open()).hasValueSatisfying(place -> {
+            assertThat(place.ask()).isTrue();
+            assertThat(place.moonPlace()).isEqualTo(START);
+            assertThat(place.skipped()).isEqualTo(MoonSyncResult.BACKWARDS);
+        });
+    }
+
+    @Test
+    void saysWhyAPlaceWouldBeLeftAlone() {
+        synced(PLACE);
+        moonIsAt(EVEN_LATER, 35.7, SOON);
+        pullOne();
+        moonIsAt(PLACE, 33.8, LATER_ON);
+
+        assertThat(open()).hasValueSatisfying(place -> assertThat(place.skipped()).isEqualTo(MoonSyncResult.STALE));
+    }
+
+    /** The place that was left alone can be close by, but the page still asks about it. */
+    @Test
+    void asksAboutAPlaceLeftAloneNearbyToo() {
+        synced(PLACE);
+        moonIsAt(LATER, 34.3, SOON);
+        pullOne();
+        moonIsAt(PLACE, 33.8, LATER_ON);
+
+        assertThat(open()).hasValueSatisfying(place -> {
+            assertThat(place.ask()).isTrue();
+            assertThat(place.skipped()).isEqualTo(MoonSyncResult.STALE);
+        });
+    }
+
+    // ---- The book's page was there first ----
+
+    @Test
+    void asksAReaderThatDoesNotKnowYetWhatThePageTookOver() {
+        synced(PLACE);
+        moonIsAt(EVEN_LATER, 35.7, SOON);
+        pullOne();
+
+        assertThat(openAt(cfi(PLACE), percent(PLACE))).hasValueSatisfying(place -> {
+            assertThat(place.ask()).isTrue();
+            assertThat(place.moonPlace()).isEqualTo(EVEN_LATER);
+        });
+        assertThat(jump(EVEN_LATER).place()).as("Grimmory is there already").isNull();
+        assertThat(progress().getPositionData()).isEqualTo(cfi(EVEN_LATER));
+    }
+
+    @Test
+    void sendsAReaderToAPlaceNearbyThatThePageTookOver() {
+        synced(PLACE);
+        moonIsAt(LATER, 34.3, SOON);
+        pullOne();
+
+        assertThat(openAt(cfi(PLACE), percent(PLACE))).hasValueSatisfying(place -> {
+            assertThat(place.ask()).isFalse();
+            assertThat(place.cfi()).isEqualTo(cfi(LATER));
+        });
+    }
+
+    @Test
+    void asksWhenAReaderSavedItsOldPlaceOverWhatThePageTookOver() {
+        synced(PLACE);
+        moonIsAt(EVEN_LATER, 35.7, SOON);
+        pullOne();
+        grimmoryIsAt(cfi(PLACE), percent(PLACE), LATER_ON);
+
+        assertThat(open()).hasValueSatisfying(place -> assertThat(place.ask()).isTrue());
+        assertThat(jump(EVEN_LATER).place()).isNotNull();
+
+        assertThat(progress().getPositionData()).isEqualTo(cfi(EVEN_LATER));
+    }
+
+    /** Grimmory has Moon+'s place then, until the reader saves the one that it opened. */
+    @Test
+    void stayingWhereTheReaderOpensIsSentOnceThatIsSaved() {
+        synced(PLACE);
+        moonIsAt(EVEN_LATER, 35.7, SOON);
+        pullOne();
+        assertThat(openAt(cfi(PLACE), percent(PLACE))).isPresent();
+        stay();
+
+        grimmoryIsAt(cfi(PLACE), percent(PLACE), LATER_ON);
+        sync();
+
+        assertThat(placeInMoon()).isEqualTo(PLACE);
+    }
+
+    /** The page only knew the percentage. */
+    @Test
+    void givesTheReaderTheExactPlaceThatWasMissing() {
+        settings.getProgress().getExactToGrimmory().setEpub(false);
+        saveSettings();
+        synced(PLACE);
+        settings.getProgress().getExactToGrimmory().setEpub(true);
+        saveSettings();
+
+        assertThat(open()).hasValueSatisfying(place -> {
+            assertThat(place.ask()).isFalse();
+            assertThat(place.cfi()).isEqualTo(cfi(PLACE));
+        });
+        assertThat(open()).isEmpty();
+    }
+
+    // ---- Jump ----
+
+    @Test
+    void jumpTakesOverMoonsPlace() {
+        synced(PLACE);
+        moonIsAt(EVEN_LATER, 35.7, SOON);
+        open();
+
+        MoonJump jump = jump(EVEN_LATER);
+
+        assertThat(jump.entries()).extracting(MoonSyncHistoryEntry::direction, MoonSyncHistoryEntry::result)
+                .containsExactly(tuple(MoonSyncDirection.TO_GRIMMORY, MoonSyncResult.APPLIED));
+        assertThat(jump.place().cfi()).isEqualTo(cfi(EVEN_LATER));
+        assertThat(jump.place().percent()).isCloseTo(percent(EVEN_LATER), within(0.06f));
+        assertThat(progress().getPositionData()).isEqualTo(cfi(EVEN_LATER));
+        assertThat(open()).isEmpty();
+    }
+
+    @Test
+    void jumpWinsOverANewerPlaceInGrimmory() {
+        synced(PLACE);
+        moonIsAt(EVEN_LATER, 35.7, SOON);
+        grimmoryIsAt(cfi(FAR_BACK), percent(FAR_BACK), LATER_ON);
+
+        jump(EVEN_LATER);
+
+        assertThat(progress().getPositionData()).isEqualTo(cfi(EVEN_LATER));
+    }
+
+    @Test
+    void jumpGoesToAPlaceThatWasLeftAlone() {
+        synced(PLACE);
+        moonIsAt(START, 0, SOON);
+        pullOne();
+
+        assertThat(jump(START).place().cfi()).isEqualTo(cfi(START));
+
+        assertThat(controller.getBookChoices(bookId).skipped()).isEmpty();
+    }
+
+    @Test
+    void jumpGoesWhereMoonIsByNow() {
+        synced(PLACE);
+        moonIsAt(LATER, 34.3, SOON);
+        moonIsAt(EVEN_LATER, 35.7, LATER_ON);
+
+        assertThat(jump(LATER).place().cfi()).isEqualTo(cfi(EVEN_LATER));
+    }
+
+    @Test
+    void aJumpCanBeUndone() {
+        synced(PLACE);
+        moonIsAt(EVEN_LATER, 35.7, SOON);
+        long jump = jump(EVEN_LATER).entries().getFirst().id();
+
+        controller.undo(bookId, jump);
+
+        assertThat(progress().getPositionData()).isEqualTo(cfi(PLACE));
+    }
+
+    // ---- Stay ----
+
+    @Test
+    void staySendsGrimmorysPlaceAndIsRemembered() {
+        synced(PLACE);
+        moonIsAt(EVEN_LATER, 35.7, SOON);
+        open();
+
+        assertThat(stay()).extracting(MoonSyncHistoryEntry::direction, MoonSyncHistoryEntry::result)
+                .containsExactly(tuple(MoonSyncDirection.TO_GRIMMORY, MoonSyncResult.KEPT), tuple(MoonSyncDirection.TO_MOON, MoonSyncResult.APPLIED));
+
+        assertThat(placeInMoon()).isEqualTo(PLACE);
+        assertThat(progress().getPositionData()).isEqualTo(cfi(PLACE));
+        assertThat(open()).isEmpty();
+    }
+
+    @Test
+    void stayIsRememberedAlsoWhenNothingIsSent() {
+        settings.getProgress().getExactToMoon().setEpub(false);
+        saveSettings();
+        synced(PLACE);
+        moonIsAt(EVEN_LATER, 35.7, SOON);
+        assertThat(open()).hasValueSatisfying(place -> assertThat(place.sentToMoon()).isFalse());
+
+        assertThat(stay()).extracting(MoonSyncHistoryEntry::result).containsExactly(MoonSyncResult.KEPT);
+
+        assertThat(placeInMoon()).isEqualTo(EVEN_LATER);
+        assertThat(open()).isEmpty();
+        assertThat(pull()).isEmpty();
+        moonIsAt(FAR_BACK, 6, LATER_ON);
+        assertThat(open()).as("read on in Moon+").isPresent();
+    }
+
+    /** The reader opens every file of a book where the one read last is, and this file's own place isn't meant. */
+    @Test
+    void staySendsNoOldPlaceWhenAnotherFileWasReadLast() {
+        grimmoryIsAt(cfi(FAR_BACK), percent(FAR_BACK), YESTERDAY);
+        grimmoryIsAt(addAnotherFile(BookFileType.AZW3), "epubcfi(/6/8!/4/2)", 80, YESTERDAY.plusSeconds(60));
+        moonIsAt(PLACE, 33.8, NOW);
+        link();
+        assertThat(openAt("epubcfi(/6/8!/4/2)", 80f)).hasValueSatisfying(place -> assertThat(place.ask()).isTrue());
+
+        assertThat(stay()).extracting(MoonSyncHistoryEntry::result).containsExactly(MoonSyncResult.KEPT);
+
+        assertThat(placeInMoon()).isEqualTo(PLACE);
+        assertThat(bookProgress().getEpubProgressPercent()).isEqualTo(80);
+    }
+
+    @Test
+    void stayChangesNothingWhenMoonsFileIsGone() {
+        moonIsAt(PLACE, 33.8, NOW);
+        link();
+        store.remove("Ulysses.epub.po");
+
+        assertThat(stay()).isEmpty();
+        assertThat(jump(PLACE)).isEqualTo(MoonJump.NOWHERE);
+    }
+
+    // ---- Switches, and what goes wrong ----
+
+    @Test
+    void withoutExactPlacesItGivesThePercentage() {
+        settings.getProgress().getExactToGrimmory().setEpub(false);
+        saveSettings();
+        synced(PLACE);
+        moonIsAt(EVEN_LATER, 35.7, SOON);
+
+        assertThat(open()).hasValueSatisfying(place -> {
+            assertThat(place.cfi()).isNull();
+            assertThat(place.percent()).isCloseTo(percent(EVEN_LATER), within(0.06f));
+        });
+        assertThat(jump(EVEN_LATER).place()).satisfies(place -> {
+            assertThat(place.cfi()).isNull();
+            assertThat(place.percent()).isCloseTo(percent(EVEN_LATER), within(0.06f));
+        });
+    }
+
+    @Test
+    void aDryRunAsksEachTimeAndOnlyWritesDownTheAnswer() {
+        synced(PLACE);
+        settings.getRunning().setDryRun(true);
+        saveSettings();
+        moonIsAt(EVEN_LATER, 35.7, SOON);
+        assertThat(open()).hasValueSatisfying(place -> assertThat(place.dryRun()).isTrue());
+
+        MoonJump jump = jump(EVEN_LATER);
+        assertThat(jump.place()).isNull();
+        assertThat(jump.entries()).extracting(MoonSyncHistoryEntry::result, MoonSyncHistoryEntry::dryRun).containsExactly(tuple(MoonSyncResult.APPLIED, true));
+        assertThat(stay()).extracting(MoonSyncHistoryEntry::result, MoonSyncHistoryEntry::dryRun)
+                .containsExactly(tuple(MoonSyncResult.KEPT, true), tuple(MoonSyncResult.APPLIED, true));
+
+        assertThat(progress().getPositionData()).isEqualTo(cfi(PLACE));
+        assertThat(placeInMoon()).isEqualTo(EVEN_LATER);
+        assertThat(open()).isPresent();
+    }
+
+    @Test
+    void opensGrimmorysPlaceWhenDriveCannotBeReached() {
+        synced(PLACE);
+        moonIsAt(EVEN_LATER, 35.7, SOON);
+        factory().failure = Problem.UNREACHABLE;
+
+        assertThat(open()).isEmpty();
+        assertThat(jump(EVEN_LATER)).satisfies(jump -> {
+            assertThat(jump.place()).isNull();
+            assertThat(jump.entries()).extracting(MoonSyncHistoryEntry::result).containsExactly(MoonSyncResult.FAILED);
+        });
+
+        factory().failure = null;
+        assertThat(open()).as("not settled").isPresent();
+    }
+
+    // ---- Whom it asks ----
+
+    @Test
+    void saysWhetherToAskAndHowLongToWait() {
+        settings.getRunning().setPullWaitSeconds(7);
+        saveSettings();
+        assertThat(controller.getReaderSync(bookId, bookFileId)).as("not linked").isEqualTo(new MoonReaderSync(false, 7));
+        synced(PLACE);
+        factory().failure = Problem.UNREACHABLE;
+
+        assertThat(controller.getReaderSync(bookId, bookFileId)).isEqualTo(new MoonReaderSync(true, 7));
+        assertThat(controller.getReaderSync(bookId, addAnotherFile(BookFileType.AZW3)).synced()).isFalse();
+
+        settings.getProgress().setEnabled(false);
+        saveSettings();
+        assertThat(controller.getReaderSync(bookId, bookFileId).synced()).isFalse();
+        settings.getProgress().setEnabled(true);
+        settings.getConnection().setEnabled(false);
+        saveSettings();
+        assertThat(controller.getReaderSync(bookId, bookFileId).synced()).isFalse();
+    }
+
+    /** Admins may sync the linked user's book from its page, but what they read themselves has nothing to do with Moon+. */
+    @Test
+    void onlyAsksTheLinkedUser() {
+        synced(PLACE);
+        moonIsAt(EVEN_LATER, 35.7, SOON);
+
+        for (boolean admin : List.of(false, true)) {
+            signIn(otherUserId, admin);
+            assertThat(controller.getReaderSync(bookId, bookFileId).synced()).isFalse();
+            assertThat(openAt(cfi(PLACE), percent(PLACE))).isEmpty();
+            assertThat(jump(EVEN_LATER)).isEqualTo(MoonJump.NOWHERE);
+            assertThat(stay()).isEmpty();
+        }
+
+        assertThat(progress().getPositionData()).isEqualTo(cfi(PLACE));
+        assertThat(placeInMoon()).isEqualTo(EVEN_LATER);
+    }
+
+    @Test
+    void saysNothingWhileSyncIsOff() {
+        synced(PLACE);
+        moonIsAt(EVEN_LATER, 35.7, SOON);
+        settings.getConnection().setEnabled(false);
+        saveSettings();
+
+        assertThat(open()).isEmpty();
+        assertThat(jump(EVEN_LATER)).isEqualTo(MoonJump.NOWHERE);
+        assertThat(stay()).isEmpty();
+    }
+
+    @Test
+    void nobodyIsAskedAboutABookTheyCannotOpen() {
+        synced(PLACE);
+        transactionTemplate.executeWithoutResult(_ -> userRepository.findById(userId).orElseThrow().getLibraries().clear());
+        signIn(userId, false);
+
+        assertThatThrownBy(() -> controller.getReaderSync(bookId, bookFileId)).isInstanceOf(APIException.class);
+        assertThatThrownBy(() -> openAt(null, null)).isInstanceOf(APIException.class);
+        assertThatThrownBy(() -> jump(PLACE)).isInstanceOf(APIException.class);
+        assertThatThrownBy(this::stay).isInstanceOf(APIException.class);
+    }
+
+    // ---- Steps ----
+
+    /** At the place that Grimmory has. */
+    private Optional<MoonReaderPlace> open() {
+        return openAt(progress().getPositionData(), progress().getProgressPercent());
+    }
+
+    private Optional<MoonReaderPlace> openAt(String cfi, Float percent) {
+        return controller.openReader(bookId, bookFileId, new MoonReaderOpening(cfi, percent));
+    }
+
+    private MoonJump jump(String moonPlace) {
+        return controller.jumpToMoon(bookId, bookFileId, moonPlace);
+    }
+
+    private List<MoonSyncHistoryEntry> stay() {
+        return controller.stayInGrimmory(bookId, bookFileId);
+    }
+
+    private String placeInMoon() {
+        return MoonPlace.keyOf((MoonPosition.Epub) MoonPosition.parse(new String(store.read("Ulysses.epub.po").orElseThrow(), UTF_8)));
+    }
+}

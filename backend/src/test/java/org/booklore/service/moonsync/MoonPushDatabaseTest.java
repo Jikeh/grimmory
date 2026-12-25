@@ -8,7 +8,6 @@ import org.booklore.model.dto.request.ReadProgressRequest;
 import org.booklore.model.dto.request.ReadingSessionRequest;
 import org.booklore.model.dto.settings.MoonSyncSettings.DeviceId;
 import org.booklore.model.entity.MoonSyncHistoryEntity;
-import org.booklore.model.entity.MoonSyncStateEntity;
 import org.booklore.model.enums.BookFileType;
 import org.booklore.model.enums.MoonSyncDirection;
 import org.booklore.model.enums.MoonSyncNote;
@@ -350,18 +349,17 @@ class MoonPushDatabaseTest extends MoonSyncDatabaseTest {
         assertThat(store.find(POSITION)).isEmpty();
     }
 
-    /** What "Stay" in the reader's question leaves behind: Moon+'s position is known, and Grimmory's is to replace it. */
+    /** "Stay" in the reader's question. If Drive fails right then, the next sync still knows what was chosen. */
     @Test
     void stayingInGrimmorySendsItsPlaceAlthoughMoonsIsNewer() {
         synced(PLACE);
         moonIsAt(START, 0, TOMORROW);
-        assertThat(pullOne().result()).isEqualTo(MoonSyncResult.BACKWARDS);
-        assertThat(sync()).isEmpty();
-        transactionTemplate.executeWithoutResult(_ -> {
-            MoonSyncStateEntity state = state();
-            state.setOverwriteMoon(true);
-            state.setSkippedPlace(null);
+        factory().store = new ChangingStore(() -> {
+            throw new MoonStoreException(Problem.UNREACHABLE, "offline");
         });
+        assertThat(controller.stayInGrimmory(bookId, bookFileId)).extracting(MoonSyncHistoryEntry::result)
+                .containsExactly(MoonSyncResult.KEPT, MoonSyncResult.FAILED);
+        factory().store = store;
 
         assertThat(syncOne().direction()).isEqualTo(MoonSyncDirection.TO_MOON);
         assertThat(placeSent()).isEqualTo(PLACE);

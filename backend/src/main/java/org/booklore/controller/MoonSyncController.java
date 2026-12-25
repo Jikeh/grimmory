@@ -8,7 +8,11 @@ import lombok.RequiredArgsConstructor;
 import org.booklore.config.security.annotation.CheckBookAccess;
 import org.booklore.model.dto.moonsync.MoonBookLink;
 import org.booklore.model.dto.moonsync.MoonConnectionTestResult;
+import org.booklore.model.dto.moonsync.MoonJump;
 import org.booklore.model.dto.moonsync.MoonLinkOverview;
+import org.booklore.model.dto.moonsync.MoonReaderOpening;
+import org.booklore.model.dto.moonsync.MoonReaderPlace;
+import org.booklore.model.dto.moonsync.MoonReaderSync;
 import org.booklore.model.dto.moonsync.MoonSyncChoices;
 import org.booklore.model.dto.moonsync.MoonSyncHistoryEntry;
 import org.booklore.model.dto.moonsync.MoonSyncHistoryPage;
@@ -26,6 +30,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.util.List;
+import java.util.Optional;
 
 @Tag(name = "Moon+ Sync", description = "Endpoints for syncing with Moon+ Reader through its Google Drive folder")
 @RestController
@@ -124,6 +129,49 @@ public class MoonSyncController {
             @Parameter(description = "ID of the book") @PathVariable long bookId,
             @Parameter(description = "ID of the entry in the book's sync history") @PathVariable long entryId) {
         return moonSyncService.undo(bookId, entryId);
+    }
+
+    @Operation(summary = "Get whether Grimmory's reader is to ask Moon+ for its position in a file",
+            description = "Doesn't look at Moon+'s folder. Only for the user sync is linked to.")
+    @CheckBookAccess(bookIdParam = "bookId")
+    @GetMapping("/books/{bookId}/files/{bookFileId}/reader")
+    public MoonReaderSync getReaderSync(
+            @Parameter(description = "ID of the book") @PathVariable long bookId,
+            @Parameter(description = "ID of the book file") @PathVariable long bookFileId) {
+        return moonSyncService.readerSync(bookId, bookFileId);
+    }
+
+    @Operation(summary = "Look for Moon+'s position before Grimmory's reader opens a file",
+            description = "Takes it over if it is close to the place that the reader opens. If it isn't, or it would be left alone, nothing is changed, "
+                    + "and it is returned to ask which side to follow. Returns nothing when the reader can open its own place.")
+    @CheckBookAccess(bookIdParam = "bookId")
+    @PostMapping("/books/{bookId}/files/{bookFileId}/reader/open")
+    public Optional<MoonReaderPlace> openReader(
+            @Parameter(description = "ID of the book") @PathVariable long bookId,
+            @Parameter(description = "ID of the book file") @PathVariable long bookFileId,
+            @RequestBody MoonReaderOpening opening) {
+        return moonSyncService.openReader(bookId, bookFileId, opening);
+    }
+
+    @Operation(summary = "Jump to the position of Moon+ that the reader asked about",
+            description = "If Moon+ has moved on meanwhile, that is synced as usual. Returns what was done or decided, and where Grimmory is after it took over a position.")
+    @CheckBookAccess(bookIdParam = "bookId")
+    @PostMapping("/books/{bookId}/files/{bookFileId}/reader/jump")
+    public MoonJump jumpToMoon(
+            @Parameter(description = "ID of the book") @PathVariable long bookId,
+            @Parameter(description = "ID of the book file") @PathVariable long bookFileId,
+            @Parameter(description = "'moonPlace' of the position asked about") @RequestParam String moonPlace) {
+        return moonSyncService.jump(bookId, bookFileId, moonPlace);
+    }
+
+    @Operation(summary = "Stay at Grimmory's position instead of the one of Moon+ that the reader asked about",
+            description = "Also sends it to Moon+ if the switch for its format is on. Returns what was done or decided.")
+    @CheckBookAccess(bookIdParam = "bookId")
+    @PostMapping("/books/{bookId}/files/{bookFileId}/reader/stay")
+    public List<MoonSyncHistoryEntry> stayInGrimmory(
+            @Parameter(description = "ID of the book") @PathVariable long bookId,
+            @Parameter(description = "ID of the book file") @PathVariable long bookFileId) {
+        return moonSyncService.stay(bookId, bookFileId);
     }
 
     @Operation(summary = "Get a page of a book's sync history", description = "Newest first; none for users sync isn't linked to.")

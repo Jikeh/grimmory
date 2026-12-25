@@ -467,6 +467,17 @@ class MoonChapterAssemblyTest {
                 TestEpubs.ncx(np("1", "a.xhtml") + np("2", "a.xhtml#p2") + np("3", "b.xhtml")),
                 files("a.xhtml", body("<p>one</p><span id=\"p2\"></span>"), "b.xhtml", body("<p>b</p>"), "nav.xhtml", nav))));
         assertThat(html(assembly, 1)).isEqualTo("<center><h2>Nav two</h2></center>");
+        assertThat(assembly.title(1)).contains("Nav two");
+    }
+
+    @Test
+    void onlyChaptersInTheTableOfContentsHaveATitle() {
+        MoonChapterAssembly withoutNcx = book(null, files("a.xhtml", body("<p>a</p>"), "b.xhtml", body("<p>b</p>")));
+
+        assertThat(withoutNcx.chapter(1)).isPresent();
+        assertThat(withoutNcx.title(1)).isEmpty();
+        assertThat(withoutNcx.title(2)).isEmpty();
+        assertThat(withoutNcx.title(-1)).isEmpty();
     }
 
     @Test

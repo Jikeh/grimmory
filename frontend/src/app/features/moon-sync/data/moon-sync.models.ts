@@ -119,6 +119,53 @@ export interface MoonSyncDecision {
   readonly choice: 'use-moon' | 'keep-grimmory' | 'undo';
 }
 
+export interface MoonReaderFile {
+  readonly bookId: number;
+  readonly bookFileId: number;
+}
+
+export interface MoonReaderSync {
+  /** Whether Moon+ is to be asked for its position before the reader opens the file. */
+  readonly synced: boolean;
+  readonly waitSeconds: number;
+}
+
+/** The place that the reader is about to open: null for what isn't known. */
+export interface MoonReaderOpening {
+  readonly cfi: string | null;
+  readonly percentage: number | null;
+}
+
+/** Where the reader can go. */
+export interface MoonPlace {
+  /** Null when only the percentage is known, or wanted. */
+  readonly cfi: string | null;
+  readonly percent: number;
+}
+
+/** Moon+'s position, as the reader learns of it when it opens a book. */
+export interface MoonReaderPlace extends MoonPlace {
+  /** Whether someone is to choose between it and Grimmory's; otherwise Grimmory took it over already. */
+  readonly ask: boolean;
+  /** As Moon+ counts it: chapter@split#offset. */
+  readonly moonPlace: string;
+  readonly chapter: string | null;
+  /** When Moon+ saved it. */
+  readonly readAt: string;
+  /** Why a sync leaves it alone, if it does. */
+  readonly skipped: 'BACKWARDS' | 'STALE' | null;
+  /** Whether Grimmory's position replaces it when that is chosen. */
+  readonly sentToMoon: boolean;
+  /** The answer is only written down: nothing is changed. */
+  readonly dryRun: boolean;
+}
+
+export interface MoonJump {
+  readonly entries: readonly MoonSyncHistoryEntry[];
+  /** Where Grimmory is now; null when it didn't take over a position. */
+  readonly place: MoonPlace | null;
+}
+
 /** One thing sync did with a book file, or decided not to do. */
 export interface MoonSyncHistoryEntry {
   readonly id: number;

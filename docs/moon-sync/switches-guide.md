@@ -61,9 +61,9 @@ So far only for EPUB: the switches for the other formats are *not built yet*. Wh
 
 | Switch | Default | What it does | How to check it on a phone |
 |---|---|---|---|
-| Sync progress | off | Moon+'s progress comes to Grimmory when a book's page is opened or **Sync now** is pressed there, and, with *Exact position in Moon+* on for the book's format, after reading here if it is the newer one. It goes on to KOReader and Hardcover like any other progress. Grimmory's goes back for the formats chosen under *Exact position in Moon+*. | Read on the phone, close the book, open its page in Grimmory: the progress follows. |
-| Exact position in Grimmory: EPUB, MOBI and AZW3, PDF | off | Grimmory opens the book where Moon+ left off. Off for a format, only the percentage is updated, and the reader opens there, which can be some pages off. Turned on later, the exact place of the last position is added when the book's page is opened, unless the book was opened in Grimmory's reader, or read on a Kobo or in KOReader, since: then it stays there until you read on in Moon+. | Close a book in the middle of a page you recognize and open it in Grimmory's reader. |
-| Exact position in Moon+: EPUB, MOBI and AZW3, PDF | off | Grimmory's position goes to Moon+. Off for a format, **nothing** is sent for it: a percentage alone would leave Moon+'s old position in the file and send the phone back to it. Needs the folder shared as **Editor**. Until Grimmory's reader asks Moon+ itself (*not built yet*), open a book **from its page** when you read it on the phone last: opened from a list, it shows Grimmory's old place, and turning a page there sends that to Moon+. | Read a few pages in Grimmory and go back to the book's page. When its history, opened again after about 2 minutes, says *Sent Grimmory's position to Moon+*, open the book on the phone: Moon+ asks whether to jump, and goes to the first line of the page you were on. |
+| Sync progress | off | Moon+'s progress comes to Grimmory when a book is opened in Grimmory's reader, when its page is opened or **Sync now** is pressed there, and, with *Exact position in Moon+* on for the book's format, after reading here if it is the newer one. It goes on to KOReader and Hardcover like any other progress. Grimmory's goes back for the formats chosen under *Exact position in Moon+*. | Read on the phone, close the book, open its page in Grimmory: the progress follows. |
+| Exact position in Grimmory: EPUB, MOBI and AZW3, PDF | off | Grimmory opens the book where Moon+ left off. Off for a format, only the percentage is updated, and the reader opens there, which can be some pages off. Turned on later, the exact place of the last position is added when the book or its page is opened, unless the book was opened in Grimmory's reader, or read on a Kobo or in KOReader, since: then it stays there until you read on in Moon+. | Close a book in the middle of a page you recognize and open it in Grimmory's reader. |
+| Exact position in Moon+: EPUB, MOBI and AZW3, PDF | off | Grimmory's position goes to Moon+. Off for a format, **nothing** is sent for it: a percentage alone would leave Moon+'s old position in the file and send the phone back to it. Needs the folder shared as **Editor**. | Read a few pages in Grimmory and go back to the book's page. When its history, opened again after about 2 minutes, says *Sent Grimmory's position to Moon+*, open the book on the phone: Moon+ asks whether to jump, and goes to the first line of the page you were on. |
 | Device ID in written positions | Grimmory's own | Which device a position sent to Moon+ says it is from. Grimmory's own is a number that it makes once and keeps. Moon+ ignores a position with its own ID when it opens a book, so *borrowed* only works with Moon+'s own *Sync from cloud*. It is there to compare with readsync, and takes the ID of the book's last position, or else of the newest one in the folder. As long as Moon+ has written none, nothing is sent. | See [check 1](moon-emulator-fidelity-checklist.md#1-device-id-does-moon-take-a-position-that-carries-its-own-id), settled on Moon+ 11.0. |
 
 ## Highlights
@@ -80,19 +80,20 @@ So far only for EPUB: the switches for the other formats are *not built yet*. Wh
 
 ## Running
 
-Only the dry run is built yet.
+The background sync is *not built yet*.
 
 | Setting | Default | What it does | How to check it |
 |---|---|---|---|
 | Dry run | off | Everything is worked out and recorded, but nothing in Grimmory or on Drive changes. Books are still linked. Turned off, the next sync of a book does what the dry run only reported. | The history has entries marked as dry run, and the progress in Grimmory stays as it was. |
 | Background sync | off | Syncs every linked book at an interval, not only when a book is opened or closed. | The history has entries for books nobody opened. |
 | Background sync interval | 60 minutes | From 5 minutes to 7 days. | The times of those entries. |
-| Wait before opening a book | 3 seconds | How long Grimmory's reader waits for Moon+'s position before it opens anyway. From 1 to 30 seconds. | With the server cut off from the internet, a book opens after this long. |
+| Wait before opening a book | 3 seconds | How long Grimmory's reader waits for Moon+'s position before it opens anyway. From 1 to 30 seconds. An answer that comes later is still shown. | With the server cut off from the internet, a book opens after this long at the latest. |
 
 ## How progress is synced
 
-Opening a book's page in Grimmory looks at Moon+'s position for the book. **Sync now** on that page does too, and then sends
-Grimmory's to Moon+ if you read on here and *exact position in Moon+* is on. Only the linked user and admins start this,
+Opening a book in Grimmory's reader looks at Moon+'s position for it and asks where to go on, see
+[When the reader opens](#when-the-reader-opens). Opening the book's page looks, too. **Sync now** on that page does as well, and
+then sends Grimmory's position to Moon+ if you read on here and *exact position in Moon+* is on. Only the linked user and admins start this,
 and it is always the linked user's progress that is synced. The page says what was done, and the **Sync history** there and
 in the settings keeps it for 90 days. With sync turned off, only the settings show it.
 
@@ -105,10 +106,33 @@ What you read on a Kobo or in KOReader isn't sent to Moon+: Grimmory only knows 
 Grimmory's reader can open the book at the start of the chapter. Go to your place there before you press **Sync now**, which
 sends the page that Grimmory has.
 
-On a book's page, wait until **Sync now** has stopped loading before you open the reader; without a message there was
-nothing new. A reader opened earlier still shows the old place and saves it over Moon+'s in Grimmory. As long as you stay
-on that page it isn't sent to Moon+, but once you turn a page, it is: Moon+ then asks whether to go back there. The reader
-asking Moon+ itself is *not built yet*.
+### When the reader opens
+
+When the linked user opens a book in Grimmory's reader, it first looks where Moon+ is. If that is more than 1% away from where
+the book would open, it asks: *Moon+ is at another place in this book*, with Moon+'s percentage, its chapter and when it was saved.
+
+- **Jump** takes over Moon+'s position and goes there.
+- **Stay** keeps Grimmory's, also when Moon+'s is newer, and sends it to Moon+ (with *exact position in Moon+* on). If that
+  fails, a message says so, and the next **Sync now** sends it. When you read another file of the book last, that
+  one's place is where the reader opens, and it is only sent once you read on.
+- **Escape** decides nothing: the book opens where Grimmory is, and the next time it asks again. If you read on, that is the
+  newer position and goes to Moon+.
+
+After **Jump** or **Stay** it doesn't ask about that position again. It never asks when nothing changed in Moon+, or when Moon+ is
+on the page that opens. A place less than 1% away is taken over without a question. A position that would be left
+alone, see below, is asked about however far away it is, and the question says why.
+
+The reader waits as long as is set under *Wait before opening a book*. If the answer takes longer, the book opens where Grimmory
+is, and the question comes while you are reading; a place less than 1% away is then taken over in Grimmory without
+moving your page. As long as you haven't answered and stay on that page, it isn't sent to Moon+; once you turn a page, it is.
+If Google Drive can't be reached, the book opens without a question.
+
+In a dry run the question is there too, but the answer is only written down in the history, and the book opens where Grimmory
+is. Because nothing is remembered in a dry run, it asks every time.
+
+A reader that is already open doesn't look again. If you read on the phone in the meantime, close the book here and open it again.
+
+### The rules
 
 - **Only what changed counts.** Grimmory remembers where both sides were when it last compared them. Moon+ writing its
   position again without anyone having read, or a book that was only opened in Grimmory, isn't a change.
@@ -116,13 +140,13 @@ asking Moon+ itself is *not built yet*.
   for going back, too, however far. With *exact position in Grimmory* off, opening a book here can't be told from reading on
   by a page, so it counts as that when Moon+ went back.
 - **The first sync of a book** goes by these times alone, except for the start of the book, see below. Opening a book in Grimmory's reader
-  counts there, too, unless the book is still at its start. If you read a book on the phone last, sync it before you open it
-  here. Turn on **Dry run** first and look at the history if you aren't sure what it will do.
+  counts there, too, unless the book is still at its start. The reader asks before it goes by that, the
+  book's page doesn't. Turn on **Dry run** first and look at the history if you aren't sure what it will do.
 - **Never back to the start of the book on its own.** When Moon+ is in the first 1% of a book and Grimmory more than 5% further,
   also in another file of the book that was read before that,
   Moon+ may have been reset or installed again, so its position is left alone. If you are reading the book again, it is
   taken over once you are past that first 1%.
-- **What was left alone is said on the book's page**, at the top, until it is settled, for 90 days: *Moon+'s position wasn't taken
+- **What was left alone is asked about** when you open the book in the reader, and said on its page, at the top, until it is settled, for 90 days: *Moon+'s position wasn't taken
   over*. **Use Moon+'s position** takes it over after all, **Keep Grimmory's** keeps Grimmory's and sends it to Moon+ (with *exact
   position in Moon+* on): that of the linked file, when the page shows the place of another file of the book, and nothing when
   the linked one wasn't read here. Reading on in either settles it, too. Until

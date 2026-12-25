@@ -125,6 +125,11 @@ public final class MoonCfiConverter {
         return ifReadable(() -> chapter(chapter).flatMap(text -> text.toSpine(split, offset)).flatMap(this::readerPosition));
     }
 
+    /** What Moon+'s table of contents calls a chapter, if that is known. */
+    public Optional<String> chapterTitle(int chapter) {
+        return content.assembly().title(chapter);
+    }
+
     /** Chapters read their files when a place in them is asked for: by then the book may be gone from where it was. */
     private static <T> Optional<T> ifReadable(Supplier<Optional<T>> conversion) {
         try {

@@ -5,9 +5,14 @@ import lombok.extern.slf4j.Slf4j;
 import org.booklore.config.AppProperties;
 import org.booklore.config.security.service.AuthenticationService;
 import org.booklore.exception.ApiError;
+import org.booklore.model.dto.BookLoreUser;
 import org.booklore.model.dto.moonsync.MoonBookLink;
 import org.booklore.model.dto.moonsync.MoonConnectionTestResult;
+import org.booklore.model.dto.moonsync.MoonJump;
 import org.booklore.model.dto.moonsync.MoonLinkOverview;
+import org.booklore.model.dto.moonsync.MoonReaderOpening;
+import org.booklore.model.dto.moonsync.MoonReaderPlace;
+import org.booklore.model.dto.moonsync.MoonReaderSync;
 import org.booklore.model.dto.moonsync.MoonSyncChoices;
 import org.booklore.model.dto.moonsync.MoonSyncHistoryEntry;
 import org.booklore.model.dto.moonsync.MoonSyncHistoryPage;
@@ -25,6 +30,7 @@ import org.springframework.stereotype.Service;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.function.BiFunction;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -141,6 +147,51 @@ public class MoonSyncService {
      */
     public List<MoonSyncHistoryEntry> undo(long bookId, long entryId) {
         return forEachFile(bookId, (link, settings) -> progressService.undo(link, settings, entryId));
+    }
+
+    /** Whether Grimmory's reader is to ask Moon+ for its position in a file. Doesn't look at Moon+'s folder. */
+    public MoonReaderSync readerSync(long bookId, long bookFileId) {
+        MoonSyncSettings settings = currentSettings();
+        return new MoonReaderSync(fileInReader(bookId, bookFileId, settings).isPresent(), settings.getRunning().getPullWaitSeconds());
+    }
+
+    /**
+     * {@link #pull} for a file that Grimmory's reader is about to open. Moon+'s position isn't taken over yet when someone is to
+     * choose first, with {@link #jump} or {@link #stay}.
+     *
+     * @param opening the place that the reader opens, by what it knows
+     * @return empty when it can open that
+     */
+    public Optional<MoonReaderPlace> openReader(long bookId, long bookFileId, MoonReaderOpening opening) {
+        MoonSyncSettings settings = currentSettings();
+        return fileInReader(bookId, bookFileId, settings)
+                .flatMap(link -> progressService.openReader(link, settings, new BookReadEvent.Place(opening.cfi(), opening.percentage())));
+    }
+
+    /**
+     * Takes over the position of Moon+'s that the reader asked about.
+     *
+     * @param moonPlace {@link MoonReaderPlace#moonPlace}
+     */
+    public MoonJump jump(long bookId, long bookFileId, String moonPlace) {
+        MoonSyncSettings settings = currentSettings();
+        return fileInReader(bookId, bookFileId, settings).map(link -> progressService.jump(link, settings, moonPlace)).orElse(MoonJump.NOWHERE);
+    }
+
+    /** Keeps Grimmory's position instead of the one of Moon+'s that the reader asked about, and sends it to Moon+ if its format is sent. */
+    public List<MoonSyncHistoryEntry> stay(long bookId, long bookFileId) {
+        MoonSyncSettings settings = currentSettings();
+        return fileInReader(bookId, bookFileId, settings).map(link -> progressService.stay(link, settings)).orElse(List.of());
+    }
+
+    /** Only for the linked user: an admin who opens a book reads it at a place of their own. */
+    private Optional<MoonLinkedFile> fileInReader(long bookId, long bookFileId, MoonSyncSettings settings) {
+        BookLoreUser reader = authenticationService.getAuthenticatedUser();
+        if (!Objects.equals(reader.getId(), settings.getConnection().getLinkedUserId())) {
+            return Optional.empty();
+        }
+        return linkService.filesToSync(bookId, reader, settings).stream()
+                .filter(link -> link.bookFileId() == bookFileId && MoonProgressService.isSynced(link.type(), settings)).findFirst();
     }
 
     /** The files that whoever asks may sync. What was chosen about one of them does nothing for the others. */

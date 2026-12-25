@@ -1,0 +1,108 @@
+import {inject, Injectable, signal} from '@angular/core';
+import {injectMutation, QueryClient} from '@tanstack/angular-query';
+import {Subject} from 'rxjs';
+
+import {MoonSyncCommandService} from '../data/moon-sync-command.service';
+import type {MoonPlace, MoonReaderFile, MoonReaderOpening, MoonReaderPlace, MoonReaderSync} from '../data/moon-sync.models';
+import {MoonSyncQueryService} from '../data/moon-sync-query.service';
+
+const TOO_LATE = Symbol('too late');
+
+/**
+ * Finds out where Moon+ is while a reader opens a book, and has someone choose when that is well away from Grimmory's place.
+ * For one reader, which provides it: {@link look} as early as it can, {@link placeToOpen} once it could go there, and it shows
+ * `app-moon-jump-prompt` while there is an {@link offer}.
+ */
+@Injectable()
+export class MoonReaderService {
+  private readonly client = inject(QueryClient);
+  private readonly queries = inject(MoonSyncQueryService);
+  private readonly commands = inject(MoonSyncCommandService);
+  private readonly opening = injectMutation(() => this.commands.openReader());
+  private readonly jumping = injectMutation(() => this.commands.jump());
+  private readonly staying = injectMutation(() => this.commands.stay());
+
+  private file: MoonReaderFile | null = null;
+  private found: Promise<MoonReaderPlace | null> = Promise.resolve(null);
+  private deadline: Promise<unknown> = this.found;
+  private answer: ((place: MoonPlace | null) => void) | null = null;
+
+  private readonly _offer = signal<MoonReaderPlace | null>(null);
+  /** Moon+'s position, while someone is to choose. */
+  readonly offer = this._offer.asReadonly();
+  /** The reader is about to go to Moon+'s position. */
+  readonly isJumping = this.jumping.isPending;
+
+  private readonly lateJumps = new Subject<MoonPlace>();
+  /** Where to go after all, when Moon+'s position came after the book was opened. */
+  readonly lateJumps$ = this.lateJumps.asObservable();
+
+  /** Starts looking. How long the reader waits counts from here: it has the book to load, too. */
+  look(file: MoonReaderFile, opening: MoonReaderOpening): void {
+    this.file = file;
+    const start = Date.now();
+    const sync: Promise<MoonReaderSync | null> = this.client.query(this.queries.reader(file)).catch(() => null);
+    this.found = sync.then(answer => answer?.synced ? this.opening.mutateAsync({...file, opening}) : null).catch(() => null);
+    this.deadline = sync.then(answer =>
+      new Promise(resolve => setTimeout(resolve, start + (answer?.waitSeconds ?? 0) * 1000 - Date.now())));
+  }
+
+  /**
+   * The place in Moon+ that the reader is to open, or null for its own: once Moon+ has answered, or the wait is over, and
+   * someone has chosen if they are asked. If it takes longer, they are asked later.
+   */
+  async placeToOpen(): Promise<MoonPlace | null> {
+    const found = await Promise.race([this.found, this.deadline.then(() => TOO_LATE)]);
+    if (typeof found === 'symbol') {
+      void this.offerLater();
+      return null;
+    }
+    return found?.ask ? this.ask(found) : found;
+  }
+
+  async jump(): Promise<void> {
+    const offer = this._offer();
+    if (!offer || !this.file || this.isJumping()) {
+      return;
+    }
+    const jumped = await this.jumping.mutateAsync({...this.file, moonPlace: offer.moonPlace}).catch(() => null);
+    this.close(offer.dryRun ? null : jumped?.place ?? offer);
+  }
+
+  /** Doesn't keep anyone from reading until Moon+ was told. */
+  stay(): void {
+    if (this._offer() && this.file && !this.isJumping()) {
+      this.staying.mutate(this.file);
+      this.close(null);
+    }
+  }
+
+  /** Stays for now. Nothing is remembered, so the next time the book is opened they are asked again. */
+  decideLater(): void {
+    if (!this.isJumping()) {
+      this.close(null);
+    }
+  }
+
+  private async offerLater(): Promise<void> {
+    const found = await this.found;
+    // A place nearby that was taken over isn't worth moving the page someone is reading.
+    const place = found?.ask ? await this.ask(found) : null;
+    if (place) {
+      this.lateJumps.next(place);
+    }
+  }
+
+  private ask(found: MoonReaderPlace): Promise<MoonPlace | null> {
+    this._offer.set(found);
+    return new Promise(resolve => {
+      this.answer = resolve;
+    });
+  }
+
+  private close(place: MoonPlace | null): void {
+    this._offer.set(null);
+    this.answer?.(place);
+    this.answer = null;
+  }
+}

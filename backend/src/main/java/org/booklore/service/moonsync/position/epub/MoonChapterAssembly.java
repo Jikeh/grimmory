@@ -156,6 +156,17 @@ public final class MoonChapterAssembly {
         return built.computeIfAbsent(number, this::build);
     }
 
+    /** What the table of contents calls chapter {@code number}. Empty where {@link #chapter} is, and for one without a name there. */
+    Optional<String> title(int number) {
+        return unsupported != null || !isMoonsNumber(number) ? Optional.empty()
+                : Optional.of(chapters.get(number).label.strip()).filter(label -> !label.isEmpty());
+    }
+
+    /** Not where readsync has another number for the chapter. */
+    private boolean isMoonsNumber(int number) {
+        return number >= 0 && number < chapters.size() && (chapters.get(number).number == number || epub.isMobi());
+    }
+
     /** The numbers of the chapters with something of a spine file, the one that starts last in reading order first. */
     List<Integer> chaptersWith(int spineIndex) {
         Map<Integer, MappedHtml.Piece> starts = new LinkedHashMap<>();
@@ -172,13 +183,10 @@ public final class MoonChapterAssembly {
     }
 
     private Optional<ChapterHtml> build(int number) {
-        if (number < 0 || number >= chapters.size()) {
+        if (!isMoonsNumber(number) || chapters.get(number).spineIndex == OUTSIDE_SPINE) {
             return Optional.empty();
         }
         Chapter chapter = chapters.get(number);
-        if (chapter.number != number && !epub.isMobi() || chapter.spineIndex == OUTSIDE_SPINE) {
-            return Optional.empty(); // readsync has another number for it, or its text isn't in the spine
-        }
         try {
             MappedHtml text = text(number); // may still add to usedFiles, or clear it
             List<Integer> used = chapter.usedFiles.stream().filter(this::isReadable).toList();
