@@ -19,7 +19,7 @@ should have been changed just now.
 Moon+ sync isn't in the official Grimmory, only in this fork, and it adds tables to the database. **Back up the database
 first**, and restore that backup if you go back to the official version; what was done since, like reading progress and
 added books, is lost then. Without the backup, a later official version can leave out a change to the database that has
-the same number (V151, V152 or V153) as one of these, without saying so. The same can happen when this fork takes over such an
+the same number (V151 to V154) as one of these, without saying so. The same can happen when this fork takes over such an
 official version: look at what it says about these numbers before updating.
 
 ## Set up the connection
@@ -112,15 +112,26 @@ asking Moon+ itself is *not built yet*.
 
 - **Only what changed counts.** Grimmory remembers where both sides were when it last compared them. Moon+ writing its
   position again without anyone having read, or a book that was only opened in Grimmory, isn't a change.
-- **When both changed, the newer one wins**: the time of Moon+'s file against the time Grimmory saved its progress.
+- **When both changed, the newer one wins**: the time of Moon+'s file against the time Grimmory saved its progress. That goes
+  for going back, too, however far.
 - **The first sync of a book** goes by these times alone, so it can also go back. Opening a book in Grimmory's reader
   counts there, too, unless the book is still at its start. If you read a book on the phone last, sync it before you open it
   here. Turn on **Dry run** first and look at the history if you aren't sure what it will do.
-- **Never far back on its own.** Later, a position in Moon+ that is more than 5% behind Grimmory's is left alone and only
-  recorded. To go back, do it in Grimmory's reader.
+- **Never back to the start of the book on its own.** When Moon+ is in the first 1% of a book and Grimmory more than 5% further,
+  Moon+ may have been reset or installed again, so its position is left alone. If you are reading the book again, it is
+  taken over once you are past that first 1%.
+- **What was left alone is said on the book's page**, at the top, until it is settled: *Moon+'s position wasn't taken over*. **Use
+  Moon+'s position** takes it over after all, **Keep Grimmory's** sends Grimmory's to Moon+ (with *exact position in Moon+* on).
+  Reading on in either settles it, too. The same is shown for an old position that was ignored, see below. In a dry run
+  only the line next to **Sync now** says it.
+- **A sync from Moon+ can be undone**, the last one of each file: **Undo: back to …** on the book's page brings Grimmory back to
+  where it was before, also in KOReader and Hardcover, and after you read on here. If that sync had finished the book, it
+  is no longer finished. The status is worked out from the percentage again, so one you had set by hand doesn't come back. Moon+
+  gets the old place with the next **Sync now**, or once you read on here; reading on in Moon+ before that counts as
+  usual. A book that wasn't read here before goes back to 0%, and nothing is sent. Possible for 90 days.
 - **Old positions are ignored.** Moon+ sometimes uploads a position it was at earlier. One that was synced or decided on
   before and isn't the last one is taken for that, and so is one within a line or two of a place that Grimmory sent earlier.
-  If you did go to such a place on the phone, back or by reading on, turn a page there before you press **Sync now**. The end of the book is never old when Grimmory is within 5% of it.
+  If you did go to such a place on the phone, back or by reading on, press **Use Moon+'s position** on the book's page, or turn a page on the phone. The end of the book is never old when Grimmory is within 5% of it.
 - **Each file has its own progress.** When a book has several, the one that was read last decides whether the book is read,
   and only that one goes on to KOReader and Hardcover. EPUB, MOBI and AZW3 files of one book share the place where
   Grimmory's reader opens them: that of the one read last.
@@ -144,8 +155,8 @@ What goes to Moon+:
   only when that line is more than a line or two away from its own place. Answering *Cancel* keeps the
   phone where it is; once you read on there, that counts as reading in Moon+. For the very start of a book it never asks.
 - **Only when you read on here.** Moon+'s position is looked at first, and it is left alone if it is the newer one. If it
-  changes while Grimmory is sending, it is looked at again. A position of Moon+'s that was left alone for being more than 5% behind isn't written
-  over either, until you read on in Grimmory.
+  changes while Grimmory is sending, it is looked at again. A position at the start of the book that was left alone isn't
+  written over either, until you choose **Keep Grimmory's** or read on in Grimmory.
 - **Never a percentage alone.** When the place isn't found in Moon+'s text, nothing is sent and the history says so. That
   can also be a picture larger than the window when you scroll instead of turning pages: go on to some text, and a page
   further.

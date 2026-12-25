@@ -17,7 +17,7 @@ import java.time.Instant;
  * @param moonPlace       Moon+'s position as it counts it: {@code chapter@split#offset}
  * @param grimmoryPercent where Grimmory was before, or what was to be sent; null when it had no progress
  * @param incomingPercent where Moon+'s position is in Grimmory, whether it was applied or not; of one sent to Moon+ the
- *                        percentage it says
+ *                        percentage it says, of one undone the place Grimmory went back to
  * @param dryRun          only worked out: nothing was changed
  */
 public record MoonSyncHistoryEntry(

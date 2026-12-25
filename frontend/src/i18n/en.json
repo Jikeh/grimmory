@@ -5012,6 +5012,20 @@
       "nothingNew": "Nothing new to sync.",
       "error": "Couldn't sync with Moon+."
     },
+    "choice": {
+      "skipped": "Moon+'s position wasn't taken over",
+      "reason": {
+        "BACKWARDS": "Moon+ is back at the start of the book, {{moon}}, while Grimmory is at {{grimmory}}. That also happens when Moon+ was reset or installed again, so Grimmory stayed where it is.",
+        "STALE": "Moon+ is at {{moon}}, where it was once before, while Grimmory is at {{grimmory}}. Moon+ sometimes uploads an old position again, so Grimmory stayed where it is."
+      },
+      "useMoon": "Use Moon+'s position, {{moon}}",
+      "keepGrimmory": "Keep Grimmory's, {{grimmory}}",
+      "takenOver": "Taken over from Moon+ on {{date}}: {{moon}}.",
+      "undo": "Undo: back to {{grimmory}}",
+      "undoHeader": "Undo the last sync from Moon+?",
+      "undoMessage": "Grimmory goes back to {{grimmory}}, where it was before it took over Moon+'s position. Your place now, also if you read on here since, is replaced.",
+      "outdated": "Nothing was changed: the book was synced again in the meantime."
+    },
     "history": {
       "title": "Sync history",
       "description": "What sync did with your books in the last 90 days, or decided not to do.",
@@ -5023,11 +5037,15 @@
       "before": "Grimmory was at {{grimmory}}.",
       "result": {
         "APPLIED": "Took over Moon+'s position, {{moon}}.",
-        "WOULD_APPLY": "Would take over Moon+'s position, {{moon}}.",
+        "WOULD_BE_APPLIED": "Would take over Moon+'s position, {{moon}}.",
         "ALREADY_THERE": "Moon+ and Grimmory are at the same place, {{moon}}.",
         "GRIMMORY_NEWER": "Kept Grimmory's position, {{grimmory}}. It is newer than Moon+'s, {{moon}}.",
-        "BACKWARDS": "Kept Grimmory's position, {{grimmory}}. Moon+'s is far behind it, at {{moon}}.",
+        "BACKWARDS": "Kept Grimmory's position, {{grimmory}}. Moon+ went back to the start of the book, {{moon}}, as after a reset.",
         "STALE": "Ignored an old position that Moon+ uploaded again, {{moon}}.",
+        "KEPT": "You kept Grimmory's position, {{grimmory}}, instead of Moon+'s, {{moon}}.",
+        "WOULD_BE_KEPT": "Would keep Grimmory's position, {{grimmory}}, instead of Moon+'s, {{moon}}.",
+        "UNDONE": "Undid the last sync: Grimmory went back from {{grimmory}} to {{moon}}.",
+        "WOULD_BE_UNDONE": "Would undo the last sync: Grimmory would go back from {{grimmory}} to {{moon}}.",
         "OTHER_COPY": "Moon+ also has {{file}}. It isn't synced with this book.",
         "UNREADABLE": "Moon+'s position file {{file}}.po holds no position in an EPUB book.",
         "FAILED": "Couldn't read Moon+'s position.",
@@ -5035,7 +5053,7 @@
       },
       "toMoon": {
         "APPLIED": "Sent Grimmory's position to Moon+, {{grimmory}}.",
-        "WOULD_APPLY": "Would send Grimmory's position to Moon+, {{grimmory}}.",
+        "WOULD_BE_APPLIED": "Would send Grimmory's position to Moon+, {{grimmory}}.",
         "STALE": "Didn't send Grimmory's position, {{grimmory}}: the book is back where it was before Moon+'s position was taken over. Most likely the reader was opened before that. To send it, turn a page.",
         "UNRESOLVABLE": "Didn't send Grimmory's position, {{grimmory}}: its exact place in Moon+ isn't known, and a percentage alone would send the phone back to its old place.",
         "NO_DEVICE_ID": "Didn't send Grimmory's position, {{grimmory}}: Moon+ has written no position yet to borrow a device ID from.",

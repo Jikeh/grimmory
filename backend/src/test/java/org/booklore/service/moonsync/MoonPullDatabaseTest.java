@@ -193,7 +193,7 @@ class MoonPullDatabaseTest extends MoonSyncDatabaseTest {
 
         forgetState();
         moonIsAt(FAR_BACK, 6, TOMORROW);
-        assertThat(pullOne().result()).as("without the guard against going back").isEqualTo(MoonSyncResult.APPLIED);
+        assertThat(pullOne().result()).isEqualTo(MoonSyncResult.APPLIED);
         assertThat(progress().getPositionData()).isEqualTo(cfi(FAR_BACK));
     }
 
@@ -223,19 +223,49 @@ class MoonPullDatabaseTest extends MoonSyncDatabaseTest {
     // ---- Going back ----
 
     @Test
-    void neverGoesBackFarOnItsOwn() {
+    void theNewerPlaceWinsHoweverFarBackItIs() {
         synced(PLACE);
-        moonIsAt(FAR_BACK, 33.7, TOMORROW);
+        moonIsAt(FAR_BACK, 6, TOMORROW);
+        assertThat(percent(PLACE) - percent(FAR_BACK)).isGreaterThan(20);
+
+        assertThat(pullOne().result()).isEqualTo(MoonSyncResult.APPLIED);
+        assertThat(progress().getPositionData()).isEqualTo(cfi(FAR_BACK));
+    }
+
+    @Test
+    void neverGoesBackToTheStartOfTheBookOnItsOwn() {
+        synced(PLACE);
+        moonIsAt(START, 33.7, TOMORROW);
 
         MoonSyncHistoryEntry entry = pullOne();
 
         assertThat(entry.result()).as("by the place, not by Moon+'s percentage").isEqualTo(MoonSyncResult.BACKWARDS);
-        assertThat(entry.incomingPercent()).isCloseTo(percent(FAR_BACK), within(0.06f));
+        assertThat(entry.incomingPercent()).isLessThanOrEqualTo(1);
         assertThat(progress().getPositionData()).isEqualTo(cfi(PLACE));
         assertThat(pull()).isEmpty();
 
-        moonIsAt(CHAPTER_START, 32.6, TOMORROW.plusSeconds(60));
-        assertThat(pullOne().result()).as("a little is fine").isEqualTo(MoonSyncResult.APPLIED);
+        moonIsAt(FAR_BACK, 6, TOMORROW.plusSeconds(60));
+        assertThat(pullOne().result()).as("someone reads the book again").isEqualTo(MoonSyncResult.APPLIED);
+        assertThat(state().isSkipped()).isFalse();
+    }
+
+    @Test
+    void neverGoesBackToTheStartOnTheFirstSyncEither() {
+        grimmoryIsAt(cfi(PLACE), percent(PLACE), YESTERDAY);
+        moonIsAt(START, 0, NOW);
+        link();
+
+        assertThat(pullOne().result()).isEqualTo(MoonSyncResult.BACKWARDS);
+        assertThat(progress().getPositionData()).isEqualTo(cfi(PLACE));
+    }
+
+    @Test
+    void goesBackToTheStartFromNearIt() {
+        grimmoryIsAt(cfi(FAR_BACK), 4, YESTERDAY);
+        moonIsAt(NOWHERE, 0, NOW);
+        link();
+
+        assertThat(pullOne().result()).isEqualTo(MoonSyncResult.APPLIED);
     }
 
     /** Reviewed: the exact place was added for the position that had just been skipped. */
@@ -244,7 +274,7 @@ class MoonPullDatabaseTest extends MoonSyncDatabaseTest {
         settings.getProgress().getExactToGrimmory().setEpub(false);
         saveSettings();
         synced(PLACE);
-        moonIsAt(FAR_BACK, 6, TOMORROW);
+        moonIsAt(START, 0, TOMORROW);
         assertThat(pullOne().result()).isEqualTo(MoonSyncResult.BACKWARDS);
 
         settings.getProgress().getExactToGrimmory().setEpub(true);

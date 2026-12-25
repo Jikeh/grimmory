@@ -61,7 +61,7 @@ describe('MoonHistoryComponent', () => {
     await answer('/books/3/history', [
       ENTRY,
       {...ENTRY, id: 8, note: 'PERCENT_ONLY'},
-      {...ENTRY, id: 7, result: 'BACKWARDS', grimmoryPercent: 60},
+      {...ENTRY, id: 7, result: 'BACKWARDS', grimmoryPercent: 60, incomingPercent: 0.4},
       {...ENTRY, id: 6, result: 'OTHER_COPY', kind: 'LINK', incomingPercent: null},
       {...ENTRY, id: 5, result: 'FAILED', problem: 'UNREACHABLE', incomingPercent: null},
       {...ENTRY, id: 4, result: 'FAILED', incomingPercent: null},
@@ -70,7 +70,7 @@ describe('MoonHistoryComponent', () => {
     expect(entries()).toEqual([
       'Took over Moon+\'s position, 33.8%.',
       'Took over Moon+\'s position, 33.8%. Its exact place wasn\'t found in Grimmory\'s file, so only the percentage was used.',
-      'Kept Grimmory\'s position, 60%. Moon+\'s is far behind it, at 33.8%.',
+      'Kept Grimmory\'s position, 60%. Moon+ went back to the start of the book, 0.4%, as after a reset.',
       'Moon+ also has Dune_12.epub. It isn\'t synced with this book.',
       'Couldn\'t read Moon+\'s position. The server can\'t reach Google Drive. Check its internet connection.',
       'Something went wrong in Grimmory. The server\'s log has the details.',
@@ -78,6 +78,24 @@ describe('MoonHistoryComponent', () => {
     expect(element().querySelector('a')).toBeNull();
     expect(element().querySelector('li')!.textContent).toContain('Dune.epub');
     expect(more()).toBeUndefined();
+  });
+
+  it('says what someone chose', async () => {
+    const chosen: MoonSyncHistoryEntry = {...ENTRY, grimmoryPercent: 60, incomingPercent: 0.4};
+    await show(3);
+    await answer('/books/3/history', [
+      {...chosen, result: 'KEPT'},
+      {...chosen, id: 8, result: 'KEPT', dryRun: true},
+      {...chosen, id: 7, result: 'UNDONE', incomingPercent: 78},
+      {...chosen, id: 6, result: 'UNDONE', incomingPercent: 78, dryRun: true},
+    ]);
+
+    expect(entries()).toEqual([
+      'You kept Grimmory\'s position, 60%, instead of Moon+\'s, 0.4%.',
+      'Dry run Would keep Grimmory\'s position, 60%, instead of Moon+\'s, 0.4%.',
+      'Undid the last sync: Grimmory went back from 60% to 78%.',
+      'Dry run Would undo the last sync: Grimmory would go back from 60% to 78%.',
+    ]);
   });
 
   it('says what was sent to Moon+, and why something wasn\'t', async () => {

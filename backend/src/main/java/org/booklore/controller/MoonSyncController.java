@@ -9,6 +9,7 @@ import org.booklore.config.security.annotation.CheckBookAccess;
 import org.booklore.model.dto.moonsync.MoonBookLink;
 import org.booklore.model.dto.moonsync.MoonConnectionTestResult;
 import org.booklore.model.dto.moonsync.MoonLinkOverview;
+import org.booklore.model.dto.moonsync.MoonSyncChoices;
 import org.booklore.model.dto.moonsync.MoonSyncHistoryEntry;
 import org.booklore.model.dto.moonsync.MoonSyncHistoryPage;
 import org.booklore.model.dto.moonsync.MoonSyncSettingsResponse;
@@ -84,6 +85,44 @@ public class MoonSyncController {
     @PostMapping("/books/{bookId}/sync")
     public List<MoonSyncHistoryEntry> syncBook(@Parameter(description = "ID of the book") @PathVariable long bookId) {
         return moonSyncService.sync(bookId);
+    }
+
+    @Operation(summary = "Get what can be decided about a book's sync",
+            description = "Positions of Moon+ that were left alone, and those taken over that can be undone; none for users sync isn't linked to.")
+    @CheckBookAccess(bookIdParam = "bookId")
+    @GetMapping("/books/{bookId}/choices")
+    public MoonSyncChoices getBookChoices(@Parameter(description = "ID of the book") @PathVariable long bookId) {
+        return moonSyncService.choices(bookId);
+    }
+
+    @Operation(summary = "Take over a position of Moon+ that was left alone",
+            description = "Returns what was done or decided: nothing when that isn't up for decision any more.")
+    @CheckBookAccess(bookIdParam = "bookId")
+    @PostMapping("/books/{bookId}/history/{entryId}/use-moon")
+    public List<MoonSyncHistoryEntry> useMoon(
+            @Parameter(description = "ID of the book") @PathVariable long bookId,
+            @Parameter(description = "ID of the entry in the book's sync history") @PathVariable long entryId) {
+        return moonSyncService.useMoon(bookId, entryId);
+    }
+
+    @Operation(summary = "Keep Grimmory's position instead of one of Moon+ that was left alone",
+            description = "Also sends it to Moon+ if the switch for its format is on. Returns what was done or decided: nothing when that isn't up for decision any more.")
+    @CheckBookAccess(bookIdParam = "bookId")
+    @PostMapping("/books/{bookId}/history/{entryId}/keep-grimmory")
+    public List<MoonSyncHistoryEntry> keepGrimmory(
+            @Parameter(description = "ID of the book") @PathVariable long bookId,
+            @Parameter(description = "ID of the entry in the book's sync history") @PathVariable long entryId) {
+        return moonSyncService.keepGrimmory(bookId, entryId);
+    }
+
+    @Operation(summary = "Undo the last position taken over from Moon+",
+            description = "Grimmory goes back to where it was before. Returns what was done: nothing when the entry isn't the last one, or was undone.")
+    @CheckBookAccess(bookIdParam = "bookId")
+    @PostMapping("/books/{bookId}/history/{entryId}/undo")
+    public List<MoonSyncHistoryEntry> undo(
+            @Parameter(description = "ID of the book") @PathVariable long bookId,
+            @Parameter(description = "ID of the entry in the book's sync history") @PathVariable long entryId) {
+        return moonSyncService.undo(bookId, entryId);
     }
 
     @Operation(summary = "Get a page of a book's sync history", description = "Newest first; none for users sync isn't linked to.")

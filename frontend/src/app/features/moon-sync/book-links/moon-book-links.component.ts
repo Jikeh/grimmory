@@ -1,14 +1,17 @@
 import {ChangeDetectionStrategy, Component, computed, effect, inject, input, signal, untracked} from '@angular/core';
 import {TranslocoDirective} from '@jsverse/transloco';
-import {injectMutation, injectQuery} from '@tanstack/angular-query';
+import {injectMutation, injectMutationState, injectQuery} from '@tanstack/angular-query';
 
 import {AppAccordionComponent} from '../../../shared/ui/accordion/app-accordion.component';
 import {AppAccordionContentDirective} from '../../../shared/ui/accordion/app-accordion.directives';
 import {AppButtonComponent} from '../../../shared/ui/button/app-button.component';
 import {AppMessageComponent} from '../../../shared/ui/message/app-message.component';
 import {AppTagComponent} from '../../../shared/ui/tag/app-tag.component';
+import {canSync} from '../can-sync';
+import {MoonUndoComponent} from '../choices/moon-undo.component';
+import {moonSyncCommandKeys} from '../data/moon-sync-command-keys';
 import {MoonSyncCommandService} from '../data/moon-sync-command.service';
-import type {MoonBookLink} from '../data/moon-sync.models';
+import type {MoonBookLink, MoonSyncDecision} from '../data/moon-sync.models';
 import {MoonSyncQueryService} from '../data/moon-sync-query.service';
 import {MoonHistoryComponent} from '../history/moon-history.component';
 import {MoonHistoryEntryComponent} from '../history/moon-history-entry.component';
@@ -22,7 +25,7 @@ import {MOON_LINK_COLORS} from '../moon-link-colors';
   selector: 'app-moon-book-links',
   imports: [
     TranslocoDirective, AppAccordionComponent, AppAccordionContentDirective, AppButtonComponent, AppMessageComponent, AppTagComponent,
-    MoonHistoryComponent, MoonHistoryEntryComponent,
+    MoonHistoryComponent, MoonHistoryEntryComponent, MoonUndoComponent,
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
@@ -60,6 +63,7 @@ import {MOON_LINK_COLORS} from '../moon-link-colors';
               <app-message color="red">{{ t('sync.error') }}</app-message>
             }
           </div>
+          <app-moon-undo [bookId]="bookId()" />
         }
         <app-accordion class="max-w-2xl" [items]="[t('history.title')]">
           <ng-template appAccordionContent><app-moon-history [bookId]="bookId()" /></ng-template>
@@ -77,13 +81,21 @@ export class MoonBookLinksComponent {
 
   protected readonly colors = MOON_LINK_COLORS;
   protected readonly links = computed(() => this.query.data() ?? []);
-  protected readonly canSync = computed(() =>
-    this.links().some(link => link.synced && link.moonFileName !== null && link.state !== 'NO_ACCESS'));
+  protected readonly canSync = computed(() => canSync(this.links()));
+  private readonly decisions = injectMutationState(() => ({
+    filters: {mutationKey: moonSyncCommandKeys.decide(), status: 'success'},
+    // SAFETY: only decide() has this key, and it is always given a MoonSyncDecision.
+    select: ({state}) => ({bookId: (state.variables as MoonSyncDecision).bookId, at: state.submittedAt}),
+  }));
+  /** Whether someone has chosen something else since the last sync, which says itself what came of it. */
+  private readonly overruled = computed(() =>
+    this.decisions().some(decision => decision.bookId === this.bookId() && decision.at >= this.sync.submittedAt()));
   /** The last sync's, unless another book is shown by now. */
-  protected readonly outcome = computed(() => this.sync.variables()?.bookId === this.bookId() ? this.sync.data() ?? [] : []);
+  protected readonly outcome = computed(() =>
+    this.sync.variables()?.bookId === this.bookId() && !this.overruled() ? this.sync.data() ?? [] : []);
   /** Whether the button was pressed for the book: only then an answer is expected. */
   private readonly askedFor = signal<number | null>(null);
-  protected readonly nothingNew = computed(() => this.askedFor() === this.bookId() && this.sync.isSuccess());
+  protected readonly nothingNew = computed(() => this.askedFor() === this.bookId() && this.sync.isSuccess() && !this.overruled());
   private pulledBookId: number | null = null;
 
   constructor() {

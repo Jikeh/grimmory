@@ -68,6 +68,10 @@
       <div class="info-section">
         <div class="info-content">
 
+          @if (hasDigitalFile(book)) {
+            <app-moon-skipped-notice [bookId]="book.id" />
+          }
+
           <div class="title-group">
             @if (book?.metadata?.seriesName) {
               <div class="series-link" role="button" tabindex="0" (click)="goToSeries(book?.metadata?.seriesName!)" (keydown.enter)="goToSeries(book?.metadata?.seriesName!)">

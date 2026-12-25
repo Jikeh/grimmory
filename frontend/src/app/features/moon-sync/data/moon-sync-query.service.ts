@@ -7,7 +7,7 @@ import {httpGet, QUERY_DEFAULTS, toAbortablePromise} from '../../../core/data/qu
 import {AuthService} from '../../../shared/service/auth.service';
 import {UserService} from '../../settings/user-management/user.service';
 import {moonSyncQueryKeys} from './moon-sync-query-keys';
-import type {MoonBookLink, MoonLinkOverview, MoonSyncHistoryPage, MoonSyncSettingsResponse} from './moon-sync.models';
+import type {MoonBookLink, MoonLinkOverview, MoonSyncChoices, MoonSyncHistoryPage, MoonSyncSettingsResponse} from './moon-sync.models';
 
 @Service()
 export class MoonSyncQueryService {
@@ -55,6 +55,15 @@ export class MoonSyncQueryService {
     return queryOptions({
       queryKey: moonSyncQueryKeys.bookLinks(bookId),
       queryFn: ({signal}) => httpGet<readonly MoonBookLink[]>(this.http, `${this.url}/books/${bookId}/links`, signal),
+      ...QUERY_DEFAULTS,
+    });
+  }
+
+  /** What can be decided about a book's sync. */
+  choices(bookId: number) {
+    return queryOptions({
+      queryKey: moonSyncQueryKeys.choices(bookId),
+      queryFn: ({signal}) => httpGet<MoonSyncChoices>(this.http, `${this.url}/books/${bookId}/choices`, signal),
       ...QUERY_DEFAULTS,
     });
   }

@@ -86,7 +86,10 @@ public class MoonSyncHistoryEntity {
     @Column(name = "grimmory_percent")
     private Float grimmoryPercent;
 
-    /** What Moon+'s position is in Grimmory, whether it was applied or not. Of one sent to Moon+ only the percentage it says. */
+    /**
+     * What Moon+'s position is in Grimmory, whether it was applied or not. Of one sent to Moon+ only the percentage it says;
+     * of one undone, what Grimmory went back to.
+     */
     @Column(name = "incoming_position", length = 1000)
     private String incomingPosition;
 

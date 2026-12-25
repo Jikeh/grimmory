@@ -29,6 +29,7 @@ import org.springframework.security.core.userdetails.UsernameNotFoundException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.Duration;
 import java.time.Instant;
 import java.util.*;
 import java.util.stream.Collectors;
@@ -264,6 +265,24 @@ public class ReadingProgressService {
             userBookProgressRepository.findByUserIdAndBookId(userId, bookId)
                     .ifPresent(progress -> updateProgressFromFileProgress(progress, type, fileProgress));
         }
+    }
+
+    /**
+     * Goes back to progress from before {@link #updateFileProgress} took some over. What came with that goes too: that it
+     * finished the book.
+     *
+     * @param undoneReadAt when the progress that is undone was read
+     */
+    @Transactional
+    public void restoreFileProgress(Long userId, Long bookId, BookFileProgress before, Instant undoneReadAt) {
+        userBookProgressRepository.findByUserIdAndBookId(userId, bookId)
+                .filter(progress -> progress.getDateFinished() != null && before.progressPercent() < COMPLETED_THRESHOLD)
+                .filter(progress -> Duration.between(progress.getDateFinished(), undoneReadAt).abs().compareTo(Duration.ofSeconds(1)) <= 0)
+                .ifPresent(progress -> {
+                    progress.setDateFinished(null);
+                    progress.setReadStatus(null);
+                });
+        updateFileProgress(userId, bookId, before, Instant.now());
     }
 
     /** Whether a book has one position for both formats. */

@@ -92,6 +92,8 @@ abstract class MoonSyncDatabaseTest {
     static final String LATER = "15@0#35533";
     static final String EVEN_LATER = "15@0#68204";
     static final String FAR_BACK = "5@0#0";
+    /** Where Moon+ opens a book that it doesn't know. */
+    static final String START = "0@0#0";
     /** Chapter 99 doesn't exist. */
     static final String NOWHERE = "99@0#0";
     static final Instant NOW = Instant.now();

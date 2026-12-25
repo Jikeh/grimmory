@@ -1,6 +1,6 @@
 import {HttpClient} from '@angular/common/http';
 import {inject, Service} from '@angular/core';
-import {mutationOptions} from '@tanstack/angular-query';
+import {mutationOptions, type QueryClient} from '@tanstack/angular-query';
 import {lastValueFrom} from 'rxjs';
 
 import {API_CONFIG} from '../../../core/config/api-config';
@@ -8,7 +8,7 @@ import {reconcileBookCacheChangeSet} from '../../book/service/legacy-book-cache'
 import {moonSyncCommandKeys, moonSyncCommandScopes} from './moon-sync-command-keys';
 import {moonSyncQueryKeys} from './moon-sync-query-keys';
 import type {
-  MoonBookSync, MoonConnection, MoonConnectionTestResult, MoonSyncHistoryEntry, MoonSyncSettings, MoonSyncSettingsResponse,
+  MoonBookSync, MoonConnection, MoonConnectionTestResult, MoonSyncDecision, MoonSyncHistoryEntry, MoonSyncSettings, MoonSyncSettingsResponse,
 } from './moon-sync.models';
 
 @Service()
@@ -61,14 +61,28 @@ export class MoonSyncCommandService {
       mutationKey: moonSyncCommandKeys.syncBook(),
       mutationFn: ({bookId, pullOnly}: MoonBookSync) =>
         lastValueFrom(this.http.post<readonly MoonSyncHistoryEntry[]>(`${this.url}/books/${bookId}/${pullOnly ? 'pull' : 'sync'}`, null)),
-      onSuccess: async (entries, {bookId}, _onMutateResult, {client}) => {
-        if (entries.length) {
-          await client.invalidateQueries({queryKey: moonSyncQueryKeys.histories()});
-        }
-        if (entries.some(entry => entry.direction === 'TO_GRIMMORY' && entry.result === 'APPLIED' && !entry.dryRun)) {
-          await reconcileBookCacheChangeSet(client, {changedBookIds: [bookId]}, {legacyList: 'needs-refetch'});
-        }
-      },
+      onSuccess: (entries, {bookId}, _onMutateResult, {client}) => this.refresh(client, bookId, entries),
     });
+  }
+
+  /**
+   * Chooses a side after Moon+'s position was left alone, or undoes the last sync. The answer says what was done; it is
+   * empty when that couldn't be decided any more.
+   */
+  decide() {
+    return mutationOptions({
+      mutationKey: moonSyncCommandKeys.decide(),
+      mutationFn: ({bookId, entryId, choice}: MoonSyncDecision) =>
+        lastValueFrom(this.http.post<readonly MoonSyncHistoryEntry[]>(`${this.url}/books/${bookId}/history/${entryId}/${choice}`, null)),
+      onSuccess: (entries, {bookId}, _onMutateResult, {client}) => this.refresh(client, bookId, entries),
+    });
+  }
+
+  private async refresh(client: QueryClient, bookId: number, entries: readonly MoonSyncHistoryEntry[]): Promise<void> {
+    // A sync can settle a choice without having anything to say.
+    await client.invalidateQueries({queryKey: entries.length ? moonSyncQueryKeys.histories() : moonSyncQueryKeys.choices(bookId)});
+    if (entries.some(entry => entry.direction === 'TO_GRIMMORY' && (entry.result === 'APPLIED' || entry.result === 'UNDONE') && !entry.dryRun)) {
+      await reconcileBookCacheChangeSet(client, {changedBookIds: [bookId]}, {legacyList: 'needs-refetch'});
+    }
   }
 }

@@ -38,8 +38,8 @@ export class MoonHistoryEntryComponent {
   protected readonly textKey = computed(() => {
     const {direction, result, dryRun, problem} = this.entry();
     const texts = direction === 'TO_MOON' ? 'toMoon.' : 'result.';
-    if (result === 'APPLIED') {
-      return texts + (dryRun ? 'WOULD_APPLY' : 'APPLIED');
+    if (result === 'APPLIED' || result === 'KEPT' || result === 'UNDONE') {
+      return texts + (dryRun ? 'WOULD_BE_' : '') + result;
     }
     return texts + (result === 'FAILED' && !problem ? 'FAILED_IN_GRIMMORY' : result);
   });

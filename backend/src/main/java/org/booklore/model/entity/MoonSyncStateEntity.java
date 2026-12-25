@@ -57,6 +57,10 @@ public class MoonSyncStateEntity {
     @Column(name = "overwrite_moon", nullable = false)
     private boolean overwriteMoon;
 
+    /** Whether Moon+'s file holds a position that was left alone, and nobody has said yet which one is to be kept. */
+    @Column(nullable = false)
+    private boolean skipped;
+
     /** Grimmory's position when both sides were last compared. */
     @Column(name = "grimmory_position", length = 1000)
     private String grimmoryPosition;

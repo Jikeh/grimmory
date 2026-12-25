@@ -1,8 +1,9 @@
 import {HttpTestingController} from '@angular/common/http/testing';
 import {type ComponentFixture, TestBed} from '@angular/core/testing';
 import {provideRouter} from '@angular/router';
+import {type Confirmation, ConfirmationService} from '@openng/optimus-ui/api';
 import {QueryClient} from '@tanstack/angular-query';
-import {afterEach, beforeEach, describe, expect, it} from 'vitest';
+import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 
 import {API_CONFIG} from '../../../core/config/api-config';
 import {createAuthServiceStub, createQueryClientHarness, flushQueryAsync} from '../../../core/testing/query-testing';
@@ -12,7 +13,7 @@ import {bookQueryKeys} from '../../book/data/book-query-keys';
 import {bookDetailQueryKey, BOOKS_QUERY_KEY} from '../../book/service/book-query-keys';
 import {UserService} from '../../settings/user-management/user.service';
 import {moonSyncQueryKeys} from '../data/moon-sync-query-keys';
-import type {MoonBookLink, MoonSyncHistoryEntry} from '../data/moon-sync.models';
+import type {MoonBookLink, MoonSyncChoices, MoonSyncHistoryEntry} from '../data/moon-sync.models';
 import {MoonBookLinksComponent} from './moon-book-links.component';
 
 const URL = `${API_CONFIG.BASE_URL}/api/v1/moon-sync/books/3`;
@@ -33,8 +34,12 @@ describe('MoonBookLinksComponent', () => {
   let fixture: ComponentFixture<MoonBookLinksComponent>;
   let http: HttpTestingController;
   let client: QueryClient;
+  let choices: MoonSyncChoices;
+  const confirm = vi.fn<(confirmation: Confirmation) => void>();
 
   beforeEach(() => {
+    choices = {skipped: [], undoable: []};
+    confirm.mockReset();
     TestBed.configureTestingModule({
       imports: [MoonBookLinksComponent, getTranslocoModule()],
       providers: [
@@ -42,6 +47,7 @@ describe('MoonBookLinksComponent', () => {
         provideRouter([]),
         {provide: AuthService, useValue: createAuthServiceStub()},
         {provide: UserService, useValue: {}},
+        {provide: ConfirmationService, useValue: {confirm}},
       ],
     });
     http = TestBed.inject(HttpTestingController);
@@ -62,11 +68,18 @@ describe('MoonBookLinksComponent', () => {
     await flushQueryAsync(2);
     http.expectOne(`${URL}/links`).flush(links);
     await flushQueryAsync(2);
+    await answerChoices();
+  }
+
+  async function answerChoices(): Promise<void> {
+    http.match(`${URL}/choices`).forEach(request => request.flush(choices));
+    await flushQueryAsync(2);
   }
 
   async function answerPull(...entries: readonly MoonSyncHistoryEntry[]): Promise<void> {
     http.expectOne({method: 'POST', url: `${URL}/pull`}).flush(entries);
     await flushQueryAsync(2);
+    await answerChoices();
   }
 
   async function syncNow(...entries: readonly MoonSyncHistoryEntry[]): Promise<void> {
@@ -74,6 +87,7 @@ describe('MoonBookLinksComponent', () => {
     await flushQueryAsync(2);
     http.expectOne({method: 'POST', url: `${URL}/sync`}).flush(entries);
     await flushQueryAsync(2);
+    await answerChoices();
   }
 
   const element = () => fixture.nativeElement as HTMLElement;
@@ -169,6 +183,43 @@ describe('MoonBookLinksComponent', () => {
     await flushQueryAsync(2);
 
     expect(textOf(element().querySelector('app-message'))).toBe('Couldn\'t sync with Moon+.');
+  });
+
+  it('offers to undo the last sync, and asks first', async () => {
+    choices = {skipped: [], undoable: [APPLIED]};
+    await show(LINKED);
+    await answerPull(APPLIED);
+    expect(textOf(element().querySelector('app-moon-undo'))).toMatch(/^Taken over from Moon\+ on 12\/24\/26, 10:00.AM: 33\.8%\. ?Undo: back to 12%$/);
+
+    button('Undo: back to 12%')!.click();
+    http.expectNone(`${URL}/history/1/undo`);
+    expect(confirm.mock.lastCall![0].message).toMatch(/^Grimmory goes back to 12%, /);
+    confirm.mock.lastCall![0].accept!();
+    await flushQueryAsync(2);
+    client.setQueryData(BOOKS_QUERY_KEY, []);
+    choices = {skipped: [], undoable: []};
+    http.expectOne({method: 'POST', url: `${URL}/history/1/undo`})
+      .flush([{...APPLIED, id: 2, result: 'UNDONE', grimmoryPercent: 33.8, incomingPercent: 12}]);
+    await flushQueryAsync(2);
+    await answerChoices();
+
+    expect(textOf(element().querySelector('app-moon-undo'))).toBe('Undid the last sync: Grimmory went back from 33.8% to 12%.');
+    expect(outcome()).toBe('');
+    expect(booksAreStale()).toEqual([true, true, true]);
+  });
+
+  it('says when an undo fails, and offers it again', async () => {
+    choices = {skipped: [], undoable: [APPLIED]};
+    await show(LINKED);
+    await answerPull();
+    button('Undo: back to 12%')!.click();
+    confirm.mock.lastCall![0].accept!();
+    await flushQueryAsync(2);
+    http.expectOne({method: 'POST', url: `${URL}/history/1/undo`}).flush(null, {status: 500, statusText: 'Server Error'});
+    await flushQueryAsync(2);
+
+    expect(textOf(element().querySelector('app-moon-undo app-message'))).toBe('Couldn\'t sync with Moon+.');
+    expect(button('Undo: back to 12%')).toBeDefined();
   });
 
   it('reads the history only once it is opened', async () => {

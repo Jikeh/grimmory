@@ -3,6 +3,7 @@ package org.booklore.repository;
 import org.booklore.model.entity.MoonSyncHistoryEntity;
 import org.booklore.model.enums.MoonSyncDirection;
 import org.booklore.model.enums.MoonSyncKind;
+import org.booklore.model.enums.MoonSyncResult;
 import org.springframework.data.domain.Limit;
 import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
@@ -12,6 +13,7 @@ import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
 import java.time.Instant;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 
@@ -38,6 +40,11 @@ public interface MoonSyncHistoryRepository extends JpaRepository<MoonSyncHistory
             """)
     List<MoonSyncHistoryEntity> findAppliedProgress(@Param("userId") Long userId, @Param("bookFileId") Long bookFileId,
                                                     @Param("since") Instant since);
+
+    /** From Moon+, the last one first. */
+    @EntityGraph(attributePaths = {"bookFile", "bookFile.book", "bookFile.book.metadata"})
+    List<MoonSyncHistoryEntity> findByUserIdAndBookFileIdAndKindAndDirectionAndResultInAndDryRunFalseAndCreatedAtGreaterThanEqualOrderByIdDesc(
+            Long userId, Long bookFileId, MoonSyncKind kind, MoonSyncDirection direction, Collection<MoonSyncResult> results, Instant since);
 
     @Query("""
             SELECT DISTINCT h.moonPlace FROM MoonSyncHistoryEntity h

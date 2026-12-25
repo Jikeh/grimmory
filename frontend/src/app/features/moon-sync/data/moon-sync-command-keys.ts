@@ -3,6 +3,7 @@ export const moonSyncCommandKeys = {
   saveSettings: () => [...moonSyncCommandKeys.all(), 'save-settings'] as const,
   testConnection: () => [...moonSyncCommandKeys.all(), 'test-connection'] as const,
   syncBook: () => [...moonSyncCommandKeys.all(), 'sync-book'] as const,
+  decide: () => [...moonSyncCommandKeys.all(), 'decide'] as const,
 };
 
 export const moonSyncCommandScopes = {

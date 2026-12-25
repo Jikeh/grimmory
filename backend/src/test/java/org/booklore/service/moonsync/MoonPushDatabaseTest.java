@@ -303,14 +303,14 @@ class MoonPushDatabaseTest extends MoonSyncDatabaseTest {
         assertThat(placeSent()).isEqualTo(PLACE);
     }
 
-    /** Going back far in Moon+ can be meant, so Grimmory's place doesn't replace it until someone reads on here. */
+    /** Going back to the start in Moon+ can be meant, so Grimmory's place doesn't replace it until someone says so or reads on here. */
     @Test
     void aSkippedStepBackInMoonIsOnlyOverwrittenByReadingOn() {
         synced(PLACE);
-        moonIsAt(FAR_BACK, 6, SOON);
+        moonIsAt(START, 0, SOON);
         assertThat(syncOne().result()).isEqualTo(MoonSyncResult.BACKWARDS);
         assertThat(sync()).isEmpty();
-        assertThat(placeSent()).isEqualTo(FAR_BACK);
+        assertThat(placeSent()).isEqualTo(START);
 
         grimmoryIsAt(cfi(LATER), percent(LATER), LATER_ON);
         assertThat(syncOne().direction()).isEqualTo(MoonSyncDirection.TO_MOON);
@@ -343,7 +343,7 @@ class MoonPushDatabaseTest extends MoonSyncDatabaseTest {
     @Test
     void stayingInGrimmorySendsItsPlaceAlthoughMoonsIsNewer() {
         synced(PLACE);
-        moonIsAt(FAR_BACK, 6, TOMORROW);
+        moonIsAt(START, 0, TOMORROW);
         assertThat(pullOne().result()).isEqualTo(MoonSyncResult.BACKWARDS);
         assertThat(sync()).isEmpty();
         transactionTemplate.executeWithoutResult(_ -> state().setOverwriteMoon(true));
@@ -1011,7 +1011,7 @@ class MoonPushDatabaseTest extends MoonSyncDatabaseTest {
         assertThat(state().isOverwriteMoon()).isTrue();
 
         transactionTemplate.executeWithoutResult(_ -> state().setOverwriteMoon(false));
-        moonIsAt(FAR_BACK, 6, TOMORROW);
+        moonIsAt(START, 0, TOMORROW);
         assertThat(pullOne().result()).isEqualTo(MoonSyncResult.BACKWARDS);
         migrate();
         assertThat(state().isOverwriteMoon()).isFalse();
@@ -1143,10 +1143,30 @@ class MoonPushDatabaseTest extends MoonSyncDatabaseTest {
         signIn(userId, false);
     }
 
-    /** Runs the migration's own SQL, which only a native query can. */
+    /** V154 asks about what was left alone before it. */
+    @Test
+    void whatWasLeftAloneBeforeTheUpgradeIsUpForDecision() throws IOException {
+        synced(PLACE);
+        moonIsAt(START, 0, SOON);
+        MoonSyncHistoryEntry skipped = pullOne();
+        transactionTemplate.executeWithoutResult(_ -> state().setSkipped(false));
+
+        migrate("V154__Add_skipped_to_moon_sync_state.sql");
+
+        assertThat(controller.getBookChoices(bookId).skipped()).extracting(MoonSyncHistoryEntry::id).containsExactly(skipped.id());
+        assertThat(controller.useMoon(bookId, skipped.id())).extracting(MoonSyncHistoryEntry::result).containsExactly(MoonSyncResult.APPLIED);
+        migrate("V154__Add_skipped_to_moon_sync_state.sql");
+        assertThat(controller.getBookChoices(bookId).skipped()).isEmpty();
+    }
+
     private void migrate() throws IOException {
+        migrate("V153__Add_overwrite_moon_to_moon_sync_state.sql");
+    }
+
+    /** Runs the migration's own SQL, which only a native query can. */
+    private void migrate(String name) throws IOException {
         String update;
-        try (InputStream migration = getClass().getResourceAsStream("/db/migration/V153__Add_overwrite_moon_to_moon_sync_state.sql")) {
+        try (InputStream migration = getClass().getResourceAsStream("/db/migration/" + name)) {
             String text = new String(migration.readAllBytes(), UTF_8);
             update = text.substring(text.indexOf("UPDATE"), text.lastIndexOf(';'));
         }

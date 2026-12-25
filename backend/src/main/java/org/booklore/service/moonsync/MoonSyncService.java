@@ -8,6 +8,7 @@ import org.booklore.exception.ApiError;
 import org.booklore.model.dto.moonsync.MoonBookLink;
 import org.booklore.model.dto.moonsync.MoonConnectionTestResult;
 import org.booklore.model.dto.moonsync.MoonLinkOverview;
+import org.booklore.model.dto.moonsync.MoonSyncChoices;
 import org.booklore.model.dto.moonsync.MoonSyncHistoryEntry;
 import org.booklore.model.dto.moonsync.MoonSyncHistoryPage;
 import org.booklore.model.dto.moonsync.MoonSyncSettingsResponse;
@@ -24,6 +25,7 @@ import org.springframework.stereotype.Service;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.function.BiFunction;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -111,6 +113,47 @@ public class MoonSyncService {
         return linkService.filesToSync(bookId, authenticationService.getAuthenticatedUser(), settings).stream()
                 .flatMap(link -> progressService.sync(link, settings).stream())
                 .toList();
+    }
+
+    /** What can be decided about a book's sync; nothing for anyone but the linked user and admins. */
+    public MoonSyncChoices choices(long bookId) {
+        MoonSyncSettings settings = currentSettings();
+        List<MoonSyncChoices> ofFiles = linkService.filesToSync(bookId, authenticationService.getAuthenticatedUser(), settings).stream()
+                .map(link -> progressService.choices(link, settings)).toList();
+        return new MoonSyncChoices(ofFiles.stream().flatMap(choices -> choices.skipped().stream()).toList(),
+                ofFiles.stream().flatMap(choices -> choices.undoable().stream()).toList());
+    }
+
+    /**
+     * Takes over a position of Moon+'s that was left alone.
+     *
+     * @param entryId the entry of the history that says so
+     * @return what was done or decided; empty when that isn't up for decision any more, or not for whoever asks
+     */
+    public List<MoonSyncHistoryEntry> useMoon(long bookId, long entryId) {
+        return choose(bookId, (link, settings) -> progressService.useMoon(link, settings, entryId));
+    }
+
+    /** As {@link #useMoon}, but keeps Grimmory's position, and sends it to Moon+ if its format is sent. */
+    public List<MoonSyncHistoryEntry> keepGrimmory(long bookId, long entryId) {
+        return choose(bookId, (link, settings) -> progressService.keepGrimmory(link, settings, entryId));
+    }
+
+    /**
+     * Brings Grimmory back to where it was before it took over Moon+'s position.
+     *
+     * @param entryId the entry of the history that says that it did, which has to be the last one
+     * @return what was done; empty when it isn't the last one, was undone, or for whoever may not
+     */
+    public List<MoonSyncHistoryEntry> undo(long bookId, long entryId) {
+        return choose(bookId, (link, settings) -> progressService.undo(link, settings, entryId));
+    }
+
+    /** Only the file that the entry is about has that choice. */
+    private List<MoonSyncHistoryEntry> choose(long bookId, BiFunction<MoonLinkedFile, MoonSyncSettings, List<MoonSyncHistoryEntry>> choice) {
+        MoonSyncSettings settings = currentSettings();
+        return linkService.filesToSync(bookId, authenticationService.getAuthenticatedUser(), settings).stream()
+                .flatMap(link -> choice.apply(link, settings).stream()).toList();
     }
 
     /**

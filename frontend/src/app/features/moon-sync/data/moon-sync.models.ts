@@ -91,6 +91,8 @@ export type MoonSyncResult =
   | 'GRIMMORY_NEWER'
   | 'BACKWARDS'
   | 'STALE'
+  | 'KEPT'
+  | 'UNDONE'
   | 'OTHER_COPY'
   | 'UNRESOLVABLE'
   | 'NO_DEVICE_ID'
@@ -101,6 +103,20 @@ export type MoonSyncResult =
 export interface MoonBookSync {
   readonly bookId: number;
   readonly pullOnly: boolean;
+}
+
+/** What someone can decide about a book's sync, by the entry of the history that says what was done. */
+export interface MoonSyncChoices {
+  /** Moon+'s positions that were left alone, until someone chooses a side or reads on. */
+  readonly skipped: readonly MoonSyncHistoryEntry[];
+  /** The last positions taken over from Moon+ that weren't undone. */
+  readonly undoable: readonly MoonSyncHistoryEntry[];
+}
+
+export interface MoonSyncDecision {
+  readonly bookId: number;
+  readonly entryId: number;
+  readonly choice: 'use-moon' | 'keep-grimmory' | 'undo';
 }
 
 /** One thing sync did with a book file, or decided not to do. */
@@ -122,7 +138,7 @@ export interface MoonSyncHistoryEntry {
   readonly moonPlace: string | null;
   /** Where Grimmory was before, or what was to be sent; null when it had no progress. */
   readonly grimmoryPercent: number | null;
-  /** Where Moon+'s position is in Grimmory, whether it was applied or not; of one sent to Moon+ the percentage it says. */
+  /** Where Moon+'s position is in Grimmory, whether it was applied or not; of one sent to Moon+ the percentage it says, of one undone where Grimmory went back to. */
   readonly incomingPercent: number | null;
   /** Only worked out: nothing was changed. */
   readonly dryRun: boolean;
