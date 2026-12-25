@@ -339,7 +339,7 @@ class MoonProgressService {
             throw new MoonFormatException("It is a position in a PDF");
         }
 
-        /** Moon+ wrote the same position again. */
+        /** Moon+ wrote the same position again, or the start of the line that a sent one is in. */
         private void remember() {
             changeState(this::seen);
         }
@@ -642,8 +642,8 @@ class MoonProgressService {
         // ---- To Moon+ ----
 
         /**
-         * Sends Grimmory's position if someone has read on in Grimmory, or if it is to replace Moon+'s anyway. Only ever an
-         * exact one: with a new percentage alone, Moon+'s old place would stay in the file and send the phone back there.
+         * Sends Grimmory's position if someone has read on in Grimmory, or if it is to replace Moon+'s anyway. Never a
+         * percentage alone: Moon+'s old place would stay in the file and send the phone back there.
          */
         Outcome push() {
             boolean decided = file != null ? state != null && isLastSeen(file) : store.find(MoonFile.notesName(link.moonFileName())).isPresent();
@@ -682,7 +682,8 @@ class MoonProgressService {
 
         /**
          * Whether someone went on in Grimmory from where it was before, and didn't only open the book: in the reader that is
-         * where another file of the book was, if that was read last.
+         * where another file of the book was, if that was read last. Can store the place that was opened, see
+         * {@link #rememberOpened}.
          */
         boolean hasReadOnSince(BookReadEvent firstRead) {
             GrimmoryPlace before = GrimmoryPlace.of(firstRead.before());

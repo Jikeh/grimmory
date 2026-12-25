@@ -79,7 +79,7 @@ public class MoonSyncHistoryEntity {
     @Column(name = "moon_place", length = 50)
     private String moonPlace;
 
-    /** Grimmory's position before. */
+    /** Grimmory's position before it was replaced, or the one to be sent to Moon+. */
     @Column(name = "grimmory_position", length = 1000)
     private String grimmoryPosition;
 

@@ -1143,6 +1143,7 @@ class MoonPushDatabaseTest extends MoonSyncDatabaseTest {
         signIn(userId, false);
     }
 
+    /** Runs the migration's own SQL, which only a native query can. */
     private void migrate() throws IOException {
         String update;
         try (InputStream migration = getClass().getResourceAsStream("/db/migration/V153__Add_overwrite_moon_to_moon_sync_state.sql")) {
