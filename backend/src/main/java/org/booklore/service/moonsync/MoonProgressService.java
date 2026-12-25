@@ -502,11 +502,13 @@ class MoonProgressService {
             if (ask) {
                 questions.put(link.matchId(), new Question(file, moon));
             }
-            GrimmoryPlace kept = takenOverFrom(moon.key()).map(GrimmoryPlace::before).orElseGet(this::grimmoryPlace);
+            boolean sent = isSent(link.type(), settings) && takenOverFrom(moon.key())
+                    .map(taken -> isOfThisFile(taken) && GrimmoryPlace.before(taken).exists())
+                    .orElseGet(() -> grimmoryPlace().exists() && opensWhereItWasRead(link));
             ReaderPosition place = exact ? moon.place() : null;
             return new MoonReaderPlace(ask, moon.key(), place == null ? null : place.cfi(), (float) moon.percent(),
                     converter == null ? null : converter.chapterTitle(moon.position().chapter()).orElse(null), file.modifiedAt(),
-                    result != null && result.isLeftAlone() ? result : null, kept.exists() && isSent(link.type(), settings) && opensWhereItWasRead(link), dryRun);
+                    result != null && result.isLeftAlone() ? result : null, sent, dryRun);
         }
 
         /** If Moon+ has moved on since someone was asked, that is looked at as in any sync. */
@@ -522,8 +524,9 @@ class MoonProgressService {
         Optional<MoonSyncHistoryEntry> stay(String asked, boolean send) {
             Question question = questions.getIfPresent(link.matchId());
             Optional<MoonSyncHistoryEntry> kept;
-            if (takenOverFrom(asked).isPresent()) {
-                kept = undo();
+            Optional<MoonSyncHistoryEntity> taken = takenOverFrom(asked);
+            if (taken.isPresent()) {
+                kept = undo(isOfThisFile(taken.get()));
             } else if (question != null && question.moon().key().equals(asked)) {
                 file = question.file();
                 kept = keepGrimmory(question.moon());
@@ -538,6 +541,11 @@ class MoonProgressService {
                 }
             }
             return kept;
+        }
+
+        /** Whether the reader opened the file at its own place before a position was taken over, not at that of another file of the book. */
+        private static boolean isOfThisFile(MoonSyncHistoryEntity takenOver) {
+            return takenOver.getBookPercent() == null;
         }
 
         /** The sync that brought Grimmory to a place of Moon+'s, if it is still there. */
@@ -646,6 +654,11 @@ class MoonProgressService {
         }
 
         Optional<MoonSyncHistoryEntry> undo() {
+            return undo(true);
+        }
+
+        /** @param send whether the place that Grimmory goes back to is to replace Moon+'s */
+        private Optional<MoonSyncHistoryEntry> undo(boolean send) {
             return transactionTemplate.execute(_ -> {
                 MoonSyncHistoryEntity undone = history.lastTakenOver(link).orElse(null);
                 if (undone == null || !isStillLinked()) {
@@ -667,7 +680,7 @@ class MoonProgressService {
                     known.setInStep(false);
                     known.setSkippedPlace(null);
                     // Someone who hadn't read here before has nothing to send, also when the book was opened.
-                    known.setOverwriteMoon(!places.isAtStart(restored));
+                    known.setOverwriteMoon(send && !places.isAtStart(restored));
                 });
                 return history.add(link.bookFileId(), entry(MoonSyncResult.UNDONE).grimmoryPosition(now.cfi()).grimmoryPercent(now.percent())
                         .bookPercent(shownNow).incomingPosition(restored.cfi())
@@ -1071,14 +1084,19 @@ class MoonProgressService {
         /**
          * Whether Grimmory is back where it was before it took over Moon+'s position, be it a few times ago: a reader that was
          * opened before that still shows its old place and saves it. Turning a page there does count as reading on. Without a
-         * CFI only the place before the last time counts: the reader saves one when it opens, so it was opened just then.
+         * CFI only the place before the last time counts: the reader saves one when it opens, so it was opened just then. The same
+         * goes for the place of another file of the book, if that was the one read last then: the reader opens this one there.
          */
         private boolean isFromBeforePull(GrimmoryPlace grimmory) {
             if (!grimmory.exists() || state == null || !state.isInStep()) {
                 return false;
             }
-            List<GrimmoryPlace> before = history.takenOverSinceLastSent(link).stream()
-                    .map(GrimmoryPlace::before).toList();
+            List<MoonSyncHistoryEntity> takenOver = history.takenOverSinceLastSent(link);
+            if (!takenOver.isEmpty() && takenOver.getFirst().getBookPercent() != null
+                    && isBackAt(new GrimmoryPlace(null, takenOver.getFirst().getBookPercent(), null), grimmory)) {
+                return true;
+            }
+            List<GrimmoryPlace> before = takenOver.stream().map(GrimmoryPlace::before).toList();
             return IntStream.range(0, before.size()).filter(i -> i == 0 || places.definite(before.get(i)).cfi() != null)
                     .anyMatch(i -> isBackAt(before.get(i), grimmory));
         }

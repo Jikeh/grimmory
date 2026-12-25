@@ -1,5 +1,5 @@
 import {A11yModule} from '@angular/cdk/a11y';
-import {ChangeDetectionStrategy, Component, computed, inject, input, output} from '@angular/core';
+import {ChangeDetectionStrategy, Component, computed, inject, input, output, type OutputEmitterRef} from '@angular/core';
 import {TranslocoDirective, TranslocoService} from '@jsverse/transloco';
 import {intlFormatDistance, min} from 'date-fns';
 
@@ -44,8 +44,8 @@ import {MoonPercentPipe} from '../moon-percent.pipe';
           }
         </div>
         <div class="buttons">
-          <button type="button" class="stay" [disabled]="jumping()" (click)="stay.emit()">{{ t('stay', {grimmory}) }}</button>
-          <button type="button" class="jump" [disabled]="jumping()" [attr.aria-busy]="jumping()" (click)="jump.emit()">{{ t('jump', {moon}) }}</button>
+          <button type="button" class="stay" [attr.aria-disabled]="jumping()" (click)="answer(stay)">{{ t('stay', {grimmory}) }}</button>
+          <button type="button" class="jump" [attr.aria-disabled]="jumping()" [attr.aria-busy]="jumping()" (click)="answer(jump)">{{ t('jump', {moon}) }}</button>
         </div>
       </div>
     </div>
@@ -63,6 +63,13 @@ export class MoonJumpPromptComponent {
   readonly stay = output();
   /** Neither, for now. */
   readonly later = output();
+
+  /** The buttons aren't disabled while jumping: the focus would leave the dialog, and keys would turn pages again. */
+  protected answer(chosen: OutputEmitterRef<void>): void {
+    if (!this.jumping()) {
+      chosen.emit();
+    }
+  }
 
   protected readonly ago = computed(() => {
     const now = new Date();

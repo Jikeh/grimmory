@@ -10,7 +10,7 @@ import {AuthService} from '../../../shared/service/auth.service';
 import {bookQueryKeys} from '../../book/data/book-query-keys';
 import {UserService} from '../../settings/user-management/user.service';
 import {moonSyncCommandKeys} from '../data/moon-sync-command-keys';
-import type {MoonJump, MoonPlace, MoonReaderPlace, MoonReaderSync, MoonSyncHistoryEntry} from '../data/moon-sync.models';
+import type {MoonJump, ReaderPlace, MoonReaderPlace, MoonReaderSync, MoonSyncHistoryEntry} from '../data/moon-sync.models';
 import {MoonReaderService} from './moon-reader.service';
 
 const URL = `${API_CONFIG.BASE_URL}/api/v1/moon-sync/books/3/files/30/reader`;
@@ -30,8 +30,8 @@ describe('MoonReaderService', () => {
   let reader: MoonReaderService;
   let http: HttpTestingController;
   let client: QueryClient;
-  let opened: MoonPlace | null | undefined;
-  let late: MoonPlace[];
+  let opened: ReaderPlace | null | undefined;
+  let late: ReaderPlace[];
 
   beforeEach(() => {
     TestBed.configureTestingModule({
@@ -169,6 +169,24 @@ describe('MoonReaderService', () => {
     await flushQueryAsync(2);
 
     expect(opened).toMatchObject({cfi: PLACE.cfi});
+  });
+
+  it('jumps to the place it showed when that takes too long', async () => {
+    await look();
+    await answer('open', PLACE);
+    vi.useFakeTimers();
+    try {
+      void reader.jump();
+      await vi.advanceTimersByTimeAsync(4900);
+      expect(opened).toBeUndefined();
+      await vi.advanceTimersByTimeAsync(200);
+    } finally {
+      vi.useRealTimers();
+    }
+
+    expect(opened).toMatchObject({cfi: PLACE.cfi});
+    expect(reader.offer()).toBeNull();
+    await answer('jump', {entries: [APPLIED], place: null});
   });
 
   it('stays without waiting for Moon+', async () => {

@@ -385,6 +385,21 @@ class MoonPushDatabaseTest extends MoonSyncDatabaseTest {
         assertThat(placeSent()).isEqualTo(PLACE);
     }
 
+    /** The reader opens a file where another one of the book is, if that was read last. */
+    @Test
+    void aReaderOpenedAtThePlaceOfAnotherFileBeforeThePullDoesNotSendThePhoneBack() {
+        grimmoryIsAt(cfi(FAR_BACK), percent(FAR_BACK), YESTERDAY);
+        grimmoryIsAt(addAnotherFile(BookFileType.AZW3), "epubcfi(/6/8!/4/2)", percent("15@0#20000"), YESTERDAY.plusSeconds(60));
+        moonIsAt(EVEN_LATER, 35.7, NOW);
+        link();
+        assertThat(pullOne().result()).isEqualTo(MoonSyncResult.APPLIED);
+        grimmoryIsAt(page(CHAPTER_START, "15@0#20000"), percent("15@0#20000"), SOON);
+
+        assertThat(syncOne()).extracting(MoonSyncHistoryEntry::direction, MoonSyncHistoryEntry::result)
+                .containsExactly(MoonSyncDirection.TO_MOON, MoonSyncResult.STALE);
+        assertThat(placeSent()).isEqualTo(EVEN_LATER);
+    }
+
     @Test
     void turningBackAPageInAReaderOpenedBeforeThePullIsSent() {
         grimmoryIsAt(page(PLACE, "15@0#28000"), percent("15@0#28000"), YESTERDAY);

@@ -91,8 +91,13 @@ describe('MoonJumpPromptComponent', () => {
     fixture.componentRef.setInput('jumping', true);
     fixture.detectChanges();
 
-    expect(button('Jump to 34.2%').disabled).toBe(true);
-    expect(button('Stay at 12%').disabled).toBe(true);
+    for (const again of [button('Jump to 34.2%'), button('Stay at 12%')]) {
+      expect(again.getAttribute('aria-disabled')).toBe('true');
+      expect(again.disabled, 'would lose the focus').toBe(false);
+      again.click();
+    }
+    expect(answers.jump).not.toHaveBeenCalled();
+    expect(answers.stay).not.toHaveBeenCalled();
   });
 
   it('closes with Escape, and keeps every key from the reader', () => {

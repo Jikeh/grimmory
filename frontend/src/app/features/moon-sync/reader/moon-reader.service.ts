@@ -3,10 +3,12 @@ import {injectMutation, QueryClient} from '@tanstack/angular-query';
 import {Subject} from 'rxjs';
 
 import {MoonSyncCommandService} from '../data/moon-sync-command.service';
-import type {MoonPlace, MoonReaderFile, MoonReaderOpening, MoonReaderPlace, MoonReaderSync} from '../data/moon-sync.models';
+import type {ReaderPlace, MoonReaderFile, MoonReaderOpening, MoonReaderPlace, MoonReaderSync} from '../data/moon-sync.models';
 import {MoonSyncQueryService} from '../data/moon-sync-query.service';
 
 const TOO_LATE = Symbol('too late');
+/** In milliseconds. */
+const JUMP_WAIT = 5000;
 
 /**
  * Finds out where Moon+ is before a reader opens a book, and has someone choose when that is well away from Grimmory's place.
@@ -25,7 +27,7 @@ export class MoonReaderService {
   private file: MoonReaderFile | null = null;
   private found: Promise<MoonReaderPlace | null> = Promise.resolve(null);
   private deadline: Promise<unknown> = this.found;
-  private answer: ((place: MoonPlace | null) => void) | null = null;
+  private answer: ((place: ReaderPlace | null) => void) | null = null;
 
   private readonly _offer = signal<MoonReaderPlace | null>(null);
   /** Moon+'s position, while someone is to choose. */
@@ -33,7 +35,7 @@ export class MoonReaderService {
   /** The reader is about to go to Moon+'s position. */
   readonly isJumping = this.jumping.isPending;
 
-  private readonly lateJumps = new Subject<MoonPlace>();
+  private readonly lateJumps = new Subject<ReaderPlace>();
   /** Where to go after all, when Moon+'s position came after the book was opened. */
   readonly lateJumps$ = this.lateJumps.asObservable();
 
@@ -51,7 +53,7 @@ export class MoonReaderService {
    * The place in Moon+ that the reader is to open, or null for its own: once Moon+ has answered, or the wait is over, and
    * someone has chosen if they are asked. If it takes longer, they are asked later.
    */
-  async placeToOpen(): Promise<MoonPlace | null> {
+  async placeToOpen(): Promise<ReaderPlace | null> {
     const found = await Promise.race([this.found, this.deadline.then(() => TOO_LATE)]);
     if (typeof found === 'symbol') {
       void this.offerLater();
@@ -65,7 +67,11 @@ export class MoonReaderService {
     if (!offer || !this.file || this.isJumping()) {
       return;
     }
-    const jumped = await this.jumping.mutateAsync({...this.file, moonPlace: offer.moonPlace}).catch(() => null);
+    // Moon+'s folder can take minutes to fail. The place shown is as good then: the next sync finds Grimmory there.
+    const jumped = await Promise.race([
+      this.jumping.mutateAsync({...this.file, moonPlace: offer.moonPlace}).catch(() => null),
+      new Promise<null>(resolve => setTimeout(() => resolve(null), JUMP_WAIT)),
+    ]);
     this.close(offer.dryRun ? null : jumped?.place ?? offer);
   }
 
@@ -94,14 +100,14 @@ export class MoonReaderService {
     }
   }
 
-  private ask(found: MoonReaderPlace): Promise<MoonPlace | null> {
+  private ask(found: MoonReaderPlace): Promise<ReaderPlace | null> {
     this._offer.set(found);
     return new Promise(resolve => {
       this.answer = resolve;
     });
   }
 
-  private close(place: MoonPlace | null): void {
+  private close(place: ReaderPlace | null): void {
     this._offer.set(null);
     this.answer?.(place);
     this.answer = null;

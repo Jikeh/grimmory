@@ -19,7 +19,7 @@ import {BookService} from '../../book/service/book.service';
 import {BookFileService} from '../../book/service/book-file.service';
 import {ActivatedRoute} from '@angular/router';
 import {AdditionalFile, Book, BookType, EpubProgress} from '../../book/model/book.model';
-import type {MoonPlace} from '../../moon-sync/data/moon-sync.models';
+import type {ReaderPlace} from '../../moon-sync/data/moon-sync.models';
 import {MoonJumpPromptComponent} from '../../moon-sync/reader/moon-jump-prompt.component';
 import {MoonReaderService} from '../../moon-sync/reader/moon-reader.service';
 import {ReaderHeaderComponent} from './layout/header/header.component';
@@ -419,7 +419,7 @@ export class EbookReaderComponent implements OnInit {
     this.sectionFractions.set(this.viewManager.getSectionFractions());
   }
 
-  private goToMoon({cfi, percent}: MoonPlace): Observable<void> {
+  private goToMoon({cfi, percent}: ReaderPlace): Observable<void> {
     return this.restorePosition({cfi, percentage: percent});
   }
 

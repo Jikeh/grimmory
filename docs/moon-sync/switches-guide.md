@@ -112,7 +112,7 @@ When the linked user opens a book in Grimmory's reader, it first looks where Moo
 the book would open, it asks: *Moon+ is at another place in this book*, with Moon+'s percentage, its chapter and when it was saved.
 
 - **Jump** takes over Moon+'s position and goes there. If Moon+ has moved on while the question was open, that is a sync like
-  any other, and the reader goes where it leads.
+  any other: when it takes over the new position, the reader goes there, and otherwise to the one it showed.
 - **Stay** keeps Grimmory's, also when Moon+'s is newer, and sends it to Moon+ (with *exact position in Moon+* on). When the
   book's page has taken over Moon+'s meanwhile, that is undone. If
   Google Drive can't be reached then, a message says so, and the next **Sync now** sends it. (If Grimmory's own server can't be
@@ -126,9 +126,10 @@ the book would open, it asks: *Moon+ is at another place in this book*, with Moo
   something you read here wasn't synced yet, or with *exact position in Grimmory* off. The same goes for closing the reader
   without an answer.
 
-After **Jump** or **Stay** it doesn't ask about that position again, with two exceptions. When the phone uploads it once more
+After **Jump** or **Stay** it doesn't ask about that position again, with three exceptions. When the phone uploads it once more
 after Grimmory's was sent, for example because you answered *Cancel* there, it can be where you want to be. And when you jump, go
-back to the page you came from and close the book there, that looks like a reader that was opened too early; **Stay** settles it.
+back to the page you came from and close the book there, that looks like a reader that was opened too early; **Stay** settles it. And reaching 100% on the last page counts as news, also
+when the place is the same.
 
 It doesn't ask when Moon+ has nothing new, or is on the page that opens. For a place less than 1% away the newer
 side wins without a question. A position that would be left alone, see below, is asked about however far away it is, and the question says why.

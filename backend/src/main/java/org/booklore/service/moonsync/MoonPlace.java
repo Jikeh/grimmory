@@ -24,15 +24,11 @@ record MoonPlace(MoonPosition.Epub position, @Nullable ReaderPosition place, dou
     }
 
     private static String chunkOf(MoonPosition.Epub position) {
-        return chunkOf(position.chapter(), position.split());
-    }
-
-    private static String chunkOf(int chapter, int split) {
-        return chapter + "@" + split + "#";
+        return position.chapter() + "@" + position.split() + "#";
     }
 
     static boolean isNearby(MoonPoint point, MoonPosition.Epub position) {
-        return isNearby(chunkOf(point.chapter(), point.split()) + point.offset(), position);
+        return point.chapter() == position.chapter() && point.split() == position.split() && Math.abs(point.offset() - position.offset()) <= NEARBY;
     }
 
     /** @param key as {@link #keyOf} gives it */

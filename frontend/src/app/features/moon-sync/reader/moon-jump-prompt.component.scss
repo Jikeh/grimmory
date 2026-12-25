@@ -90,7 +90,7 @@ button {
     outline-offset: 2px;
   }
 
-  &:disabled {
+  &[aria-disabled="true"] {
     opacity: 0.5;
     cursor: default;
   }
@@ -100,7 +100,7 @@ button {
   background: var(--reader-chrome-control-bg);
   color: var(--reader-chrome-fg);
 
-  &:hover:not(:disabled) {
+  &:hover:not([aria-disabled="true"]) {
     background: var(--reader-chrome-strong-border);
   }
 }
@@ -110,7 +110,7 @@ button {
   background: var(--reader-chrome-accent);
   color: var(--reader-chrome-bg);
 
-  &:hover:not(:disabled) {
+  &:hover:not([aria-disabled="true"]) {
     background: var(--reader-chrome-accent-hover);
   }
 }

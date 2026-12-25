@@ -137,14 +137,14 @@ export interface MoonReaderOpening {
 }
 
 /** Where the reader can go. */
-export interface MoonPlace {
+export interface ReaderPlace {
   /** Null when only the percentage is known, or wanted. */
   readonly cfi: string | null;
   readonly percent: number;
 }
 
 /** Moon+'s position, as the reader learns of it when it opens a book. */
-export interface MoonReaderPlace extends MoonPlace {
+export interface MoonReaderPlace extends ReaderPlace {
   /** Whether someone is to choose between it and Grimmory's; otherwise Grimmory took it over already. */
   readonly ask: boolean;
   /** As Moon+ counts it: chapter@split#offset. */
@@ -163,7 +163,7 @@ export interface MoonReaderPlace extends MoonPlace {
 export interface MoonJump {
   readonly entries: readonly MoonSyncHistoryEntry[];
   /** Where Grimmory is now; null when it didn't take over a position. */
-  readonly place: MoonPlace | null;
+  readonly place: ReaderPlace | null;
 }
 
 /** One thing sync did with a book file, or decided not to do. */

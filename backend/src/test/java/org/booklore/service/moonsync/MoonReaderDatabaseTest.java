@@ -254,6 +254,27 @@ class MoonReaderDatabaseTest extends MoonSyncDatabaseTest {
         assertThat(placeInMoon()).isEqualTo(PLACE);
     }
 
+    /** The reader opens every file of a book where the one read last was, so it knew that place before the page's sync. */
+    @Test
+    void stayAtThePlaceOfAnotherFileSendsNothingAfterThePageTookThisOneOver() {
+        grimmoryIsAt(cfi(FAR_BACK), percent(FAR_BACK), YESTERDAY);
+        grimmoryIsAt(addAnotherFile(BookFileType.AZW3), "epubcfi(/6/8!/4/2)", 80, YESTERDAY.plusSeconds(60));
+        moonIsAt(PLACE, 33.8, NOW);
+        link();
+        pullOne();
+        assertThat(openAt("epubcfi(/6/8!/4/2)", 80f)).hasValueSatisfying(place -> {
+            assertThat(place.ask()).isTrue();
+            assertThat(place.sentToMoon()).isFalse();
+        });
+
+        assertThat(stay(PLACE)).extracting(MoonSyncHistoryEntry::result).containsExactly(MoonSyncResult.UNDONE);
+
+        assertThat(placeInMoon()).isEqualTo(PLACE);
+        assertThat(progress().getPositionData()).isEqualTo(cfi(FAR_BACK));
+        assertThat(bookProgress().getEpubProgressPercent()).isEqualTo(80);
+        assertThat(sync()).as("nor later").isEmpty();
+    }
+
     @Test
     void stayMakesABookUnreadAgainThatThePageTookOver() {
         moonIsAt(PLACE, 33.8, NOW);
