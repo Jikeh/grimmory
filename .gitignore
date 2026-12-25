@@ -58,3 +58,4 @@ backend/src/main/resources/application-local.yaml
 /.angular/
 .worktrees/
 grimmory.compose.yml
+.claude/settings.local.json
