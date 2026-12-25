@@ -9,6 +9,7 @@ import {ReaderStateService} from './reader-state.service';
 import {ReaderAnnotationHttpService} from '../features/annotations/annotation.service';
 import {ReaderBookmarkService} from '../features/bookmarks/bookmark.service';
 import {BookType} from '../../../book/model/book.model';
+import type {ReaderSaving} from '../../../moon-sync/reader/moon-reader.service';
 
 export interface ProgressState {
   cfi: string | null;
@@ -51,7 +52,7 @@ interface SavedPage {
 }
 
 @Injectable()
-export class ReaderProgressService {
+export class ReaderProgressService implements ReaderSaving {
   private readonly bookPatchService = inject(BookPatchService);
   private readonly readingSessionService = inject(ReadingSessionService);
   private readonly t = inject(TranslocoService);
@@ -103,16 +104,10 @@ export class ReaderProgressService {
     this.hasStartedSession = false;
   }
 
-  /** Saves nothing from now on: a saved page counts as read just now, and the one that is opened wasn't. */
   hold(): void {
     this.held = {shown: null, turned: false, untilTurned: false};
   }
 
-  /**
-   * Goes on holding back only the page that was opened, until someone turns to another one.
-   *
-   * @returns whether that is the one that is shown
-   */
   holdOpenedOnly(): boolean {
     if (!this.held) {
       return false;
@@ -131,7 +126,6 @@ export class ReaderProgressService {
     }
   }
 
-  /** Saves pages again. */
   release({saveShown}: {saveShown: boolean}): void {
     const shown = this.held?.shown;
     this.held = null;

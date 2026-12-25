@@ -18,7 +18,7 @@ const FILE = {bookId: 3, bookFileId: 30};
 const OPENING = {cfi: 'epubcfi(/6/4!/4/2)', percentage: 12};
 const PLACE: MoonReaderPlace = {
   ask: true, moonPlace: '15@0#24956', cfi: 'epubcfi(/6/8!/4/6)', percent: 34.2, chapter: 'Cyclops', readAt: '2026-12-25T10:00:00Z', skipped: null,
-  grimmoryPercent: 12, sentToMoon: true, dryRun: false,
+  grimmoryPercent: 12, sentToMoon: true, pagesSentToMoon: true, dryRun: false,
 };
 const APPLIED: MoonSyncHistoryEntry = {
   id: 7, createdAt: '2026-12-25T10:00:00Z', bookId: 3, bookTitle: 'Ulysses', bookFileId: 30, fileName: 'Ulysses.epub', direction: 'TO_GRIMMORY',
@@ -423,24 +423,45 @@ describe('MoonReaderService', () => {
       expect(saving.release).toHaveBeenCalledExactlyOnceWith({saveShown: true});
     });
 
-    it('doesn\'t hold back pages for long, nor move the page then, also when the book fails to open', async () => {
+    it('goes to a place nearby also when the book took long to open', async () => {
+      await lookTooLong();
+      await answer('open', {...PLACE, ask: false});
+      vi.useFakeTimers({now: Date.now() + 60_000, toFake: ['Date']});
+      await reader.opened();
+      vi.useRealTimers();
+
+      expect(late).toMatchObject([{cfi: PLACE.cfi}]);
+    });
+
+    it('says that staying is sent once a page was turned', async () => {
+      saving.holdOpenedOnly.mockReturnValueOnce(false);
+      await lookTooLong();
+      void reader.opened();
+      await answer('open', {...PLACE, sentToMoon: false});
+
+      expect(reader.offer()?.sentToMoon).toBe(true);
+    });
+
+    it('doesn\'t hold back pages for long, nor move the page then', async () => {
       vi.useFakeTimers();
       try {
         reader.look(FILE, OPENING, saving);
         void reader.placeToOpen();
         await vi.advanceTimersByTimeAsync(3100);
         expect(saving.hold).toHaveBeenCalledOnce();
+        void reader.opened();
         await vi.advanceTimersByTimeAsync(9800);
         expect(saving.holdOpenedOnly).not.toHaveBeenCalled();
         await vi.advanceTimersByTimeAsync(200);
         expect(saving.holdOpenedOnly).toHaveBeenCalledOnce();
       } finally {
-        vi.useRealTimers();
+        // Not back to the real time yet: that is what the reader measures.
+        vi.useFakeTimers({now: Date.now(), toFake: ['Date']});
       }
-      void reader.opened();
       http.expectOne(URL).flush({synced: true, waitSeconds: 3});
       await flushQueryAsync(2);
       await answer('open', {...PLACE, ask: false});
+      vi.useRealTimers();
 
       expect(saving.release).not.toHaveBeenCalled();
       expect(late).toEqual([]);

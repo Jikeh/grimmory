@@ -9,7 +9,7 @@ import {MoonJumpPromptComponent} from './moon-jump-prompt.component';
 const NOW = new Date('2026-12-25T12:00:00Z');
 const PLACE: MoonReaderPlace = {
   ask: true, moonPlace: '15@0#24956', cfi: 'epubcfi(/6/8!/4/6)', percent: 34.24, chapter: 'Cyclops', readAt: '2026-12-25T10:00:00Z', skipped: null,
-  grimmoryPercent: 12, sentToMoon: true, dryRun: false,
+  grimmoryPercent: 12, sentToMoon: true, pagesSentToMoon: true, dryRun: false,
 };
 
 describe('MoonJumpPromptComponent', () => {

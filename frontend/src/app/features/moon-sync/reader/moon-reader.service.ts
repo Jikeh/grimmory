@@ -14,6 +14,8 @@ const SERVER_WAIT = 3000;
 
 /** In milliseconds: how long pages someone turns while Moon+ is looked for can go unsaved. */
 const UNSAVED_WAIT = 10_000;
+/** In milliseconds after the book is open: later than that, nobody expects its page to move any more. */
+const MOVE_WAIT = 10_000;
 
 /**
  * The reader's saving of its place. Grimmory takes a page that is saved for one that was read just now, newer than Moon+'s, and
@@ -28,6 +30,7 @@ export interface ReaderSaving {
    * @returns whether that is the one that is shown
    */
   holdOpenedOnly(): boolean;
+  /** Saves pages again, beginning with the one that is shown or with the next one. */
   release(options: {readonly saveShown: boolean}): void;
 }
 
@@ -59,7 +62,7 @@ export class MoonReaderService {
   /** Someone wants the book first, and the question then. */
   private neverWaits = false;
   private saving: ReaderSaving | null = null;
-  private saveAnyway: ReturnType<typeof setTimeout> | null = null;
+  private saveAnyway?: ReturnType<typeof setTimeout>;
   /** Settles once Moon+ was told to stay, or that failed. */
   private told: Promise<unknown> = Promise.resolve();
   private answer: ((place: ReaderPlace | null) => void) | null = null;
@@ -98,10 +101,7 @@ export class MoonReaderService {
     if (typeof found === 'symbol' || found?.ask && this.neverWaits) {
       this.isLate = true;
       this.saving?.hold();
-      this.saveAnyway = setTimeout(() => {
-        this.saveAnyway = null;
-        this.saving?.holdOpenedOnly();
-      }, UNSAVED_WAIT);
+      this.saveAnyway = setTimeout(() => this.saving?.holdOpenedOnly(), UNSAVED_WAIT);
       return null;
     }
     return found?.ask ? this.ask(found) : found;
@@ -113,12 +113,10 @@ export class MoonReaderService {
       return;
     }
     this.isLate = false;
+    const openedAt = Date.now();
     const found = await this.found;
-    const isSoon = this.saveAnyway !== null;
-    if (this.saveAnyway !== null) {
-      clearTimeout(this.saveAnyway);
-      this.saveAnyway = null;
-    }
+    const isSoon = Date.now() - openedAt < MOVE_WAIT;
+    clearTimeout(this.saveAnyway);
     const isOnlyOpened = this.saving?.holdOpenedOnly();
     if (found && !found.ask) {
       // A place nearby that was taken over. It isn't worth moving the page someone is reading, nor is that page worth saving over it.
@@ -128,7 +126,7 @@ export class MoonReaderService {
       }
       return;
     }
-    const place = found && await this.ask(found);
+    const place = found && await this.ask(isOnlyOpened ? found : {...found, sentToMoon: found.pagesSentToMoon});
     if (place) {
       this.saving?.release({saveShown: false});
       this.lateJumps.next(place);

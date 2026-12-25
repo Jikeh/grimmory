@@ -140,6 +140,7 @@ class MoonReaderDatabaseTest extends MoonSyncDatabaseTest {
         assertThat(openAt(null, null)).hasValueSatisfying(place -> {
             assertThat(place.ask()).isTrue();
             assertThat(place.sentToMoon()).as("there is nothing to send").isFalse();
+            assertThat(place.pagesSentToMoon()).as("until someone turns a page").isTrue();
         });
         assertThat(stay(PLACE)).extracting(MoonSyncHistoryEntry::result).containsExactly(MoonSyncResult.KEPT);
         grimmoryIsAt(cfi(START), 0, SOON);
@@ -526,7 +527,10 @@ class MoonReaderDatabaseTest extends MoonSyncDatabaseTest {
         saveSettings();
         synced(PLACE);
         moonIsAt(EVEN_LATER, 35.7, SOON);
-        assertThat(open()).hasValueSatisfying(place -> assertThat(place.sentToMoon()).isFalse());
+        assertThat(open()).hasValueSatisfying(place -> {
+            assertThat(place.sentToMoon()).isFalse();
+            assertThat(place.pagesSentToMoon()).isFalse();
+        });
 
         assertThat(stay(EVEN_LATER)).extracting(MoonSyncHistoryEntry::result).containsExactly(MoonSyncResult.KEPT);
 

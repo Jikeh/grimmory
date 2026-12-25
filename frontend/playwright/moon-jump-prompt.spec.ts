@@ -100,6 +100,30 @@ test.describe('opening a book while Moon+ is further', () => {
     await expect(prompt(page)).toBeHidden();
   });
 
+  test.describe('on a touch screen', () => {
+    test.use({hasTouch: true});
+
+    test('takes a tap for the menu, not for a page', async ({page}) => {
+      const scenario = createMoonJumpScenario();
+      let answer = () => {};
+      scenario.sync.waitSeconds = 0;
+      scenario.moon.ask = false;
+      scenario.moonAnswers = new Promise(resolve => {
+        answer = resolve;
+      });
+      const requests = await openBook(page, scenario);
+      await expect(page.locator('foliate-view')).toBeVisible();
+      await page.waitForTimeout(1500);
+      const {width, height} = page.viewportSize()!;
+      await page.touchscreen.tap(width / 2, height / 2);
+      await page.waitForTimeout(700);
+
+      answer();
+
+      await expect.poll(requests.savedSection, 'as if nobody touched it').toBe(20);
+    });
+  });
+
   test('saves no page for a new layout while it asks', async ({page}) => {
     const scenario = createMoonJumpScenario();
     scenario.sync.waitSeconds = 0;

@@ -158,6 +158,8 @@ export interface MoonReaderPlace extends ReaderPlace {
   readonly grimmoryPercent: number;
   /** Whether Grimmory's position replaces it when that is chosen. */
   readonly sentToMoon: boolean;
+  /** The same once someone turned a page in the reader, which is saved then. */
+  readonly pagesSentToMoon: boolean;
   /** The answer is only written down: nothing is changed. */
   readonly dryRun: boolean;
 }

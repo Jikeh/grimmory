@@ -121,6 +121,8 @@ export class EbookReaderComponent implements OnInit {
   private sectionFractionsTimeout?: ReturnType<typeof setTimeout>;
   private pendingInitialChapterRestore: PendingInitialChapterRestore | null = null;
   private isRestoringChapter = false;
+  /** Of the last relocation, which the progress service only learns of a bit later. */
+  private shownCfi?: string | null;
   private pendingInitialChapterRestoreTimeout?: ReturnType<typeof setTimeout>;
 
   @ViewChild(TextSelectionPopupComponent, {static: true})
@@ -344,13 +346,15 @@ export class EbookReaderComponent implements OnInit {
             this.sidebarService.updateChapters();
             this.updateSectionFractions();
             break;
-          case 'relocate':
+          case 'relocate': {
             this.requestAutoFullscreen();
+            // A new layout shows the same place on another page: a larger font, a turned screen. And a tap "turns" to the same page.
+            const isElsewhere = event.detail.reason !== 'anchor' && event.detail.cfi !== this.shownCfi;
+            this.shownCfi = event.detail.cfi;
             if (this.handlePendingInitialChapterRestore(event.detail)) {
               break;
             }
-            // A new layout shows the same place: another font, a turned screen.
-            if (!this.isLoading() && !this.isRestoringChapter && event.detail.reason !== 'anchor') {
+            if (isElsewhere && !this.isLoading() && !this.isRestoringChapter) {
               this.progressService.turned();
             }
 
@@ -364,6 +368,7 @@ export class EbookReaderComponent implements OnInit {
               this.updateSectionFractions();
             }, 500);
             break;
+          }
           case 'middle-single-tap':
             this.requestAutoFullscreen();
             if (this.immersiveMode()) {
@@ -430,6 +435,8 @@ export class EbookReaderComponent implements OnInit {
   }
 
   private goToMoon({cfi, percent}: ReaderPlace): Observable<void> {
+    // The page it leaves isn't to be saved any more.
+    clearTimeout(this.relocateTimeout);
     return this.restorePosition({cfi, percentage: percent});
   }
 

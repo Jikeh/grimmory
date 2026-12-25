@@ -61,6 +61,7 @@ export function createMoonJumpScenario(): MoonJumpScenario {
       skipped: null,
       grimmoryPercent: 7,
       sentToMoon: true,
+      pagesSentToMoon: true,
       dryRun: false,
     },
     fileArrives: Promise.resolve(),
