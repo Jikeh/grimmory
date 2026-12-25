@@ -3,7 +3,7 @@ import {HttpTestingController} from '@angular/common/http/testing';
 import {inject, Injectable} from '@angular/core';
 import {TestBed} from '@angular/core/testing';
 import {injectMutation, QueryClient} from '@tanstack/angular-query';
-import {afterEach, beforeEach, describe, expect, it} from 'vitest';
+import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 
 import {API_CONFIG} from '../../../core/config/api-config';
 import {
@@ -13,6 +13,7 @@ import {
 import {authorQueryKeys} from '../../author/data/author-query-keys';
 import {readingQueryKeys} from '../../reading/data/reading-query-keys';
 import {bookQueryKeys} from './book-query-keys';
+import {BookPatchService} from '../service/book-patch.service';
 import {BookCommandService} from './book-command.service';
 
 @Injectable()
@@ -20,6 +21,7 @@ class BookCommandHost {
   private readonly commands = inject(BookCommandService);
   readonly setReadStatus = injectMutation(() => this.commands.setReadStatus());
   readonly deleteAdditionalFile = injectMutation(() => this.commands.deleteAdditionalFile());
+  readonly resetProgress = injectMutation(() => this.commands.resetProgress());
 }
 
 describe('BookCommandService reconciliation', () => {
@@ -75,5 +77,20 @@ describe('BookCommandService reconciliation', () => {
     await result;
 
     expect(queryClient.getQueryState(fileInfoKey)?.isInvalidated).toBe(true);
+  });
+
+  it.each([
+    ['GRIMMORY', 1],
+    ['KOBO', 0],
+  ] as const)('forgets pages that aren\'t saved yet when the progress is reset: %s', async (source, times) => {
+    const forget = vi.spyOn(TestBed.inject(BookPatchService), 'forgetEpubProgress');
+
+    const result = host.resetProgress.mutateAsync({bookIds: [4], source});
+    await Promise.resolve();
+    flushSignalAndQueryEffects();
+    http.expectOne(request => request.url.endsWith('/api/v1/books/reset-progress')).flush([]);
+    await result;
+
+    expect(forget.mock.calls).toEqual(Array(times).fill([[4]]));
   });
 });

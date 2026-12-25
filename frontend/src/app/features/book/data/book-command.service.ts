@@ -44,6 +44,7 @@ import {
   DeleteBookReviewVariables,
   SendBookVariables,
 } from './book-command.models';
+import {BookPatchService} from '../service/book-patch.service';
 import {applyBookQueryChangeSet, invalidateAllBookQueries, invalidateBookCollections} from './book-query-cache';
 import {readingQueryKeys} from '../../reading/data/reading-query-keys';
 import {bookQueryKeys} from './book-query-keys';
@@ -61,6 +62,7 @@ const RESET_PROGRESS_BACKEND_TYPES = {
 @Service()
 export class BookCommandService {
   private readonly http = inject(HttpClient);
+  private readonly bookPatchService = inject(BookPatchService);
   private readonly booksUrl = `${API_CONFIG.BASE_URL}/api/v1/books`;
   private readonly reviewsUrl = `${API_CONFIG.BASE_URL}/api/v1/reviews`;
   private readonly emailUrl = `${API_CONFIG.BASE_URL}/api/v1/email`;
@@ -130,8 +132,13 @@ export class BookCommandService {
     return mutationOptions({
       mutationKey: bookCommandKeys.resetProgress(),
       scope: bookCommandScopes.readingState,
-      mutationFn: (variables: ResetBookProgressVariables) =>
-        this.postResetProgressInChunks(requireBookIds(variables.bookIds), variables.source),
+      mutationFn: (variables: ResetBookProgressVariables) => {
+        const bookIds = requireBookIds(variables.bookIds);
+        if (variables.source === 'GRIMMORY') {
+          this.bookPatchService.forgetEpubProgress(bookIds);
+        }
+        return this.postResetProgressInChunks(bookIds, variables.source);
+      },
       onSettled: (_data, _error, {bookIds}, _onMutateResult, {client}) =>
         applyBookQueryChangeSet(client, {changedBookIds: bookIds}),
     });

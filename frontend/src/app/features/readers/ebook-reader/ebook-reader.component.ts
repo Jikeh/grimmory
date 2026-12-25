@@ -15,6 +15,7 @@ import {ReaderSidebarService} from './layout/sidebar/sidebar.service';
 import {ReaderLeftSidebarService} from './layout/panel/panel.service';
 import {ReaderHeaderService} from './layout/header/header.service';
 import {ReaderNoteService} from './features/notes/note.service';
+import {BookPatchService} from '../../book/service/book-patch.service';
 import {BookService} from '../../book/service/book.service';
 import {BookFileService} from '../../book/service/book-file.service';
 import {ActivatedRoute} from '@angular/router';
@@ -97,6 +98,7 @@ export class EbookReaderComponent implements OnInit {
   private readonly route = inject(ActivatedRoute);
   private readonly epubCustomFontService = inject(EpubCustomFontService);
   private readonly annotationService = inject(ReaderAnnotationHttpService);
+  private readonly bookPatchService = inject(BookPatchService);
   private readonly progressService = inject(ReaderProgressService);
   private readonly selectionService = inject(ReaderSelectionService);
   private readonly headerService = inject(ReaderHeaderService);
@@ -235,7 +237,7 @@ export class EbookReaderComponent implements OnInit {
     // Parallelize Foliate script loading and initial book detail fetch
     forkJoin([
       this.initializeFoliate(),
-      from(this.bookService.fetchFreshBookDetail(this.bookId, false))
+      from(this.bookPatchService.loadAtLastPage(this.bookId, () => this.bookService.fetchFreshBookDetail(this.bookId, false)))
     ]).pipe(
       switchMap(([, book]) => {
         this.book.set(book);

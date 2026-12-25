@@ -1,8 +1,8 @@
 import {provideHttpClient} from '@angular/common/http';
-import {HttpTestingController, provideHttpClientTesting} from '@angular/common/http/testing';
+import {HttpTestingController, provideHttpClientTesting, type TestRequest} from '@angular/common/http/testing';
 import {TestBed} from '@angular/core/testing';
 import {QueryClient} from '@tanstack/angular-query';
-import {afterEach, beforeEach, describe, expect, it} from 'vitest';
+import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 
 import {ResetProgressTypes} from '../../../shared/constants/reset-progress-type';
 import {Book, ReadStatus} from '../model/book.model';
@@ -99,6 +99,319 @@ describe('BookPatchService', () => {
 
     httpTestingController.expectNone(req => req.url.endsWith('/api/v1/books/progress'));
     expect(cachedBook(7).epubProgress).toEqual({cfi: 'epubcfi(/6/2)', percentage: 15});
+  });
+
+  describe('saving e-book progress', () => {
+    const turnTo = (page: number, bookId = 7, bookFileId = bookId * 10) =>
+      service.saveEpubProgress(bookId, `page ${page}`, 'chapter-1.xhtml', page, bookFileId);
+    const nextSave = () => httpTestingController.expectOne(req => req.url.endsWith('/api/v1/books/progress'));
+    const expectNoSave = () => httpTestingController.expectNone(req => req.url.endsWith('/api/v1/books/progress'));
+    const placeOf = (request: TestRequest) => (request.request.body as {epubProgress: {cfi: string}}).epubProgress.cfi;
+    const serverIsDown = {status: 503, statusText: 'Service Unavailable'};
+
+    beforeEach(() => {
+      queryClient.setQueryData<Book[]>(BOOKS_QUERY_KEY, [buildBook(7), buildBook(8)]);
+      vi.useFakeTimers();
+    });
+
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+
+    it('goes on after a save that failed', () => {
+      turnTo(1);
+      nextSave().flush(null, serverIsDown);
+
+      turnTo(2);
+
+      const save = nextSave();
+      expect(placeOf(save)).toBe('page 2');
+      save.flush(null);
+      expect(cachedBook(7).epubProgress).toEqual({cfi: 'page 2', percentage: 2});
+    });
+
+    it('saves the last page that was turned to while another save was on its way', () => {
+      turnTo(1);
+      const first = nextSave();
+      turnTo(2);
+      turnTo(3);
+      expectNoSave();
+
+      first.flush(null);
+
+      const last = nextSave();
+      expect(placeOf(last)).toBe('page 3');
+      last.flush(null);
+      expect(cachedBook(7).epubProgress).toEqual({cfi: 'page 3', percentage: 3});
+    });
+
+    it('saves that page also when the save before it failed', () => {
+      turnTo(1);
+      const first = nextSave();
+      turnTo(2);
+
+      first.flush(null, serverIsDown);
+
+      const last = nextSave();
+      expect(placeOf(last)).toBe('page 2');
+      last.flush(null);
+      vi.advanceTimersByTime(300_000);
+      expectNoSave();
+    });
+
+    it('saves the page someone turned back to while the one after it was on its way', () => {
+      turnTo(1);
+      nextSave().flush(null);
+      turnTo(2);
+      const second = nextSave();
+      turnTo(1);
+
+      second.flush(null);
+
+      const last = nextSave();
+      expect(placeOf(last)).toBe('page 1');
+      last.flush(null);
+    });
+
+    it('tries a failed save again until the server is back', () => {
+      turnTo(1);
+      nextSave().flush(null, serverIsDown);
+      expectNoSave();
+      vi.advanceTimersByTime(2_000);
+      nextSave().error(new ProgressEvent('error'));
+      vi.advanceTimersByTime(5_000);
+
+      const save = nextSave();
+      expect(placeOf(save)).toBe('page 1');
+      save.flush(null);
+      vi.advanceTimersByTime(300_000);
+
+      expectNoSave();
+      expect(cachedBook(7).epubProgress).toEqual({cfi: 'page 1', percentage: 1});
+    });
+
+    it('gives up a failed save for a newer page', () => {
+      turnTo(1);
+      nextSave().flush(null, serverIsDown);
+
+      turnTo(2);
+      nextSave().flush(null);
+      vi.advanceTimersByTime(300_000);
+
+      expectNoSave();
+    });
+
+    it('gives up after about two minutes: by then someone can have read on elsewhere', () => {
+      turnTo(1);
+      nextSave().flush(null, serverIsDown);
+      let tries = 0;
+      for (let seconds = 0; seconds < 600; seconds++) {
+        vi.advanceTimersByTime(1000);
+        httpTestingController.match(req => req.url.endsWith('/api/v1/books/progress')).forEach(save => {
+          tries++;
+          expect(seconds).toBeLessThan(150);
+          save.flush(null, serverIsDown);
+        });
+      }
+      expect(tries).toBe(6);
+
+      turnTo(1);
+      expect(placeOf(nextSave()), 'it is still not saved').toBe('page 1');
+    });
+
+    it('never sends an old page after the browser was asleep', () => {
+      turnTo(1);
+      nextSave().flush(null, serverIsDown);
+      vi.setSystemTime(Date.now() + 8 * 3_600_000);
+      vi.advanceTimersByTime(300_000);
+      expectNoSave();
+
+      turnTo(2);
+      const onItsWay = nextSave();
+      turnTo(3);
+      vi.setSystemTime(Date.now() + 8 * 3_600_000);
+      onItsWay.error(new ProgressEvent('error'));
+      vi.advanceTimersByTime(300_000);
+      expectNoSave();
+
+      turnTo(4);
+      const answeredLate = nextSave();
+      turnTo(5);
+      vi.setSystemTime(Date.now() + 8 * 3_600_000);
+      answeredLate.flush(null);
+      expectNoSave();
+
+      turnTo(5);
+      expect(placeOf(nextSave()), 'but a page someone turns to').toBe('page 5');
+    });
+
+    it('lets the files of a book share one place, and the newest win', () => {
+      turnTo(10, 7, 70);
+      nextSave().flush(null, serverIsDown);
+
+      turnTo(30, 7, 71);
+      const save = nextSave();
+      expect(placeOf(save)).toBe('page 30');
+      save.flush(null);
+      vi.advanceTimersByTime(300_000);
+      expectNoSave();
+    });
+
+    it('forgets a page that waits when the book\'s progress is reset', () => {
+      turnTo(1);
+      nextSave().flush(null, serverIsDown);
+
+      service.resetProgress(7, ResetProgressTypes.GRIMMORY).subscribe();
+      httpTestingController.expectOne(req => req.url.endsWith('/reset-progress')).flush([]);
+      vi.advanceTimersByTime(300_000);
+
+      expectNoSave();
+    });
+
+    it('forgets also a page that is on its way when the progress is reset, if it fails', () => {
+      turnTo(1);
+      const save = nextSave();
+      turnTo(2);
+      service.forgetEpubProgress([7]);
+
+      save.flush(null, serverIsDown);
+      vi.advanceTimersByTime(300_000);
+      expectNoSave();
+
+      turnTo(2);
+      expect(placeOf(nextSave()), 'read again after that').toBe('page 2');
+    });
+
+    it('doesn\'t wait forever for a save that is never answered', () => {
+      turnTo(1);
+      nextSave();
+      turnTo(2);
+      vi.advanceTimersByTime(29_000);
+      expectNoSave();
+      vi.advanceTimersByTime(2_000);
+
+      expect(placeOf(nextSave())).toBe('page 2');
+    });
+
+    describe('when a book is opened again', () => {
+      const onServer = {cfi: 'page 10', percentage: 10};
+      const open = (load = () => Promise.resolve(buildBook(7, {epubProgress: onServer}))) => service.loadAtLastPage(7, load);
+
+      it('opens it where the server says when everything is saved', async () => {
+        expect((await open()).epubProgress).toEqual(onServer);
+
+        turnTo(10);
+        nextSave().flush(null);
+        expect((await open()).epubProgress).toEqual(onServer);
+      });
+
+      it('opens it at a page that couldn\'t be saved yet, and saves that at once', async () => {
+        turnTo(20);
+        nextSave().flush(null, serverIsDown);
+
+        const book = open();
+        const save = nextSave();
+        expect(placeOf(save)).toBe('page 20');
+        save.flush(null, serverIsDown);
+
+        expect((await book).epubProgress).toEqual({cfi: 'page 20', percentage: 20});
+        vi.advanceTimersByTime(2_000);
+        nextSave().flush(null);
+      });
+
+      it('opens it at the last page also when that is saved while the book loads', async () => {
+        turnTo(19);
+        const first = nextSave();
+        turnTo(20);
+
+        const book = await open(() => {
+          first.flush(null);
+          nextSave().flush(null);
+          return Promise.resolve(buildBook(7, {epubProgress: onServer}));
+        });
+
+        expect(book.epubProgress).toEqual({cfi: 'page 20', percentage: 20});
+      });
+
+      it('opens it at that page also when another book was read in between', async () => {
+        turnTo(20);
+        nextSave().flush(null, serverIsDown);
+        turnTo(5, 8);
+        nextSave().flush(null);
+
+        const book = await open(() => {
+          nextSave().flush(null);
+          return Promise.resolve(buildBook(7, {epubProgress: onServer}));
+        });
+
+        expect(book.epubProgress).toEqual({cfi: 'page 20', percentage: 20});
+      });
+
+      it('goes by the server when the page was given up or reset meanwhile', async () => {
+        for (const meanwhile of [
+          () => service.forgetEpubProgress([7]),
+          () => {
+            vi.setSystemTime(Date.now() + 8 * 3_600_000);
+            vi.advanceTimersByTime(60_000);
+          },
+        ]) {
+          turnTo(20);
+          nextSave().flush(null, serverIsDown);
+          const book = await open(() => {
+            nextSave().flush(null, serverIsDown);
+            meanwhile();
+            return Promise.resolve(buildBook(7, {epubProgress: onServer}));
+          });
+          expect(book.epubProgress).toEqual(onServer);
+        }
+      });
+
+      it('uses up no retry', async () => {
+        turnTo(20);
+        nextSave().flush(null, serverIsDown);
+        for (let i = 0; i < 10; i++) {
+          const book = open();
+          nextSave().flush(null, serverIsDown);
+          await book;
+        }
+        vi.advanceTimersByTime(5_000);
+
+        expect(placeOf(nextSave())).toBe('page 20');
+      });
+    });
+
+    it('doesn\'t save the same page again that was saved', () => {
+      turnTo(1);
+      nextSave().flush(null);
+      turnTo(1);
+      expectNoSave();
+    });
+
+    it.each([400, 401, 403])('doesn\'t try again what the server refused: %d', status => {
+      turnTo(1);
+      nextSave().flush(null, {status, statusText: 'No'});
+      vi.advanceTimersByTime(300_000);
+      expectNoSave();
+
+      turnTo(2);
+      nextSave().flush(null);
+    });
+
+    it('doesn\'t let one book wait for another', () => {
+      turnTo(1, 7);
+      const first = nextSave();
+      turnTo(2, 7);
+      turnTo(5, 8);
+      const other = nextSave();
+      expect(placeOf(other)).toBe('page 5');
+      other.flush(null);
+
+      first.flush(null);
+
+      const last = nextSave();
+      expect(placeOf(last)).toBe('page 2');
+      last.flush(null);
+    });
   });
 
   it('clears only kobo progress on a kobo reset, ignoring the fabricated status fields', () => {
