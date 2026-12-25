@@ -84,8 +84,8 @@ public class MoonSyncSettings {
         @Min(5)
         @Max(7 * 24 * 60)
         private int sweepIntervalMinutes = 60;
-        /** How long the reader waits for Moon+'s position before it opens anyway. */
-        @Min(1)
+        /** How long the reader waits for Moon+'s position before it opens anyway. With 0 it opens at once, and asks later. */
+        @Min(0)
         @Max(30)
         private int pullWaitSeconds = 3;
     }

@@ -192,11 +192,11 @@
               #wait
               name="moonPullWait"
               [steppers]="false"
-              [min]="1"
+              [min]="0"
               [max]="30"
               [unit]="t('settings.running.seconds')"
               [value]="settings.running.pullWaitSeconds"
-              (touch)="setNumber('pullWaitSeconds', wait, 1, 30)" />
+              (touch)="setNumber('pullWaitSeconds', wait, 0, 30)" />
           </app-field>
         </div>
       </section>

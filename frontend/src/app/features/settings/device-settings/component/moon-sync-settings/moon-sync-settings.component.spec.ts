@@ -214,6 +214,15 @@ describe('MoonSyncSettingsComponent', () => {
     expect((await save()).running.pullWaitSeconds).toBe(5);
   });
 
+  it('can have the reader open a book without waiting', async () => {
+    await show(CONNECTED);
+
+    type('Wait before opening a book', '0');
+    control('Wait before opening a book').dispatchEvent(new Event('blur'));
+
+    expect((await save()).running.pullWaitSeconds).toBe(0);
+  });
+
   it('puts a switch back when saving fails', async () => {
     await show(CONNECTED);
 

@@ -4953,7 +4953,7 @@
         },
         "pullWaitSeconds": {
           "label": "Wait before opening a book",
-          "description": "How long the reader waits for Moon+'s position, from 1 to 30 seconds. Then the book opens, and you are asked when the position is there."
+          "description": "How long the reader waits for Moon+'s position, from 0 to 30 seconds. Then the book opens, and you are asked when the position is there. With 0 it opens at once."
         },
         "minutes": "minutes",
         "seconds": "seconds"

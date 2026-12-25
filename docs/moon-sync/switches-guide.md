@@ -87,7 +87,7 @@ The background sync is *not built yet*.
 | Dry run | off | Everything is worked out and recorded, but nothing in Grimmory or on Drive changes. Books are still linked. Turned off, the next sync of a book does what the dry run only reported. | The history has entries marked as dry run, and the progress in Grimmory stays as it was. |
 | Background sync | off | Syncs every linked book at an interval, not only when a book is opened or closed. | The history has entries for books nobody opened. |
 | Background sync interval | 60 minutes | From 5 minutes to 7 days. | The times of those entries. |
-| Wait before opening a book | 3 seconds | How long Grimmory's reader waits for Moon+'s position before it opens anyway. From 1 to 30 seconds. An answer that comes later is still shown. | With the server cut off from the internet, a book opens after this long at the latest. |
+| Wait before opening a book | 3 seconds | How long Grimmory's reader waits for Moon+'s position before it opens anyway. From 0 to 30 seconds. An answer that comes later is still shown. With 0 the book opens at once, and the question comes while you are reading. | With the server cut off from the internet, a book opens after this long at the latest. |
 
 ## How progress is synced
 
