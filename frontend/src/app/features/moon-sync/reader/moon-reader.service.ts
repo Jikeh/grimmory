@@ -13,7 +13,8 @@ const JUMP_WAIT = 5000;
 /**
  * Finds out where Moon+ is before a reader opens a book, and has someone choose when that is well away from Grimmory's place.
  * For one reader, which provides it: {@link look} as early as it can, {@link placeToOpen} before it opens the book, and it shows
- * `app-moon-jump-prompt` while there is an {@link offer}. Part of that component, so it holds the mutations.
+ * `app-moon-jump-prompt` while there is an {@link offer}. Part of that component, so it holds the mutations, and the question
+ * that is open.
  */
 @Injectable()
 export class MoonReaderService {
@@ -27,6 +28,7 @@ export class MoonReaderService {
   private file: MoonReaderFile | null = null;
   private found: Promise<MoonReaderPlace | null> = Promise.resolve(null);
   private deadline: Promise<unknown> = this.found;
+  private isLate = false;
   private answer: ((place: ReaderPlace | null) => void) | null = null;
 
   private readonly _offer = signal<MoonReaderPlace | null>(null);
@@ -56,10 +58,24 @@ export class MoonReaderService {
   async placeToOpen(): Promise<ReaderPlace | null> {
     const found = await Promise.race([this.found, this.deadline.then(() => TOO_LATE)]);
     if (typeof found === 'symbol') {
-      void this.offerLater();
+      this.isLate = true;
       return null;
     }
     return found?.ask ? this.ask(found) : found;
+  }
+
+  /** The book is open: someone can be asked now if Moon+ took too long before. */
+  async opened(): Promise<void> {
+    if (!this.isLate) {
+      return;
+    }
+    this.isLate = false;
+    const found = await this.found;
+    // A place nearby that was taken over isn't worth moving the page someone is reading.
+    const place = found?.ask ? await this.ask(found) : null;
+    if (place) {
+      this.lateJumps.next(place);
+    }
   }
 
   async jump(): Promise<void> {
@@ -67,12 +83,12 @@ export class MoonReaderService {
     if (!offer || !this.file || this.isJumping()) {
       return;
     }
-    // Moon+'s folder can take minutes to fail. The place shown is as good then: the next sync finds Grimmory there.
-    const jumped = await Promise.race([
+    // Another sync of the book can take minutes to fail, and this one waits for it. The next one finds Grimmory at the place shown.
+    await Promise.race([
       this.jumping.mutateAsync({...this.file, moonPlace: offer.moonPlace}).catch(() => null),
-      new Promise<null>(resolve => setTimeout(() => resolve(null), JUMP_WAIT)),
+      new Promise(resolve => setTimeout(resolve, JUMP_WAIT)),
     ]);
-    this.close(offer.dryRun ? null : jumped?.place ?? offer);
+    this.close(offer.dryRun ? null : offer);
   }
 
   /** Doesn't keep anyone from reading until Moon+ was told. */
@@ -88,15 +104,6 @@ export class MoonReaderService {
   decideLater(): void {
     if (!this.isJumping()) {
       this.close(null);
-    }
-  }
-
-  private async offerLater(): Promise<void> {
-    const found = await this.found;
-    // A place nearby that was taken over isn't worth moving the page someone is reading.
-    const place = found?.ask ? await this.ask(found) : null;
-    if (place) {
-      this.lateJumps.next(place);
     }
   }
 

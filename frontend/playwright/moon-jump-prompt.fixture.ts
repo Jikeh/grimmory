@@ -3,6 +3,8 @@ import {join} from 'node:path';
 
 import type {Page, Route} from '@playwright/test';
 
+import {seedAuthenticatedSession} from './login-and-books.fixture';
+
 /** A book of the backend's tests. Its twelfth chapter has 39 sections: a heading and 60 paragraphs each. */
 const EPUB = readFileSync(join(__dirname, '../../backend/src/test/resources/moonsync/books/edge-cases.epub'));
 const LONG_CHAPTER = 'epubcfi(/6/24!/4';
@@ -12,6 +14,8 @@ type MoonJumpScenario = {
   epubProgress: {cfi: string; percentage: number};
   sync: {synced: boolean; waitSeconds: number};
   moon: Record<string, unknown>;
+  /** The book isn't loaded before this is settled. */
+  fileArrives: Promise<void>;
   /** Moon+ doesn't answer before this is settled. */
   moonAnswers: Promise<void>;
 };
@@ -36,11 +40,6 @@ function sectionOf(cfi: string): number | null {
   return element ? Math.floor((Number(element[1]) / 2 - 1) / 61) + 1 : null;
 }
 
-function createJwt(): string {
-  const encode = (part: Record<string, unknown>) => Buffer.from(JSON.stringify(part)).toString('base64url');
-  return `${encode({alg: 'none', typ: 'JWT'})}.${encode({exp: 4_102_444_800, sub: '1'})}.`;
-}
-
 function asJson(route: Route, body: unknown): Promise<void> {
   return route.fulfill({status: 200, contentType: 'application/json', body: JSON.stringify(body)});
 }
@@ -61,6 +60,7 @@ export function createMoonJumpScenario(): MoonJumpScenario {
       sentToMoon: true,
       dryRun: false,
     },
+    fileArrives: Promise.resolve(),
     moonAnswers: Promise.resolve(),
   };
 }
@@ -96,7 +96,6 @@ export async function openBook(page: Page, scenario: MoonJumpScenario): Promise<
     'GET /api/v1/setup/status': {data: true},
     'GET /api/v1/public-settings': {oidcEnabled: false, remoteAuthEnabled: false, oidcProviderDetails: null, oidcForceOnlyMode: false},
     'GET /api/v1/settings': {},
-    'POST /api/v1/auth/refresh': {accessToken: createJwt(), refreshToken: 'refresh-token'},
     'GET /api/v1/users/me': user,
     'GET /api/metadata/tasks/active': [],
     'GET /api/v1/bookdrop/notification': {pendingCount: 0, totalCount: 0},
@@ -113,11 +112,7 @@ export async function openBook(page: Page, scenario: MoonJumpScenario): Promise<
     [`GET ${READER}`]: scenario.sync,
   };
 
-  await page.addInitScript(token => {
-    localStorage.setItem('accessToken_Internal', token);
-    localStorage.setItem('refreshToken_Internal', 'refresh-token');
-  }, createJwt());
-
+  await seedAuthenticatedSession(page);
   await page.route('**/api/**', async route => {
     const request = route.request();
     const call = `${request.method()} ${new URL(request.url()).pathname}`;
@@ -125,6 +120,7 @@ export async function openBook(page: Page, scenario: MoonJumpScenario): Promise<
     if (call in answers) {
       await asJson(route, answers[call]);
     } else if (call === 'GET /api/v1/books/1/content') {
+      await scenario.fileArrives;
       await route.fulfill({status: 200, contentType: 'application/epub+zip', body: EPUB});
     } else if (call === 'POST /api/v1/books/progress') {
       savedCfis.push(request.postDataJSON().epubProgress.cfi);
@@ -135,7 +131,7 @@ export async function openBook(page: Page, scenario: MoonJumpScenario): Promise<
       await asJson(route, scenario.moon);
     } else if (call === `POST ${READER}/jump`) {
       requests.answers.push('jump');
-      await asJson(route, {place: scenario.moon, entries: []});
+      await asJson(route, []);
     } else if (call === `POST ${READER}/stay`) {
       requests.answers.push('stay');
       await asJson(route, []);

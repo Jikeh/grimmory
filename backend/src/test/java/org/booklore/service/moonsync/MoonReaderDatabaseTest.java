@@ -1,7 +1,6 @@
 package org.booklore.service.moonsync;
 
 import org.booklore.exception.APIException;
-import org.booklore.model.dto.moonsync.MoonJump;
 import org.booklore.model.dto.moonsync.MoonReaderOpening;
 import org.booklore.model.dto.moonsync.MoonReaderPlace;
 import org.booklore.model.dto.moonsync.MoonReaderSync;
@@ -10,6 +9,7 @@ import org.booklore.model.enums.BookFileType;
 import org.booklore.model.enums.MoonSyncDirection;
 import org.booklore.model.enums.MoonSyncResult;
 import org.booklore.service.moonsync.position.format.MoonPosition;
+import org.booklore.service.moonsync.store.MoonStore;
 import org.booklore.service.moonsync.store.MoonStoreException.Problem;
 import org.booklore.test.DatabaseTest;
 import org.junit.jupiter.api.BeforeEach;
@@ -24,6 +24,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.tuple;
 import static org.assertj.core.api.Assertions.within;
+import static org.mockito.AdditionalAnswers.delegatesTo;
+import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.mock;
 
 /** What Grimmory's reader learns of Moon+'s position when it opens a book, and what someone chooses there. */
 @DatabaseTest
@@ -139,6 +142,12 @@ class MoonReaderDatabaseTest extends MoonSyncDatabaseTest {
             assertThat(place.sentToMoon()).as("there is nothing to send").isFalse();
         });
         assertThat(stay(PLACE)).extracting(MoonSyncHistoryEntry::result).containsExactly(MoonSyncResult.KEPT);
+        grimmoryIsAt(cfi(START), 0, SOON);
+        assertThat(sync()).as("only opened").isEmpty();
+        assertThat(placeInMoon()).isEqualTo(PLACE);
+        grimmoryIsAt(cfi(FAR_BACK), percent(FAR_BACK), LATER_ON);
+        sync();
+        assertThat(placeInMoon()).as("read on").isEqualTo(FAR_BACK);
     }
 
     @Test
@@ -190,7 +199,7 @@ class MoonReaderDatabaseTest extends MoonSyncDatabaseTest {
             assertThat(place.ask()).isTrue();
             assertThat(place.moonPlace()).isEqualTo(EVEN_LATER);
         });
-        assertThat(jump(EVEN_LATER).place()).as("Grimmory is there already").isNull();
+        assertThat(jump(EVEN_LATER)).extracting(MoonSyncHistoryEntry::result).doesNotContain(MoonSyncResult.FAILED);
         assertThat(progress().getPositionData()).isEqualTo(cfi(EVEN_LATER));
     }
 
@@ -214,7 +223,7 @@ class MoonReaderDatabaseTest extends MoonSyncDatabaseTest {
         grimmoryIsAt(cfi(PLACE), percent(PLACE), LATER_ON);
 
         assertThat(open()).hasValueSatisfying(place -> assertThat(place.ask()).isTrue());
-        assertThat(jump(EVEN_LATER).place()).isNotNull();
+        jump(EVEN_LATER);
 
         assertThat(progress().getPositionData()).isEqualTo(cfi(EVEN_LATER));
     }
@@ -312,13 +321,10 @@ class MoonReaderDatabaseTest extends MoonSyncDatabaseTest {
         moonIsAt(EVEN_LATER, 35.7, SOON);
         open();
 
-        MoonJump jump = jump(EVEN_LATER);
-
-        assertThat(jump.entries()).extracting(MoonSyncHistoryEntry::direction, MoonSyncHistoryEntry::result)
+        assertThat(jump(EVEN_LATER)).extracting(MoonSyncHistoryEntry::direction, MoonSyncHistoryEntry::result)
                 .containsExactly(tuple(MoonSyncDirection.TO_GRIMMORY, MoonSyncResult.APPLIED));
-        assertThat(jump.place().cfi()).isEqualTo(cfi(EVEN_LATER));
-        assertThat(jump.place().percent()).isCloseTo(percent(EVEN_LATER), within(0.06f));
         assertThat(progress().getPositionData()).isEqualTo(cfi(EVEN_LATER));
+        assertThat(progress().getProgressPercent()).isCloseTo(percent(EVEN_LATER), within(0.06f));
         assertThat(open()).isEmpty();
     }
 
@@ -339,25 +345,64 @@ class MoonReaderDatabaseTest extends MoonSyncDatabaseTest {
         moonIsAt(START, 0, SOON);
         pullOne();
 
-        assertThat(jump(START).place().cfi()).isEqualTo(cfi(START));
+        jump(START);
 
+        assertThat(progress().getPositionData()).isEqualTo(cfi(START));
         assertThat(controller.getBookChoices(bookId).skipped()).isEmpty();
     }
 
     @Test
-    void jumpGoesWhereMoonIsByNow() {
+    void jumpWorksWithoutDrive() {
+        synced(PLACE);
+        moonIsAt(EVEN_LATER, 35.7, SOON);
+        open();
+        factory().failure = Problem.UNREACHABLE;
+
+        assertThat(jump(EVEN_LATER)).extracting(MoonSyncHistoryEntry::result).containsExactly(MoonSyncResult.APPLIED);
+
+        assertThat(progress().getPositionData()).isEqualTo(cfi(EVEN_LATER));
+        factory().failure = null;
+        assertThat(open()).isEmpty();
+        assertThat(sync()).isEmpty();
+    }
+
+    /** Nobody has seen the place where Moon+ is by now. */
+    @Test
+    void jumpIsOnlyAboutThePlaceThatWasShown() {
+        synced(PLACE);
+        moonIsAt(EVEN_LATER, 35.7, SOON);
+        open();
+        moonIsAt(FAR_BACK, 6, LATER_ON);
+
+        jump(EVEN_LATER);
+
+        assertThat(progress().getPositionData()).isEqualTo(cfi(EVEN_LATER));
+        assertThat(open()).hasValueSatisfying(place -> assertThat(place.moonPlace()).isEqualTo(FAR_BACK));
+        assertThat(jump(EVEN_LATER)).as("not asked about any more").isEmpty();
+    }
+
+    /** The reader went to the place without waiting any longer, and someone read on there. */
+    @Test
+    void aJumpThatTakesLongDoesNotGoBackFromWhatWasReadSince() {
         synced(PLACE);
         moonIsAt(LATER, 34.3, SOON);
-        moonIsAt(EVEN_LATER, 35.7, LATER_ON);
+        MoonStore slow = mock(MoonStore.class, delegatesTo(store));
+        doAnswer(call -> {
+            grimmoryIsAt(cfi(EVEN_LATER), percent(EVEN_LATER), LATER_ON);
+            return store.read(call.getArgument(0));
+        }).when(slow).read("Ulysses.epub.po");
+        factory().store = slow;
 
-        assertThat(jump(LATER).place().cfi()).isEqualTo(cfi(EVEN_LATER));
+        assertThat(jump(LATER)).extracting(MoonSyncHistoryEntry::result).containsExactly(MoonSyncResult.GRIMMORY_NEWER);
+
+        assertThat(progress().getPositionData()).isEqualTo(cfi(EVEN_LATER));
     }
 
     @Test
     void aJumpCanBeUndone() {
         synced(PLACE);
         moonIsAt(EVEN_LATER, 35.7, SOON);
-        long jump = jump(EVEN_LATER).entries().getFirst().id();
+        long jump = jump(EVEN_LATER).getFirst().id();
 
         controller.undo(bookId, jump);
 
@@ -410,6 +455,7 @@ class MoonReaderDatabaseTest extends MoonSyncDatabaseTest {
         });
 
         assertThat(stay(PLACE)).extracting(MoonSyncHistoryEntry::result).containsExactly(MoonSyncResult.KEPT);
+        assertThat(sync()).as("nor later").isEmpty();
 
         assertThat(placeInMoon()).isEqualTo(PLACE);
         assertThat(bookProgress().getEpubProgressPercent()).isEqualTo(80);
@@ -497,7 +543,7 @@ class MoonReaderDatabaseTest extends MoonSyncDatabaseTest {
         store.remove("Ulysses.epub.po");
 
         assertThat(stay(PLACE)).isEmpty();
-        assertThat(jump(PLACE)).isEqualTo(MoonJump.NOWHERE);
+        assertThat(jump(PLACE)).isEmpty();
     }
 
     // ---- Switches, and what goes wrong ----
@@ -513,10 +559,9 @@ class MoonReaderDatabaseTest extends MoonSyncDatabaseTest {
             assertThat(place.cfi()).isNull();
             assertThat(place.percent()).isCloseTo(percent(EVEN_LATER), within(0.06f));
         });
-        assertThat(jump(EVEN_LATER).place()).satisfies(place -> {
-            assertThat(place.cfi()).isNull();
-            assertThat(place.percent()).isCloseTo(percent(EVEN_LATER), within(0.06f));
-        });
+        jump(EVEN_LATER);
+        assertThat(progress().getPositionData()).isNull();
+        assertThat(progress().getProgressPercent()).isCloseTo(percent(EVEN_LATER), within(0.06f));
     }
 
     @Test
@@ -527,9 +572,7 @@ class MoonReaderDatabaseTest extends MoonSyncDatabaseTest {
         moonIsAt(EVEN_LATER, 35.7, SOON);
         assertThat(open()).hasValueSatisfying(place -> assertThat(place.dryRun()).isTrue());
 
-        MoonJump jump = jump(EVEN_LATER);
-        assertThat(jump.place()).isNull();
-        assertThat(jump.entries()).extracting(MoonSyncHistoryEntry::result, MoonSyncHistoryEntry::dryRun).containsExactly(tuple(MoonSyncResult.APPLIED, true));
+        assertThat(jump(EVEN_LATER)).extracting(MoonSyncHistoryEntry::result, MoonSyncHistoryEntry::dryRun).containsExactly(tuple(MoonSyncResult.APPLIED, true));
         assertThat(stay(EVEN_LATER)).extracting(MoonSyncHistoryEntry::result, MoonSyncHistoryEntry::dryRun)
                 .containsExactly(tuple(MoonSyncResult.KEPT, true), tuple(MoonSyncResult.APPLIED, true));
 
@@ -545,10 +588,7 @@ class MoonReaderDatabaseTest extends MoonSyncDatabaseTest {
         factory().failure = Problem.UNREACHABLE;
 
         assertThat(open()).isEmpty();
-        assertThat(jump(EVEN_LATER)).satisfies(jump -> {
-            assertThat(jump.place()).isNull();
-            assertThat(jump.entries()).extracting(MoonSyncHistoryEntry::result).containsExactly(MoonSyncResult.FAILED);
-        });
+        assertThat(jump(EVEN_LATER)).extracting(MoonSyncHistoryEntry::result).containsExactly(MoonSyncResult.FAILED);
 
         factory().failure = null;
         assertThat(open()).as("not settled").isPresent();
@@ -586,7 +626,7 @@ class MoonReaderDatabaseTest extends MoonSyncDatabaseTest {
             signIn(otherUserId, admin);
             assertThat(controller.getReaderSync(bookId, bookFileId).synced()).isFalse();
             assertThat(openAt(cfi(PLACE), percent(PLACE))).isEmpty();
-            assertThat(jump(EVEN_LATER)).isEqualTo(MoonJump.NOWHERE);
+            assertThat(jump(EVEN_LATER)).isEmpty();
             assertThat(stay(EVEN_LATER)).isEmpty();
         }
 
@@ -602,7 +642,7 @@ class MoonReaderDatabaseTest extends MoonSyncDatabaseTest {
         saveSettings();
 
         assertThat(open()).isEmpty();
-        assertThat(jump(EVEN_LATER)).isEqualTo(MoonJump.NOWHERE);
+        assertThat(jump(EVEN_LATER)).isEmpty();
         assertThat(stay(EVEN_LATER)).isEmpty();
     }
 
@@ -629,7 +669,7 @@ class MoonReaderDatabaseTest extends MoonSyncDatabaseTest {
         return controller.openReader(bookId, bookFileId, new MoonReaderOpening(cfi, percent));
     }
 
-    private MoonJump jump(String moonPlace) {
+    private List<MoonSyncHistoryEntry> jump(String moonPlace) {
         return controller.jumpToMoon(bookId, bookFileId, moonPlace);
     }
 

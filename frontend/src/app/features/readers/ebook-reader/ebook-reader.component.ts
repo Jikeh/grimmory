@@ -274,12 +274,14 @@ export class EbookReaderComponent implements OnInit {
         this.headerService.initialize(this.bookId, book.metadata?.title || '');
 
         const useStreaming = this.route.snapshot.queryParamMap.get('streaming') === 'true';
-        const file$ = bookType === 'EPUB' && useStreaming ? of(null) : this.bookFileService.getFileContent(this.bookId, this.altBookType);
+        const file$: Observable<Blob | null> = bookType === 'EPUB' && useStreaming ? of(null) : this.bookFileService.getFileContent(this.bookId, this.altBookType);
 
         // The book is opened after the wait for Moon+: from then on a key turns pages, and saves where that leads.
-        return forkJoin([from(this.moonReader.placeToOpen()), file$]).pipe(
-          switchMap(([place, file]) =>
-            (file ? this.loadBookBlob(file) : this.viewManager.loadEpubStreaming(this.bookId, this.altBookType)).pipe(map(() => place))),
+        return file$.pipe(
+          switchMap(file => from(this.moonReader.placeToOpen()).pipe(
+            switchMap(place =>
+              (file ? this.loadBookBlob(file) : this.viewManager.loadEpubStreaming(this.bookId, this.altBookType)).pipe(map(() => place)))
+          )),
           tap(() => {
             this.applyStyles();
             this.sidebarService.initialize(this.bookId, book);
@@ -296,7 +298,10 @@ export class EbookReaderComponent implements OnInit {
           })
         );
       }),
-      tap(() => this.isLoading.set(false)),
+      tap(() => {
+        this.isLoading.set(false);
+        void this.moonReader.opened();
+      }),
       catchError((err) => {
         console.error('Failed to load ebook', err);
         this.isLoading.set(false);

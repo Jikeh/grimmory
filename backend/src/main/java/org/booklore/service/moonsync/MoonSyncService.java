@@ -8,7 +8,6 @@ import org.booklore.exception.ApiError;
 import org.booklore.model.dto.BookLoreUser;
 import org.booklore.model.dto.moonsync.MoonBookLink;
 import org.booklore.model.dto.moonsync.MoonConnectionTestResult;
-import org.booklore.model.dto.moonsync.MoonJump;
 import org.booklore.model.dto.moonsync.MoonLinkOverview;
 import org.booklore.model.dto.moonsync.MoonReaderOpening;
 import org.booklore.model.dto.moonsync.MoonReaderPlace;
@@ -173,9 +172,9 @@ public class MoonSyncService {
      *
      * @param moonPlace {@link MoonReaderPlace#moonPlace}
      */
-    public MoonJump jump(long bookId, long bookFileId, String moonPlace) {
+    public List<MoonSyncHistoryEntry> jump(long bookId, long bookFileId, String moonPlace) {
         MoonSyncSettings settings = currentSettings();
-        return fileInReader(bookId, bookFileId, settings).map(link -> progressService.jump(link, settings, moonPlace)).orElse(MoonJump.NOWHERE);
+        return fileInReader(bookId, bookFileId, settings).map(link -> progressService.jump(link, settings, moonPlace)).orElse(List.of());
     }
 
     /**

@@ -10,7 +10,7 @@ import {AuthService} from '../../../shared/service/auth.service';
 import {bookQueryKeys} from '../../book/data/book-query-keys';
 import {UserService} from '../../settings/user-management/user.service';
 import {moonSyncCommandKeys} from '../data/moon-sync-command-keys';
-import type {MoonJump, ReaderPlace, MoonReaderPlace, MoonReaderSync, MoonSyncHistoryEntry} from '../data/moon-sync.models';
+import type {MoonReaderPlace, MoonReaderSync, MoonSyncHistoryEntry, ReaderPlace} from '../data/moon-sync.models';
 import {MoonReaderService} from './moon-reader.service';
 
 const URL = `${API_CONFIG.BASE_URL}/api/v1/moon-sync/books/3/files/30/reader`;
@@ -66,7 +66,7 @@ describe('MoonReaderService', () => {
     await flushQueryAsync(2);
   }
 
-  async function answer(path: 'open' | 'jump' | 'stay', body: MoonReaderPlace | MoonJump | MoonSyncHistoryEntry[] | null): Promise<void> {
+  async function answer(path: 'open' | 'jump' | 'stay', body: MoonReaderPlace | MoonSyncHistoryEntry[] | null): Promise<void> {
     http.expectOne(request => request.method === 'POST' && request.url === `${URL}/${path}`).flush(body);
     await flushQueryAsync(2);
   }
@@ -137,7 +137,7 @@ describe('MoonReaderService', () => {
     expect(bookIsStale()).toBe(false);
   });
 
-  it('jumps to where Grimmory is after it took over Moon+\'s place', async () => {
+  it('jumps to the place it showed once Grimmory has taken that over', async () => {
     await look();
     await answer('open', PLACE);
 
@@ -148,24 +148,21 @@ describe('MoonReaderService', () => {
     expect(reader.offer(), 'too late to decide otherwise').not.toBeNull();
     const request = http.expectOne(candidate => candidate.url === `${URL}/jump`);
     expect(request.request.params.get('moonPlace')).toBe(PLACE.moonPlace);
-    request.flush({entries: [APPLIED], place: {cfi: 'epubcfi(/6/10!/4/2)', percent: 40}});
+    request.flush([APPLIED]);
     await flushQueryAsync(2);
 
-    expect(opened).toEqual({cfi: 'epubcfi(/6/10!/4/2)', percent: 40});
+    expect(opened).toMatchObject({cfi: PLACE.cfi, percent: 34.2});
     expect(reader.offer()).toBeNull();
     expect(bookIsStale()).toBe(true);
   });
 
-  it.each([
-    ['Grimmory is there already', {entries: [], place: null}, 200],
-    ['the request fails', null, 500],
-  ])('jumps to the place it showed when %s', async (_when, body, status) => {
+  it('jumps also when the request fails', async () => {
     await look();
     await answer('open', PLACE);
 
     void reader.jump();
     await flushQueryAsync(2);
-    http.expectOne(candidate => candidate.url === `${URL}/jump`).flush(body, {status, statusText: 'Answered'});
+    http.expectOne(candidate => candidate.url === `${URL}/jump`).flush(null, {status: 500, statusText: 'Broken'});
     await flushQueryAsync(2);
 
     expect(opened).toMatchObject({cfi: PLACE.cfi});
@@ -186,7 +183,7 @@ describe('MoonReaderService', () => {
 
     expect(opened).toMatchObject({cfi: PLACE.cfi});
     expect(reader.offer()).toBeNull();
-    await answer('jump', {entries: [APPLIED], place: null});
+    await answer('jump', [APPLIED]);
   });
 
   it('stays without waiting for Moon+', async () => {
@@ -235,7 +232,7 @@ describe('MoonReaderService', () => {
 
     void reader.jump();
     await flushQueryAsync(2);
-    await answer('jump', {entries: [{...APPLIED, dryRun: true}], place: null});
+    await answer('jump', [{...APPLIED, dryRun: true}]);
 
     expect(opened).toBeNull();
     expect(bookIsStale()).toBe(false);
@@ -246,16 +243,20 @@ describe('MoonReaderService', () => {
     expect(reader.offer()).toBeNull();
 
     await answer('open', PLACE);
+    expect(reader.offer(), 'the book has no page to leave yet').toBeNull();
+    void reader.opened();
+    await flushQueryAsync(2);
     expect(reader.offer()).toEqual(PLACE);
     void reader.jump();
     await flushQueryAsync(2);
-    await answer('jump', {entries: [APPLIED], place: {cfi: PLACE.cfi, percent: 34.2}});
+    await answer('jump', [APPLIED]);
 
-    expect(late).toEqual([{cfi: PLACE.cfi, percent: 34.2}]);
+    expect(late).toMatchObject([{cfi: PLACE.cfi, percent: 34.2}]);
   });
 
   it('doesn\'t move someone who stays, or a place nearby, once the book is open', async () => {
     await lookTooLong();
+    void reader.opened();
     await answer('open', PLACE);
     reader.stay();
     await flushQueryAsync(2);
@@ -263,6 +264,7 @@ describe('MoonReaderService', () => {
     expect(late).toEqual([]);
 
     await lookTooLong();
+    void reader.opened();
     await answer('open', {...PLACE, ask: false});
     expect(reader.offer()).toBeNull();
     expect(late).toEqual([]);

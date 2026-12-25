@@ -160,12 +160,6 @@ export interface MoonReaderPlace extends ReaderPlace {
   readonly dryRun: boolean;
 }
 
-export interface MoonJump {
-  readonly entries: readonly MoonSyncHistoryEntry[];
-  /** Where Grimmory is now; null when it didn't take over a position. */
-  readonly place: ReaderPlace | null;
-}
-
 /** One thing sync did with a book file, or decided not to do. */
 export interface MoonSyncHistoryEntry {
   readonly id: number;

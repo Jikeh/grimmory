@@ -8,6 +8,7 @@ import org.booklore.service.moonsync.position.epub.EpubCfi;
 import org.jspecify.annotations.Nullable;
 
 import java.time.Instant;
+import java.util.Objects;
 
 /**
  * Grimmory's position.
@@ -47,6 +48,11 @@ record GrimmoryPlace(@Nullable String cfi, @Nullable Float percent, @Nullable In
     /** An early version of readsync stored Moon+'s own position here, and KOReader's places can be far off. */
     private static @Nullable String cfiOrNull(@Nullable String position) {
         return position != null && position.startsWith("epubcfi(") && !EpubCfi.isFromKoreader(position) ? position : null;
+    }
+
+    /** The same page saved by the reader, whenever that was. */
+    boolean isExactly(GrimmoryPlace other) {
+        return Objects.equals(cfi, other.cfi) && Objects.equals(percent, other.percent);
     }
 
     boolean exists() {

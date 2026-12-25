@@ -45,6 +45,25 @@ test.describe('opening a book while Moon+ is further', () => {
     await expect.poll(requests.savedSection).toBe(2);
   });
 
+  test('asks once a book is loaded that took longer than Moon+, and jumps', async ({page}) => {
+    const scenario = createMoonJumpScenario();
+    let arrive = () => {};
+    scenario.sync.waitSeconds = 0;
+    scenario.fileArrives = new Promise(resolve => {
+      arrive = resolve;
+    });
+    const requests = await openBook(page, scenario);
+    await expect.poll(() => requests.openings.length).toBe(1);
+    await page.waitForTimeout(500);
+    await expect(prompt(page)).toBeHidden();
+
+    arrive();
+    await page.getByRole('button', {name: 'Jump to 48.7%'}).click();
+
+    await expect.poll(requests.savedSection).toBe(20);
+    expect(requests.answers).toEqual(['jump']);
+  });
+
   test('stays where Grimmory is', async ({page}) => {
     const requests = await openBook(page, createMoonJumpScenario());
 

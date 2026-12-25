@@ -5,7 +5,6 @@ import com.github.benmanes.caffeine.cache.Caffeine;
 import com.github.benmanes.caffeine.cache.LoadingCache;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.booklore.model.dto.moonsync.MoonJump;
 import org.booklore.model.dto.moonsync.MoonReaderPlace;
 import org.booklore.model.dto.moonsync.MoonSyncChoices;
 import org.booklore.model.dto.moonsync.MoonSyncHistoryEntry;
@@ -193,29 +192,26 @@ class MoonProgressService {
     }
 
     /**
-     * Takes over the position of Moon+'s that the reader asked about.
+     * Takes over the position of Moon+'s that the reader asked about, also when Moon+'s folder can't be reached. If Moon+ has moved
+     * on since, that is still to be decided.
      *
      * @param moonPlace {@link MoonReaderPlace#moonPlace}
      */
-    MoonJump jump(MoonLinkedFile link, MoonSyncSettings settings, String moonPlace) {
-        List<MoonSyncHistoryEntry> entries = sync(link, settings, false, null, sync -> sync.jump(moonPlace));
-        boolean there = entries.stream().anyMatch(MoonProgressService::isTakenOver);
-        return new MoonJump(entries, there ? readingProgressService.fetchUserFileProgressForFile(link.userId(), link.bookFileId())
-                .map(GrimmoryPlace::of).map(place -> new MoonJump.Place(place.cfi(), place.percent())).orElse(null) : null);
+    List<MoonSyncHistoryEntry> jump(MoonLinkedFile link, MoonSyncSettings settings, String moonPlace) {
+        // Another sync can take long, and the reader doesn't wait for this one forever.
+        GrimmoryPlace before = new Sync(link, settings).grimmoryPlace();
+        return sync(link, settings, false, null, sync -> sync.jump(moonPlace, before));
     }
 
     /**
-     * Keeps Grimmory's position instead of the one of Moon+'s that the reader asked about, and sends it if its format is sent.
-     * Not when the reader opens the file where another one of the book was read: then what is read from there goes to Moon+.
-     * A sync outside the reader can have taken Moon+'s over meanwhile; that is undone.
-     * When Moon+'s folder can't be reached, it gets it with the next {@link #sync}. If Moon+ has moved on since, that is still
-     * to be decided, and nothing is sent.
+     * Keeps Grimmory's position instead of the one of Moon+'s that the reader asked about, and sends it if its format is sent:
+     * with the next {@link #sync} when Moon+'s folder can't be reached. If a sync outside the reader has taken Moon+'s over
+     * meanwhile, that is undone. If Moon+ has moved on since, that is still to be decided, and nothing is sent.
      *
      * @param moonPlace {@link MoonReaderPlace#moonPlace}
      */
     List<MoonSyncHistoryEntry> stay(MoonLinkedFile link, MoonSyncSettings settings, String moonPlace) {
-        boolean send = isSent(link.type(), settings) && opensWhereItWasRead(link);
-        return sync(link, settings, send, null, sync -> sync.stay(moonPlace, send));
+        return sync(link, settings, isSent(link.type(), settings), null, sync -> sync.stay(moonPlace));
     }
 
     /** The reader opens every e-book file of a book where the one read last is. */
@@ -262,7 +258,7 @@ class MoonProgressService {
                 }
                 Optional<MoonSyncHistoryEntry> done = attempt == 0 ? beforeSending.apply(sync) : sync.pull();
                 done.ifPresent(entries::add);
-                if (!send || done.filter(entry -> entry.result() == MoonSyncResult.APPLIED).isPresent()) {
+                if (!send || sync.sendsNothing || done.filter(entry -> entry.result() == MoonSyncResult.APPLIED).isPresent()) {
                     return entries;
                 }
                 direction = MoonSyncDirection.TO_MOON;
@@ -340,6 +336,8 @@ class MoonProgressService {
         /** Null when the book can't be read. */
         private @Nullable MoonCfiConverter converter;
         private PlaceComparison places = PlaceComparison.BY_PERCENT;
+        /** What was chosen leaves nothing to send. */
+        private boolean sendsNothing;
 
         Sync(MoonLinkedFile link, MoonSyncSettings settings) {
             this.link = link;
@@ -502,39 +500,29 @@ class MoonProgressService {
             if (ask) {
                 questions.put(link.matchId(), new Question(file, moon));
             }
-            boolean sent = isSent(link.type(), settings) && takenOverFrom(moon.key())
-                    .map(taken -> isOfThisFile(taken) && GrimmoryPlace.before(taken).exists())
-                    .orElseGet(() -> grimmoryPlace().exists() && opensWhereItWasRead(link));
+            boolean sent = isSent(link.type(), settings) && keepsPlaceReadHere(moon.key());
             ReaderPosition place = exact ? moon.place() : null;
             return new MoonReaderPlace(ask, moon.key(), place == null ? null : place.cfi(), (float) moon.percent(),
                     converter == null ? null : converter.chapterTitle(moon.position().chapter()).orElse(null), file.modifiedAt(),
                     result != null && result.isLeftAlone() ? result : null, sent, dryRun);
         }
 
-        /** If Moon+ has moved on since someone was asked, that is looked at as in any sync. */
-        Optional<MoonSyncHistoryEntry> jump(String asked) {
-            MoonPosition.Epub position = lookFor(asked).orElse(null);
-            if (position == null) {
-                return pull();
-            }
-            MoonPlace moon = convert(position);
-            return decideAndCommit(moon, grimmory -> ifSamePlace(moon, grimmory).orElse(MoonSyncResult.APPLIED));
+        /** @param before where Grimmory was when someone chose this: if they have read on since, the newer place wins */
+        Optional<MoonSyncHistoryEntry> jump(String asked, GrimmoryPlace before) {
+            return askedAbout(asked).flatMap(moon -> decideAndCommit(moon, grimmory -> grimmory.equals(before)
+                    ? ifSamePlace(moon, grimmory).orElse(MoonSyncResult.APPLIED) : decide(moon, grimmory)));
         }
 
-        Optional<MoonSyncHistoryEntry> stay(String asked, boolean send) {
-            Question question = questions.getIfPresent(link.matchId());
-            Optional<MoonSyncHistoryEntry> kept;
-            Optional<MoonSyncHistoryEntity> taken = takenOverFrom(asked);
-            if (taken.isPresent()) {
-                kept = undo(isOfThisFile(taken.get()));
-            } else if (question != null && question.moon().key().equals(asked)) {
-                file = question.file();
-                kept = keepGrimmory(question.moon());
-            } else {
-                kept = lookFor(asked).flatMap(this::keepGrimmory);
-            }
-            // Only now, so that the answer is kept if this fails.
-            if (send && kept.isPresent()) {
+        Optional<MoonSyncHistoryEntry> stay(String asked) {
+            boolean readHere = keepsPlaceReadHere(asked);
+            Optional<MoonSyncHistoryEntry> kept = takenOverFrom(asked).isPresent() ? undo() : askedAbout(asked).flatMap(this::keepGrimmory);
+            if (kept.isEmpty() || !readHere) {
+                sendsNothing = true;
+                if (kept.isPresent()) {
+                    changeState(known -> known.setOverwriteMoon(false));
+                }
+            } else if (isSent(link.type(), settings)) {
+                // Only now, so that the answer is kept if this fails.
                 findFile();
                 if (file != null && !isLastSeen(file)) {
                     read().filter(this::isLastPlace).ifPresent(this::remember);
@@ -543,21 +531,34 @@ class MoonProgressService {
             return kept;
         }
 
-        /** Whether the reader opened the file at its own place before a position was taken over, not at that of another file of the book. */
-        private static boolean isOfThisFile(MoonSyncHistoryEntity takenOver) {
-            return takenOver.getBookPercent() == null;
+        /** Moon+'s position that the reader asked about. After a restart, or a sync since, only if Moon+ is still there. */
+        private Optional<MoonPlace> askedAbout(String asked) {
+            Question question = questions.getIfPresent(link.matchId());
+            if (question != null && question.moon().key().equals(asked)) {
+                file = question.file();
+                return Optional.of(question.moon());
+            }
+            return lookAtMoon().filter(now -> MoonPlace.keyOf(now).equals(asked)).map(this::convert);
+        }
+
+        /**
+         * Whether the place that Grimmory keeps instead of one of Moon+'s was read in this file. The reader can also open it where
+         * another file of the book was read, or at the start: that goes to Moon+ once someone reads on from there.
+         */
+        private boolean keepsPlaceReadHere(String moonPlace) {
+            Optional<MoonSyncHistoryEntity> taken = takenOverFrom(moonPlace);
+            GrimmoryPlace kept = taken.map(GrimmoryPlace::before).orElseGet(this::grimmoryPlace);
+            boolean inThisFile = taken.map(entry -> entry.getBookPercent() == null).orElseGet(() -> opensWhereItWasRead(link));
+            // By percentage: the book may not be at hand when this is answered.
+            return kept.exists() && inThisFile && !PlaceComparison.BY_PERCENT.isAtStart(kept);
         }
 
         /** The sync that brought Grimmory to a place of Moon+'s, if it is still there. */
         private Optional<MoonSyncHistoryEntity> takenOverFrom(String moonPlace) {
             GrimmoryPlace grimmory = grimmoryPlace();
             boolean there = state != null && state.isInStep() && MoonPlace.keyOf(last).equals(moonPlace)
-                    && Objects.equals(grimmory.cfi(), state.getGrimmoryPosition()) && Objects.equals(grimmory.percent(), state.getGrimmoryPercent());
+                    && grimmory.isExactly(GrimmoryPlace.of(state));
             return there ? history.lastTakenOver(link).filter(entry -> moonPlace.equals(entry.getMoonPlace())) : Optional.empty();
-        }
-
-        private Optional<MoonPosition.Epub> lookFor(String moonPlace) {
-            return lookAtMoon().filter(now -> MoonPlace.keyOf(now).equals(moonPlace));
         }
 
         // ---- What someone chose ----
@@ -571,11 +572,7 @@ class MoonProgressService {
         /** Whatever Moon+ has by now: someone wants what Grimmory has. */
         Optional<MoonSyncHistoryEntry> keepGrimmory() {
             MoonPosition.Epub position = lookAtMoon().orElse(null);
-            return position == null ? keepWithoutMoon() : keepGrimmory(position);
-        }
-
-        private Optional<MoonSyncHistoryEntry> keepGrimmory(MoonPosition.Epub position) {
-            return keepGrimmory(convert(position));
+            return position == null ? keepWithoutMoon() : keepGrimmory(convert(position));
         }
 
         private Optional<MoonSyncHistoryEntry> keepGrimmory(MoonPlace moon) {
@@ -654,11 +651,6 @@ class MoonProgressService {
         }
 
         Optional<MoonSyncHistoryEntry> undo() {
-            return undo(true);
-        }
-
-        /** @param send whether the place that Grimmory goes back to is to replace Moon+'s */
-        private Optional<MoonSyncHistoryEntry> undo(boolean send) {
             return transactionTemplate.execute(_ -> {
                 MoonSyncHistoryEntity undone = history.lastTakenOver(link).orElse(null);
                 if (undone == null || !isStillLinked()) {
@@ -680,7 +672,7 @@ class MoonProgressService {
                     known.setInStep(false);
                     known.setSkippedPlace(null);
                     // Someone who hadn't read here before has nothing to send, also when the book was opened.
-                    known.setOverwriteMoon(send && !places.isAtStart(restored));
+                    known.setOverwriteMoon(!places.isAtStart(restored));
                 });
                 return history.add(link.bookFileId(), entry(MoonSyncResult.UNDONE).grimmoryPosition(now.cfi()).grimmoryPercent(now.percent())
                         .bookPercent(shownNow).incomingPosition(restored.cfi())
@@ -1034,7 +1026,7 @@ class MoonProgressService {
                 loadConverter();
                 return !places.isAtStart(grimmory);
             }
-            if (Objects.equals(grimmory.cfi(), state.getGrimmoryPosition()) && grimmory.percent().equals(state.getGrimmoryPercent())) {
+            if (grimmory.isExactly(GrimmoryPlace.of(state))) {
                 return false;
             }
             loadConverter();

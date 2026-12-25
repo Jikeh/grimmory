@@ -8,7 +8,6 @@ import lombok.RequiredArgsConstructor;
 import org.booklore.config.security.annotation.CheckBookAccess;
 import org.booklore.model.dto.moonsync.MoonBookLink;
 import org.booklore.model.dto.moonsync.MoonConnectionTestResult;
-import org.booklore.model.dto.moonsync.MoonJump;
 import org.booklore.model.dto.moonsync.MoonLinkOverview;
 import org.booklore.model.dto.moonsync.MoonReaderOpening;
 import org.booklore.model.dto.moonsync.MoonReaderPlace;
@@ -154,10 +153,10 @@ public class MoonSyncController {
     }
 
     @Operation(summary = "Jump to the position of Moon+ that the reader asked about",
-            description = "If Moon+ has moved on meanwhile, that is synced as usual. Returns what was done or decided, and where Grimmory is after it took over a position.")
+            description = "If Moon+ has moved on meanwhile, that is left to the next sync. Returns what was done or decided.")
     @CheckBookAccess(bookIdParam = "bookId")
     @PostMapping("/books/{bookId}/files/{bookFileId}/reader/jump")
-    public MoonJump jumpToMoon(
+    public List<MoonSyncHistoryEntry> jumpToMoon(
             @Parameter(description = "ID of the book") @PathVariable long bookId,
             @Parameter(description = "ID of the book file") @PathVariable long bookFileId,
             @Parameter(description = "'moonPlace' of the position asked about") @RequestParam String moonPlace) {

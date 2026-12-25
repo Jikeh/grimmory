@@ -9,7 +9,7 @@ import {reconcileBookCacheChangeSet} from '../../book/service/legacy-book-cache'
 import {moonSyncCommandKeys, moonSyncCommandScopes} from './moon-sync-command-keys';
 import {moonSyncQueryKeys} from './moon-sync-query-keys';
 import type {
-  MoonBookSync, MoonConnection, MoonConnectionTestResult, MoonJump, MoonReaderFile, MoonReaderOpening, MoonReaderPlace, MoonSyncDecision,
+  MoonBookSync, MoonConnection, MoonConnectionTestResult, MoonReaderFile, MoonReaderOpening, MoonReaderPlace, MoonSyncDecision,
   MoonSyncHistoryEntry, MoonSyncSettings, MoonSyncSettingsResponse,
 } from './moon-sync.models';
 
@@ -101,13 +101,13 @@ export class MoonSyncCommandService {
     });
   }
 
-  /** Takes over the position of Moon+'s that the reader asked about, or the one it has by now. */
+  /** Takes over the position of Moon+'s that the reader asked about. */
   jump() {
     return mutationOptions({
       mutationKey: moonSyncCommandKeys.jump(),
       mutationFn: ({moonPlace, ...file}: MoonReaderFile & {readonly moonPlace: string}) =>
-        lastValueFrom(this.http.post<MoonJump>(`${this.readerUrl(file)}/jump`, null, {params: {moonPlace}})),
-      onSuccess: ({entries}, {bookId}, _onMutateResult, {client}) => void this.refresh(client, bookId, entries),
+        lastValueFrom(this.http.post<readonly MoonSyncHistoryEntry[]>(`${this.readerUrl(file)}/jump`, null, {params: {moonPlace}})),
+      onSuccess: (entries, {bookId}, _onMutateResult, {client}) => void this.refresh(client, bookId, entries),
     });
   }
 
