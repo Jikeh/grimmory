@@ -284,6 +284,71 @@ class MoonReaderDatabaseTest extends MoonSyncDatabaseTest {
         assertThat(sync()).as("nor later").isEmpty();
     }
 
+    /** As above, but Moon+'s place is older than that of the other file, which the page keeps showing then. */
+    @Test
+    void stayAtThePlaceOfAnotherFileReadSinceSendsNothingEither() {
+        grimmoryIsAt(cfi(FAR_BACK), percent(FAR_BACK), YESTERDAY);
+        moonIsAt(PLACE, 33.8, NOW);
+        grimmoryIsAt(addAnotherFile(BookFileType.AZW3), "epubcfi(/6/8!/4/2)", 80, SOON);
+        link();
+        assertThat(openAt("epubcfi(/6/8!/4/2)", 80f)).hasValueSatisfying(place -> assertThat(place.sentToMoon()).isFalse());
+        pullOne();
+
+        assertThat(stay(PLACE)).extracting(MoonSyncHistoryEntry::result).containsExactly(MoonSyncResult.UNDONE);
+
+        assertThat(placeInMoon()).isEqualTo(PLACE);
+        assertThat(progress().getPositionData()).isEqualTo(cfi(FAR_BACK));
+        assertThat(sync()).as("nor later").isEmpty();
+    }
+
+    /** The book has the percentage of the audiobook then, but the reader opens where the e-book was read. */
+    @Test
+    void anAudiobookReadLastDoesNotCountAsTheReadersPlace() {
+        grimmoryIsAt(cfi(PLACE), percent(PLACE), YESTERDAY);
+        grimmoryIsAt(addAnotherFile(BookFileType.AUDIOBOOK), "3600", 60, YESTERDAY.plusSeconds(60));
+        moonIsAt(EVEN_LATER, 35.7, NOW);
+        link();
+        pullOne();
+        assertThat(openAt(cfi(PLACE), 60f)).hasValueSatisfying(place -> {
+            assertThat(place.ask()).isTrue();
+            assertThat(place.sentToMoon()).isTrue();
+            assertThat(place.grimmoryPercent()).isCloseTo(percent(PLACE), within(0.06f));
+        });
+
+        assertThat(stay(EVEN_LATER)).extracting(MoonSyncHistoryEntry::result).containsExactly(MoonSyncResult.UNDONE, MoonSyncResult.APPLIED);
+
+        assertThat(placeInMoon()).isEqualTo(PLACE);
+    }
+
+    @Test
+    void doesNotAskAgainBecauseAnAudiobookWasHeardOn() {
+        settings.getProgress().getExactToMoon().setEpub(false);
+        saveSettings();
+        grimmoryIsAt(cfi(FAR_BACK), percent(FAR_BACK), YESTERDAY);
+        long audiobook = addAnotherFile(BookFileType.AUDIOBOOK);
+        grimmoryIsAt(audiobook, "3600", 60, YESTERDAY.plusSeconds(60));
+        moonIsAt(PLACE, 33.8, NOW);
+        link();
+        pullOne();
+        grimmoryIsAt(cfi(EVEN_LATER), percent(EVEN_LATER), SOON);
+        grimmoryIsAt(audiobook, "3660", 61, LATER_ON);
+
+        assertThat(openAt(cfi(EVEN_LATER), 61f)).isEmpty();
+    }
+
+    /** From a Kobo, say: Moon+ gets the place once the reader has found the page. */
+    @Test
+    void promisesToSendNothingWhenOnlyThePercentageIsKnown() {
+        grimmoryIsAt(null, 10, YESTERDAY);
+        moonIsAt(PLACE, 33.8, NOW);
+        link();
+
+        assertThat(openAt(null, 10f)).hasValueSatisfying(place -> {
+            assertThat(place.ask()).isTrue();
+            assertThat(place.sentToMoon()).isFalse();
+        });
+    }
+
     @Test
     void stayMakesABookUnreadAgainThatThePageTookOver() {
         moonIsAt(PLACE, 33.8, NOW);
@@ -396,6 +461,21 @@ class MoonReaderDatabaseTest extends MoonSyncDatabaseTest {
         assertThat(jump(LATER)).extracting(MoonSyncHistoryEntry::result).containsExactly(MoonSyncResult.GRIMMORY_NEWER);
 
         assertThat(progress().getPositionData()).isEqualTo(cfi(EVEN_LATER));
+    }
+
+    /** The reader went there without waiting any longer, and saved the page it found. */
+    @Test
+    void aJumpThatTakesLongFindsTheReaderThere() {
+        grimmoryIsAt(cfi(FAR_BACK), percent(FAR_BACK), YESTERDAY);
+        moonIsAt(LATER, 34.3, NOW);
+        link();
+        assertThat(open()).hasValueSatisfying(place -> assertThat(place.ask()).isTrue());
+        grimmoryIsAt(page(LATER, EVEN_LATER), percent(EVEN_LATER), SOON);
+
+        assertThat(jump(LATER)).extracting(MoonSyncHistoryEntry::result).containsExactly(MoonSyncResult.ALREADY_THERE);
+
+        assertThat(sync()).isEmpty();
+        assertThat(placeInMoon()).isEqualTo(LATER);
     }
 
     @Test

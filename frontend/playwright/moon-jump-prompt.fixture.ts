@@ -57,6 +57,7 @@ export function createMoonJumpScenario(): MoonJumpScenario {
       chapter: 'A chapter Moon+ splits',
       readAt: new Date(Date.now() - 2 * 3_600_000).toISOString(),
       skipped: null,
+      grimmoryPercent: 7,
       sentToMoon: true,
       dryRun: false,
     },

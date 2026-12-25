@@ -153,7 +153,7 @@ public class MoonSyncController {
     }
 
     @Operation(summary = "Jump to the position of Moon+ that the reader asked about",
-            description = "If Moon+ has moved on meanwhile, that is left to the next sync. Returns what was done or decided.")
+            description = "If Moon+ has moved on meanwhile, that is left to the next sync. Returns what was done or decided; nothing when the question was settled meanwhile.")
     @CheckBookAccess(bookIdParam = "bookId")
     @PostMapping("/books/{bookId}/files/{bookFileId}/reader/jump")
     public List<MoonSyncHistoryEntry> jumpToMoon(

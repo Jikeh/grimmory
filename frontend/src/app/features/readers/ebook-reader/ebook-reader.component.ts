@@ -138,10 +138,10 @@ export class EbookReaderComponent implements OnInit {
   readonly immersiveMode = signal(false);
   private immersiveAutoHideTimer?: ReturnType<typeof setTimeout>;
   protected readonly progressData = signal<RelocateProgressData | null>(null);
-  /** Before the book is open, where it will be. */
+  /** Null before the book is open. */
   protected readonly currentPercent = computed(() => {
     const fraction = this.progressData()?.fraction;
-    return fraction === undefined ? this.book()?.epubProgress?.percentage ?? null : fraction * 100;
+    return fraction === undefined ? null : fraction * 100;
   });
 
   readonly readerState = this.stateService.state;

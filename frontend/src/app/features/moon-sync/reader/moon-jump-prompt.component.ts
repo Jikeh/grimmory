@@ -5,6 +5,7 @@ import {intlFormatDistance, min} from 'date-fns';
 
 import type {MoonReaderPlace} from '../data/moon-sync.models';
 import {MoonPercentPipe} from '../moon-percent.pipe';
+import {skippedAs} from '../skipped-as';
 
 /** Asks in a reader whether to go where Moon+ is, or to stay where Grimmory is. */
 @Component({
@@ -34,8 +35,8 @@ import {MoonPercentPipe} from '../moon-percent.pipe';
             <dt>Grimmory</dt>
             <dd><strong>{{ grimmory }}</strong></dd>
           </dl>
-          @if (place().skipped; as skipped) {
-            <p>{{ t('skipped.' + skipped) }}</p>
+          @if (skipped(); as reason) {
+            <p>{{ t('skipped.' + reason) }}</p>
           }
           @if (place().dryRun) {
             <p>{{ t('dryRun') }}</p>
@@ -56,13 +57,18 @@ export class MoonJumpPromptComponent {
 
   readonly place = input.required<MoonReaderPlace>();
   /** Where the reader is, or is about to open. */
-  readonly grimmoryPercent = input.required<number | null>();
+  readonly grimmoryPercent = input.required<number>();
   readonly jumping = input(false);
 
   readonly jump = output();
   readonly stay = output();
   /** Neither, for now. */
   readonly later = output();
+
+  protected readonly skipped = computed(() => {
+    const {skipped, percent} = this.place();
+    return skipped && skippedAs({result: skipped, incomingPercent: percent});
+  });
 
   /** The buttons aren't disabled while jumping: the focus would leave the dialog, and keys would turn pages again. */
   protected answer(chosen: OutputEmitterRef<void>): void {

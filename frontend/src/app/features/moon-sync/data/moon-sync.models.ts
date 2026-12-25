@@ -154,6 +154,8 @@ export interface MoonReaderPlace extends ReaderPlace {
   readonly readAt: string;
   /** Why a sync leaves it alone, if it does. */
   readonly skipped: 'BACKWARDS' | 'STALE' | null;
+  /** Of the place that the reader opens without it. */
+  readonly grimmoryPercent: number;
   /** Whether Grimmory's position replaces it when that is chosen. */
   readonly sentToMoon: boolean;
   /** The answer is only written down: nothing is changed. */

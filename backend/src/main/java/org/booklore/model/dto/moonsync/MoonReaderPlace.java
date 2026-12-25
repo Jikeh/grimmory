@@ -13,6 +13,7 @@ import java.time.Instant;
  * @param chapter      its title, or null when that isn't known
  * @param readAt       when Moon+ saved it
  * @param skipped      why a sync leaves it alone, or null if it doesn't
+ * @param grimmoryPercent of the place that the reader opens without it
  * @param sentToMoon   whether Grimmory's position replaces it when that is chosen
  * @param dryRun       the choice is only written down: nothing is changed
  */
@@ -24,6 +25,7 @@ public record MoonReaderPlace(
         String chapter,
         Instant readAt,
         MoonSyncResult skipped,
+        Float grimmoryPercent,
         boolean sentToMoon,
         boolean dryRun
 ) {

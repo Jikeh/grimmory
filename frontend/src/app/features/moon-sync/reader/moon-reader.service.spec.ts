@@ -18,7 +18,7 @@ const FILE = {bookId: 3, bookFileId: 30};
 const OPENING = {cfi: 'epubcfi(/6/4!/4/2)', percentage: 12};
 const PLACE: MoonReaderPlace = {
   ask: true, moonPlace: '15@0#24956', cfi: 'epubcfi(/6/8!/4/6)', percent: 34.2, chapter: 'Cyclops', readAt: '2026-12-25T10:00:00Z', skipped: null,
-  sentToMoon: true, dryRun: false,
+  grimmoryPercent: 12, sentToMoon: true, dryRun: false,
 };
 const APPLIED: MoonSyncHistoryEntry = {
   id: 7, createdAt: '2026-12-25T10:00:00Z', bookId: 3, bookTitle: 'Ulysses', bookFileId: 30, fileName: 'Ulysses.epub', direction: 'TO_GRIMMORY',
@@ -166,6 +166,41 @@ describe('MoonReaderService', () => {
     await flushQueryAsync(2);
 
     expect(opened).toMatchObject({cfi: PLACE.cfi});
+  });
+
+  it('asks about the place where Moon+ is by now when the question was settled outside the reader', async () => {
+    const now = {...PLACE, moonPlace: '18@0#1200', cfi: 'epubcfi(/6/12!/4/2)', percent: 50};
+    await look();
+    await answer('open', PLACE);
+
+    void reader.jump();
+    await flushQueryAsync(2);
+    await answer('jump', []);
+    expect(reader.isJumping()).toBe(true);
+    await answer('open', now);
+    expect(opened, 'not to the old place').toBeUndefined();
+    expect(reader.offer()).toEqual(now);
+
+    void reader.jump();
+    await flushQueryAsync(2);
+    await answer('jump', [APPLIED]);
+    expect(opened).toMatchObject({cfi: now.cfi});
+  });
+
+  it.each([
+    ['there is nothing new', null],
+    ['Moon+ is still there', PLACE],
+  ])('jumps to the place it showed when the question was settled and %s', async (_, now) => {
+    await look();
+    await answer('open', PLACE);
+
+    void reader.jump();
+    await flushQueryAsync(2);
+    await answer('jump', []);
+    await answer('open', now);
+
+    expect(opened).toMatchObject({cfi: PLACE.cfi});
+    expect(reader.offer()).toBeNull();
   });
 
   it('jumps to the place it showed when that takes too long', async () => {

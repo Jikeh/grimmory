@@ -1,4 +1,4 @@
-import {inject, Injectable, signal} from '@angular/core';
+import {computed, inject, Injectable, signal} from '@angular/core';
 import {injectMutation, QueryClient} from '@tanstack/angular-query';
 import {Subject} from 'rxjs';
 
@@ -9,6 +9,11 @@ import {MoonSyncQueryService} from '../data/moon-sync-query.service';
 const TOO_LATE = Symbol('too late');
 /** In milliseconds. */
 const JUMP_WAIT = 5000;
+
+/** Null when it fails, or takes too long. */
+function inTime<T>(answer: Promise<T>): Promise<T | null> {
+  return Promise.race([answer.catch(() => null), new Promise<null>(resolve => setTimeout(() => resolve(null), JUMP_WAIT))]);
+}
 
 /**
  * Finds out where Moon+ is before a reader opens a book, and has someone choose when that is well away from Grimmory's place.
@@ -26,6 +31,7 @@ export class MoonReaderService {
   private readonly staying = injectMutation(() => this.commands.stay());
 
   private file: MoonReaderFile | null = null;
+  private openedAt: MoonReaderOpening | null = null;
   private found: Promise<MoonReaderPlace | null> = Promise.resolve(null);
   private deadline: Promise<unknown> = this.found;
   private isLate = false;
@@ -35,7 +41,7 @@ export class MoonReaderService {
   /** Moon+'s position, while someone is to choose. */
   readonly offer = this._offer.asReadonly();
   /** The reader is about to go to Moon+'s position. */
-  readonly isJumping = this.jumping.isPending;
+  readonly isJumping = computed(() => this.jumping.isPending() || this.opening.isPending());
 
   private readonly lateJumps = new Subject<ReaderPlace>();
   /** Where to go after all, when Moon+'s position came after the book was opened. */
@@ -44,6 +50,7 @@ export class MoonReaderService {
   /** Starts looking. How long the reader waits counts from here: it has the book to load, too. */
   look(file: MoonReaderFile, opening: MoonReaderOpening): void {
     this.file = file;
+    this.openedAt = opening;
     const start = Date.now();
     const sync: Promise<MoonReaderSync | null> = this.client.query(this.queries.reader(file)).catch(() => null);
     this.found = sync.then(answer => answer?.synced ? this.opening.mutateAsync({...file, opening}) : null).catch(() => null);
@@ -84,11 +91,14 @@ export class MoonReaderService {
       return;
     }
     // Another sync of the book can take minutes to fail, and this one waits for it. The next one finds Grimmory at the place shown.
-    await Promise.race([
-      this.jumping.mutateAsync({...this.file, moonPlace: offer.moonPlace}).catch(() => null),
-      new Promise(resolve => setTimeout(resolve, JUMP_WAIT)),
-    ]);
-    this.close(offer.dryRun ? null : offer);
+    const done = await inTime(this.jumping.mutateAsync({...this.file, moonPlace: offer.moonPlace}));
+    // Nothing was done: the question was settled outside this reader, and Moon+ can be somewhere else by now.
+    const now = done?.length === 0 && this.openedAt ? await inTime(this.opening.mutateAsync({...this.file, opening: this.openedAt})) : null;
+    if (now?.ask && now.moonPlace !== offer.moonPlace) {
+      this._offer.set(now);
+    } else {
+      this.close(offer.dryRun ? null : now ?? offer);
+    }
   }
 
   /** Doesn't keep anyone from reading until Moon+ was told. */

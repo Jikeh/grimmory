@@ -9,7 +9,7 @@ import {MoonJumpPromptComponent} from './moon-jump-prompt.component';
 const NOW = new Date('2026-12-25T12:00:00Z');
 const PLACE: MoonReaderPlace = {
   ask: true, moonPlace: '15@0#24956', cfi: 'epubcfi(/6/8!/4/6)', percent: 34.24, chapter: 'Cyclops', readAt: '2026-12-25T10:00:00Z', skipped: null,
-  sentToMoon: true, dryRun: false,
+  grimmoryPercent: 12, sentToMoon: true, dryRun: false,
 };
 
 describe('MoonJumpPromptComponent', () => {
@@ -30,7 +30,7 @@ describe('MoonJumpPromptComponent', () => {
     vi.clearAllMocks();
   });
 
-  function show(place: Partial<MoonReaderPlace> = {}, grimmoryPercent: number | null = 12): void {
+  function show(place: Partial<MoonReaderPlace> = {}, grimmoryPercent = 12): void {
     fixture = TestBed.createComponent(MoonJumpPromptComponent);
     document.body.append(element());
     fixture.componentRef.setInput('place', {...PLACE, ...place});
@@ -56,16 +56,17 @@ describe('MoonJumpPromptComponent', () => {
   });
 
   it('leaves out what isn\'t known, or doesn\'t happen', () => {
-    show({chapter: null, sentToMoon: false, readAt: '2026-12-25T12:05:00Z'}, null);
+    show({chapter: null, sentToMoon: false, readAt: '2026-12-25T12:05:00Z'}, 0);
 
     expect(text()).toMatch(/Moon\+ ?34\.2% ?Saved now ?Grimmory ?0% ?Stay at 0%/);
   });
 
   it.each([
-    ['BACKWARDS', 'Moon+ is back at the start of the book.'],
-    ['STALE', 'Moon+ was there once before.'],
-  ] as const)('says why a position would be left alone: %s', (skipped, reason) => {
-    show({skipped});
+    ['BACKWARDS', 0.4, 'Moon+ is back at the start of the book.'],
+    ['BACKWARDS', 34.2, 'Moon+ is far behind.'],
+    ['STALE', 34.2, 'Moon+ was there once before.'],
+  ] as const)('says why a position would be left alone: %s at %d%%', (skipped, percent, reason) => {
+    show({skipped, percent});
 
     expect(text()).toContain(reason);
   });

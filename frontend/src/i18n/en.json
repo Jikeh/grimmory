@@ -5032,6 +5032,7 @@
       "saved": "Saved {{ago}}",
       "skipped": {
         "BACKWARDS": "Moon+ is back at the start of the book. That also happens when it was reset or installed again.",
+        "FAR_BACK": "Moon+ is far behind. An earlier version of Moon+ sync left that alone.",
         "STALE": "Moon+ was there once before. It sometimes uploads an old position again."
       },
       "sentToMoon": "If you stay, Grimmory's position is sent to Moon+.",
