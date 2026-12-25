@@ -145,11 +145,15 @@ without a question. A position that would be left alone, see below, is asked abo
 says why.
 
 The reader waits as long as is set under *Wait before opening a book*. If the answer takes longer, the book opens where
-Grimmory is, and the question comes while you are reading; for a place less than 1% away the newer side wins then, too,
-without moving your page. Until the answer is there, pages you turn aren't saved yet, for 10 seconds at most; the page that
-was only opened is never saved over a position of Moon+'s that was taken over. If Google Drive can't be reached, the book
-opens without a question. When Grimmory's own server is slow to say whether to look at all, the reader waits up to 3 seconds
-for that, whatever is set.
+Grimmory is, and the question comes then. For a place less than 1% away the newer side wins then, too, and the reader goes
+there if it comes within about 10 seconds and you haven't turned a page. Otherwise your page doesn't move, and the next one
+you turn to is the newer place, also for Moon+. If Google Drive can't be reached, the book opens without a question. When
+Grimmory's own server is slow to say whether to look at all, the reader waits up to 3 seconds for that, whatever is set.
+
+Until the answer is there, pages you turn aren't saved yet, for about 10 seconds at most: a saved page counts as read just
+now. If you close the browser tab in that time, they are lost; closing the book saves them. If Google Drive takes longer than
+that, or you close the book before, what you read here can win over Moon+'s position without a question, when the book's page
+is syncing at the same time. The page that was only opened is never saved over a position of Moon+'s that was taken over.
 
 In a dry run the question is there too, but the answer is only written down in the history, and the book opens where Grimmory
 is. Because nothing is remembered in a dry run, it asks every time.

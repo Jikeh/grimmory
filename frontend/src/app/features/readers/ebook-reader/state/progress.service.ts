@@ -64,8 +64,8 @@ export class ReaderProgressService {
   private bookType!: BookType;
   private bookFileId?: number;
   private hasStartedSession = false;
-  /** While pages aren't saved: the one that was opened, the one that is shown, and whether turning to another one saves it. */
-  private held: {opened: string | null; shown: SavedPage | null; untilTurned: boolean} | null = null;
+  /** While pages aren't saved: the one that is shown, whether someone turned to it, and whether that is enough to save it. */
+  private held: {shown: SavedPage | null; turned: boolean; untilTurned: boolean} | null = null;
 
   private _currentCfi: string | null = null;
   private _currentChapterName: string | null = null;
@@ -105,14 +105,29 @@ export class ReaderProgressService {
 
   /** Saves nothing from now on: a saved page counts as read just now, and the one that is opened wasn't. */
   hold(): void {
-    this.held = {opened: null, shown: null, untilTurned: false};
+    this.held = {shown: null, turned: false, untilTurned: false};
   }
 
-  /** Goes on holding back only the page that was opened, until someone turns to another one. */
-  holdOpenedOnly(): void {
-    if (this.held) {
-      this.held.untilTurned = true;
-      this.saveIfTurned();
+  /**
+   * Goes on holding back only the page that was opened, until someone turns to another one.
+   *
+   * @returns whether that is the one that is shown
+   */
+  holdOpenedOnly(): boolean {
+    if (!this.held) {
+      return false;
+    }
+    this.held.untilTurned = true;
+    const {turned} = this.held;
+    this.saveIfTurned();
+    return !turned;
+  }
+
+  /** Someone went to another page, which comes with the next {@link handleRelocateEvent}. */
+  turned(): void {
+    if (this.held && !this.held.turned) {
+      this.held.turned = true;
+      this.held.shown = null;
     }
   }
 
@@ -127,7 +142,6 @@ export class ReaderProgressService {
 
   private save(page: SavedPage): void {
     if (this.held) {
-      this.held.opened ??= page.cfi;
       this.held.shown = page;
       this.saveIfTurned();
     } else {
@@ -136,7 +150,7 @@ export class ReaderProgressService {
   }
 
   private saveIfTurned(): void {
-    if (this.held?.untilTurned && this.held.shown && this.held.shown.cfi !== this.held.opened) {
+    if (this.held?.untilTurned && this.held.turned && this.held.shown) {
       this.release({saveShown: true});
     }
   }
@@ -230,7 +244,9 @@ export class ReaderProgressService {
   }
 
   endSession(): void {
-    this.holdOpenedOnly();
+    if (this.held?.turned) {
+      this.release({saveShown: true});
+    }
     if (this.readingSessionService.isSessionActive()) {
       const progress = typeof this._currentProgressData?.fraction === 'number'
         ? Math.round(this._currentProgressData.fraction * 100 * 100) / 100

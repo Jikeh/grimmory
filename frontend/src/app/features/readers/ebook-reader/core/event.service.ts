@@ -26,6 +26,8 @@ interface RelocateEventItem {
 }
 
 interface RelocateEventDetail {
+  /** 'anchor' when only the layout changed around the same place. */
+  reason?: string | null;
   cfi?: string | null;
   fraction?: number;
   tocItem?: RelocateEventItem;

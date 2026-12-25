@@ -133,6 +133,10 @@ describe('ReaderProgressService', () => {
 
   describe('holding back pages', () => {
     const show = (cfi: string) => service.handleRelocateEvent({cfi, fraction: 0.25});
+    const turnTo = (cfi: string) => {
+      service.turned();
+      show(cfi);
+    };
     const saved = () => bookPatchService.saveEpubProgress.mock.calls.map(([, cfi]) => cfi as string);
 
     beforeEach(() => {
@@ -143,34 +147,43 @@ describe('ReaderProgressService', () => {
     });
 
     it('saves the page that is shown when it is released, or nothing', () => {
-      show('second');
-      show('third');
+      turnTo('second');
+      turnTo('third');
       expect(saved()).toEqual([]);
 
       service.release({saveShown: true});
       expect(saved()).toEqual(['third']);
 
       service.hold();
-      show('fourth');
+      turnTo('fourth');
       service.release({saveShown: false});
-      show('fifth');
+      turnTo('fifth');
       expect(saved()).toEqual(['third', 'fifth']);
     });
 
-    it('can hold back only the page that was opened', () => {
-      service.holdOpenedOnly();
-      show('opened');
+    it('can hold back only the page that was opened, however it is laid out', () => {
+      expect(service.holdOpenedOnly()).toBe(true);
+      show('opened, in a larger font');
       expect(saved()).toEqual([]);
 
-      show('second');
-      show('opened');
+      turnTo('second');
+      turnTo('opened');
       expect(saved(), 'back again is reading').toEqual(['second', 'opened']);
     });
 
     it('saves a page that was turned to before that', () => {
-      show('second');
-      service.holdOpenedOnly();
+      turnTo('second');
+      expect(service.holdOpenedOnly()).toBe(false);
 
+      expect(saved()).toEqual(['second']);
+    });
+
+    it('never saves the page that was opened for the one that is only just coming', () => {
+      service.turned();
+      expect(service.holdOpenedOnly()).toBe(false);
+      expect(saved()).toEqual([]);
+
+      show('second');
       expect(saved()).toEqual(['second']);
     });
 
@@ -179,8 +192,7 @@ describe('ReaderProgressService', () => {
       expect(saved()).toEqual([]);
 
       service.hold();
-      show('opened');
-      show('second');
+      turnTo('second');
       service.endSession();
       expect(saved()).toEqual(['second']);
     });

@@ -22,8 +22,12 @@ const UNSAVED_WAIT = 10_000;
 export interface ReaderSaving {
   /** Saves nothing from now on. */
   hold(): void;
-  /** Goes on holding back only the page that was opened, until someone turns to another one. */
-  holdOpenedOnly(): void;
+  /**
+   * Goes on holding back only the page that was opened, until someone turns to another one.
+   *
+   * @returns whether that is the one that is shown
+   */
+  holdOpenedOnly(): boolean;
   release(options: {readonly saveShown: boolean}): void;
 }
 
@@ -55,6 +59,7 @@ export class MoonReaderService {
   /** Someone wants the book first, and the question then. */
   private neverWaits = false;
   private saving: ReaderSaving | null = null;
+  private saveAnyway: ReturnType<typeof setTimeout> | null = null;
   /** Settles once Moon+ was told to stay, or that failed. */
   private told: Promise<unknown> = Promise.resolve();
   private answer: ((place: ReaderPlace | null) => void) | null = null;
@@ -93,6 +98,10 @@ export class MoonReaderService {
     if (typeof found === 'symbol' || found?.ask && this.neverWaits) {
       this.isLate = true;
       this.saving?.hold();
+      this.saveAnyway = setTimeout(() => {
+        this.saveAnyway = null;
+        this.saving?.holdOpenedOnly();
+      }, UNSAVED_WAIT);
       return null;
     }
     return found?.ask ? this.ask(found) : found;
@@ -104,12 +113,19 @@ export class MoonReaderService {
       return;
     }
     this.isLate = false;
-    const saveAnyway = setTimeout(() => this.saving?.holdOpenedOnly(), UNSAVED_WAIT);
     const found = await this.found;
-    clearTimeout(saveAnyway);
-    this.saving?.holdOpenedOnly();
+    const isSoon = this.saveAnyway !== null;
+    if (this.saveAnyway !== null) {
+      clearTimeout(this.saveAnyway);
+      this.saveAnyway = null;
+    }
+    const isOnlyOpened = this.saving?.holdOpenedOnly();
     if (found && !found.ask) {
-      // A place nearby that was taken over isn't worth moving the page someone is reading, nor is that page worth saving over it.
+      // A place nearby that was taken over. It isn't worth moving the page someone is reading, nor is that page worth saving over it.
+      if (isSoon && isOnlyOpened) {
+        this.saving?.release({saveShown: false});
+        this.lateJumps.next(found);
+      }
       return;
     }
     const place = found && await this.ask(found);

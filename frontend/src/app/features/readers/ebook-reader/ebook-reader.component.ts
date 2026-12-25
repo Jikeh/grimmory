@@ -1,7 +1,7 @@
 import {ChangeDetectionStrategy, Component, computed, CUSTOM_ELEMENTS_SCHEMA, DestroyRef, effect, HostListener, inject, OnInit, signal, ViewChild} from '@angular/core';
 import {takeUntilDestroyed} from '@angular/core/rxjs-interop';
 import {forkJoin, from, Observable, of, throwError} from 'rxjs';
-import {catchError, map, switchMap, tap} from 'rxjs/operators';
+import {catchError, finalize, map, switchMap, tap} from 'rxjs/operators';
 import {MessageService} from '@openng/optimus-ui/api';
 import {ReaderLoaderService} from './core/loader.service';
 import {ReaderViewManagerService} from './core/view-manager.service';
@@ -120,6 +120,7 @@ export class EbookReaderComponent implements OnInit {
   private relocateTimeout?: ReturnType<typeof setTimeout>;
   private sectionFractionsTimeout?: ReturnType<typeof setTimeout>;
   private pendingInitialChapterRestore: PendingInitialChapterRestore | null = null;
+  private isRestoringChapter = false;
   private pendingInitialChapterRestoreTimeout?: ReturnType<typeof setTimeout>;
 
   @ViewChild(TextSelectionPopupComponent, {static: true})
@@ -348,6 +349,10 @@ export class EbookReaderComponent implements OnInit {
             if (this.handlePendingInitialChapterRestore(event.detail)) {
               break;
             }
+            // A new layout shows the same place: another font, a turned screen.
+            if (!this.isLoading() && !this.isRestoringChapter && event.detail.reason !== 'anchor') {
+              this.progressService.turned();
+            }
 
             if (this.relocateTimeout) clearTimeout(this.relocateTimeout);
             this.relocateTimeout = setTimeout(() => {
@@ -487,8 +492,9 @@ export class EbookReaderComponent implements OnInit {
       clearTimeout(this.pendingInitialChapterRestoreTimeout);
       this.pendingInitialChapterRestoreTimeout = undefined;
     }
+    this.isRestoringChapter = true;
     this.viewManager.goToFraction(targetFraction)
-      .pipe(takeUntilDestroyed(this.destroyRef))
+      .pipe(finalize(() => this.isRestoringChapter = false), takeUntilDestroyed(this.destroyRef))
       .subscribe();
     return true;
   }

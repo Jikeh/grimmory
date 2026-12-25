@@ -32,7 +32,7 @@ describe('MoonReaderService', () => {
   let client: QueryClient;
   let opened: ReaderPlace | null | undefined;
   let late: ReaderPlace[];
-  const saving = {hold: vi.fn(), holdOpenedOnly: vi.fn(), release: vi.fn()};
+  const saving = {hold: vi.fn(), holdOpenedOnly: vi.fn(() => true), release: vi.fn()};
 
   beforeEach(() => {
     TestBed.configureTestingModule({
@@ -324,7 +324,7 @@ describe('MoonReaderService', () => {
     http.expectOne(URL).flush({synced: false, waitSeconds: 30});
   });
 
-  it('doesn\'t move someone who stays, or a place nearby, once the book is open', async () => {
+  it('doesn\'t move someone who stays, or reads on already, once the book is open', async () => {
     await lookTooLong();
     void reader.opened();
     await answer('open', PLACE);
@@ -333,6 +333,7 @@ describe('MoonReaderService', () => {
     await answer('stay', []);
     expect(late).toEqual([]);
 
+    saving.holdOpenedOnly.mockReturnValueOnce(false);
     await lookTooLong();
     void reader.opened();
     await answer('open', {...PLACE, ask: false});
@@ -376,13 +377,13 @@ describe('MoonReaderService', () => {
       expect(saving.release).toHaveBeenCalledExactlyOnceWith({saveShown: true});
     });
 
-    it('doesn\'t save the page that was opened over a place nearby that was taken over', async () => {
+    it('goes to a place nearby that was taken over, and doesn\'t save the page that was opened over it', async () => {
       await lookTooLong();
       void reader.opened();
       await answer('open', {...PLACE, ask: false});
 
-      expect(saving.holdOpenedOnly).toHaveBeenCalledOnce();
-      expect(saving.release).not.toHaveBeenCalled();
+      expect(saving.release).toHaveBeenCalledExactlyOnceWith({saveShown: false});
+      expect(late).toMatchObject([{cfi: PLACE.cfi}]);
     });
 
     it('saves pages that were turned to once it asks, and not the one it jumps from', async () => {
@@ -422,19 +423,27 @@ describe('MoonReaderService', () => {
       expect(saving.release).toHaveBeenCalledExactlyOnceWith({saveShown: true});
     });
 
-    it('doesn\'t hold back pages for long', async () => {
-      await lookTooLong();
+    it('doesn\'t hold back pages for long, nor move the page then, also when the book fails to open', async () => {
       vi.useFakeTimers();
       try {
-        void reader.opened();
-        await vi.advanceTimersByTimeAsync(9900);
+        reader.look(FILE, OPENING, saving);
+        void reader.placeToOpen();
+        await vi.advanceTimersByTimeAsync(3100);
+        expect(saving.hold).toHaveBeenCalledOnce();
+        await vi.advanceTimersByTimeAsync(9800);
         expect(saving.holdOpenedOnly).not.toHaveBeenCalled();
         await vi.advanceTimersByTimeAsync(200);
         expect(saving.holdOpenedOnly).toHaveBeenCalledOnce();
       } finally {
         vi.useRealTimers();
       }
-      await answer('open', null);
+      void reader.opened();
+      http.expectOne(URL).flush({synced: true, waitSeconds: 3});
+      await flushQueryAsync(2);
+      await answer('open', {...PLACE, ask: false});
+
+      expect(saving.release).not.toHaveBeenCalled();
+      expect(late).toEqual([]);
     });
   });
 });
