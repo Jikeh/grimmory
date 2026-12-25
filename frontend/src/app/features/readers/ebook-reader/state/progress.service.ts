@@ -44,6 +44,12 @@ export interface RelocateProgressData {
   time?: ProgressTime;
 }
 
+interface SavedPage {
+  readonly cfi: string;
+  readonly href: string;
+  readonly percentage: number;
+}
+
 @Injectable()
 export class ReaderProgressService {
   private readonly bookPatchService = inject(BookPatchService);
@@ -58,6 +64,8 @@ export class ReaderProgressService {
   private bookType!: BookType;
   private bookFileId?: number;
   private hasStartedSession = false;
+  /** While pages aren't saved: the one that was opened, the one that is shown, and whether turning to another one saves it. */
+  private held: {opened: string | null; shown: SavedPage | null; untilTurned: boolean} | null = null;
 
   private _currentCfi: string | null = null;
   private _currentChapterName: string | null = null;
@@ -95,6 +103,44 @@ export class ReaderProgressService {
     this.hasStartedSession = false;
   }
 
+  /** Saves nothing from now on: a saved page counts as read just now, and the one that is opened wasn't. */
+  hold(): void {
+    this.held = {opened: null, shown: null, untilTurned: false};
+  }
+
+  /** Goes on holding back only the page that was opened, until someone turns to another one. */
+  holdOpenedOnly(): void {
+    if (this.held) {
+      this.held.untilTurned = true;
+      this.saveIfTurned();
+    }
+  }
+
+  /** Saves pages again. */
+  release({saveShown}: {saveShown: boolean}): void {
+    const shown = this.held?.shown;
+    this.held = null;
+    if (saveShown && shown) {
+      this.save(shown);
+    }
+  }
+
+  private save(page: SavedPage): void {
+    if (this.held) {
+      this.held.opened ??= page.cfi;
+      this.held.shown = page;
+      this.saveIfTurned();
+    } else {
+      this.bookPatchService.saveEpubProgress(this.bookId, page.cfi, page.href, page.percentage, this.bookFileId);
+    }
+  }
+
+  private saveIfTurned(): void {
+    if (this.held?.untilTurned && this.held.shown && this.held.shown.cfi !== this.held.opened) {
+      this.release({saveShown: true});
+    }
+  }
+
   handleRelocateEvent(detail: RelocateProgressData): void {
     this._currentProgressData = detail;
 
@@ -108,7 +154,7 @@ export class ReaderProgressService {
     }
 
     if (cfi && percentage !== null) {
-      this.bookPatchService.saveEpubProgress(this.bookId, cfi, href ?? '', percentage, this.bookFileId);
+      this.save({cfi, href: href ?? '', percentage});
       this.readingSessionService.updateProgress(cfi, percentage);
     }
 
@@ -184,6 +230,7 @@ export class ReaderProgressService {
   }
 
   endSession(): void {
+    this.holdOpenedOnly();
     if (this.readingSessionService.isSessionActive()) {
       const progress = typeof this._currentProgressData?.fraction === 'number'
         ? Math.round(this._currentProgressData.fraction * 100 * 100) / 100
@@ -193,6 +240,7 @@ export class ReaderProgressService {
   }
 
   reset(): void {
+    this.held = null;
     this._currentCfi = null;
     this._currentChapterName = null;
     this._currentChapterHref = null;

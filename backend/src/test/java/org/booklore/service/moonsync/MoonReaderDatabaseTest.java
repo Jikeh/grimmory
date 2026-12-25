@@ -336,6 +336,21 @@ class MoonReaderDatabaseTest extends MoonSyncDatabaseTest {
         assertThat(openAt(cfi(EVEN_LATER), 61f)).isEmpty();
     }
 
+    /** The reader saved the page it opened, or turned to, before Moon+'s place was found. */
+    @Test
+    void saysThatStayIsSentAlsoWhenTheReaderHasSavedAPageSince() {
+        grimmoryIsAt(cfi(LATER), percent(LATER), YESTERDAY);
+        moonIsAt(FAR_BACK, 6, NOW);
+        link();
+        grimmoryIsAt(page(LATER, EVEN_LATER), percent(EVEN_LATER), SOON);
+
+        assertThat(openAt(cfi(LATER), percent(LATER))).hasValueSatisfying(place -> {
+            assertThat(place.ask()).isTrue();
+            assertThat(place.sentToMoon()).isTrue();
+        });
+        assertThat(stay(FAR_BACK)).extracting(MoonSyncHistoryEntry::result).containsExactly(MoonSyncResult.KEPT, MoonSyncResult.APPLIED);
+    }
+
     /** From a Kobo, say: Moon+ gets the place once the reader has found the page. */
     @Test
     void promisesToSendNothingWhenOnlyThePercentageIsKnown() {

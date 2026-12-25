@@ -131,6 +131,61 @@ describe('ReaderProgressService', () => {
     });
   });
 
+  describe('holding back pages', () => {
+    const show = (cfi: string) => service.handleRelocateEvent({cfi, fraction: 0.25});
+    const saved = () => bookPatchService.saveEpubProgress.mock.calls.map(([, cfi]) => cfi as string);
+
+    beforeEach(() => {
+      stateService.state.mockReturnValue({flow: 'scrolled', theme: {fg: '', bg: '', light: {fg: '', bg: ''}}});
+      service.initialize(17, 'EPUB', 3);
+      service.hold();
+      show('opened');
+    });
+
+    it('saves the page that is shown when it is released, or nothing', () => {
+      show('second');
+      show('third');
+      expect(saved()).toEqual([]);
+
+      service.release({saveShown: true});
+      expect(saved()).toEqual(['third']);
+
+      service.hold();
+      show('fourth');
+      service.release({saveShown: false});
+      show('fifth');
+      expect(saved()).toEqual(['third', 'fifth']);
+    });
+
+    it('can hold back only the page that was opened', () => {
+      service.holdOpenedOnly();
+      show('opened');
+      expect(saved()).toEqual([]);
+
+      show('second');
+      show('opened');
+      expect(saved(), 'back again is reading').toEqual(['second', 'opened']);
+    });
+
+    it('saves a page that was turned to before that', () => {
+      show('second');
+      service.holdOpenedOnly();
+
+      expect(saved()).toEqual(['second']);
+    });
+
+    it('saves when the reader closes, unless the book was only opened', () => {
+      service.endSession();
+      expect(saved()).toEqual([]);
+
+      service.hold();
+      show('opened');
+      show('second');
+      service.endSession();
+      expect(saved()).toEqual(['second']);
+    });
+  });
+
   it('ends an active session with rounded progress', () => {
     service.initialize(17, 'EPUB');
     service.handleRelocateEvent({

@@ -12,6 +12,21 @@ const JUMP_WAIT = 5000;
 /** In milliseconds, for Grimmory's own server to say whether to ask Moon+ and how long to wait for that. */
 const SERVER_WAIT = 3000;
 
+/** In milliseconds: how long pages someone turns while Moon+ is looked for can go unsaved. */
+const UNSAVED_WAIT = 10_000;
+
+/**
+ * The reader's saving of its place. Grimmory takes a page that is saved for one that was read just now, newer than Moon+'s, and
+ * the page's own sync may be comparing them at that moment.
+ */
+export interface ReaderSaving {
+  /** Saves nothing from now on. */
+  hold(): void;
+  /** Goes on holding back only the page that was opened, until someone turns to another one. */
+  holdOpenedOnly(): void;
+  release(options: {readonly saveShown: boolean}): void;
+}
+
 /** Null when it fails, or takes too long. */
 function within<T>(milliseconds: number, answer: Promise<T>): Promise<T | null> {
   return Promise.race([answer.catch(() => null), new Promise<null>(resolve => setTimeout(() => resolve(null), milliseconds))]);
@@ -37,6 +52,11 @@ export class MoonReaderService {
   private found: Promise<MoonReaderPlace | null> = Promise.resolve(null);
   private deadline: Promise<unknown> = this.found;
   private isLate = false;
+  /** Someone wants the book first, and the question then. */
+  private neverWaits = false;
+  private saving: ReaderSaving | null = null;
+  /** Settles once Moon+ was told to stay, or that failed. */
+  private told: Promise<unknown> = Promise.resolve();
   private answer: ((place: ReaderPlace | null) => void) | null = null;
 
   private readonly _offer = signal<MoonReaderPlace | null>(null);
@@ -50,12 +70,16 @@ export class MoonReaderService {
   readonly lateJumps$ = this.lateJumps.asObservable();
 
   /** Starts looking. How long the reader waits counts from here: it has the book to load, too. */
-  look(file: MoonReaderFile, opening: MoonReaderOpening): void {
+  look(file: MoonReaderFile, opening: MoonReaderOpening, saving: ReaderSaving): void {
     this.file = file;
+    this.saving = saving;
     this.openedAt = opening;
     const start = Date.now();
     const sync: Promise<MoonReaderSync | null> = this.client.query(this.queries.reader(file)).catch(() => null);
-    this.found = sync.then(answer => answer?.synced ? this.looking.mutateAsync({...file, opening}) : null).catch(() => null);
+    this.found = sync.then(answer => {
+      this.neverWaits = answer?.waitSeconds === 0;
+      return answer?.synced ? this.looking.mutateAsync({...file, opening}) : null;
+    }).catch(() => null);
     this.deadline = within(SERVER_WAIT, sync).then(answer =>
       new Promise(resolve => setTimeout(resolve, start + (answer?.waitSeconds ?? 0) * 1000 - Date.now())));
   }
@@ -66,8 +90,9 @@ export class MoonReaderService {
    */
   async placeToOpen(): Promise<ReaderPlace | null> {
     const found = await Promise.race([this.found, this.deadline.then(() => TOO_LATE)]);
-    if (typeof found === 'symbol') {
+    if (typeof found === 'symbol' || found?.ask && this.neverWaits) {
       this.isLate = true;
+      this.saving?.hold();
       return null;
     }
     return found?.ask ? this.ask(found) : found;
@@ -79,11 +104,21 @@ export class MoonReaderService {
       return;
     }
     this.isLate = false;
+    const saveAnyway = setTimeout(() => this.saving?.holdOpenedOnly(), UNSAVED_WAIT);
     const found = await this.found;
-    // A place nearby that was taken over isn't worth moving the page someone is reading.
-    const place = found?.ask ? await this.ask(found) : null;
+    clearTimeout(saveAnyway);
+    this.saving?.holdOpenedOnly();
+    if (found && !found.ask) {
+      // A place nearby that was taken over isn't worth moving the page someone is reading, nor is that page worth saving over it.
+      return;
+    }
+    const place = found && await this.ask(found);
     if (place) {
+      this.saving?.release({saveShown: false});
       this.lateJumps.next(place);
+    } else {
+      await this.told;
+      this.saving?.release({saveShown: true});
     }
   }
 
@@ -109,7 +144,7 @@ export class MoonReaderService {
   stay(): void {
     const offer = this._offer();
     if (offer && this.file && !this.isJumping()) {
-      this.staying.mutate({...this.file, moonPlace: offer.moonPlace});
+      this.told = this.staying.mutateAsync({...this.file, moonPlace: offer.moonPlace}).catch(() => null);
       this.close(null);
     }
   }

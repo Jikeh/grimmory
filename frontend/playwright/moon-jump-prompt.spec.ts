@@ -64,6 +64,21 @@ test.describe('opening a book while Moon+ is further', () => {
     expect(requests.answers).toEqual(['jump']);
   });
 
+  test('opens the book first when it never waits, and saves no page before it asks', async ({page}) => {
+    const scenario = createMoonJumpScenario();
+    scenario.sync.waitSeconds = 0;
+    const requests = await openBook(page, scenario);
+
+    await expect(prompt(page)).toBeVisible();
+    await expect(page.locator('foliate-view')).toBeVisible();
+    await page.waitForTimeout(500);
+    expect(requests.hasSaved()).toBe(false);
+    await page.getByRole('button', {name: /^Stay at/}).click();
+
+    await expect.poll(requests.savedSection).toBe(2);
+    expect(requests.answers).toEqual(['stay']);
+  });
+
   test('stays where Grimmory is', async ({page}) => {
     const requests = await openBook(page, createMoonJumpScenario());
 
@@ -82,11 +97,17 @@ test.describe('opening a book while Moon+ is further', () => {
       answer = resolve;
     });
     const requests = await openBook(page, scenario);
-    await expect.poll(requests.savedSection).toBe(2);
+    await expect(page.locator('foliate-view')).toBeVisible();
+    await page.waitForTimeout(1500);
     await expect(prompt(page)).toBeHidden();
+    expect(requests.hasSaved(), 'the page that opened would count as read just now').toBe(false);
+    await page.keyboard.press('ArrowRight');
+    await page.waitForTimeout(500);
+    expect(requests.hasSaved()).toBe(false);
 
-    const current = requests.savedCfi();
     answer();
+    await expect.poll(requests.hasSaved, 'the page that was turned to').toBe(true);
+    const current = requests.savedCfi();
     await page.getByRole('button', {name: 'Jump to 48.7%'}).click();
 
     await expect(prompt(page)).toBeHidden();

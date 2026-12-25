@@ -87,7 +87,7 @@ The background sync is *not built yet*.
 | Dry run | off | Everything is worked out and recorded, but nothing in Grimmory or on Drive changes. Books are still linked. Turned off, the next sync of a book does what the dry run only reported. | The history has entries marked as dry run, and the progress in Grimmory stays as it was. |
 | Background sync | off | Syncs every linked book at an interval, not only when a book is opened or closed. | The history has entries for books nobody opened. |
 | Background sync interval | 60 minutes | From 5 minutes to 7 days. | The times of those entries. |
-| Wait before opening a book | 3 seconds | How long Grimmory's reader waits for Moon+'s position before it opens anyway. From 0 to 30 seconds. An answer that comes later is still shown. With 0 the book opens at once, and the question comes while you are reading. | With the server cut off from the internet, a book opens after this long at the latest. |
+| Wait before opening a book | 3 seconds | How long Grimmory's reader waits for Moon+'s position before it opens anyway. From 0 to 30 seconds. An answer that comes later is still shown. With 0 the book always opens first, and the question comes then. | With the server cut off from the internet, a book opens after this long at the latest. |
 
 ## How progress is synced
 
@@ -117,10 +117,11 @@ it was saved.
   still going on, the reader goes there already.
 - **Stay** keeps Grimmory's, also when Moon+'s is newer, and sends it to Moon+ (with *exact position in Moon+* on). When the
   book's page has taken over Moon+'s meanwhile, that is undone. If Google Drive can't be reached then, a message says that
-  the sync failed. The answer is kept, and the next **Sync now** sends it. When you read another e-book file of the book last, the reader opens at that one's place,
-  and that is only sent once you read on from there or press **Sync now**, or at once when the question came while you were
-  reading already. After a Kobo or KOReader Grimmory only has a percentage, and nothing is sent before the reader has found
-  the page. A book you never read here, or that is at its start, has nothing to send either.
+  the sync failed. The answer is kept, and the next **Sync now** sends it. When you read another e-book file of the book
+  last, the reader opens at that one's place, and that is only sent once you read on from there or press **Sync now**, or at
+  once when you turned a page before the question came. After a Kobo or KOReader Grimmory only has a percentage, and nothing
+  is sent before the reader has found the page. A book you never read here, or that is at its start, has nothing to send
+  either.
 - **Escape** decides nothing: the book opens where Grimmory is, and the next time the reader asks again. Until then a sync
   can decide it by [the rules](#the-rules): opening the book's page takes over Moon+'s position if that is the newer one, and
   reading on here makes Grimmory's the newer one. Having opened the book here can be enough for that: on its first sync, when
@@ -145,8 +146,10 @@ says why.
 
 The reader waits as long as is set under *Wait before opening a book*. If the answer takes longer, the book opens where
 Grimmory is, and the question comes while you are reading; for a place less than 1% away the newer side wins then, too,
-without moving your page. If Google Drive can't be reached, the book opens without a question.
-When Grimmory's own server is slow to say whether to look at all, the reader waits up to 3 seconds for that, whatever is set.
+without moving your page. Until the answer is there, pages you turn aren't saved yet, for 10 seconds at most; the page that
+was only opened is never saved over a position of Moon+'s that was taken over. If Google Drive can't be reached, the book
+opens without a question. When Grimmory's own server is slow to say whether to look at all, the reader waits up to 3 seconds
+for that, whatever is set.
 
 In a dry run the question is there too, but the answer is only written down in the history, and the book opens where Grimmory
 is. Because nothing is remembered in a dry run, it asks every time.

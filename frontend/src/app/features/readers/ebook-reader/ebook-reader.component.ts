@@ -252,7 +252,7 @@ export class EbookReaderComponent implements OnInit {
 
         if (bookFileId) {
           const {cfi = null, percentage = null} = book.epubProgress ?? {};
-          this.moonReader.look({bookId: this.bookId, bookFileId}, {cfi, percentage});
+          this.moonReader.look({bookId: this.bookId, bookFileId}, {cfi, percentage}, this.progressService);
         }
 
         // Parallelize font loading/view setup and state initialization

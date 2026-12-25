@@ -32,6 +32,7 @@ describe('MoonReaderService', () => {
   let client: QueryClient;
   let opened: ReaderPlace | null | undefined;
   let late: ReaderPlace[];
+  const saving = {hold: vi.fn(), holdOpenedOnly: vi.fn(), release: vi.fn()};
 
   beforeEach(() => {
     TestBed.configureTestingModule({
@@ -53,13 +54,14 @@ describe('MoonReaderService', () => {
   });
 
   afterEach(() => {
+    vi.clearAllMocks();
     http.verify();
     TestBed.resetTestingModule();
   });
 
   /** The reader is ready to go to a place, unless it still waits for one. */
   async function look(sync: MoonReaderSync = {synced: true, waitSeconds: 30}): Promise<void> {
-    reader.look(FILE, OPENING);
+    reader.look(FILE, OPENING, saving);
     void reader.placeToOpen().then(place => opened = place);
     await flushQueryAsync(2);
     http.expectOne(URL).flush(sync);
@@ -89,7 +91,7 @@ describe('MoonReaderService', () => {
   });
 
   it('opens the reader\'s own place when it can\'t find out whether to ask', async () => {
-    reader.look(FILE, OPENING);
+    reader.look(FILE, OPENING, saving);
     void reader.placeToOpen().then(place => opened = place);
     await flushQueryAsync(2);
     http.expectOne(URL).flush(null, {status: 500, statusText: 'Broken'});
@@ -310,7 +312,7 @@ describe('MoonReaderService', () => {
   it('doesn\'t wait for a server that doesn\'t answer', async () => {
     vi.useFakeTimers();
     try {
-      reader.look(FILE, OPENING);
+      reader.look(FILE, OPENING, saving);
       void reader.placeToOpen().then(place => opened = place);
       await vi.advanceTimersByTimeAsync(2900);
       expect(opened).toBeUndefined();
@@ -336,5 +338,103 @@ describe('MoonReaderService', () => {
     await answer('open', {...PLACE, ask: false});
     expect(reader.offer()).toBeNull();
     expect(late).toEqual([]);
+  });
+
+  it('opens the book first when it never waits, also when Moon+ was quicker', async () => {
+    reader.look(FILE, OPENING, saving);
+    await flushQueryAsync(2);
+    http.expectOne(URL).flush({synced: true, waitSeconds: 0});
+    await flushQueryAsync(2);
+    await answer('open', PLACE);
+
+    expect(await reader.placeToOpen()).toBeNull();
+    expect(reader.offer()).toBeNull();
+    void reader.opened();
+    await flushQueryAsync(2);
+    expect(reader.offer()).toEqual(PLACE);
+  });
+
+  describe('saving pages', () => {
+    it('goes on as always when Moon+ answers in time', async () => {
+      await look();
+      await answer('open', null);
+      await reader.opened();
+
+      expect(saving.hold).not.toHaveBeenCalled();
+      expect(saving.release).not.toHaveBeenCalled();
+    });
+
+    it('waits for Moon+\'s place, and saves the page when there is nothing new', async () => {
+      await lookTooLong();
+      expect(saving.hold).toHaveBeenCalledOnce();
+      void reader.opened();
+      await flushQueryAsync(2);
+      expect(saving.holdOpenedOnly).not.toHaveBeenCalled();
+
+      await answer('open', null);
+
+      expect(saving.release).toHaveBeenCalledExactlyOnceWith({saveShown: true});
+    });
+
+    it('doesn\'t save the page that was opened over a place nearby that was taken over', async () => {
+      await lookTooLong();
+      void reader.opened();
+      await answer('open', {...PLACE, ask: false});
+
+      expect(saving.holdOpenedOnly).toHaveBeenCalledOnce();
+      expect(saving.release).not.toHaveBeenCalled();
+    });
+
+    it('saves pages that were turned to once it asks, and not the one it jumps from', async () => {
+      await lookTooLong();
+      void reader.opened();
+      await answer('open', PLACE);
+      expect(saving.holdOpenedOnly).toHaveBeenCalledOnce();
+      expect(saving.release).not.toHaveBeenCalled();
+
+      void reader.jump(null);
+      await flushQueryAsync(2);
+      await answer('jump', [APPLIED]);
+
+      expect(saving.release).toHaveBeenCalledExactlyOnceWith({saveShown: false});
+    });
+
+    it('saves the page once Moon+ was told to stay', async () => {
+      await lookTooLong();
+      void reader.opened();
+      await answer('open', PLACE);
+      reader.stay();
+      await flushQueryAsync(2);
+      expect(saving.release).not.toHaveBeenCalled();
+
+      await answer('stay', []);
+
+      expect(saving.release).toHaveBeenCalledExactlyOnceWith({saveShown: true});
+    });
+
+    it('saves the page when someone doesn\'t decide', async () => {
+      await lookTooLong();
+      void reader.opened();
+      await answer('open', PLACE);
+      reader.decideLater();
+      await flushQueryAsync(2);
+
+      expect(saving.release).toHaveBeenCalledExactlyOnceWith({saveShown: true});
+    });
+
+    it('doesn\'t hold back pages for long', async () => {
+      await lookTooLong();
+      vi.useFakeTimers();
+      try {
+        void reader.opened();
+        await vi.advanceTimersByTimeAsync(9900);
+        expect(saving.holdOpenedOnly).not.toHaveBeenCalled();
+        await vi.advanceTimersByTimeAsync(200);
+        expect(saving.holdOpenedOnly).toHaveBeenCalledOnce();
+      } finally {
+        vi.useRealTimers();
+      }
+      await answer('open', null);
+    });
   });
 });

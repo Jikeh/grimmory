@@ -513,9 +513,10 @@ class MoonProgressService {
                 questions.put(link.matchId(), new Question(file, moon));
             }
             // Not where another file of the book was read: that goes to Moon+ once someone reads on from there.
-            GrimmoryPlace kept = takenOverFrom(moon.key()).map(GrimmoryPlace::before).orElseGet(this::grimmoryPlace);
-            boolean sent = isSent(link.type(), settings) && kept.cfi() != null && kept.cfi().equals(opening.cfi()) && !places.isAtStart(kept)
-                    && converter != null && inMoon(kept.cfi()).isPresent();
+            Optional<GrimmoryPlace> undone = takenOverFrom(moon.key()).map(GrimmoryPlace::before);
+            GrimmoryPlace kept = undone.orElseGet(this::grimmoryPlace);
+            boolean readHere = undone.isPresent() ? kept.cfi() != null && kept.cfi().equals(opening.cfi()) && !places.isAtStart(kept) : isReadHere(kept);
+            boolean sent = isSent(link.type(), settings) && readHere && kept.cfi() != null && converter != null && inMoon(kept.cfi()).isPresent();
             ReaderPosition place = exact ? moon.place() : null;
             return new MoonReaderPlace(ask, moon.key(), place == null ? null : place.cfi(), (float) moon.percent(),
                     converter == null ? null : converter.chapterTitle(moon.position().chapter()).orElse(null), file.modifiedAt(),
