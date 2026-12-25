@@ -13,8 +13,8 @@ const JUMP_WAIT = 5000;
 const SERVER_WAIT = 3000;
 
 /** Null when it fails, or takes too long. */
-function inTime<T>(answer: Promise<T>): Promise<T | null> {
-  return Promise.race([answer.catch(() => null), new Promise<null>(resolve => setTimeout(() => resolve(null), JUMP_WAIT))]);
+function within<T>(milliseconds: number, answer: Promise<T>): Promise<T | null> {
+  return Promise.race([answer.catch(() => null), new Promise<null>(resolve => setTimeout(() => resolve(null), milliseconds))]);
 }
 
 /**
@@ -56,7 +56,7 @@ export class MoonReaderService {
     const start = Date.now();
     const sync: Promise<MoonReaderSync | null> = this.client.query(this.queries.reader(file)).catch(() => null);
     this.found = sync.then(answer => answer?.synced ? this.looking.mutateAsync({...file, opening}) : null).catch(() => null);
-    this.deadline = Promise.race([sync, new Promise<null>(resolve => setTimeout(() => resolve(null), SERVER_WAIT))]).then(answer =>
+    this.deadline = within(SERVER_WAIT, sync).then(answer =>
       new Promise(resolve => setTimeout(resolve, start + (answer?.waitSeconds ?? 0) * 1000 - Date.now())));
   }
 
@@ -94,10 +94,10 @@ export class MoonReaderService {
       return;
     }
     // Another sync of the book can take minutes to fail, and this one waits for it. The next one finds Grimmory at the place shown.
-    const done = await inTime(this.jumping.mutateAsync({...this.file, moonPlace: offer.moonPlace}));
+    const done = await within(JUMP_WAIT, this.jumping.mutateAsync({...this.file, moonPlace: offer.moonPlace}));
     // Nothing was done: the question was settled outside this reader, and Moon+ can be somewhere else by now.
     const opening = current ?? this.openedAt;
-    const now = done?.length === 0 && opening ? await inTime(this.looking.mutateAsync({...this.file, opening})) : null;
+    const now = done?.length === 0 && opening ? await within(JUMP_WAIT, this.looking.mutateAsync({...this.file, opening})) : null;
     if (now?.ask && now.moonPlace !== offer.moonPlace) {
       this._offer.set(now);
     } else {

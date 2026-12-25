@@ -116,8 +116,8 @@ it was saved.
 - **Jump** takes over Moon+'s position and goes there. If that takes more than 5 seconds, because another sync of the book is
   still going on, the reader goes there already.
 - **Stay** keeps Grimmory's, also when Moon+'s is newer, and sends it to Moon+ (with *exact position in Moon+* on). When the
-  book's page has taken over Moon+'s meanwhile, that is undone. If Google Drive can't be reached then, a message says so, and
-  the next **Sync now** sends it. When you read another e-book file of the book last, the reader opens at that one's place,
+  book's page has taken over Moon+'s meanwhile, that is undone. If Google Drive can't be reached then, a message says that
+  the sync failed. The answer is kept, and the next **Sync now** sends it. When you read another e-book file of the book last, the reader opens at that one's place,
   and that is only sent once you read on from there or press **Sync now**, or at once when the question came while you were
   reading already. After a Kobo or KOReader Grimmory only has a percentage, and nothing is sent before the reader has found
   the page. A book you never read here, or that is at its start, has nothing to send either.
@@ -135,8 +135,8 @@ asked and Google Drive can't be reached.
 
 After **Jump** or **Stay** it doesn't ask about that position again, with three exceptions. When the phone uploads it once
 more after Grimmory's was sent, for example because you answered *Cancel* there, or goes back to it from another place, it
-can be where you want to be. When you jump, go back to the page you came from and close the book there, that looks like a
-reader that was opened too early; **Stay** settles it. And reaching 100% on the last page counts as news, also when the place
+can be where you want to be. When you jump, go back or read on to about the page you came from and close the book there,
+that looks like a reader that was opened too early; **Stay** settles it. And reaching 100% on the last page counts as news, also when the place
 is the same.
 
 It doesn't ask when Moon+ has nothing new, or is on the page that opens. For a place less than 1% away the newer side wins
@@ -146,6 +146,7 @@ says why.
 The reader waits as long as is set under *Wait before opening a book*. If the answer takes longer, the book opens where
 Grimmory is, and the question comes while you are reading; for a place less than 1% away the newer side wins then, too,
 without moving your page. If Google Drive can't be reached, the book opens without a question.
+When Grimmory's own server is slow to say whether to look at all, the reader waits up to 3 seconds for that, whatever is set.
 
 In a dry run the question is there too, but the answer is only written down in the history, and the book opens where Grimmory
 is. Because nothing is remembered in a dry run, it asks every time.
