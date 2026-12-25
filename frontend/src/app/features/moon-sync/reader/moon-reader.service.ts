@@ -9,6 +9,8 @@ import {MoonSyncQueryService} from '../data/moon-sync-query.service';
 const TOO_LATE = Symbol('too late');
 /** In milliseconds. */
 const JUMP_WAIT = 5000;
+/** In milliseconds, for Grimmory's own server to say whether to ask Moon+ and how long to wait for that. */
+const SERVER_WAIT = 3000;
 
 /** Null when it fails, or takes too long. */
 function inTime<T>(answer: Promise<T>): Promise<T | null> {
@@ -26,7 +28,7 @@ export class MoonReaderService {
   private readonly client = inject(QueryClient);
   private readonly queries = inject(MoonSyncQueryService);
   private readonly commands = inject(MoonSyncCommandService);
-  private readonly opening = injectMutation(() => this.commands.openReader());
+  private readonly looking = injectMutation(() => this.commands.openReader());
   private readonly jumping = injectMutation(() => this.commands.jump());
   private readonly staying = injectMutation(() => this.commands.stay());
 
@@ -41,7 +43,7 @@ export class MoonReaderService {
   /** Moon+'s position, while someone is to choose. */
   readonly offer = this._offer.asReadonly();
   /** The reader is about to go to Moon+'s position. */
-  readonly isJumping = computed(() => this.jumping.isPending() || this.opening.isPending());
+  readonly isJumping = computed(() => this.jumping.isPending() || this.looking.isPending());
 
   private readonly lateJumps = new Subject<ReaderPlace>();
   /** Where to go after all, when Moon+'s position came after the book was opened. */
@@ -53,8 +55,8 @@ export class MoonReaderService {
     this.openedAt = opening;
     const start = Date.now();
     const sync: Promise<MoonReaderSync | null> = this.client.query(this.queries.reader(file)).catch(() => null);
-    this.found = sync.then(answer => answer?.synced ? this.opening.mutateAsync({...file, opening}) : null).catch(() => null);
-    this.deadline = sync.then(answer =>
+    this.found = sync.then(answer => answer?.synced ? this.looking.mutateAsync({...file, opening}) : null).catch(() => null);
+    this.deadline = Promise.race([sync, new Promise<null>(resolve => setTimeout(() => resolve(null), SERVER_WAIT))]).then(answer =>
       new Promise(resolve => setTimeout(resolve, start + (answer?.waitSeconds ?? 0) * 1000 - Date.now())));
   }
 
@@ -85,7 +87,8 @@ export class MoonReaderService {
     }
   }
 
-  async jump(): Promise<void> {
+  /** @param current where the reader is; null before the book is open */
+  async jump(current: MoonReaderOpening | null): Promise<void> {
     const offer = this._offer();
     if (!offer || !this.file || this.isJumping()) {
       return;
@@ -93,7 +96,8 @@ export class MoonReaderService {
     // Another sync of the book can take minutes to fail, and this one waits for it. The next one finds Grimmory at the place shown.
     const done = await inTime(this.jumping.mutateAsync({...this.file, moonPlace: offer.moonPlace}));
     // Nothing was done: the question was settled outside this reader, and Moon+ can be somewhere else by now.
-    const now = done?.length === 0 && this.openedAt ? await inTime(this.opening.mutateAsync({...this.file, opening: this.openedAt})) : null;
+    const opening = current ?? this.openedAt;
+    const now = done?.length === 0 && opening ? await inTime(this.looking.mutateAsync({...this.file, opening})) : null;
     if (now?.ask && now.moonPlace !== offer.moonPlace) {
       this._offer.set(now);
     } else {

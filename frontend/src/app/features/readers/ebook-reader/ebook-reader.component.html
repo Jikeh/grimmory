@@ -99,9 +99,9 @@
   @if (moonReader.offer(); as place) {
     <app-moon-jump-prompt
       [place]="place"
-      [grimmoryPercent]="currentPercent() ?? place.grimmoryPercent"
+      [grimmoryPercent]="currentPlace()?.percentage ?? place.grimmoryPercent"
       [jumping]="moonReader.isJumping()"
-      (jump)="moonReader.jump()"
+      (jump)="moonReader.jump(currentPlace())"
       (stay)="moonReader.stay()"
       (later)="moonReader.decideLater()"
     />

@@ -85,10 +85,12 @@ test.describe('opening a book while Moon+ is further', () => {
     await expect.poll(requests.savedSection).toBe(2);
     await expect(prompt(page)).toBeHidden();
 
+    const current = requests.savedCfi();
     answer();
     await page.getByRole('button', {name: 'Jump to 48.7%'}).click();
 
     await expect(prompt(page)).toBeHidden();
     await expect.poll(requests.savedSection).toBe(20);
+    expect(requests.openings.at(-1), 'looks again, as nothing was done').toMatchObject({cfi: current});
   });
 });

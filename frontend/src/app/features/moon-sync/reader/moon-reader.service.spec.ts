@@ -141,7 +141,7 @@ describe('MoonReaderService', () => {
     await look();
     await answer('open', PLACE);
 
-    void reader.jump();
+    void reader.jump(null);
     await flushQueryAsync(2);
     expect(reader.isJumping()).toBe(true);
     reader.decideLater();
@@ -160,7 +160,7 @@ describe('MoonReaderService', () => {
     await look();
     await answer('open', PLACE);
 
-    void reader.jump();
+    void reader.jump(null);
     await flushQueryAsync(2);
     http.expectOne(candidate => candidate.url === `${URL}/jump`).flush(null, {status: 500, statusText: 'Broken'});
     await flushQueryAsync(2);
@@ -173,7 +173,7 @@ describe('MoonReaderService', () => {
     await look();
     await answer('open', PLACE);
 
-    void reader.jump();
+    void reader.jump(null);
     await flushQueryAsync(2);
     await answer('jump', []);
     expect(reader.isJumping()).toBe(true);
@@ -181,7 +181,7 @@ describe('MoonReaderService', () => {
     expect(opened, 'not to the old place').toBeUndefined();
     expect(reader.offer()).toEqual(now);
 
-    void reader.jump();
+    void reader.jump(null);
     await flushQueryAsync(2);
     await answer('jump', [APPLIED]);
     expect(opened).toMatchObject({cfi: now.cfi});
@@ -194,7 +194,7 @@ describe('MoonReaderService', () => {
     await look();
     await answer('open', PLACE);
 
-    void reader.jump();
+    void reader.jump(null);
     await flushQueryAsync(2);
     await answer('jump', []);
     await answer('open', now);
@@ -208,7 +208,7 @@ describe('MoonReaderService', () => {
     await answer('open', PLACE);
     vi.useFakeTimers();
     try {
-      void reader.jump();
+      void reader.jump(null);
       await vi.advanceTimersByTimeAsync(4900);
       expect(opened).toBeUndefined();
       await vi.advanceTimersByTimeAsync(200);
@@ -265,7 +265,7 @@ describe('MoonReaderService', () => {
     await look();
     await answer('open', {...PLACE, dryRun: true});
 
-    void reader.jump();
+    void reader.jump(null);
     await flushQueryAsync(2);
     await answer('jump', [{...APPLIED, dryRun: true}]);
 
@@ -282,11 +282,44 @@ describe('MoonReaderService', () => {
     void reader.opened();
     await flushQueryAsync(2);
     expect(reader.offer()).toEqual(PLACE);
-    void reader.jump();
+    void reader.jump(null);
     await flushQueryAsync(2);
     await answer('jump', [APPLIED]);
 
     expect(late).toMatchObject([{cfi: PLACE.cfi, percent: 34.2}]);
+  });
+
+  it('says where the reader is by now when it looks again', async () => {
+    const current = {cfi: 'epubcfi(/6/6!/4,/2/1:0,/8/1:40)', percentage: 20};
+    await lookTooLong();
+    void reader.opened();
+    await answer('open', PLACE);
+
+    void reader.jump(current);
+    await flushQueryAsync(2);
+    await answer('jump', []);
+
+    const request = http.expectOne(`${URL}/open`);
+    expect(request.request.body).toEqual(current);
+    request.flush({...PLACE, moonPlace: '18@0#1200'});
+    await flushQueryAsync(2);
+    expect(late).toEqual([]);
+    expect(reader.offer()?.moonPlace).toBe('18@0#1200');
+  });
+
+  it('doesn\'t wait for a server that doesn\'t answer', async () => {
+    vi.useFakeTimers();
+    try {
+      reader.look(FILE, OPENING);
+      void reader.placeToOpen().then(place => opened = place);
+      await vi.advanceTimersByTimeAsync(2900);
+      expect(opened).toBeUndefined();
+      await vi.advanceTimersByTimeAsync(200);
+      expect(opened).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
+    http.expectOne(URL).flush({synced: false, waitSeconds: 30});
   });
 
   it('doesn\'t move someone who stays, or a place nearby, once the book is open', async () => {

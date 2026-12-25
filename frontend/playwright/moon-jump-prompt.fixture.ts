@@ -25,6 +25,8 @@ type MoonJumpRequests = {
   openings: unknown[];
   answers: string[];
   hasSaved: () => boolean;
+  /** The place that the reader saved last. */
+  savedCfi: () => string | undefined;
   /** The last section of the long chapter that the reader saved as the place it is at. */
   savedSection: () => number | null;
 };
@@ -72,6 +74,7 @@ export async function openBook(page: Page, scenario: MoonJumpScenario): Promise<
     openings: [],
     answers: [],
     hasSaved: () => savedCfis.length > 0,
+    savedCfi: () => savedCfis.at(-1),
     savedSection: () => sectionOf(savedCfis.at(-1) ?? ''),
   };
   const book = {
