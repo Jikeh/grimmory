@@ -193,12 +193,14 @@ public final class MoonCfiConverter {
 
     /**
      * Whether a CFI starts where Grimmory's reader opens a book that wasn't read yet: at the start of its first file. Blanks
-     * come before the first thing that a page shows, and maybe a heading that a stylesheet hides. Also when it leads nowhere
-     * in that file, as for a cover that is an SVG file or larger than the window.
+     * come before the first thing that a page shows, and maybe a heading that a stylesheet hides.
+     *
+     * @return empty when the CFI can't tell: it leads to no certain place, or to an element, which can be another one than
+     * KOReader was at. A cover can be such a place, but so can a page far on in a book that is a single file.
      */
-    public boolean isAtStart(@Nullable String cfi) {
-        return startPlace(cfi).map(place -> place.spineIndex() == 0 && textOf(0).visibleBefore(place.offset()) <= HIDDEN_AT_START)
-                .orElseGet(() -> namedFile(cfi).equals(OptionalInt.of(0)));
+    public Optional<Boolean> isAtStart(String cfi) {
+        return EpubCfi.parse(cfi).filter(parsed -> !parsed.isElement()).flatMap(_ -> startPlace(cfi))
+                .map(place -> place.spineIndex() == 0 && textOf(0).visibleBefore(place.offset()) <= HIDDEN_AT_START);
     }
 
     /** Whether the place where a CFI starts is known. Otherwise all there is to go by is the percentage that comes with it. */

@@ -809,6 +809,37 @@ class MoonPushDatabaseTest extends MoonSyncDatabaseTest {
                 .containsExactly(MoonSyncDirection.TO_GRIMMORY, MoonSyncResult.APPLIED);
     }
 
+    /** All of the text is in the first file then, so a CFI that leads to no certain place in there says nothing. */
+    @ParameterizedTest
+    @ValueSource(strings = {"p[174]/text().35", "p[174]", "p[174].0"})
+    void aPlaceFromKoreaderInABookWithOneFileWinsOnTheFirstSyncIfItIsNewer(String paragraph) throws IOException {
+        inOneFile();
+        moonIsAt("0@0#100", 5.8, YESTERDAY);
+        link();
+        inKoreader("/body/DocFragment[1]/body/div/" + paragraph, 0.6f);
+
+        assertThat(pullOne().result()).isEqualTo(MoonSyncResult.GRIMMORY_NEWER);
+        assertThat(progress().getProgressPercent()).isEqualTo(60f);
+    }
+
+    @Test
+    void aLargePictureInABookWithOneFileWinsOnTheFirstSyncIfItIsNewer() throws IOException {
+        inOneFile();
+        moonIsAt("0@0#100", 5.8, YESTERDAY);
+        link();
+        grimmoryIsAt("epubcfi(/6/2!/4)", 60, NOW);
+
+        assertThat(pullOne().result()).isEqualTo(MoonSyncResult.GRIMMORY_NEWER);
+    }
+
+    /** Only the longest chapter stays in the reading order. */
+    private void inOneFile() throws IOException {
+        try (FileSystem zip = FileSystems.newFileSystem(file); Stream<Path> files = Files.walk(zip.getPath("/"))) {
+            Path opf = files.filter(path -> path.toString().endsWith(".opf")).findFirst().orElseThrow();
+            Files.writeString(opf, Files.readString(opf).replaceAll("<itemref (?![^>]*chapter-12)[^>]*/>", ""));
+        }
+    }
+
     /** Kobo's place is a whole percentage. */
     @Test
     void onlyOpeningABookThatWasReadOnAKoboSendsNothing() {

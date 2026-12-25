@@ -720,8 +720,8 @@ class MoonProgressService {
         }
 
         private boolean isAtStart(GrimmoryPlace grimmory) {
-            return grimmory.cfi() == null ? grimmory.exists() && grimmory.percent() < PAGE_TOLERANCE
-                    : converter != null && converter.isAtStart(grimmory.cfi());
+            Optional<Boolean> byPlace = grimmory.cfi() == null || converter == null ? Optional.empty() : converter.isAtStart(grimmory.cfi());
+            return byPlace.orElseGet(() -> grimmory.exists() && grimmory.percent() < PAGE_TOLERANCE);
         }
 
         /**

@@ -99,6 +99,11 @@ public record EpubCfi(List<Step> spine, List<Step> start, List<Step> end, boolea
                 .filter(step -> step.element() && step.offset() != null).isPresent();
     }
 
+    /** Whether it names one element of the file: a picture that is alone on a page, or what KOReader sync found. */
+    boolean isElement() {
+        return !range && start.getLast().element() && !isWholeFile();
+    }
+
     /** Whether it only names the file, and nothing in it. */
     boolean isWholeFile() {
         return !range && start.equals(List.of(FILE_START));

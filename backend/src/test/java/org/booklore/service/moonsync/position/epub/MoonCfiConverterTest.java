@@ -427,18 +427,17 @@ class MoonCfiConverterTest {
         files.put("one.xhtml", text);
         files.put("two.xhtml", text);
         MoonCfiConverter converter = book(files);
-        assertThat(converter.isAtStart("epubcfi(/6/2!/4,/2,/4/1:150)")).isTrue();
-        assertThat(converter.isAtStart("epubcfi(/6/2!/4/4/1:0)")).as("after a heading that may be hidden").isTrue();
-        assertThat(converter.isAtStart("epubcfi(/6/2!/4/4/1:150)")).as("read on").isFalse();
-        assertThat(converter.isAtStart("epubcfi(/6/4!/4/2/1:0)")).as("the next file").isFalse();
-        assertThat(converter.isAtStart(null)).isFalse();
+        assertThat(converter.isAtStart("epubcfi(/6/2!/4,/2,/4/1:150)")).hasValue(true);
+        assertThat(converter.isAtStart("epubcfi(/6/2!/4/4/1:0)")).as("after a heading that may be hidden").hasValue(true);
+        assertThat(converter.isAtStart("epubcfi(/6/2!/4/4/1:150)")).as("read on").hasValue(false);
+        assertThat(converter.isAtStart("epubcfi(/6/4!/4/2/1:0)")).as("the next file").hasValue(false);
     }
 
     @Test
     void aFileOfAFixedLayoutIsOnePlace() {
         MoonCfiConverter converter = smallAndLargeFile();
-        assertThat(converter.isAtStart("epubcfi(/6/2)")).isTrue();
-        assertThat(converter.isAtStart("epubcfi(/6/4)")).isFalse();
+        assertThat(converter.isAtStart("epubcfi(/6/2)")).hasValue(true);
+        assertThat(converter.isAtStart("epubcfi(/6/4)")).hasValue(false);
         assertThat(converter.covers("epubcfi(/6/4)", "epubcfi(/6/4!/4/2/1:50)")).isTrue();
         assertThat(converter.covers("epubcfi(/6/4)", "epubcfi(/6/2!/4/2/1:50)")).isFalse();
         assertThat(converter.startInMoon("epubcfi(/6/4)", MoonCfiConverter.NO_CHAPTER)).hasValue(converter.toMoon("epubcfi(/6/4!/4/2/1:0)").orElseThrow().start());
@@ -451,9 +450,7 @@ class MoonCfiConverterTest {
         files.put("cover.xhtml", page("<img src=\"a.png\"/>\n"));
         files.put("one.xhtml", page("<p>Before.</p><div><img src=\"a.png\"/></div><p>After.</p>"));
         MoonCfiConverter converter = book(files);
-        assertThat(converter.isAtStart("epubcfi(/6/2!/4/2)")).isTrue();
-        assertThat(converter.isAtStart("epubcfi(/6/2!/4)")).as("larger than the window").isTrue();
-        assertThat(converter.isAtStart("epubcfi(/6/4!/4)")).isFalse();
+        assertThat(converter.isAtStart("epubcfi(/6/2!/4/2)")).as("KOReader's look the same").isEmpty();
         assertThat(converter.covers("epubcfi(/6/2!/4)", "epubcfi(/6/2!/4/3:1)")).as("the blank after the picture").isTrue();
         assertThat(converter.covers("epubcfi(/6/2!/4/2)", "epubcfi(/6/4!/4/2/1:0)")).isFalse();
         assertThat(converter.startInMoon("epubcfi(/6/4!/4/4)", MoonCfiConverter.NO_CHAPTER)).map(MoonPoint::offset)
@@ -469,7 +466,7 @@ class MoonCfiConverterTest {
         assertThat(converter.leadsToAPlace("epubcfi(/6/4!/4)")).isFalse();
         assertThat(converter.leadsToAPlace("epubcfi(/6/4!/4/2)")).as("a paragraph from KOReader sync").isFalse();
         assertThat(converter.leadsToAPlace("epubcfi(/6/4!/4,/2,/2/1:90)")).as("a page that starts with it").isTrue();
-        assertThat(converter.isAtStart("epubcfi(/6/2!/4)")).as("the first file").isTrue();
+        assertThat(converter.isAtStart("epubcfi(/6/2!/4)")).as("it can be far on in the file").isEmpty();
     }
 
     // ---- Calibration ----
