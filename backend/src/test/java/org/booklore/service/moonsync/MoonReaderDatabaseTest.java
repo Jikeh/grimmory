@@ -134,7 +134,11 @@ class MoonReaderDatabaseTest extends MoonSyncDatabaseTest {
         moonIsAt(PLACE, 33.8, NOW);
         link();
 
-        assertThat(openAt(null, null)).hasValueSatisfying(place -> assertThat(place.ask()).isTrue());
+        assertThat(openAt(null, null)).hasValueSatisfying(place -> {
+            assertThat(place.ask()).isTrue();
+            assertThat(place.sentToMoon()).as("there is nothing to send").isFalse();
+        });
+        assertThat(stay(PLACE)).extracting(MoonSyncHistoryEntry::result).containsExactly(MoonSyncResult.KEPT);
     }
 
     @Test
@@ -215,19 +219,52 @@ class MoonReaderDatabaseTest extends MoonSyncDatabaseTest {
         assertThat(progress().getPositionData()).isEqualTo(cfi(EVEN_LATER));
     }
 
-    /** Grimmory has Moon+'s place then, until the reader saves the one that it opened. */
+    /** Whether the reader saves its place again or not: it doesn't when it is open already, or saved the same one last. */
     @Test
-    void stayingWhereTheReaderOpensIsSentOnceThatIsSaved() {
+    void stayGoesBackFromWhatThePageTookOver() {
         synced(PLACE);
         moonIsAt(EVEN_LATER, 35.7, SOON);
         pullOne();
         assertThat(openAt(cfi(PLACE), percent(PLACE))).isPresent();
-        stay(EVEN_LATER);
 
+        assertThat(stay(EVEN_LATER)).extracting(MoonSyncHistoryEntry::direction, MoonSyncHistoryEntry::result)
+                .containsExactly(tuple(MoonSyncDirection.TO_GRIMMORY, MoonSyncResult.UNDONE), tuple(MoonSyncDirection.TO_MOON, MoonSyncResult.APPLIED));
+
+        assertThat(progress().getPositionData()).isEqualTo(cfi(PLACE));
+        assertThat(placeInMoon()).isEqualTo(PLACE);
         grimmoryIsAt(cfi(PLACE), percent(PLACE), LATER_ON);
-        sync();
+        assertThat(sync()).isEmpty();
+        assertThat(open()).isEmpty();
+    }
+
+    /** The question was open in one tab, and the book's page in another. */
+    @Test
+    void stayGoesBackAlsoWhenThePageTookItOverAfterItWasAsked() {
+        synced(PLACE);
+        moonIsAt(EVEN_LATER, 35.7, SOON);
+        open();
+        pullOne();
+        factory().failure = Problem.UNREACHABLE;
+
+        assertThat(stay(EVEN_LATER)).extracting(MoonSyncHistoryEntry::result).containsExactly(MoonSyncResult.FAILED);
+
+        assertThat(progress().getPositionData()).isEqualTo(cfi(PLACE));
+        factory().failure = null;
+        assertThat(sync()).extracting(MoonSyncHistoryEntry::direction).containsExactly(MoonSyncDirection.TO_MOON);
+        assertThat(placeInMoon()).isEqualTo(PLACE);
+    }
+
+    @Test
+    void stayMakesABookUnreadAgainThatThePageTookOver() {
+        moonIsAt(PLACE, 33.8, NOW);
+        link();
+        pullOne();
+        assertThat(openAt(null, null)).hasValueSatisfying(place -> assertThat(place.sentToMoon()).isFalse());
+
+        assertThat(stay(PLACE)).extracting(MoonSyncHistoryEntry::result).containsExactly(MoonSyncResult.UNDONE);
 
         assertThat(placeInMoon()).isEqualTo(PLACE);
+        assertThat(pull()).isEmpty();
     }
 
     /** The page only knew the percentage. */
@@ -346,7 +383,10 @@ class MoonReaderDatabaseTest extends MoonSyncDatabaseTest {
         grimmoryIsAt(addAnotherFile(BookFileType.AZW3), "epubcfi(/6/8!/4/2)", 80, YESTERDAY.plusSeconds(60));
         moonIsAt(PLACE, 33.8, NOW);
         link();
-        assertThat(openAt("epubcfi(/6/8!/4/2)", 80f)).hasValueSatisfying(place -> assertThat(place.ask()).isTrue());
+        assertThat(openAt("epubcfi(/6/8!/4/2)", 80f)).hasValueSatisfying(place -> {
+            assertThat(place.ask()).isTrue();
+            assertThat(place.sentToMoon()).isFalse();
+        });
 
         assertThat(stay(PLACE)).extracting(MoonSyncHistoryEntry::result).containsExactly(MoonSyncResult.KEPT);
 
@@ -371,6 +411,18 @@ class MoonReaderDatabaseTest extends MoonSyncDatabaseTest {
                 .containsExactly(tuple(MoonSyncDirection.TO_MOON, MoonSyncResult.APPLIED));
         assertThat(placeInMoon()).isEqualTo(PLACE);
         assertThat(progress().getPositionData()).isEqualTo(cfi(PLACE));
+    }
+
+    @Test
+    void stayIsSentAlsoWhenMoonWroteTheSamePlaceAgain() {
+        synced(PLACE);
+        moonIsAt(EVEN_LATER, 35.7, SOON);
+        open();
+        moonIsAt(EVEN_LATER, 35.8, LATER_ON);
+
+        assertThat(stay(EVEN_LATER)).extracting(MoonSyncHistoryEntry::result).containsExactly(MoonSyncResult.KEPT, MoonSyncResult.APPLIED);
+
+        assertThat(placeInMoon()).isEqualTo(PLACE);
     }
 
     /** Nobody has seen the place where Moon+ is by now. */

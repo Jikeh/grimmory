@@ -111,7 +111,10 @@ export class MoonSyncCommandService {
     });
   }
 
-  /** Keeps Grimmory's position instead of the one of Moon+'s that the reader asked about. Fails, too, when Moon+ couldn't be told. */
+  /**
+   * Keeps Grimmory's position instead of the one of Moon+'s that the reader asked about, or goes back to it if that was taken
+   * over meanwhile. Fails, too, when Moon+ couldn't be told.
+   */
   stay() {
     return mutationOptions({
       mutationKey: moonSyncCommandKeys.stay(),
@@ -122,7 +125,10 @@ export class MoonSyncCommandService {
           throw new Error(this.t.translate('moonSync.sync.error'));
         }
       },
-      onSettled: (_data, _error, _file, _onMutateResult, {client}) => void client.invalidateQueries({queryKey: moonSyncQueryKeys.histories()}),
+      onSettled: (_data, _error, {bookId}, _onMutateResult, {client}) => {
+        void client.invalidateQueries({queryKey: moonSyncQueryKeys.histories()});
+        void this.refetchBook(client, bookId);
+      },
     });
   }
 

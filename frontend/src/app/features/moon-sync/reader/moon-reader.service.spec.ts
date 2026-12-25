@@ -182,9 +182,9 @@ describe('MoonReaderService', () => {
     expect(reader.offer()).toBeNull();
     const request = http.expectOne(candidate => candidate.url === `${URL}/stay`);
     expect(request.request.params.get('moonPlace')).toBe(PLACE.moonPlace);
-    request.flush([{...APPLIED, result: 'KEPT'}]);
+    request.flush([{...APPLIED, result: 'UNDONE'}]);
     await flushQueryAsync(2);
-    expect(bookIsStale()).toBe(false);
+    expect(bookIsStale(), 'can be back from Moon+\'s place').toBe(true);
   });
 
   it('fails when Moon+ couldn\'t be told, so that someone hears of it', async () => {

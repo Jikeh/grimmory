@@ -24,6 +24,27 @@ test.describe('opening a book while Moon+ is further', () => {
     expect(requests.answers).toEqual(['jump']);
   });
 
+  test('turns no page before the book is where it opens', async ({page}) => {
+    const scenario = createMoonJumpScenario();
+    let answer = () => {};
+    scenario.moonAnswers = new Promise(resolve => {
+      answer = resolve;
+    });
+    const requests = await openBook(page, scenario);
+    await expect.poll(() => requests.openings.length).toBe(1);
+    // The reader has the file by now, and only waits for Moon+.
+    await page.waitForTimeout(1500);
+    await page.keyboard.press('ArrowRight');
+    await page.keyboard.press('End');
+    await page.waitForTimeout(500);
+    expect(requests.hasSaved()).toBe(false);
+
+    answer();
+    await page.getByRole('button', {name: 'Stay at 7%'}).click();
+
+    await expect.poll(requests.savedSection).toBe(2);
+  });
+
   test('stays where Grimmory is', async ({page}) => {
     const requests = await openBook(page, createMoonJumpScenario());
 

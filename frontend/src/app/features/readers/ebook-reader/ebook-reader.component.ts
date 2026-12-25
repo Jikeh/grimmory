@@ -274,24 +274,23 @@ export class EbookReaderComponent implements OnInit {
         this.headerService.initialize(this.bookId, book.metadata?.title || '');
 
         const useStreaming = this.route.snapshot.queryParamMap.get('streaming') === 'true';
-        const loadBook$ = bookType === 'EPUB' && useStreaming
-          ? this.viewManager.loadEpubStreaming(this.bookId, this.altBookType)
-          : this.loadBookBlob();
+        const file$ = bookType === 'EPUB' && useStreaming ? of(null) : this.bookFileService.getFileContent(this.bookId, this.altBookType);
 
-        return loadBook$.pipe(
+        // The book is opened after the wait for Moon+: from then on a key turns pages, and saves where that leads.
+        return forkJoin([from(this.moonReader.placeToOpen()), file$]).pipe(
+          switchMap(([place, file]) =>
+            (file ? this.loadBookBlob(file) : this.viewManager.loadEpubStreaming(this.bookId, this.altBookType)).pipe(map(() => place))),
           tap(() => {
             this.applyStyles();
             this.sidebarService.initialize(this.bookId, book);
             this.leftSidebarService.initialize(this.bookId);
             this.noteService.initialize(this.bookId);
           }),
-          switchMap(() => this.viewManager.getMetadata()),
-          switchMap(() => {
+          switchMap(place => this.viewManager.getMetadata().pipe(map(() => place))),
+          switchMap(place => {
             if (!this.hasLoadedOnce) {
               this.hasLoadedOnce = true;
-              return from(this.moonReader.placeToOpen()).pipe(
-                switchMap(place => place ? this.goToMoon(place) : this.restorePosition(book.epubProgress))
-              );
+              return place ? this.goToMoon(place) : this.restorePosition(book.epubProgress);
             }
             return of(undefined);
           })
@@ -323,14 +322,10 @@ export class EbookReaderComponent implements OnInit {
     this.viewManager.createView(container);
     return of(undefined);
   }
-  private loadBookBlob(): Observable<void> {
-    return this.bookFileService.getFileContent(this.bookId, this.altBookType).pipe(
-      switchMap(fileBlob => {
-        const fileUrl = URL.createObjectURL(fileBlob);
-        this._fileUrl = fileUrl;
-        return this.viewManager.loadEpub(fileUrl);
-      })
-    );
+
+  private loadBookBlob(file: Blob): Observable<void> {
+    this._fileUrl = URL.createObjectURL(file);
+    return this.viewManager.loadEpub(this._fileUrl);
   }
 
   private subscribeToViewEvents(): void {

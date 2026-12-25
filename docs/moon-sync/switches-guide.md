@@ -111,27 +111,31 @@ sends the page that Grimmory has.
 When the linked user opens a book in Grimmory's reader, it first looks where Moon+ is. If that is more than 1% away from where
 the book would open, it asks: *Moon+ is at another place in this book*, with Moon+'s percentage, its chapter and when it was saved.
 
-- **Jump** takes over Moon+'s position and goes there.
-- **Stay** keeps Grimmory's, also when Moon+'s is newer, and sends it to Moon+ (with *exact position in Moon+* on). If
+- **Jump** takes over Moon+'s position and goes there. If Moon+ has moved on while the question was open, that is a sync like
+  any other, and the reader goes where it leads.
+- **Stay** keeps Grimmory's, also when Moon+'s is newer, and sends it to Moon+ (with *exact position in Moon+* on). When the
+  book's page has taken over Moon+'s meanwhile, that is undone. If
   Google Drive can't be reached then, a message says so, and the next **Sync now** sends it. (If Grimmory's own server can't be
   reached, or was started again since it asked, the answer can be lost: the reader asks again.) When you read another file of the
-  book last, that one's place is where the reader opens, and it is only sent once you read on. When Moon+ has moved on while the
+  book last, that one's place is where the reader opens, and it is only sent once you read on. A book you never read here has
+  nothing to send yet either. When Moon+ has moved on while the
   question was open, its new place is left as it is, and asked about the next time.
 - **Escape** decides nothing: the book opens where Grimmory is, and the next time the reader asks again. Until then a sync
   can decide it by [the rules](#the-rules): opening the book's page takes over Moon+'s position if that is the newer one, and
-  reading on here makes Grimmory's the newer one. On the first sync of a book, having opened it here is enough for that. The same
-  goes for closing the reader without an answer.
+  reading on here makes Grimmory's the newer one. Having opened the book here can be enough for that: on its first sync, when
+  something you read here wasn't synced yet, or with *exact position in Grimmory* off. The same goes for closing the reader
+  without an answer.
 
 After **Jump** or **Stay** it doesn't ask about that position again, with two exceptions. When the phone uploads it once more
 after Grimmory's was sent, for example because you answered *Cancel* there, it can be where you want to be. And when you jump, go
 back to the page you came from and close the book there, that looks like a reader that was opened too early; **Stay** settles it.
 
-It doesn't ask when Moon+ has nothing new, or is on the page that opens. A place less than 1% away is taken over without a
-question. A position that would be left alone, see below, is asked about however far away it is, and the question says why.
+It doesn't ask when Moon+ has nothing new, or is on the page that opens. For a place less than 1% away the newer
+side wins without a question. A position that would be left alone, see below, is asked about however far away it is, and the question says why.
 
 The reader waits as long as is set under *Wait before opening a book*. If the answer takes longer, the book opens where Grimmory
-is, and the question comes while you are reading; a place less than 1% away is then taken over in Grimmory without
-moving your page.
+is, and the question comes while you are reading; for a place less than 1% away the newer side wins then, too, without moving
+your page.
 If Google Drive can't be reached, the book opens without a question.
 
 In a dry run the question is there too, but the answer is only written down in the history, and the book opens where Grimmory
