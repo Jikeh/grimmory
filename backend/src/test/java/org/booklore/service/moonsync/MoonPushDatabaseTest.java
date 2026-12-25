@@ -8,6 +8,7 @@ import org.booklore.model.dto.request.ReadProgressRequest;
 import org.booklore.model.dto.request.ReadingSessionRequest;
 import org.booklore.model.dto.settings.MoonSyncSettings.DeviceId;
 import org.booklore.model.entity.MoonSyncHistoryEntity;
+import org.booklore.model.entity.MoonSyncStateEntity;
 import org.booklore.model.enums.BookFileType;
 import org.booklore.model.enums.MoonSyncDirection;
 import org.booklore.model.enums.MoonSyncNote;
@@ -78,8 +79,6 @@ class MoonPushDatabaseTest extends MoonSyncDatabaseTest {
     /** What Grimmory's reader saves when it opens the book for the first time (foliate in Chromium). */
     private static final String FIRST_PAGE = "epubcfi(/6/2!/4/2[titlepage],,/2)";
     private static final MoonBook ON_PHONE = new MoonBook("/sdcard/Books/Ulysses.epub", "Ulysses", 1);
-    private static final Instant SOON = NOW.plusSeconds(60);
-    private static final Instant LATER_ON = NOW.plusSeconds(3600);
 
     @Autowired
     private ReadingSessionService sessionService;
@@ -184,16 +183,18 @@ class MoonPushDatabaseTest extends MoonSyncDatabaseTest {
 
     /** Answered Cancel, the phone writes its old place again over the one that was sent. */
     @Test
-    void whatThePhoneWroteItsOldPlaceOverIsSentAgain() {
+    void whatThePhoneWroteItsOldPlaceOverIsSentAgainWhenAsked() {
         synced(PLACE);
         grimmoryIsAt(cfi(LATER), percent(LATER), SOON);
         syncOne();
         moonIsAt(PLACE, 33.8, LATER_ON);
 
-        assertThat(pullOne().result()).isEqualTo(MoonSyncResult.STALE);
-        assertThat(placeSent()).as("opening the book's page sends nothing").isEqualTo(PLACE);
-        assertThat(syncOne()).extracting(MoonSyncHistoryEntry::direction, MoonSyncHistoryEntry::result)
-                .containsExactly(MoonSyncDirection.TO_MOON, MoonSyncResult.APPLIED);
+        MoonSyncHistoryEntry skipped = syncOne();
+        assertThat(skipped.result()).isEqualTo(MoonSyncResult.STALE);
+        assertThat(sync()).isEmpty();
+        assertThat(placeSent()).as("someone may have gone back there").isEqualTo(PLACE);
+        assertThat(controller.keepGrimmory(bookId, skipped.id())).extracting(MoonSyncHistoryEntry::direction, MoonSyncHistoryEntry::result)
+                .containsExactly(tuple(MoonSyncDirection.TO_GRIMMORY, MoonSyncResult.KEPT), tuple(MoonSyncDirection.TO_MOON, MoonSyncResult.APPLIED));
         assertThat(placeSent()).isEqualTo(LATER);
         assertThat(sync()).isEmpty();
         assertThat(historyRepository.findAll()).as("each time it was sent").filteredOn(entry -> LATER.equals(entry.getMoonPlace())).hasSize(2);
@@ -339,6 +340,16 @@ class MoonPushDatabaseTest extends MoonSyncDatabaseTest {
         assertThat(placeSent()).isEqualTo("15@0#33000");
     }
 
+    @Test
+    void theStartOfABookThatMoonOnlyHasNotesForIsNotSent() {
+        store.write("Ulysses.epub.an", new byte[0]);
+        grimmoryIsAt(cfi(START), 0, SOON);
+        link();
+
+        assertThat(sync()).isEmpty();
+        assertThat(store.find(POSITION)).isEmpty();
+    }
+
     /** What "Stay" in the reader's question leaves behind: Moon+'s position is known, and Grimmory's is to replace it. */
     @Test
     void stayingInGrimmorySendsItsPlaceAlthoughMoonsIsNewer() {
@@ -346,7 +357,11 @@ class MoonPushDatabaseTest extends MoonSyncDatabaseTest {
         moonIsAt(START, 0, TOMORROW);
         assertThat(pullOne().result()).isEqualTo(MoonSyncResult.BACKWARDS);
         assertThat(sync()).isEmpty();
-        transactionTemplate.executeWithoutResult(_ -> state().setOverwriteMoon(true));
+        transactionTemplate.executeWithoutResult(_ -> {
+            MoonSyncStateEntity state = state();
+            state.setOverwriteMoon(true);
+            state.setSkippedPlace(null);
+        });
 
         assertThat(syncOne().direction()).isEqualTo(MoonSyncDirection.TO_MOON);
         assertThat(placeSent()).isEqualTo(PLACE);
@@ -1068,10 +1083,6 @@ class MoonPushDatabaseTest extends MoonSyncDatabaseTest {
     private void borrow() {
         settings.getProgress().setDeviceId(DeviceId.BORROWED);
         saveSettings();
-    }
-
-    private List<MoonSyncHistoryEntry> sync() {
-        return controller.syncBook(bookId);
     }
 
     private MoonSyncHistoryEntry syncOne() {

@@ -27,5 +27,10 @@ public enum MoonSyncResult {
     /** Moon+'s file doesn't hold a position in a book of this format. */
     UNREADABLE,
     /** See the problem with Moon+'s folder; without one, something went wrong in Grimmory, and the log says what. */
-    FAILED
+    FAILED;
+
+    /** Whether a position of Moon+'s was left alone that someone may have wanted. */
+    public boolean isLeftAlone() {
+        return this == BACKWARDS || this == STALE;
+    }
 }

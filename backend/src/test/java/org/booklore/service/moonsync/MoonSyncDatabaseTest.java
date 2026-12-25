@@ -98,6 +98,8 @@ abstract class MoonSyncDatabaseTest {
     static final String NOWHERE = "99@0#0";
     static final Instant NOW = Instant.now();
     static final Instant YESTERDAY = NOW.minus(Duration.ofDays(1));
+    static final Instant SOON = NOW.plusSeconds(60);
+    static final Instant LATER_ON = NOW.plusSeconds(3600);
     static final Instant TOMORROW = NOW.plus(Duration.ofDays(1));
 
     @TempDir
@@ -267,6 +269,10 @@ abstract class MoonSyncDatabaseTest {
 
     List<MoonSyncHistoryEntry> pull() {
         return controller.pullBook(bookId);
+    }
+
+    List<MoonSyncHistoryEntry> sync() {
+        return controller.syncBook(bookId);
     }
 
     MoonSyncHistoryEntry pullOne() {

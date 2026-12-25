@@ -8,6 +8,7 @@ import org.booklore.model.enums.BookFileType;
 import org.booklore.model.enums.MoonSyncDirection;
 import org.booklore.model.enums.MoonSyncResult;
 import org.booklore.model.enums.ReadStatus;
+import org.booklore.model.enums.ResetProgressType;
 import org.booklore.service.moonsync.position.format.MoonPosition;
 import org.booklore.service.moonsync.store.MoonStoreException.Problem;
 import org.booklore.test.DatabaseTest;
@@ -34,9 +35,6 @@ import static org.mockito.Mockito.verify;
 /** What someone decides on a book's page: which side to keep when Moon+'s was left alone, and to undo a sync. */
 @DatabaseTest
 class MoonSyncChoicesDatabaseTest extends MoonSyncDatabaseTest {
-
-    private static final Instant SOON = NOW.plusSeconds(60);
-    private static final Instant LATER_ON = NOW.plusSeconds(3600);
 
     @BeforeEach
     void sendToMoon() {
@@ -271,6 +269,79 @@ class MoonSyncChoicesDatabaseTest extends MoonSyncDatabaseTest {
         moonIsAt(START, 0, TOMORROW.plusSeconds(60));
         assertThat(sync()).as("reset once more").extracting(MoonSyncHistoryEntry::result).containsExactly(MoonSyncResult.BACKWARDS);
         assertThat(placeInMoon()).isEqualTo(START);
+        assertThat(choices().skipped()).hasSize(1);
+    }
+
+    /** Reviewed: Sync now sent the older place of Grimmory's, and the question was gone. */
+    @Test
+    void nothingIsSentWhileThePageAsks() {
+        synced(FAR_BACK);
+        moonIsAt(PLACE, 33.8, SOON);
+        pullOne();
+        grimmoryIsAt(cfi(LATER), percent(LATER), LATER_ON);
+        moonIsAt(FAR_BACK, 6, TOMORROW);
+
+        assertThat(sync()).extracting(MoonSyncHistoryEntry::result).containsExactly(MoonSyncResult.STALE);
+        assertThat(sync()).isEmpty();
+        assertThat(placeInMoon()).isEqualTo(FAR_BACK);
+        assertThat(choices().skipped()).hasSize(1);
+
+        grimmoryIsAt(cfi(EVEN_LATER), percent(EVEN_LATER), TOMORROW.plusSeconds(60));
+        assertThat(sync()).extracting(MoonSyncHistoryEntry::direction).containsExactly(MoonSyncDirection.TO_MOON);
+        assertThat(placeInMoon()).isEqualTo(EVEN_LATER);
+        assertThat(choices().skipped()).isEmpty();
+    }
+
+    /** The history keeps 90 days, and without its entry the page can't ask. */
+    @Test
+    void aQuestionThatIsForgottenHoldsNothingUp() {
+        synced(PLACE);
+        moonIsAt(START, 0, SOON);
+        long skipped = pullOne().id();
+        historyRepository.deleteById(skipped);
+        grimmoryIsAt(cfi(LATER), percent(LATER), LATER_ON);
+
+        assertThat(sync()).extracting(MoonSyncHistoryEntry::direction).containsExactly(MoonSyncDirection.TO_MOON);
+    }
+
+    @Test
+    void readingOnHereSettlesItAlsoWhenMoonWroteItAgain() {
+        synced(PLACE);
+        moonIsAt(START, 0, SOON);
+        pullOne();
+        moonIsAt(START, 0.1, LATER_ON);
+        grimmoryIsAt(cfi(LATER), percent(LATER), TOMORROW);
+
+        assertThat(sync()).extracting(MoonSyncHistoryEntry::direction).containsExactly(MoonSyncDirection.TO_MOON);
+        assertThat(choices().skipped()).isEmpty();
+    }
+
+    @Test
+    void aResetIsNoReadingOnThatIsSent() {
+        synced(PLACE);
+        moonIsAt(LATER, 34.3, SOON);
+        pullOne();
+        moonIsAt(PLACE, 33.8, LATER_ON);
+        pullOne();
+        readingProgressService.resetProgress(List.of(bookId), ResetProgressType.BOOKLORE);
+        assertThat(sync()).isEmpty();
+        grimmoryIsAt(cfi(START), 0, TOMORROW);
+
+        assertThat(sync()).isEmpty();
+
+        assertThat(placeInMoon()).isEqualTo(PLACE);
+    }
+
+    @Test
+    void saysSoWhenMoonsFileCannotBeReadForAChoice() {
+        synced(PLACE);
+        moonIsAt(START, 0, SOON);
+        long skipped = pullOne().id();
+        store.write("Ulysses.epub.po", "half a pos".getBytes(UTF_8));
+
+        assertThat(controller.useMoon(bookId, skipped)).extracting(MoonSyncHistoryEntry::result).containsExactly(MoonSyncResult.UNREADABLE);
+        assertThat(controller.keepGrimmory(bookId, skipped)).extracting(MoonSyncHistoryEntry::result).containsExactly(MoonSyncResult.UNREADABLE);
+
         assertThat(choices().skipped()).hasSize(1);
     }
 
@@ -769,10 +840,6 @@ class MoonSyncChoicesDatabaseTest extends MoonSyncDatabaseTest {
 
     private MoonSyncChoices choices() {
         return controller.getBookChoices(bookId);
-    }
-
-    private List<MoonSyncHistoryEntry> sync() {
-        return controller.syncBook(bookId);
     }
 
     /** That is the file whose progress the book's page shows. */

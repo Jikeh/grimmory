@@ -100,7 +100,7 @@ public class MoonSyncHistory {
     @Transactional(readOnly = true)
     public boolean wasLastLeftAlone(MoonLinkedFile link) {
         return progressFromMoon(link, MoonSyncResult.BACKWARDS, MoonSyncResult.STALE, MoonSyncResult.APPLIED, MoonSyncResult.UNDONE, MoonSyncResult.KEPT)
-                .stream().findFirst().filter(entry -> entry.getResult() == MoonSyncResult.BACKWARDS || entry.getResult() == MoonSyncResult.STALE).isPresent();
+                .stream().findFirst().filter(entry -> entry.getResult().isLeftAlone()).isPresent();
     }
 
     private List<MoonSyncHistoryEntity> progressFromMoon(MoonLinkedFile link, MoonSyncResult... results) {

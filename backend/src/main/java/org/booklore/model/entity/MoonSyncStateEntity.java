@@ -51,8 +51,8 @@ public class MoonSyncStateEntity {
     private boolean inStep;
 
     /**
-     * Whether Grimmory's position is to go to Moon+ although nobody has read on in Grimmory since: it was the newer one, or
-     * Moon+ wrote an old place of its own over it.
+     * Whether Grimmory's position is to go to Moon+ although nobody has read on in Grimmory since: it was the newer one,
+     * or someone chose it, went back to it, or read on while the choice was open.
      */
     @Column(name = "overwrite_moon", nullable = false)
     private boolean overwriteMoon;

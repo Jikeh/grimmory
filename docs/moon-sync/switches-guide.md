@@ -113,7 +113,8 @@ asking Moon+ itself is *not built yet*.
 - **Only what changed counts.** Grimmory remembers where both sides were when it last compared them. Moon+ writing its
   position again without anyone having read, or a book that was only opened in Grimmory, isn't a change.
 - **When both changed, the newer one wins**: the time of Moon+'s file against the time Grimmory saved its progress. That goes
-  for going back, too, however far.
+  for going back, too, however far. With *exact position in Grimmory* off, opening a book here can't be told from reading on
+  by a page, so it counts as that when Moon+ went back.
 - **The first sync of a book** goes by these times alone, except for the start of the book, see below. Opening a book in Grimmory's reader
   counts there, too, unless the book is still at its start. If you read a book on the phone last, sync it before you open it
   here. Turn on **Dry run** first and look at the history if you aren't sure what it will do.
@@ -124,14 +125,17 @@ asking Moon+ itself is *not built yet*.
 - **What was left alone is said on the book's page**, at the top, until it is settled, for 90 days: *Moon+'s position wasn't taken
   over*. **Use Moon+'s position** takes it over after all, **Keep Grimmory's** keeps Grimmory's and sends it to Moon+ (with *exact
   position in Moon+* on): that of the linked file, when the page shows the place of another file of the book, and nothing when
-  the linked one wasn't read here. Reading on in either settles it, too. The same is shown for an old position that was ignored,
+  the linked one wasn't read here. Reading on in either settles it, too. Until
+  then nothing is sent to Moon+ for that book, not by **Sync now** either. The same is shown for an old position that was ignored,
   see below. In a dry run only the line next to **Sync now** says it.
 - **A sync from Moon+ can be undone**, the last one of each file, for 90 days: **Undo: back to …** on the book's page brings
   Grimmory back to where it was before, also in KOReader and Hardcover, and after you read on here. If another file of the
   book was the one read last then, it is again. Close the book in Grimmory's reader first: one that is still open saves its
   place again. The book's status and
   the day it was finished go back too, unless you set the status by hand since or read another file of the book; for syncs from
-  before this was built, only the percentage decides. With *exact position in Moon+* on, Moon+ gets the old place at once,
+  before this was built, only the percentage decides. Only the last sync: once Grimmory took over the next position, there
+  is no going back to before the one before, but the history says where that was. A place from a Kobo or KOReader comes back
+  by its percentage. With *exact position in Moon+* on, Moon+ gets the old place at once,
   or with the next **Sync now** when Google Drive can't be reached. The phone asks about it when it opens the book: reading on there
   from its own place counts as the newer reading and is taken over again. A file that wasn't read here before
   is unread again, and nothing is sent.
@@ -161,7 +165,7 @@ What goes to Moon+:
   only when that line is more than a line or two away from its own place. Answering *Cancel* keeps the
   phone where it is; once you read on there, that counts as reading in Moon+. For the very start of a book it never asks.
 - **Only when you read on here.** Moon+'s position is looked at first, and it is left alone if it is the newer one. If it
-  changes while Grimmory is sending, it is looked at again. A position at the start of the book that was left alone isn't
+  changes while Grimmory is sending, it is looked at again. A position that was left alone isn't
   written over either, until you choose **Keep Grimmory's** or read on in Grimmory.
 - **Never a percentage alone.** When the place isn't found in Moon+'s text, nothing is sent and the history says so. That
   can also be a picture larger than the window when you scroll instead of turning pages: go on to some text, and a page
@@ -171,8 +175,9 @@ What goes to Moon+:
   last page it is 100%.
 - **What was sent isn't news.** Moon+ writes the place it jumped to as its own, a few words off at times. That doesn't come
   back to Grimmory; reading on by a page does.
-- **After Cancel**, Moon+ can write its old place over the one that was sent. Grimmory keeps its own and sends it again with
-  the next **Sync now**, or once you read on here. Going back to that old place on the phone by hand looks the same.
+- **After Cancel**, Moon+ can write its old place over the one that was sent. Going back to that old place on the phone by hand
+  looks the same, so Grimmory keeps its own and asks on the book's page. It sends its place again when you choose **Keep
+  Grimmory's** or read on here.
 - **A book that Moon+ never wrote a position for** gets one if it has highlights in Moon+, which show that the phone has it.
   Otherwise nothing is sent until you opened and closed it on the phone. In a folder of a personal Google Drive this
   probably can't work with highlights alone (not checked): Google doesn't let a service account add files there. The history
