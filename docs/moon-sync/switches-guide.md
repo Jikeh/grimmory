@@ -133,8 +133,9 @@ asking Moon+ itself is *not built yet*.
   book was the one read last then, it is again. Close the book in Grimmory's reader first: one that is still open saves its
   place again. The book's status and
   the day it was finished go back too, unless you set the status by hand since or read another file of the book; for syncs from
-  before this was built, only the percentage decides. Only the last sync: once Grimmory took over the next position, there
-  is no going back to before the one before, but the history says where that was. A place from a Kobo or KOReader comes back
+  before this was built, only the percentage goes back, not the status or the day. Only the last sync: once Grimmory took over the next position, there
+  is no going back to before the one before, but the history says where that was. Opening the book's page is a sync, too, so
+  don't read on on the phone before you undo. The button is only there while progress sync is on: undo first, then turn it off. A place from a Kobo or KOReader comes back
   by its percentage. With *exact position in Moon+* on, Moon+ gets the old place at once,
   or with the next **Sync now** when Google Drive can't be reached. The phone asks about it when it opens the book: reading on there
   from its own place counts as the newer reading and is taken over again. A file that wasn't read here before
