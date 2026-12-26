@@ -4,7 +4,6 @@ import org.booklore.model.dto.moonsync.MoonReaderOpening;
 import org.booklore.model.dto.moonsync.MoonReaderPlace;
 import org.booklore.model.dto.moonsync.MoonSyncHistoryEntry;
 import org.booklore.model.dto.settings.MoonSyncSettings.DeviceId;
-import org.booklore.model.entity.AppSettingEntity;
 import org.booklore.model.entity.UserBookFileProgressEntity;
 import org.booklore.model.enums.MoonSyncDirection;
 import org.booklore.model.enums.MoonSyncResult;
@@ -350,6 +349,7 @@ abstract class MoonScenariosDatabaseTest extends MoonSyncDatabaseTest {
     /** Whatever Moon+ asks on opening, it is to stay where it is and go to the place from there. */
     void readOnPhone(String place) {
         timePasses();
+        Optional<MoonFile> before = folder.find(positionName());
         phone.open(onPhone);
         if (phone.isPromptShown()) {
             phone.answerPrompt(PromptAnswer.CANCEL);
@@ -357,8 +357,7 @@ abstract class MoonScenariosDatabaseTest extends MoonSyncDatabaseTest {
         phone.readTo(pageOnPhone(place));
         phone.close();
         phonesId = inMoon().deviceId();
-        assertThat(Optional.ofNullable(appSettingsRepository.findByName(MoonDeviceId.NAME)).map(AppSettingEntity::getVal))
-                .as("Grimmory's own, so nothing came from the phone").isNotEqualTo(Optional.of(phonesId));
+        assertThat(folder.find(positionName())).as("Moon+'s own upload").isNotEqualTo(before);
     }
 
     static void sleep(Duration time) {

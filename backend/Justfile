@@ -79,7 +79,7 @@ test-moon-drive-sandbox:
     MSYS_NO_PATHCONV=1 docker compose -f ../dev.docker-compose.yml run --rm --no-deps -T -v "$key:/run/moon-sandbox-key.json:ro" -e MOON_SANDBOX_KEY_FILE=/run/moon-sandbox-key.json -e MOON_SANDBOX_FOLDER_ID backend \
       sh -c 'cd /backend && ./gradlew test --no-daemon --build-cache --rerun --tests "org.booklore.service.moonsync.store.drive.GoogleDriveSandboxTest"'
 
-# As test-moon-scenarios, but with the emulated Moon+'s folder on Google Drive: the sandbox folder of test-moon-drive-sandbox, with the same two variables. About 10 minutes.
+# As test-moon-scenarios, but with the emulated Moon+'s folder on Google Drive: the sandbox folder of test-moon-drive-sandbox, with the same two variables. About 15 minutes.
 test-moon-scenarios-drive-sandbox:
     : "${MOON_SANDBOX_KEY_FILE:?set it to the path of the service account key file}" "${MOON_SANDBOX_FOLDER_ID:?set it to the ID of the sandbox folder}"; \
     [[ -f "$MOON_SANDBOX_KEY_FILE" ]] || { echo "No file at MOON_SANDBOX_KEY_FILE" >&2; exit 1; }; \

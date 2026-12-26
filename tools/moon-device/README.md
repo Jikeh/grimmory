@@ -140,7 +140,8 @@ just api test-moon-phone                           # reading by turns on the pho
 just api test-moon-phone '' theReaderAsksAndJumps      # one of them
 ```
 
-The Grimmory in these tests is their own, with an empty database; your running one isn't involved. When a test fails, its message
+Close every book in Moon+ first, also one behind another app; the driver refuses to run over one that isn't its own. The
+Grimmory in these tests is their own, with an empty database; your running one isn't involved. When a test fails, its message
 names the capture of the phone's screen. The phone stays where the last test left it.
 
 `TEST - Rendering rules.epub` is made by `make_rendering_book.py`; its copy in the repo is

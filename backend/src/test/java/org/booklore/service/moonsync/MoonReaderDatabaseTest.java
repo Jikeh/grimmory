@@ -14,6 +14,8 @@ import org.booklore.service.moonsync.store.MoonStoreException.Problem;
 import org.booklore.test.DatabaseTest;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 
 import java.time.temporal.ChronoUnit;
 import java.util.List;
@@ -109,6 +111,21 @@ class MoonReaderDatabaseTest extends MoonSyncDatabaseTest {
         moonIsAt(PLACE, 33.8, LATER_ON);
 
         assertThat(open()).isEmpty();
+    }
+
+    /** In landscape that line can start far before the page. */
+    @ParameterizedTest
+    @CsvSource({"200, false", "201, true"})
+    void asksAboutAnOldPlaceBeforeTheLineThatThePageStartsWith(int before, boolean asks) {
+        moonIsAt("15@0#" + (35533 - before), 33.8, NOW);
+        link();
+        pullOne();
+        moonIsAt(EVEN_LATER, 35.7, SOON);
+        pullOne();
+        grimmoryIsAt(cfi(LATER), percent(LATER), SOON.plusSeconds(60));
+        moonIsAt("15@0#" + (35533 - before), 33.8, LATER_ON);
+
+        assertThat(open().isPresent()).isEqualTo(asks);
     }
 
     @Test

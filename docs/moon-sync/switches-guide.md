@@ -76,7 +76,7 @@ So far only for EPUB: the switches for the other formats are *not built yet*. Wh
 | Grimmory to Moon+ | off | Highlights made in Grimmory are added to Moon+. | Highlight in Grimmory, close, open the book on the phone. |
 | Delete in Grimmory | off | A highlight deleted in Moon+ is deleted here. | Delete a synced highlight on the phone and close the book. |
 | Delete in Moon+ | off | A highlight deleted here is removed from Moon+'s file. Moon+ keeps its own copy of notes it already has. | Delete a synced highlight here and look at the book's `.an` file. |
-| Create highlight files (experimental) | off | Sends highlights for a book that has none in Moon+ yet. Moon+ only takes them when the phone has the same file. In a folder of a personal Google Drive this probably can't work: Google doesn't let a service account add files there. Off, you make the first highlight on the phone. | Highlight in Grimmory in a book without highlights, then open it on the phone. |
+| Create highlight files (experimental) | off | Sends highlights for a book that has none in Moon+ yet. Moon+ only takes them when the phone has the same file. In a folder of a personal Google Drive this can't work: Google doesn't let a service account add files there. Off, you make the first highlight on the phone. | Highlight in Grimmory in a book without highlights, then open it on the phone. |
 
 ## Running
 
@@ -199,7 +199,7 @@ again.
   from its own place counts as the newer reading and is taken over again. A file that wasn't read here before
   is unread again, and nothing is sent.
 - **Old positions are ignored.** Moon+ sometimes uploads a position it was at earlier. One that was synced or decided on
-  before and isn't the last one is taken for that, and so is one within a line or two of a place that Grimmory sent earlier.
+  before and isn't the last one is taken for that, and so is one at most a few lines from a place that Grimmory sent earlier.
   If you did go to such a place on the phone, back or by reading on, press **Use Moon+'s position** on the book's page, or turn a page on the phone. The end of the book is never old when Grimmory is within 5% of it.
 - **Each file has its own progress.** When a book has several, the one that was read last decides whether the book is read,
   and only that one goes on to KOReader and Hardcover. EPUB, MOBI and AZW3 files of one book share the place where
@@ -232,14 +232,14 @@ What goes to Moon+:
   One that can be a few words off is sent, and the history says that too.
 - **The percentage is Grimmory's here too**, for the first line of the page and cut to one decimal, as Moon+ does. On the
   last page it is 100%.
-- **What was sent isn't news.** Moon+ writes the place it jumped to as its own, a few words off at times. That doesn't come
+- **What was sent isn't news.** Moon+ writes the start of the line it jumped to as its own place, which can be a line back. That doesn't come
   back to Grimmory; reading on by a page does.
 - **After Cancel**, Moon+ can write its old place over the one that was sent. Going back to that old place on the phone by hand
   looks the same, so Grimmory keeps its own and asks on the book's page. It sends its place again when you choose **Keep
   Grimmory's** or read on here.
 - **A book that Moon+ never wrote a position for** gets one if it has highlights in Moon+, which show that the phone has it.
   Otherwise nothing is sent until you opened and closed it on the phone. In a folder of a personal Google Drive this
-  probably can't work with highlights alone (not checked): Google doesn't let a service account add files there. The history
+  can't work with highlights alone (tried on 2026-12-26): Google doesn't let a service account add files there. The history
   then says so.
 
 If Moon+'s folder has the same file name with another number too, a copy or another volume, the history of the linked book
@@ -323,7 +323,8 @@ for 10 minutes (`Gdrive.getGdriveFile`).
 | the phone's ID (***borrowed***) | nothing happens | nothing happens | asks; OK goes there |
 
 The phone did the same as the emulator, on 2026-12-23 with files made by hand and on 2026-12-26 with positions that Grimmory's own
-code sent. `just api test-moon-phone '' '*DeviceId*'` repeats it.
+code sent. `just api test-moon-phone '' '*DeviceId*'` repeats it, but
+for "Sync from cloud" with Grimmory's own ID, which was only tried by hand.
 
 After OK, Moon+ uploads the start of the line that holds the place, as its own. Upright that was up to 34 characters before the place
 that was sent, in landscape up to 118 (2026-12-26). Grimmory allows for 200 before it and 80 after, and doesn't take that for reading.
@@ -342,7 +343,7 @@ All **[test]**, on 2026-12-26, with positions that another device wrote.
 |---|---|---|---|---|
 | 2a | Write a position 80 characters further on in the same chapter. Open. | doesn't ask | same | `ActivityTxt.showHintForCloudPositionSync` |
 | 2b | 81 characters further on. | asks | same | same |
-| 2c | The same offset in the next chapter. Another part of the same long chapter counts the same (that not checked). | asks | same | same |
+| 2c | The same offset in the next chapter. (Another part of the same long chapter counts the same; not checked.) | asks | same | same |
 | 2d | PDF: the next page. | asks; OK goes there | same | same |
 | 2e | `…*0@0#0:0.0%` while the phone is further on. | doesn't ask and stays where it is | same | same |
 | 2f | EPUB: while it asks, force-stop Moon+ and open the book again. | opens at the cloud's position without asking | same | `Sync.notifyNewCloudPosition` saves it first |
@@ -392,11 +393,12 @@ Not the emulator's rules, but what [mobi-decoding.md](mobi-decoding.md) says of 
 ## Drive sandbox
 
 For developers. `just api test-moon-drive-sandbox` runs the Drive code against Google itself, in a folder made for it.
-**Never use Moon+'s own folder.** The test writes; it stops before that when the folder holds any file but its own.
+**Never use Moon+'s own folder**; a subfolder of it is fine, as neither Moon+ nor Grimmory looks in there. The test writes; it stops
+before that when the folder holds any file but its own.
 
 1. Make a new, empty folder in your Google Drive and share it with a service account as **Editor**.
 2. Upload a file named `SANDBOX.epub.po` with any text in it. It has to be yours: a service account has no storage of
    its own, so Google lets it change your files but not add new ones to your folder.
 3. Set `MOON_SANDBOX_KEY_FILE` (path of the key file) and `MOON_SANDBOX_FOLDER_ID`, and run the command.
 
-`just api test-moon-scenarios-drive-sandbox` plays the scenarios of the emulated Moon+ in the same folder, in about 10 minutes.
+`just api test-moon-scenarios-drive-sandbox` plays the scenarios of the emulated Moon+ in the same folder, in about 15 minutes.

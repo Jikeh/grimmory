@@ -71,30 +71,45 @@ class TestTapsStayInMoon(unittest.TestCase):
 
 
 class TestOtherReaders(unittest.TestCase):
-    def reader(self, token: str) -> mock.Mock:
-        phone = mock.Mock()
-        phone.in_reader.return_value = True
-        phone.reader_token.return_value = token
+    def phone(self, *readers: str, in_front: str = "u0 com.sec.android.app.launcher/.Launcher t1") -> md.Phone:
+        phone = md.Phone.__new__(md.Phone)
+        dump = "".join(f"    * Hist  #0: ActivityRecord{{{token} u0 {md.READER} t5073}}\n" for token in readers)
+        phone.commands = []
+
+        def sh(*args: str) -> str:
+            phone.commands.append(args)
+            return f"{dump}    topResumedActivity=ActivityRecord{{99 {in_front}}}\n" if args[0] == "dumpsys" else ""
+
+        phone.sh = sh
         return phone
 
     def setUp(self):
         state = mock.Mock()
-        state.read_text.return_value = json.dumps({"book": "TEST - ULYSSES.epub", "token": "ours"})
+        state.read_text.return_value = json.dumps({"book": "TEST - ULYSSES.epub", "token": "77"})
         patch = mock.patch.object(md, "STATE_FILE", state)
         patch.start()
         self.addCleanup(patch.stop)
 
     def test_does_not_stop_moon_while_the_user_has_a_book_open(self):
-        phone = self.reader("someone else's")
-        for command in (md.cmd_force_stop, lambda p: md.cmd_restart(p, "TEST - ULYSSES.epub")):
-            with self.assertRaisesRegex(md.DriverError, "another book is open"):
-                command(phone)
-        phone.sh.assert_not_called()
+        book = "TEST - ULYSSES.epub"
+        for phone in (self.phone("88"), self.phone("88", in_front=f"u0 {md.READER} t5073"), self.phone("77", "88")):
+            for command in (md.cmd_force_stop, lambda p: md.cmd_restart(p, book)):
+                with self.assertRaisesRegex(md.DriverError, "another book is open"):
+                    command(phone)
+            self.assertEqual({args[0] for args in phone.commands}, {"dumpsys"})
 
-    def test_stops_moon_in_a_test_book(self):
-        phone = self.reader("ours")
-        md.cmd_force_stop(phone)
-        phone.sh.assert_called_once()
+    def test_does_not_open_a_test_book_over_one_of_the_users(self):
+        phone = self.phone("88")
+        phone.ensure_awake = lambda: None
+        phone.d = mock.Mock()
+        phone.d.shell.return_value.exit_code = 0
+        with self.assertRaisesRegex(md.DriverError, "another book is open"):
+            md.cmd_open(phone, "TEST - ULYSSES.epub")
+
+    def test_stops_moon_in_a_test_book_or_without_a_book(self):
+        for phone in (self.phone("77"), self.phone()):
+            md.cmd_force_stop(phone)
+            self.assertIn(("am", "force-stop", md.MOON_PACKAGE), phone.commands)
 
 
 class TestServe(unittest.TestCase):

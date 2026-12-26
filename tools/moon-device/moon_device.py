@@ -263,6 +263,10 @@ class Phone:
                 return m.group(1) if m else None
         return None
 
+    def open_readers(self) -> set[str]:
+        """The identities (as reader_token) of every reader that is open, also behind other apps."""
+        return set(re.findall(rf"ActivityRecord\{{(\w+) \S+ {re.escape(READER)}\b", self.sh("dumpsys", "activity", "activities")))
+
     def in_reader(self) -> bool:
         return self.foreground() == READER
 
@@ -314,8 +318,9 @@ def require_no_other_reader(p: Phone) -> None:
     """Never leave a reader that someone else opened, be it to open a test book or by stopping Moon+: the book in it is
     the user's, and Moon+ would upload its files, or lose note changes that it hasn't uploaded yet."""
     state = json.loads(STATE_FILE.read_text(encoding="utf-8")) if STATE_FILE.exists() else {}
-    if p.in_reader() and (state.get("token") != p.reader_token() or state.get("book") not in test_books()):
-        raise DriverError("another book is open in Moon+'s reader; close it on the phone first")
+    ours = {state.get("token")} if state.get("book") in test_books() else set()
+    if p.open_readers() - ours:
+        raise DriverError("another book is open in Moon+'s reader, maybe behind another app; close it on the phone first")
 
 
 # --- reader UI helpers ---------------------------------------------------------------------------
@@ -524,8 +529,8 @@ def cmd_open(p: Phone, book: str) -> dict:
     path = f"{PHONE_TEST_DIR}/{book}"
     if p.d.shell(["ls", path]).exit_code != 0:
         raise DriverError(f"not on the phone: {path}")
+    require_no_other_reader(p)
     if p.in_reader():
-        require_no_other_reader(p)  # closing makes Moon+ upload that book's files
         cmd_close(p)
     mime = MIME_TYPES.get(Path(book).suffix.lower(), "*/*")
     # The reader activity isn't exported; Moon+'s exported "open file" entry point is ActivityMain

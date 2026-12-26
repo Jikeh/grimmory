@@ -139,9 +139,9 @@ class MoonPushDatabaseTest extends MoonSyncDatabaseTest {
         assertThat(progress().getPositionData()).isEqualTo(cfi("15@1#0"));
     }
 
-    /** With Moon+ in landscape, a phone was seen to go back 118 characters, to the start of the line. After a place, it never goes on. */
+    /** With Moon+ in landscape, a phone was seen to go back 118 characters, to the start of the line. After the place it can only be the next line. */
     @ParameterizedTest
-    @CsvSource({"-118, true", "80, true", "81, false", "-500, false"})
+    @CsvSource({"-118, true", "-200, true", "-201, false", "80, true", "81, false"})
     void theStartOfALongLineIsWhereItWasSent(int characters, boolean there) {
         synced(PLACE);
         grimmoryIsAt(cfi(LATER), percent(LATER), SOON);
