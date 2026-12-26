@@ -414,6 +414,7 @@ describe('MoonSyncSettingsComponent', () => {
     });
 
     expect(element().querySelector('a[href="/book/3"]')?.textContent).toBe('Dune');
+    expect(element().querySelector('a[href="/book/3/moon-sync"]')?.getAttribute('aria-label')).toBe('Inspect the sync of Dune');
     expect(text()).toContain('Dune_1.epub');
     expect(text()).toContain('Several books have a file with this name.');
     expect(text()).toContain('Not checked. To check it, press Sync all.');

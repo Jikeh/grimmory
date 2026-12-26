@@ -1,6 +1,7 @@
 package org.booklore.service.moonsync;
 
 import org.booklore.model.dto.moonsync.MoonInspection;
+import org.booklore.model.dto.moonsync.MoonInspection.Conversion;
 import org.booklore.model.dto.moonsync.MoonInspection.Position;
 import org.booklore.model.dto.moonsync.MoonInspection.RenderMode;
 import org.booklore.model.entity.BookEntity;
@@ -17,6 +18,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.springframework.security.access.AccessDeniedException;
 
+import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.file.Files;
@@ -24,6 +26,7 @@ import java.time.Instant;
 import java.util.Arrays;
 import java.util.List;
 import java.util.stream.Stream;
+import java.util.zip.DeflaterOutputStream;
 
 import static java.nio.charset.StandardCharsets.UTF_8;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -105,6 +108,17 @@ class MoonInspectDatabaseTest extends MoonSyncDatabaseTest {
         assertThat(inspection.renderMode().calibrated()).isTrue();
     }
 
+    @Test
+    void saysWhetherASyncTakesOverTheExactPlace() {
+        moonIsAt(PLACE, 33.8, NOW);
+        assertThat(inspectNow().exact()).isTrue();
+
+        settings.getProgress().getExactToGrimmory().setEpub(false);
+        saveSettings();
+        assertThat(inspectOne().exact()).isFalse();
+        assertThat(inspectOne().conversion().steps().place()).as("found all the same").isNotNull();
+    }
+
     // ---- What can't be worked out ----
 
     @Test
@@ -154,7 +168,7 @@ class MoonInspectDatabaseTest extends MoonSyncDatabaseTest {
 
         assertThat(inspection.bookError()).isNotBlank();
         assertThat(inspection.position().chapter()).isEqualTo(15);
-        assertThat(inspection.conversion()).isNull();
+        assertThat(inspection.conversion()).as("a sync takes Moon+'s percentage").isEqualTo(new Conversion(null, null, 33.8));
     }
 
     @Test
@@ -194,16 +208,18 @@ class MoonInspectDatabaseTest extends MoonSyncDatabaseTest {
 
     /** Moon+ counts a PDF's pages from 0 (moonsync/device/cs-for-dummies-pdf.json), Grimmory from 1. */
     @Test
-    void givesThePageOfAPdf() {
+    void givesThePageOfAPdf() throws IOException {
         long fileId = addFile("Dummies.pdf", BookFileType.PDF);
         store.write("Dummies.pdf.po", "1738611943423*22:6.8%".getBytes(UTF_8));
-        store.write("Dummies.pdf.an", new byte[0]);
+        store.write("Dummies.pdf.an", packed("4321#A*#22#A1#a highlight"));
         grimmoryIsAt(fileId, "23", 6.8f, NOW);
         link();
 
         MoonInspection inspection = inspectOne();
 
         assertThat(inspection.positionFile().error()).isNull();
+        assertThat(inspection.notesFile().text()).isEqualTo("4321#A*#22#A1#a highlight");
+        assertThat(inspection.notesFile().error()).as("a PDF's highlights have a format of their own").isNull();
         assertThat(inspection.position().page()).isEqualTo(22);
         assertThat(inspection.conversion().page()).isEqualTo(23);
         assertThat(inspection.conversion().steps()).isNull();
@@ -288,6 +304,14 @@ class MoonInspectDatabaseTest extends MoonSyncDatabaseTest {
     private MoonInspection inspectNow() {
         link();
         return inspectOne();
+    }
+
+    private static byte[] packed(String text) throws IOException {
+        ByteArrayOutputStream packed = new ByteArrayOutputStream();
+        try (DeflaterOutputStream out = new DeflaterOutputStream(packed)) {
+            out.write(text.getBytes(UTF_8));
+        }
+        return packed.toByteArray();
     }
 
     private long addFile(String name, BookFileType type) {

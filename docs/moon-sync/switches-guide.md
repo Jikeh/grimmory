@@ -428,7 +428,8 @@ where a place is. Percentages are counted in different ways.
 | The text under *Part … of the chapter* isn't what the phone shows | The file on the phone is another edition, or Moon+ shows it in a way that Grimmory doesn't know. *How Moon+ shows the book* is only assumed until a highlight in Moon+ confirms it: make one in that book, close it, and press **Look again**. |
 | That text is right, but *The same text in Grimmory's file* is another one | A mistake in Grimmory. |
 | A message instead of the next step | Moon+'s position leads to no exact place, for the reason given. A sync takes over the percentage alone. |
-| All steps are right, but *Grimmory now* is somewhere else | The position wasn't taken over, or someone read on here since. The history of the book says which. Under *at the last sync* is what Grimmory remembers to tell what is new on either side. |
+| It says that *Exact position in Grimmory* is off | A sync only takes over the percentage, and the reader can open some pages off. Turn the switch on for the format, see [Progress](#progress). |
+| All steps are right, but *Grimmory now* is somewhere else | The position wasn't taken over, or someone read on here since. The history of the book says which. Under *at the last sync* is what Grimmory remembers to tell what is new on either side. *Last position taken* can be another one than in the file that it looked at last: an old position that Moon+ uploaded again was left alone then. |
 | *Where the reader opens it* | Another EPUB, MOBI or AZW3 file of the book was read last, and the reader opens all of them at that place. |
 
 The highlight file is shown as Moon+ wrote it, with the text of your highlights and notes: mind that when you share a picture of the page.

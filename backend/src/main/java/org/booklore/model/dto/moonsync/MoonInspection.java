@@ -18,7 +18,8 @@ import java.time.Instant;
  * @param position     what the position file says; null when it can't be understood
  * @param renderMode   how Moon+ is taken to show the book, which its positions depend on; null for a PDF, and with {@code bookError}
  * @param bookError    why the book's file can't be read or converted in, or null
- * @param conversion   null without a position in the book's format or without the book
+ * @param conversion   null without a position in the book's format
+ * @param exact        whether exact positions are to be taken over into this format; otherwise a sync only takes the percentage
  * @param state        what both sides were at the last sync; null when there was none
  * @param opened       Grimmory's place when the file was last opened there without anyone reading on; null when it wasn't, or was read since
  */
@@ -34,6 +35,7 @@ public record MoonInspection(
         RenderMode renderMode,
         String bookError,
         Conversion conversion,
+        boolean exact,
         SyncState state,
         OpenedPlace opened,
         GrimmoryProgress grimmory
@@ -60,7 +62,7 @@ public record MoonInspection(
     }
 
     /**
-     * @param steps   null for a PDF
+     * @param steps   null for a PDF, and without the book
      * @param page    of a PDF, counted from 1; null for others
      * @param percent what a sync takes for the place: Grimmory's own percentage, or else Moon+'s
      */
@@ -68,7 +70,9 @@ public record MoonInspection(
     }
 
     /**
-     * @param moonPosition         the last one that was taken for Moon+'s position, as in its file
+     * @param moonModifiedAt       of the file that was looked at last, as {@code moonMd5}
+     * @param moonPosition         the last one that was taken for Moon+'s position, as in its file. Not always what that file had: an old
+     *                             one that was uploaded again isn't taken for it
      * @param positionUnresolvable whether that leads to no exact place
      * @param inStep               whether Grimmory was there then, or was brought there
      * @param overwriteMoon        whether Grimmory's position is still to be sent, also without anyone reading on

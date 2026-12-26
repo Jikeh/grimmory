@@ -1,5 +1,6 @@
 package org.booklore.service.moonsync.position.epub;
 
+import org.booklore.service.moonsync.position.epub.MoonPlaceTrace.Failure;
 import org.jspecify.annotations.Nullable;
 
 import java.util.ArrayList;
@@ -121,6 +122,8 @@ public final class MoonChapterAssembly {
     private final List<Chapter> chapters;
     private final @Nullable String unsupported;
     private final Map<Integer, Optional<ChapterHtml>> built = new HashMap<>();
+    /** Why a chapter that Moon+ has couldn't be built. */
+    private final Map<Integer, String> unreadable = new HashMap<>();
 
     private MoonChapterAssembly(EpubPackage epub, IntFunction<List<SyncedBook.Part>> partsOfFile) {
         this.epub = epub;
@@ -154,6 +157,21 @@ public final class MoonChapterAssembly {
             return Optional.empty();
         }
         return built.computeIfAbsent(number, this::build);
+    }
+
+    /** Why {@link #chapter} is empty. */
+    MoonPlaceTrace whyMissing(int number) {
+        if (unsupported != null) {
+            return MoonPlaceTrace.failed(Failure.BOOK_UNSUPPORTED, unsupported);
+        }
+        if (number < 0 || number >= chapters.size()) {
+            return MoonPlaceTrace.failed(Failure.NO_CHAPTER, null);
+        }
+        if (!isMoonsNumber(number)) {
+            return MoonPlaceTrace.failed(Failure.NUMBER_UNCERTAIN, null);
+        }
+        return chapters.get(number).spineIndex == OUTSIDE_SPINE ? MoonPlaceTrace.failed(Failure.OUTSIDE_BOOK, null)
+                : MoonPlaceTrace.failed(Failure.CHAPTER_UNREADABLE, unreadable.get(number));
     }
 
     /** What the table of contents calls chapter {@code number}. Empty where {@link #chapter} is, and for one without a name there. */
@@ -192,6 +210,7 @@ public final class MoonChapterAssembly {
             List<Integer> used = chapter.usedFiles.stream().filter(this::isReadable).toList();
             return Optional.of(new ChapterHtml(number, text.inSections(partsOfFile), used));
         } catch (MissingFileException e) {
+            unreadable.put(number, e.getMessage());
             return Optional.empty();
         }
     }

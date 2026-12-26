@@ -521,6 +521,30 @@ class MoonCfiConverterTest {
         assertThat(trace.detail()).contains("empty '#'");
     }
 
+    /** Moon+ leaves out an entry whose file is missing, and so has other numbers from there on. */
+    @Test
+    void aChapterWhoseNumberIsNotCertainIsNotCalledMissing() {
+        Map<String, String> files = new LinkedHashMap<>();
+        files.put("one.xhtml", page("<p>One.</p>"));
+        files.put("two.xhtml", page("<p>Two.</p>"));
+        MoonCfiConverter converter = book(files, TestEpubs.navPoint("1", "First", "one.xhtml") + TestEpubs.navPoint("2", "Gone", "gone.xhtml")
+                + TestEpubs.navPoint("3", "Second", "two.xhtml"));
+
+        assertThat(converter.trace(1, 0, 0).failure()).isEqualTo(Failure.NUMBER_UNCERTAIN);
+        assertThat(converter.trace(2, 0, 0).failure()).as("Moon+ only has two").isEqualTo(Failure.NO_CHAPTER);
+    }
+
+    @Test
+    void aChapterInAFileThatTheReaderNeverShowsSaysSo() {
+        Map<String, String> files = Map.of("one.xhtml", page("<p>One.</p>"), "two.xhtml", page("<p>Two.</p>"), "extra.xhtml", page("<p>Extra.</p>"));
+        MoonCfiConverter converter = new MoonCfiConverter(EpubPackage.read(TestEpubs.epub(dir, TestEpubs.opf(true, "one.xhtml", "two.xhtml"),
+                TestEpubs.ncx(TestEpubs.navPoint("1", "First", "one.xhtml") + TestEpubs.navPoint("2", "Extra", "extra.xhtml")
+                        + TestEpubs.navPoint("3", "Second", "two.xhtml")), files)), MoonRenderMode.DEFAULT);
+
+        assertThat(converter.trace(1, 0, 0).failure()).isEqualTo(Failure.OUTSIDE_BOOK);
+        assertThat(converter.trace(2, 0, 0).failure()).isNull();
+    }
+
     /** Moon+ shows the title of a chapter that is empty. */
     @Test
     void textThatMoonAddedItselfIsInNoFile() {

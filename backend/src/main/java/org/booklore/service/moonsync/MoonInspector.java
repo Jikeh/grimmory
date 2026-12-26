@@ -87,7 +87,17 @@ class MoonInspector {
             Conversion conversion = convert();
             GrimmoryProgress grimmory = grimmory(state);
             return new MoonInspection(link.bookFileId(), link.path().getFileName().toString(), link.type(), link.moonFileName(), problem,
-                    positionFile, notesFile, toDto(position), renderMode(), bookError, conversion, mapper.toDto(state), opened(), grimmory);
+                    positionFile, notesFile, toDto(position), renderMode(), bookError, conversion,
+                    isTakenOverExactly(settings.getProgress().getExactToGrimmory()), mapper.toDto(state), opened(), grimmory);
+        }
+
+        private boolean isTakenOverExactly(MoonSyncSettings.Formats exact) {
+            return switch (link.type()) {
+                case EPUB -> exact.isEpub();
+                case MOBI, AZW3 -> exact.isMobi();
+                case PDF -> exact.isPdf();
+                default -> false;
+            };
         }
 
         private void readMoon(MoonSyncSettings settings) {
@@ -160,10 +170,16 @@ class MoonInspector {
             if (isPdf) {
                 return position instanceof MoonPosition.Pdf pdf ? new Conversion(null, pdf.page() + 1, pdf.percent()) : null;
             }
-            return position instanceof MoonPosition.Epub epub ? inBook(book -> {
+            return position instanceof MoonPosition.Epub epub ? convert(epub) : null;
+        }
+
+        /** Without the book, a sync goes by Moon+'s own percentage. */
+        private Conversion convert(MoonPosition.Epub epub) {
+            Conversion inBook = inBook(book -> {
                 MoonPlaceTrace steps = book.trace(epub.chapter(), epub.split(), Math.toIntExact(epub.offset()));
                 return new Conversion(steps, null, MoonPlace.of(epub, steps.place(), book).percent());
-            }) : null;
+            });
+            return inBook != null ? inBook : new Conversion(null, null, MoonPlace.of(epub, null, null).percent());
         }
 
         private static @Nullable Position toDto(@Nullable MoonPosition position) {

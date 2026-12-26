@@ -103,9 +103,8 @@ import {MoonPlaceStepsComponent} from './moon-place-steps.component';
           <h3 [class]="cardTitle">{{ t('inspect.moonThen') }}</h3>
           @if (it.state; as state) {
             <dl class="m-0">
-              <div appMoonFact [label]="t('inspect.content')"><code class="break-all">{{ state.moonPosition }}</code></div>
-              <div appMoonFact [label]="t('inspect.modifiedAt')">{{ state.moonModifiedAt | date: 'medium' }}</div>
-              <div appMoonFact label="MD5"><code class="break-all">{{ state.moonMd5 }}</code></div>
+              <div appMoonFact [label]="t('inspect.lastPosition')"><code class="break-all">{{ state.moonPosition }}</code></div>
+              <div appMoonFact [label]="t('inspect.lastFile')">{{ state.moonModifiedAt | date: 'medium' }}, MD5 <code class="break-all">{{ state.moonMd5 }}</code></div>
               <div appMoonFact [label]="t('inspect.unresolvable')">{{ yesOrNo(state.positionUnresolvable) | transloco }}</div>
               <div appMoonFact [label]="t('inspect.skippedPlace')">{{ state.skippedPlace ?? t('inspect.none') }}</div>
             </dl>
@@ -168,7 +167,9 @@ export class MoonInspectionComponent {
   /** Where the reader opens the file, when that isn't where the file was read: another one of the book was read last. */
   protected readonly sharedElsewhere = computed(() => {
     const {file, book} = this.inspection().grimmory;
-    return book && (book.position !== file?.position || book.percent !== file.percent) ? book : null;
+    // Reading a PDF of the book changes the percentage here, too, but not where the reader goes.
+    const same = book?.position === file?.position && (book?.position != null || book?.percent === file?.percent);
+    return same ? null : book;
   });
 
   protected key({chapter, split, offset}: MoonPoint): string {

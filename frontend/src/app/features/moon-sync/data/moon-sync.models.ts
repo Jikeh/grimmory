@@ -274,7 +274,7 @@ export interface MoonExcerpt {
 }
 
 /** Why there is no place in Grimmory for one of Moon+'s. */
-export type MoonPlaceFailure = 'BOOK_UNSUPPORTED' | 'NO_CHAPTER' | 'CHAPTER_UNREADABLE' | 'NO_CHUNK' | 'NOT_IN_BOOK' | 'NO_CFI';
+export type MoonPlaceFailure = 'BOOK_UNSUPPORTED' | 'NO_CHAPTER' | 'NUMBER_UNCERTAIN' | 'OUTSIDE_BOOK' | 'CHAPTER_UNREADABLE' | 'NO_CHUNK' | 'NOT_IN_BOOK' | 'NO_CFI';
 
 /** What each step from Moon+'s position to a place in Grimmory comes to. Those after one that leads nowhere are null. */
 export interface MoonPlaceTrace {
@@ -370,17 +370,21 @@ export interface MoonInspection {
   /** Why the book can't be read, only in English. */
   readonly bookError: string | null;
   readonly conversion: {
-    /** Null for a PDF. */
+    /** Null for a PDF, and without the book. */
     readonly steps: MoonPlaceTrace | null;
     /** Of a PDF, counted from 1. */
     readonly page: number | null;
     /** What a sync takes for the place. */
     readonly percent: number;
   } | null;
+  /** Whether a sync takes over exact places in this format, or only the percentage. */
+  readonly exact: boolean;
   /** Both sides at the last sync; null when there was none. */
   readonly state: {
+    /** Of the file that was looked at last. */
     readonly moonModifiedAt: string;
     readonly moonMd5: string;
+    /** The last one taken for Moon+'s, which that file needn't have: an old one uploaded again isn't. */
     readonly moonPosition: string;
     /** Whether that leads to no exact place. */
     readonly positionUnresolvable: boolean;

@@ -86,6 +86,8 @@ public final class MoonCfiConverter {
     private final SyncedBook book;
     private final MoonRenderMode mode;
     private final Map<Integer, Optional<MoonChapterText>> chapters = new HashMap<>();
+    /** Why a chapter isn't in {@link #chapters}. */
+    private final Map<Integer, String> unreadable = new HashMap<>();
     /** Whether a highlight confirmed {@link #mode}. */
     private boolean calibrated;
 
@@ -135,38 +137,39 @@ public final class MoonCfiConverter {
      * else the end of the file's text. An offset past the chunk's text is the text's end, not exact.
      */
     public Optional<ReaderPosition> toCfi(int chapter, int split, int offset) {
-        return ifReadable(() -> chapter(chapter).flatMap(text -> text.toSpine(split, offset)).flatMap(this::readerPosition));
+        return Optional.ofNullable(trace(chapter, split, offset).place());
     }
 
     /** {@link #toCfi} with what each of its steps comes to. */
     public MoonPlaceTrace trace(int chapter, int split, int offset) {
         MoonChapterAssembly.ChapterHtml html = content.assembly().chapter(chapter).orElse(null);
         if (html == null) {
-            return content.assembly().unsupportedReason().map(reason -> MoonPlaceTrace.failed(Failure.BOOK_UNSUPPORTED, reason))
-                    .orElseGet(() -> MoonPlaceTrace.failed(Failure.NO_CHAPTER, null));
+            return content.assembly().whyMissing(chapter);
         }
         MoonChapterText text = chapter(chapter).orElse(null);
         MoonPlaceTrace.Chapter found = new MoonPlaceTrace.Chapter(chapterTitle(chapter).orElse(null), filesOf(html), text == null ? 0 : text.chunkCount());
         if (text == null) {
-            return new MoonPlaceTrace(found, null, null, null, Failure.CHAPTER_UNREADABLE, null);
+            return new MoonPlaceTrace(found, null, null, null, Failure.CHAPTER_UNREADABLE, unreadable.get(chapter));
         }
-        if (split < 0 || split >= text.chunkCount()) {
+        if (split < 0 || split >= text.chunkCount() || offset < 0) {
             return new MoonPlaceTrace(found, null, null, null, Failure.NO_CHUNK, null);
         }
         MoonPlaceTrace.Chunk chunk = text.trace(split, offset);
-        SpinePosition inFile;
         try {
-            inFile = text.toSpine(split, offset).orElse(null);
+            return trace(found, chunk, text.toSpine(split, offset).orElse(null));
         } catch (EpubContentException e) {
             return new MoonPlaceTrace(found, chunk, null, null, Failure.CHAPTER_UNREADABLE, e.getMessage());
         }
+    }
+
+    private MoonPlaceTrace trace(MoonPlaceTrace.Chapter chapter, MoonPlaceTrace.Chunk chunk, @Nullable SpinePosition inFile) {
         if (inFile == null) {
-            return new MoonPlaceTrace(found, chunk, null, null, Failure.NOT_IN_BOOK, null);
+            return new MoonPlaceTrace(chapter, chunk, null, null, Failure.NOT_IN_BOOK, null);
         }
         MoonPlaceTrace.Section section = new MoonPlaceTrace.Section(inFile.spineIndex(), book.href(inFile.spineIndex()), inFile.offset(), inFile.exact(),
                 excerpt(inFile));
         ReaderPosition place = readerPosition(inFile).orElse(null);
-        return new MoonPlaceTrace(found, chunk, section, place, place == null ? Failure.NO_CFI : null, null);
+        return new MoonPlaceTrace(chapter, chunk, section, place, place == null ? Failure.NO_CFI : null, null);
     }
 
     /** Where each section first comes in the chapter: Moon+ takes comments out, which leaves several pieces of one. */
@@ -403,6 +406,7 @@ public final class MoonCfiConverter {
                 return Optional.of(MoonChapterText.of(chapter, book.moonFiles(), mode, i -> content.section(i)
                         .orElseThrow(() -> new EpubContentException("can't read section " + i)).written()));
             } catch (IllegalArgumentException | EpubContentException e) {
+                unreadable.put(n, e.getMessage());
                 return Optional.empty(); // Moon+ would fail to split it
             }
         }));

@@ -71,8 +71,11 @@ public record MoonPlaceTrace(@Nullable Chapter chapter, @Nullable Chunk chunk, @
     public enum Failure {
         /** Moon+ would number this book's chapters in a way that isn't known. */
         BOOK_UNSUPPORTED,
-        /** There is no such chapter, or no file of the book has it. */
         NO_CHAPTER,
+        /** Moon+ has such a chapter, but the book's table of contents doesn't say for certain which one that is. */
+        NUMBER_UNCERTAIN,
+        /** The chapter is in a file that isn't one of those the book is read in, so the reader never shows it. */
+        OUTSIDE_BOOK,
         /** Moon+ would fail to split the chapter, or one of its files can't be read. */
         CHAPTER_UNREADABLE,
         NO_CHUNK,

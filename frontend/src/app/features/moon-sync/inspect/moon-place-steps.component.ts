@@ -101,6 +101,9 @@ import {MoonFactComponent} from './moon-fact.component';
               }
               <div appMoonFact [label]="t('percent')">{{ conversion.percent | moonPercent }}</div>
             </dl>
+            @if (!inspection().exact) {
+              <app-message class="mt-2" color="amber">{{ t('exactIsOff') }}</app-message>
+            }
           </li>
         </ol>
       } @else if (!inspection().bookError) {

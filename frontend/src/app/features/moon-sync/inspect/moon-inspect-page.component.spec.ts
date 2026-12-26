@@ -2,6 +2,7 @@ import {HttpTestingController} from '@angular/common/http/testing';
 import {TestBed} from '@angular/core/testing';
 import {provideRouter} from '@angular/router';
 import {RouterTestingHarness} from '@angular/router/testing';
+import {QueryClient} from '@tanstack/angular-query';
 import {afterEach, beforeEach, describe, expect, it} from 'vitest';
 
 import {API_CONFIG} from '../../../core/config/api-config';
@@ -10,6 +11,7 @@ import {getTranslocoModule} from '../../../core/testing/transloco-testing';
 import {AuthService} from '../../../shared/service/auth.service';
 import {BookService} from '../../book/service/book.service';
 import {UserService} from '../../settings/user-management/user.service';
+import {moonSyncQueryKeys} from '../data/moon-sync-query-keys';
 import type {MoonInspection, MoonPlaceTrace} from '../data/moon-sync.models';
 import {MoonInspectPageComponent} from './moon-inspect-page.component';
 
@@ -32,6 +34,7 @@ const INSPECTION: MoonInspection = {
   renderMode: {trimBlankSpace: true, indentParagraph: false, calibrated: true},
   bookError: null,
   conversion: {steps: STEPS, page: null, percent: 34.1},
+  exact: true,
   state: {
     moonModifiedAt: '2026-12-24T10:00:00Z', moonMd5: 'old789', moonPosition: '17386*15@0#0:32.6%', positionUnresolvable: false,
     grimmoryPosition: 'epubcfi(/6/30!/4/2/1:0)', grimmoryPercent: 32.6, inStep: true, overwriteMoon: false, skippedPlace: null,
@@ -126,6 +129,26 @@ describe('MoonInspectPageComponent', () => {
     ]);
   });
 
+  it('says when a sync wouldn\'t use the exact place', async () => {
+    await show(INSPECTION);
+    expect(steps().at(-1)).not.toContain('is off');
+    TestBed.inject(QueryClient).setQueryData(moonSyncQueryKeys.inspection(3), [{...INSPECTION, exact: false}]);
+    await flushQueryAsync(2);
+
+    expect(steps().at(-1)).toContain('Exact position in Grimmory is off for this format');
+  });
+
+  it('shows another place that the reader opens only when it goes there', async () => {
+    const shared = INSPECTION.grimmory.book!;
+    const withShared = (book: typeof shared) => ({...INSPECTION, grimmory: {...INSPECTION.grimmory, book}});
+    await show(withShared({...shared, percent: 80}));
+    expect(card('Grimmory now')).not.toContain('another file');
+    TestBed.inject(QueryClient).setQueryData(moonSyncQueryKeys.inspection(3), [withShared({...shared, position: 'epubcfi(/6/2!/4/2/1:0)'})]);
+    await flushQueryAsync(2);
+
+    expect(card('Grimmory now')).toMatch(/another file of the book was read last.*epubcfi\(\/6\/2!\/4\/2\/1:0\)/);
+  });
+
   it('gives the page of a PDF', async () => {
     await show({
       ...INSPECTION, type: 'PDF', renderMode: null,
@@ -137,17 +160,24 @@ describe('MoonInspectPageComponent', () => {
     expect(steps()).toEqual([expect.stringMatching(/Page ?23.*6\.8%/)]);
   });
 
-  it('shows what there is when Moon+\'s folder and the book can\'t be read', async () => {
+  it('shows Grimmory\'s side when Moon+\'s folder can\'t be read', async () => {
     await show({
-      ...INSPECTION, problem: 'UNREACHABLE', positionFile: null, notesFile: null, position: null, renderMode: null, bookError: 'zip END header not found',
+      ...INSPECTION, problem: 'UNREACHABLE', positionFile: null, notesFile: null, position: null,
       conversion: null, state: null, grimmory: {file: null, book: INSPECTION.grimmory.book, text: null, inMoon: null},
     });
 
     expect(textOf(element())).toContain('The server can\'t reach Google Drive.');
     expect(card('Moon+ now')).toContain('It couldn\'t be read.');
-    expect(textOf(element().querySelector('app-moon-place-steps'))).toContain('zip END header not found');
+    expect(textOf(element().querySelector('app-moon-place-steps'))).toBe('There is no position of Moon+\'s to follow.');
     expect(card('Grimmory now')).toMatch(/This file wasn't read in Grimmory\. ?Where the reader opens it: another file/);
     expect(card('Moon+ at the last sync')).toContain('This file was never synced.');
+  });
+
+  it('gives Moon+\'s percentage when the book can\'t be read', async () => {
+    await show({...INSPECTION, renderMode: null, bookError: 'zip END header not found', conversion: {steps: null, page: null, percent: 33.8}});
+
+    expect(textOf(element().querySelector('app-moon-place-steps'))).toContain('zip END header not found');
+    expect(steps()).toEqual([expect.stringContaining('33.8%')]);
   });
 
   it('says that there is nothing to show', async () => {
