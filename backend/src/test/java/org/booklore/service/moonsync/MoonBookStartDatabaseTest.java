@@ -142,11 +142,24 @@ class MoonBookStartDatabaseTest extends MoonSyncDatabaseTest {
         stopReading();
         assertThat(entries()).containsExactly(tuple(MoonSyncDirection.TO_MOON, MoonSyncResult.FAILED, Problem.NO_SPARE_FILES));
         assertThat(store.list()).isEmpty();
+        assertThat(controller.getBookLinks(bookId)).extracting(MoonBookLink::state).containsExactly(MoonLinkState.MOON_FILE_MISSING);
 
         store.spareFiles = 1;
+        assertThat(sync()).extracting(MoonSyncHistoryEntry::result).containsExactly(MoonSyncResult.APPLIED);
+        assertThat(placeInMoon()).isEqualTo(LATER);
+        assertThat(controller.getBookLinks(bookId)).extracting(MoonBookLink::state).containsExactly(MoonLinkState.LINKED);
+    }
+
+    @Test
+    void aFileThatWasDeletedIsNotMadeAgain() {
+        read(PLACE);
+        read(LATER);
+        stopReading();
+        store.remove(POSITION);
         read(EVEN_LATER);
         stopReading();
-        assertThat(placeInMoon()).isEqualTo(EVEN_LATER);
+
+        assertThat(store.list()).isEmpty();
     }
 
     @Test

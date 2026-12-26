@@ -254,18 +254,21 @@ here, or a few seconds after you close the reader. From then on it is linked and
 - **Only books you read.** Opening one isn't reading. A book you read here before the switch was on gets its file once you read
   on in it, never the whole library at once.
 - **The phone's file must have exactly the same name** as Grimmory's, extension included. Grimmory can't see the phone. If the
-  name is another, Moon+ never reads the position, and both the link and the spare file are wasted.
+  name is another, Moon+ never reads the position, and both the link and the spare file are wasted. That goes for a number at the
+  end, too: when the phone's is `Dune_230.epub`, Grimmory takes that for another volume from then on, as Moon+'s folder now has a
+  `Dune.epub`. To link the phone's after all, delete `Dune.epub.po` in Google Drive and turn sync off and on.
 - **Nothing is made when the name isn't clear,** because several books here have a file of that name.
 - If you opened the book on the phone in the meantime, Grimmory finds Moon+'s own file and links that; the newer place wins.
 - If something goes wrong after it was linked, such as no spare file being left, the history says so, the page says
   *Moon+ file missing*, and it is tried again when you read on or press **Sync now**.
-- **To undo it**, delete the book's `.po` in Google Drive. Grimmory doesn't make it again.
+- **To undo it**, delete the book's `.po` in Google Drive. Grimmory doesn't make it again, unless the book has highlights in
+  Moon+.
 
 ## Spare files
 
 Moon+ only sees files in Google Drive that it made itself. One that Grimmory adds stays invisible to it, whoever's login makes
 it: Moon+ then doesn't ask, and makes a second file of the same name (tried on 2026-12-26). But a file that Moon+ made stays
-visible to it when Grimmory renames and moves it. So Moon+ uploads a stock of files with nothing in them, and Grimmory turns
+visible to it when Grimmory renames and moves it. So Moon+ uploads a stock of files that mean nothing yet, and Grimmory turns
 one into the position file of each book you start here.
 
 **How many are left** is said under **Linked books** in the settings, while *Start books in Moon+* is on. The history of a book
@@ -336,7 +339,8 @@ Google Drive.
   Grimmory writes into the file doesn't count. A file that is overwritten in place is noticed at the next scan of the library, and only if its size changed by a kilobyte or more, or when Grimmory
   writes into it. A book whose file is missing keeps its link, unseen, until books are linked the next time: if the file
   is back before that, it is linked as it was. Deleting a book in Grimmory removes its link at once.
-- A link rests, and nothing is synced, while Moon+'s file is missing or the linked user can't open the book.
+- A link rests, and nothing is synced, while Moon+'s file is missing or the linked user can't open the book. Only when the file
+  was never there, or the book has highlights in Moon+, does Grimmory make it, see [Books you start here](#books-you-start-here).
 
 Books are linked when sync is turned on and when the connection changes, and with *Start books in Moon+* on also when you read on
 here in a book that isn't linked. The book's page shows its link and the name of
@@ -414,7 +418,6 @@ All **[test]**, on 2026-12-26, with positions that another device wrote.
 | 2e | `…*0@0#0:0.0%` while the phone is further on. | doesn't ask and stays where it is | same | same |
 | 2f | EPUB: while it asks, force-stop Moon+ and open the book again. | opens at the cloud's position without asking | same | `Sync.notifyNewCloudPosition` saves it first |
 | 2g | PDF: the same. | opens at the phone's own page and asks again | same | `ActivityTxt.pdfLoadLastPositionHandler` |
-
 | 2h | Make the `.po` of a book that the phone never opened from a [spare file](#spare-files). Open. | asks; OK goes there | same, 2026-12-26 by hand | `ActivityTxt.showHintForCloudPositionSync` |
 | 2i | The same with a file that another app added to the folder, also when it signed in as the owner. | not modelled | **doesn't ask**, and makes a second `.po` on closing | `Gdrive.getGoogleDriveService` asks for `drive.file` only |
 

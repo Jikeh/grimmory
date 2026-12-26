@@ -164,12 +164,23 @@ class GoogleDriveMoonStoreTest extends MoonStoreContract {
     /** Google's lists can lag behind: a file is still in the one of its old folder, under its old name. */
     @Test
     void leavesASpareFileAloneThatOnlyTheListStillHas() {
+        onlyTheListStillHasIt(() -> {
+            spare.name = "Other.epub.po";
+            spare.parent = FakeDrive.FOLDER;
+        });
+    }
+
+    @Test
+    void leavesASpareFileAloneThatWasJustPutInTheTrash() {
+        onlyTheListStillHasIt(() -> spare.trashed = true);
+    }
+
+    private void onlyTheListStillHasIt(Runnable change) {
         FakeDrive.File second = drive.addSpare(spares, "grimmory-spare-0002.po");
         // The folders, those in it, the spare files; and then one of them is gone from there.
         drive.failures.addAll(List.of(FakeDrive.none(), FakeDrive.none(), (next, request) -> {
             FakeDrive.Answer list = next.apply(request);
-            spare.name = "Other.epub.po";
-            spare.parent = FakeDrive.FOLDER;
+            change.run();
             return list;
         }));
 
@@ -192,6 +203,7 @@ class GoogleDriveMoonStoreTest extends MoonStoreContract {
     @Test
     void saysWhenThereIsNoSpareFileLeft() {
         spare.name = "My notes.txt";
+        drive.addFolder(spares, "grimmory-spare-files");
         drive.addSpare(FakeDrive.FOLDER, "grimmory-spare-0002.po");
         drive.addSpare(drive.addFolder(FakeDrive.FOLDER, "Something else"), "grimmory-spare-0003.po");
 

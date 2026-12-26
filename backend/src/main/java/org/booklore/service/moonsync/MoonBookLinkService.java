@@ -167,33 +167,27 @@ public class MoonBookLinkService {
      * will have, for whoever makes it. By the rules of any link, so not when files of several books have that name.
      *
      * @param file one of {@link #filesToStart}
-     * @return whether it is linked
      * @throws MoonStoreException when Moon+'s folder can't be read
      */
-    boolean link(MoonLinkedFile file, MoonSyncSettings settings) {
+    void link(MoonLinkedFile file, MoonSyncSettings settings) {
         linking.lock();
         try {
             linkNewBooks(settings);
             if (matchRepository.findByUserIdAndBookFileId(file.userId(), file.bookFileId()).isPresent()) {
-                return true;
+                return;
             }
             String name = file.moonFileName();
             List<MoonBookFile> moonBooks = MoonBookFile.of(folderListing.recent(connection(settings.getConnection())));
             if (name.length() > LONGEST_NAME || moonBooks.stream().anyMatch(book -> book.name().equals(name))) {
-                return false;
+                return;
             }
             List<MoonBookFile> withThisOne = Stream.concat(moonBooks.stream(), Stream.of(new MoonBookFile(name, null, null))).toList();
-            return transactionTemplate.execute(_ -> match(file.userId(), withThisOne)).found().stream()
-                    .filter(found -> found.bookFileId() == file.bookFileId() && found.moonFileName().equals(name)).findFirst()
-                    .filter(found -> store(file.userId(), found).isEmpty()).isPresent();
+            transactionTemplate.execute(_ -> match(file.userId(), withThisOne)).found().stream()
+                    .filter(found -> found.bookFileId() == file.bookFileId() && found.moonFileName().equals(name))
+                    .forEach(found -> store(file.userId(), found));
         } finally {
             linking.unlock();
         }
-    }
-
-    /** Moon+'s folder has a file that it didn't have when it was last read. */
-    void fileAdded() {
-        folderListing.forget();
     }
 
     /**
@@ -407,7 +401,7 @@ public class MoonBookLinkService {
                     Set<Long> linked = matchRepository.findByUserIdAndBookFileBookId(userId, bookId).stream()
                             .map(match -> match.getBookFile().getId()).collect(Collectors.toSet());
                     return syncableFiles(book).stream().filter(file -> !linked.contains(file.getId()))
-                            .map(file -> MoonLinkedFile.notYet(userId, file)).toList();
+                            .map(file -> MoonLinkedFile.notLinkedYet(userId, file)).toList();
                 })
                 .orElse(List.of()));
     }

@@ -128,6 +128,7 @@ describe('MoonSkippedNoticeComponent', () => {
 
     expect(text()).toMatch(/^You kept Grimmory's position, 70%, instead of Moon\+'s, 0\.4%\. ?Sent Grimmory's position to Moon\+, 70%\.$/);
     expect(bookIsStale()).toBe(false);
+    http.expectOne(`${URL}/links`).flush([LINKED]);
   });
 
   it('takes back what it said once something else was done', async () => {

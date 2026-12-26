@@ -215,23 +215,23 @@ public class MoonSyncService {
         if (!Objects.equals(settings.getConnection().getLinkedUserId(), userId)) {
             return;
         }
-        List<MoonLinkedFile> started = !settings.getProgress().isStartInMoon() ? List.of() : linkService.filesToStart(bookId, settings).stream()
-                .filter(file -> firstRead.containsKey(file.bookFileId()) && start(file, settings, firstRead.get(file.bookFileId()))).toList();
+        if (settings.getProgress().isStartInMoon()) {
+            linkService.filesToStart(bookId, settings).stream().filter(file -> firstRead.containsKey(file.bookFileId()))
+                    .forEach(file -> linkToStart(file, settings, firstRead.get(file.bookFileId())));
+        }
         linkService.filesToSync(bookId, settings).stream()
                 .filter(link -> firstRead.containsKey(link.bookFileId()) && MoonProgressService.isSent(link.type(), settings))
                 .forEach(link -> progressService.syncAfterReading(link, settings, firstRead.get(link.bookFileId())));
-        if (!started.isEmpty()) {
-            linkService.fileAdded();
-        }
     }
 
-    /** @return whether the file is linked now, so that syncing it makes Moon+'s file */
-    private boolean start(MoonLinkedFile file, MoonSyncSettings settings, BookReadEvent firstRead) {
+    /** Once it is linked, syncing it makes Moon+'s file. */
+    private void linkToStart(MoonLinkedFile file, MoonSyncSettings settings, BookReadEvent firstRead) {
         try {
-            return progressService.isToBeStarted(file, settings, firstRead) && linkService.link(file, settings);
+            if (progressService.isToBeStarted(file, settings, firstRead)) {
+                linkService.link(file, settings);
+            }
         } catch (MoonStoreException e) {
             log.warn("Moon+ sync: can't start '{}' in Moon+ ({}): {}", file.moonFileName(), e.getProblem(), e.getMessage());
-            return false;
         }
     }
 

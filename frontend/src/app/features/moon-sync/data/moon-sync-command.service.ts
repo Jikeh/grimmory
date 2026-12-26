@@ -139,6 +139,10 @@ export class MoonSyncCommandService {
   private async refresh(client: QueryClient, bookId: number, entries: readonly MoonSyncHistoryEntry[]): Promise<void> {
     // A sync can settle a choice without having anything to say.
     await client.invalidateQueries({queryKey: entries.length ? moonSyncQueryKeys.histories() : moonSyncQueryKeys.choices(bookId)});
+    if (entries.some(entry => entry.direction === 'TO_MOON' && entry.result === 'APPLIED' && !entry.dryRun)) {
+      // Moon+ can have had no file of the book until now.
+      void client.invalidateQueries({queryKey: moonSyncQueryKeys.bookLinks(bookId)});
+    }
     if (entries.some(entry => entry.direction === 'TO_GRIMMORY' && (entry.result === 'APPLIED' || entry.result === 'UNDONE') && !entry.dryRun)) {
       await this.refetchBook(client, bookId);
     }

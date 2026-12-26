@@ -125,7 +125,7 @@ public final class GoogleDriveMoonStore implements MoonStore {
         // Whatever is there may go, so a request can always be sent again.
         return current.map(file -> replaceContent(file, content, () -> true))
                 .orElseGet(() -> create(name, content))
-                .orElseThrow();
+                .orElseThrow(() -> new MoonStoreException(Problem.UNEXPECTED, "'" + name + "' was changed while it was written"));
     }
 
     /**
@@ -154,7 +154,7 @@ public final class GoogleDriveMoonStore implements MoonStore {
 
     /** Without a content type, as readsync does, so the file keeps the one Moon+ gave it. */
     private Optional<MoonFile> replaceContent(DriveFile current, byte[] content, BooleanSupplier sendAgain) {
-        return drive.sendJson("PATCH", UPLOAD_URL + "/" + current.id(),
+        return drive.patch(UPLOAD_URL + "/" + current.id(),
                         Map.of("uploadType", "media", "fields", FILE_FIELDS), null, content, sendAgain)
                 .map(json -> parse(json).orElseThrow().file());
     }
@@ -179,7 +179,7 @@ public final class GoogleDriveMoonStore implements MoonStore {
             Map<String, String> parameters = Map.of("uploadType", "multipart", "fields", FILE_FIELDS,
                     "addParents", folderId, "removeParents", taken.folderId());
             // It is there by now, but maybe by this write, whose answer got lost.
-            return drive.sendJson("PATCH", UPLOAD_URL + "/" + taken.id(), parameters, "multipart/related; boundary=" + boundary,
+            return drive.patch(UPLOAD_URL + "/" + taken.id(), parameters, "multipart/related; boundary=" + boundary,
                             multipart(boundary, name, content), missing)
                     .map(json -> parse(json).orElseThrow().file())
                     .or(() -> lookUp(name).filter(found -> found.id().equals(taken.id())).map(DriveFile::file));
@@ -204,15 +204,16 @@ public final class GoogleDriveMoonStore implements MoonStore {
             return List.of();
         }
         List<String> within = children(folders, FOLDERS_ONLY, "id").stream().map(folder -> folder.path("id").asString()).toList();
-        return children(Stream.concat(folders.stream(), within.stream()).toList(), "", "id,name,parents").stream()
-                .filter(GoogleDriveMoonStore::hasSpareName)
+        return children(Stream.concat(folders.stream(), within.stream()).toList(), "", "id,name,mimeType,parents").stream()
+                .filter(file -> !FOLDER_TYPE.equals(file.path("mimeType").asString("")) && hasSpareName(file))
                 .map(file -> new SpareFile(file.path("id").asString(), file.path("parents").path(0).asString())).toList();
     }
 
-    /** Google's lists can lag behind, so one that was just used may still be in them. */
+    /** Google's lists can lag behind, so one that was just used or deleted may still be in them. */
     private boolean isStillSpare(SpareFile spare) {
         try {
-            return hasSpareName(drive.getJson(FILES_URL + "/" + spare.id(), Map.of("fields", "name")));
+            JsonNode file = drive.getJson(FILES_URL + "/" + spare.id(), Map.of("fields", "name,trashed"));
+            return hasSpareName(file) && !file.path("trashed").asBoolean(false);
         } catch (DriveNotFoundException _) {
             return false;
         }

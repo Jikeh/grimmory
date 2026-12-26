@@ -146,6 +146,19 @@ describe('MoonBookLinksComponent', () => {
 
     expect(outcome()).toBe('Sent Grimmory\'s position to Moon+, 41.2%.');
     expect(booksAreStale()).toEqual([false, false, false]);
+    http.expectOne(`${URL}/links`).flush([LINKED]);
+  });
+
+  it('shows the link anew when Moon+\'s file was only just made', async () => {
+    await show({...LINKED, state: 'MOON_FILE_MISSING'});
+    await answerPull();
+    expect(links()).toEqual(['Moon+: Moon+ file missing Dune_12.epub']);
+
+    await syncNow({...APPLIED, direction: 'TO_MOON', grimmoryPercent: 41.2, incomingPercent: 40.9});
+    http.expectOne(`${URL}/links`).flush([LINKED]);
+    await flushQueryAsync(2);
+
+    expect(links()).toEqual(['Moon+: Linked Dune_12.epub']);
   });
 
   it('pulls once per opened book, also when the links are read again', async () => {

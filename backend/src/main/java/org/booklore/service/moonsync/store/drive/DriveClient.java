@@ -89,10 +89,9 @@ final class DriveClient {
      * @param sendAgain asked each time before the request is sent again, after the wait: whether it should be
      * @return the answer, or empty when {@code sendAgain} said no
      */
-    Optional<JsonNode> sendJson(String method, String url, Map<String, String> parameters, String contentType, byte[] body,
-                                BooleanSupplier sendAgain) {
+    Optional<JsonNode> patch(String url, Map<String, String> parameters, String contentType, byte[] body, BooleanSupplier sendAgain) {
         HttpRequest.Builder request = HttpRequest.newBuilder(uri(url, parameters))
-                .method(method, BodyPublishers.ofByteArray(body));
+                .method("PATCH", BodyPublishers.ofByteArray(body));
         if (contentType != null) {
             request.header("Content-Type", contentType);
         }

@@ -71,6 +71,7 @@ final class FakeDrive extends HttpClient {
         Instant modifiedAt;
         /** Null for a folder. */
         byte[] content;
+        boolean trashed;
 
         File(String id, String name, String parent, Instant modifiedAt, byte[] content) {
             this.id = id;
@@ -225,7 +226,7 @@ final class FakeDrive extends HttpClient {
         int nameStart = query.indexOf(" and name = '");
         // Drive compares names without their case.
         List<File> found = files.values().stream()
-                .filter(f -> parents.contains(f.parent) && (f.content == null || !query.contains("mimeType = '" + FOLDER_TYPE + "'")))
+                .filter(f -> !f.trashed && parents.contains(f.parent) && (f.content == null || !query.contains("mimeType = '" + FOLDER_TYPE + "'")))
                 .filter(f -> nameStart < 0 || f.name.equalsIgnoreCase(
                         query.substring(nameStart + 13, query.length() - 1).replace("\\'", "'").replace("\\\\", "\\")))
                 .toList();
@@ -281,7 +282,7 @@ final class FakeDrive extends HttpClient {
         try {
             String md5 = HexFormat.of().formatHex(MessageDigest.getInstance("MD5").digest(file.content));
             return Map.of("id", file.id, "name", file.name, "modifiedTime", file.modifiedAt.toString(), "md5Checksum", md5,
-                    "parents", List.of(file.parent));
+                    "parents", List.of(file.parent), "trashed", file.trashed);
         } catch (NoSuchAlgorithmException e) {
             throw new IllegalStateException(e);
         }

@@ -34,6 +34,7 @@ import org.booklore.service.moonsync.position.format.MoonAnnotationRecord;
 import org.booklore.service.moonsync.position.format.MoonFormatException;
 import org.booklore.service.moonsync.position.format.MoonPosition;
 import org.booklore.service.moonsync.store.MoonFile;
+import org.booklore.service.moonsync.store.MoonFolderListing;
 import org.booklore.service.moonsync.store.MoonStore;
 import org.booklore.service.moonsync.store.MoonStoreException;
 import org.booklore.service.moonsync.store.MoonStoreFactory;
@@ -82,6 +83,7 @@ class MoonProgressService {
     /** How often a side's position may change meanwhile, before it is left to the next sync. */
     private static final int ATTEMPTS = 3;
     private final MoonStoreFactory storeFactory;
+    private final MoonFolderListing folderListing;
     private final MoonBookMatchRepository matchRepository;
     private final MoonSyncStateRepository stateRepository;
     private final UserBookFileProgressRepository progressRepository;
@@ -1031,7 +1033,8 @@ class MoonProgressService {
          * percentage alone: Moon+'s old place would stay in the file and send the phone back there.
          */
         Outcome push() {
-            // Without a file it is a book that Moon+ doesn't know yet, or one that was deleted there: that stays deleted.
+            // Without a file it is a book that Moon+ doesn't know yet, or one whose file was deleted. That stays deleted, unless the notes
+            // show that the phone has the book.
             boolean decided = file != null ? state != null && isLastSeen(file)
                     : state == null && isStarted(link.type(), settings) || store().find(MoonFile.notesName(link.moonFileName())).isPresent();
             GrimmoryPlace grimmory = grimmoryPlace();
@@ -1176,6 +1179,10 @@ class MoonProgressService {
                     Optional.ofNullable(file)).orElse(null);
             if (written == null) {
                 return Outcome.OUTDATED;
+            }
+            if (file == null) {
+                // Or the book's page would go on saying for a while that Moon+'s file is missing.
+                folderListing.forget();
             }
             return Outcome.done(transactionTemplate.execute(_ -> {
                 if (isStillLinked()) {
