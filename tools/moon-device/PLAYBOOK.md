@@ -77,7 +77,7 @@ section (`.scratch/moon-sync/spec.md`).
   then `close`, so the cloud file drops the record; only then re-create it.
 - **Rotating the phone recreates the reader**, so in-reader commands refuse it (`require_reader`). After
   checking on a capture that it is still the same test book, save the new instance with
-  `save_reader_state(book, Phone().reader_token())`, or `close` and `open` again.
+  `save_reader_state(book, Phone().reader_token())`, or close it on the phone and `open` it again.
 - **The status line's page numbers are estimates** across chunks of a split chapter and in merged
   chapters; read positions from the `.po`.
 

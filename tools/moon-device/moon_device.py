@@ -315,8 +315,8 @@ def require_reader(p: Phone, book: str) -> None:
 
 
 def require_no_other_reader(p: Phone) -> None:
-    """Never leave a reader that someone else opened, be it to open a test book or by stopping Moon+: the book in it is
-    the user's, and Moon+ would upload its files, or lose note changes that it hasn't uploaded yet."""
+    """Never leave a reader that someone else opened, or bring it to the front, be it to open a test book or by stopping
+    Moon+: the book in it is the user's, and Moon+ would upload its files, or lose note changes that it hasn't uploaded yet."""
     state = json.loads(STATE_FILE.read_text(encoding="utf-8")) if STATE_FILE.exists() else {}
     ours = {state.get("token")} if state.get("book") in test_books() else set()
     if p.open_readers() - ours:
@@ -478,6 +478,7 @@ def drive_get(session, name: str) -> dict | None:
 
 
 def cmd_smoke(p: Phone) -> dict:
+    require_no_other_reader(p)
     version = p.moon_version()
     if not version:
         raise DriverError(f"Moon+ ({MOON_PACKAGE}) is not installed")
@@ -554,6 +555,7 @@ def cmd_open(p: Phone, book: str) -> dict:
 
 def cmd_close(p: Phone) -> dict:
     """Leave the reader. Moon+ uploads the position (and notes, if they changed) on pause."""
+    require_no_other_reader(p)
     p.ensure_awake()
     for _ in range(5):
         if not p.in_reader():
@@ -821,9 +823,10 @@ def cmd_pause(p: Phone, book: str) -> dict:
 def cmd_resume(p: Phone, book: str) -> dict:
     """Come back to the book that `pause` left: Moon+ downloads as on opening it."""
     require_test_book(book)
+    require_no_other_reader(p)
     p.ensure_awake()
     # As from the list of recent apps. Moon+'s icon starts another reader instead, which is opening the book.
-    task = re.search(rf"{re.escape(READER)} t(\d+)", p.sh("dumpsys", "activity", "activities"))
+    task = re.search(rf"{re.escape(READER)} t(\d+)", p.sh("dumpsys", "activity", "activities"))  # the only one: ours
     if task is None:
         raise DriverError("Moon+'s reader isn't open any more")
     p.sh("am", "task", "focus", task.group(1))

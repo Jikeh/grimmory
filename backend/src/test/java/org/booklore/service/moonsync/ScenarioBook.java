@@ -130,10 +130,14 @@ final class ScenarioBook {
         return at;
     }
 
-    /** The EPUBs in a folder. */
+    /** The EPUBs in a folder that someone chose for them. */
     static List<Path> in(Path folder) {
         try (Stream<Path> files = Files.list(folder)) {
-            return files.filter(file -> file.getFileName().toString().toLowerCase(Locale.ROOT).endsWith(".epub")).sorted().toList();
+            List<Path> epubs = files.filter(file -> file.getFileName().toString().toLowerCase(Locale.ROOT).endsWith(".epub")).sorted().toList();
+            if (epubs.isEmpty()) {
+                throw new IllegalArgumentException("There is no EPUB in " + folder + "; its subfolders aren't searched");
+            }
+            return epubs;
         } catch (IOException e) {
             throw new UncheckedIOException(e);
         }

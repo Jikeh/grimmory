@@ -90,10 +90,10 @@ class TestOtherReaders(unittest.TestCase):
         patch.start()
         self.addCleanup(patch.stop)
 
-    def test_does_not_stop_moon_while_the_user_has_a_book_open(self):
+    def test_leaves_a_book_alone_that_the_user_has_open(self):
         book = "TEST - ULYSSES.epub"
         for phone in (self.phone("88"), self.phone("88", in_front=f"u0 {md.READER} t5073"), self.phone("77", "88")):
-            for command in (md.cmd_force_stop, lambda p: md.cmd_restart(p, book)):
+            for command in (md.cmd_smoke, md.cmd_force_stop, md.cmd_close, lambda p: md.cmd_restart(p, book), lambda p: md.cmd_resume(p, book)):
                 with self.assertRaisesRegex(md.DriverError, "another book is open"):
                     command(phone)
             self.assertEqual({args[0] for args in phone.commands}, {"dumpsys"})

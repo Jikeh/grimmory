@@ -322,6 +322,9 @@ for 10 minutes (`Gdrive.getGdriveFile`).
 | **Grimmory's own** ID | asks; OK goes there | asks; OK goes there | asks; OK goes there |
 | the phone's ID (***borrowed***) | nothing happens | nothing happens | asks; OK goes there |
 
+"Coming back" was tried with a position that was there when the book was opened; one that is written while Moon+ is away was only tried
+in the emulator.
+
 The phone did the same as the emulator, on 2026-12-23 with files made by hand and on 2026-12-26 with positions that Grimmory's own
 code sent. `just api test-moon-phone '' '*DeviceId*'` repeats it, but
 for "Sync from cloud" with Grimmory's own ID, which was only tried by hand.
