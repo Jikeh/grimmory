@@ -67,13 +67,13 @@ export class MoonSyncQueryService {
     });
   }
 
-  /** How far syncing every linked book is. */
+  /** How far syncing every linked book is. The background sync can start it at any time. */
   syncAll() {
     return queryOptions({
       queryKey: moonSyncQueryKeys.syncAll(),
       queryFn: ({signal}) => httpGet<MoonSyncAllRun>(this.http, `${this.url}/sync-all`, signal),
       ...QUERY_DEFAULTS,
-      refetchInterval: query => query.state.data?.running ? 1000 : false,
+      refetchInterval: query => query.state.data?.running ? 1000 : 60_000,
     });
   }
 

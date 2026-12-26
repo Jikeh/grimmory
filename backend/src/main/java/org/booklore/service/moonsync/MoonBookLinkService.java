@@ -283,6 +283,7 @@ public class MoonBookLinkService {
             match.setMatchedAt(Instant.now());
             match.setOpenedPosition(null);
             match.setOpenedPercent(null);
+            match.setOpenedUnsent(false);
             match.setContentHash(BookFileContentTracker.hashOnDisk(bookFile).orElse(null));
             matchRepository.saveAndFlush(match);
         });

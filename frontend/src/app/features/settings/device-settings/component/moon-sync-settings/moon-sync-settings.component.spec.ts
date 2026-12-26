@@ -257,6 +257,22 @@ describe('MoonSyncSettingsComponent', () => {
     expect(client.getQueryState(bookQueryKeys.detail(3, true))?.isInvalidated).toBe(true);
   });
 
+  it('reads the books again also after a run that was over before it was seen running', async () => {
+    run = {...run, done: 2, total: 2, startedAt: '2026-12-26T10:00:00Z'};
+    await show({...CONNECTED, connection: {...CONNECTED.connection, enabled: true}});
+    const client = TestBed.inject(QueryClient);
+    client.setQueryData(bookQueryKeys.detail(3, true), {});
+    const isStale = () => client.getQueryState(bookQueryKeys.detail(3, true))?.isInvalidated;
+    await flushQueryAsync(2);
+    expect(isStale()).toBe(false);
+
+    run = {...run, startedAt: '2026-12-26T11:00:00Z'};
+    client.setQueryData(moonSyncQueryKeys.syncAll(), run);
+    await answer();
+
+    expect(isStale()).toBe(true);
+  });
+
   it('says when syncing all books ended early', async () => {
     run = {...run, done: 1, total: 42, failed: 1, problem: 'UNREACHABLE', startedAt: '2026-12-26T10:00:00Z'};
 

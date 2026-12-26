@@ -51,16 +51,22 @@ export class MoonSyncAllComponent {
   });
 
   constructor() {
-    let wasRunning = false;
+    /** When the last run that has ended was started: a short one can be over before it was seen running. */
+    let lastEnded: string | null | undefined;
     effect(() => {
-      const running = this.isRunning();
-      if (wasRunning && !running) {
+      const run = this.run.data();
+      if (!run) {
+        return;
+      }
+      const isFirstLook = lastEnded === undefined;
+      const ended = run.running ? lastEnded ?? null : run.startedAt;
+      if (!isFirstLook && ended !== lastEnded) {
         void this.queryClient.invalidateQueries({queryKey: moonSyncQueryKeys.links()});
         void invalidateMoonSyncResults(this.queryClient);
         // Any of them can be somewhere else now.
         void invalidateAllBookCaches(this.queryClient);
       }
-      wasRunning = running;
+      lastEnded = ended;
     });
   }
 }

@@ -308,6 +308,59 @@ class MoonSyncAllDatabaseTest extends MoonSyncDatabaseTest {
         assertThat(warnings()).isEqualTo(MoonSyncWarnings.NONE);
     }
 
+    /** Reviewed: opening the book again made the older place here look like the newer one, and the phone's was written over. */
+    @Test
+    void aPlaceThatCouldNotBeSentDoesNotWinByBeingOpenedAgain() {
+        synced(PLACE);
+        store.readOnly = true;
+        open(bookFileId, LATER);
+        moonIsAt(EVEN_LATER, 35.7, YESTERDAY);
+        open(bookFileId, LATER);
+        store.readOnly = false;
+
+        syncAll();
+        syncAll();
+
+        assertThat(placeInMoon()).isEqualTo(EVEN_LATER);
+        assertThat(progress().getPositionData()).isEqualTo(cfi(LATER));
+        assertThat(warnings().books()).as("still not sent").extracting(MoonSyncWarning::kind).contains(MoonWarningKind.PUSH_FAILED);
+        assertThat(sync()).as("unless asked").extracting(MoonSyncHistoryEntry::direction).contains(MoonSyncDirection.TO_MOON);
+    }
+
+    @Test
+    void thePlaceOfAnotherFileIsNotSentInsteadOfOneThatCouldNotBeSent() {
+        synced(PLACE);
+        store.readOnly = true;
+        open(bookFileId, LATER);
+        open(addAnotherFile(BookFileType.MOBI), EVEN_LATER);
+        open(bookFileId, EVEN_LATER);
+        store.readOnly = false;
+
+        syncAll();
+
+        assertThat(placeInMoon()).isEqualTo(PLACE);
+    }
+
+    /** Reviewed: it only got one when it wasn't opened again before. */
+    @Test
+    void aBookThatGotNoFileForLackOfASpareOneGetsItAlsoWhenItWasOpenedSince() {
+        settings.getProgress().setStartInMoon(true);
+        saveSettings();
+        store.spareFiles = 0;
+        planSyncs();
+        readPage(userId, bookFileId, cfi(PLACE), percent(PLACE));
+        readPage(userId, bookFileId, cfi(LATER), percent(LATER));
+        runPlanned(MoonReadingListener.AFTER_LAST_PAGE);
+        open(bookFileId, LATER);
+        assertThat(store.find(POSITION)).isEmpty();
+
+        store.spareFiles = 1;
+        syncAll();
+
+        assertThat(placeInMoon()).isEqualTo(LATER);
+        assertThat(warnings()).isEqualTo(MoonSyncWarnings.NONE);
+    }
+
     /** Reviewed: it was taken for a place that was only opened, whatever someone chose since. */
     @Test
     void aPlaceThatSomeoneWentBackToIsSentAlthoughItWasOnlyOpenedOnce() {

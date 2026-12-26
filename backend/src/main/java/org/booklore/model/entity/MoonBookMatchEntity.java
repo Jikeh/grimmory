@@ -63,4 +63,8 @@ public class MoonBookMatchEntity {
 
     @Column(name = "opened_percent")
     private Float openedPercent;
+
+    /** Whether someone had read on to {@link #openedPosition} before they only opened the file there, and it is still to be sent. */
+    @Column(name = "opened_unsent", nullable = false)
+    private boolean openedUnsent;
 }

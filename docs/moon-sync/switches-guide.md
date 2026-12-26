@@ -126,8 +126,8 @@ it was saved.
 - **Escape** decides nothing: the book opens where Grimmory is, and the next time the reader asks again. Until then a sync
   can decide it by [the rules](#the-rules): opening the book's page takes over Moon+'s position if that is the newer one, and
   reading on here makes Grimmory's the newer one. Having opened the book here can be enough for that: on its first sync, when
-  something you read here wasn't synced yet, or with *exact position in Grimmory* off. The same goes for closing the reader
-  without an answer.
+  something you read here wasn't synced yet, or with *exact position in Grimmory* off. **Sync all** and the background sync don't go by
+  opening. The same goes for closing the reader without an answer.
 
 Both are about the position that is shown. When Moon+ has moved on while the question was open, its new place is left as it
 is, and asked about the next time, unless a sync has decided it by then, for example because you read on here. If the book's
@@ -328,7 +328,8 @@ while Google Drive couldn't be reached or Grimmory was restarted.
 - Books that the linked user can't open are left out, and so are formats that aren't synced yet.
 - **A place that was only opened here isn't sent**, unlike with **Sync now**, and doesn't win over Moon+'s, although it was saved
   later. That goes for a book that was opened at the place of a Kobo, of KOReader or of another of its files. If Moon+'s isn't newer
-  than that, nothing is done until you read on, or press **Sync now**. Neither is a page sent that you turned in the last three
+  than that, nothing is done until you read on, or press **Sync now**. A place that you had read here before, and that couldn't be
+  sent yet, is sent also when you opened the book there again, but only if Moon+'s hasn't changed since. Neither is a page sent that you turned in the last three
   minutes: that is on its way anyway. If Grimmory is restarted in those minutes, it can't tell opening from reading any more.
 - It never starts books in Moon+ that aren't linked yet: that takes reading on in them here. One that is linked but has no position
   file yet, because there was no spare file, gets it.
