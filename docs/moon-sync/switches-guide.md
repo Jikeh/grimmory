@@ -19,7 +19,7 @@ should have been changed just now.
 Moon+ sync isn't in the official Grimmory, only in this fork, and it adds tables to the database. **Back up the database
 first**, and restore that backup if you go back to the official version; what was done since, like reading progress and
 added books, is lost then. Without the backup, a later official version can leave out a change to the database that has
-the same number (V151 to V154) as one of these, without saying so. The same can happen when this fork takes over such an
+the same number (V151 to V155) as one of these, without saying so. The same can happen when this fork takes over such an
 official version: look at what it says about these numbers before updating.
 
 ## Set up the connection
@@ -61,7 +61,7 @@ So far only for EPUB: the switches for the other formats are *not built yet*. Wh
 
 | Switch | Default | What it does | How to check it on a phone |
 |---|---|---|---|
-| Sync progress | off | Moon+'s progress comes to Grimmory when a book is opened in Grimmory's reader, when its page is opened or **Sync now** is pressed there, and, with *Exact position in Moon+* on for the book's format, after reading here if it is the newer one. It goes on to KOReader and Hardcover like any other progress. Grimmory's goes back for the formats chosen under *Exact position in Moon+*. | Read on the phone, close the book, open its page in Grimmory: the progress follows. |
+| Sync progress | off | Moon+'s progress comes to Grimmory when a book is opened in Grimmory's reader, when its page is opened or **Sync now** is pressed there, and, with *Exact position in Moon+* on for the book's format, after reading here if it is the newer one. It goes on to KOReader and Hardcover like any other progress. Grimmory's goes back for the formats chosen under *Exact position in Moon+*. **Turning it on syncs every linked book right away**, by [the rules](#the-rules); turn on **Dry run** first to only see in the history what that would do. | Read on the phone, close the book, open its page in Grimmory: the progress follows. |
 | Exact position in Grimmory: EPUB, MOBI and AZW3, PDF | off | Grimmory opens the book where Moon+ left off. Off for a format, only the percentage is updated, and the reader opens there, which can be some pages off. Turned on later, the exact place of the last position is added when the book or its page is opened, unless the book was opened in Grimmory's reader, or read on a Kobo or in KOReader, since: then it stays there until you read on in Moon+. | Close a book in the middle of a page you recognize and open it in Grimmory's reader. |
 | Exact position in Moon+: EPUB, MOBI and AZW3, PDF | off | Grimmory's position goes to Moon+. Off for a format, **nothing** is sent for it: a percentage alone would leave Moon+'s old position in the file and send the phone back to it. Needs the folder shared as **Editor**. | Read a few pages in Grimmory and go back to the book's page. When its history, opened again after about 2 minutes, says *Sent Grimmory's position to Moon+*, open the book on the phone: Moon+ asks whether to jump, and goes to the first line of the page you were on. |
 | Start books in Moon+ | off | A book that you read here first, and that Moon+ doesn't know yet, gets its position file once you read on in it, and is linked. Moon+ then asks whether to go there when you first open the book on the phone. Only for the formats with *Exact position in Moon+* on, and not in a dry run. Each book uses up one [spare file](#spare-files). | Read a few pages here in a book that was never open on the phone. About 2 minutes later its page says *Linked*. Open it on the phone: Moon+ asks whether to jump. |
@@ -81,13 +81,11 @@ So far only for EPUB: the switches for the other formats are *not built yet*. Wh
 
 ## Running
 
-The background sync is *not built yet*.
-
 | Setting | Default | What it does | How to check it |
 |---|---|---|---|
 | Dry run | off | Everything is worked out and recorded, but nothing in Grimmory or on Drive changes. Books are still linked. Turned off, the next sync of a book does what the dry run only reported. | The history has entries marked as dry run, and the progress in Grimmory stays as it was. |
-| Background sync | off | Syncs every linked book at an interval, not only when a book is opened or closed. | The history has entries for books nobody opened. |
-| Background sync interval | 60 minutes | From 5 minutes to 7 days. | The times of those entries. |
+| Background sync | off | Does what **Sync all** does at an interval, not only when a book is opened or closed, see [Sync all and the background sync](#sync-all-and-the-background-sync). | Read a book on the phone and close it, without opening it in Grimmory. After the interval its progress here has followed, and **Linked books** in the settings says when the last run was. |
+| Background sync interval | 60 minutes | From 5 minutes to 7 days, from the start of one run to that of the next. | The time of the last run, under **Linked books**. |
 | Wait before opening a book | 3 seconds | How long Grimmory's reader waits for Moon+'s position before it opens anyway. From 0 to 30 seconds. An answer that comes later is still shown. With 0 the book always opens first, and the question comes then. | With the server cut off from the internet, a book opens after this long at the latest. |
 
 ## How progress is synced
@@ -102,7 +100,7 @@ settings show it.
 Reading in Grimmory syncs the book by itself, for the formats that are sent to Moon+: about 2 minutes after the last page, or
 a few seconds after the reader was closed, if you read for at least half a minute. If Grimmory is restarted in between, or
 Google Drive can't be reached then, nothing is sent until you read on or press **Sync now** (which a book that isn't linked yet
-doesn't have). Only opening a book in
+doesn't have), or until the next **Sync all** or background sync. Only opening a book in
 Grimmory's reader and closing it sends nothing, also when it opens where you were in another file of the book.
 
 What you read on a Kobo or in KOReader isn't sent to Moon+: Grimmory only knows its percentage for certain. After KOReader,
@@ -151,7 +149,7 @@ The reader waits as long as is set under *Wait before opening a book*. If the an
 Grimmory is, and the question comes then. For a place less than 1% away the newer side wins then, too, and the reader goes
 there if it comes within about 10 seconds after the book is open and you haven't turned a page. Otherwise your page doesn't
 move, and the page you turned to, or else the next one, is the newer place, also for Moon+. If Google Drive can't be reached,
-the book opens without a question. When Grimmory's own server is slow to say whether to look at all, the reader waits up to 3
+the book opens without a question, and a message says that the sync failed. When Grimmory's own server is slow to say whether to look at all, the reader waits up to 3
 seconds for that, whatever is set.
 
 Until the answer is there, pages you turn aren't saved yet, for about 10 seconds at most: a saved page counts as read just
@@ -257,12 +255,13 @@ here, or a few seconds after you close the reader. From then on it is linked and
 - **The phone's file must have exactly the same name** as Grimmory's, extension included. Grimmory can't see the phone. If the
   name is another, Moon+ never reads the position, and both the link and the spare file are wasted. That goes for a number at the
   end, too: when the phone's is `Dune_230.epub`, Grimmory takes that for another volume from then on, as Moon+'s folder now has a
-  `Dune.epub`. To link the phone's after all, delete `Dune.epub.po` in Google Drive and turn sync off and on.
+  `Dune.epub`. To link the phone's after all, delete `Dune.epub.po` in Google Drive and press **Sync all**.
 - **Nothing is made when the name isn't clear,** because several books here have a file of that name.
 - If you opened the book on the phone in the meantime, Grimmory finds Moon+'s own file and links that. Which place counts then
   goes by [the rules](#the-rules), as in any first sync.
-- If Google Drive can't be reached, or Grimmory is restarted, before the book is linked, it stays *Not linked*, without a word in
-  the history (only in the server's log). There is no **Sync now** for it yet: it is tried again when you read on.
+- If Google Drive can't be reached before the book is linked, a message says so, and it stays *Not linked*, without a word in the
+  history. After a restart in between only the *Not linked* is left. There is no **Sync now** for it yet, and **Sync all** doesn't
+  start books: it is tried again when you read on.
 - If something goes wrong after it was linked, such as no spare file being left, the history says so, the page says
   *Moon+ file missing*, and it is tried again when you read on or press **Sync now**.
 - **To undo it**, delete the book's `.po` in Google Drive. Grimmory doesn't make it again, unless the book has highlights in
@@ -315,6 +314,43 @@ For the first time, and again whenever they run low. New ones just add to those 
 
 Don't upload them right into Moon+'s sync folder, without a folder of their own: Moon+ reads the list of that whole folder again and again, and Grimmory only looks in `Grimmory spares`.
 
+## Sync all and the background sync
+
+**Sync all**, under **Linked books** in the settings, links Moon+'s new books and then syncs every linked one, as **Sync now** on its
+page does: Moon+'s position comes here, or Grimmory's goes there where that is the news and *exact position in Moon+* is on. It
+goes on in the background, one book after the other, and the settings say how far it is. It also makes up for what was missed
+while Google Drive couldn't be reached or Grimmory was restarted.
+
+- **The background sync** does the same at an interval. It is off by default. The first run is within a minute after it is turned
+  on or Grimmory was started. **Sync all** starts the interval anew.
+- **All books are synced once** also when *Sync progress* or *Enable Moon+ sync* is turned on, and when the connection changes while
+  both are on.
+- Books that the linked user can't open are left out, and so are formats that aren't synced yet.
+- It never starts books in Moon+: that takes reading on in them here.
+- A position that would be left alone is left alone here, too, and becomes a [warning](#warnings).
+- A book that fails stops no other. When Moon+'s folder can't be used at all, the run ends early, and the next one tries again.
+
+## Warnings
+
+The linked user and admins are told what is wrong with sync, without reloading the page. Nobody else sees any of it.
+
+| Where | What | It goes away |
+|---|---|---|
+| **Home page**, a red banner | Something keeps every book from syncing: the key file is missing or refused, the folder can't be reached or isn't shared, or Google gave no answer after several tries. Or syncing all books broke off for another reason. For admins it links to the settings. | With the next sync that reaches the folder, of any book. The other kind once all books were synced again. |
+| **A book's card**, a triangle, also on the card of its series | The book has one of the warnings below. | With them. |
+| **The book's page**, at the top | Its last sync failed, or Grimmory's position wasn't sent because its place in Moon+ isn't known, or no device ID could be borrowed. **Sync now** tries again. | With the next sync that works. One about sending stays when you only open the page, as that sends nothing. |
+| **The book's page**, at the top | Moon+'s position wasn't taken over. The two buttons choose a side, see [the rules](#the-rules). | When you choose, or read on in either. |
+| **Settings, Warnings** | All of these in one list. | With them. |
+
+When a sync fails that you started yourself, a message says so at once: opening a book or its page, **Sync now**, or reading in a book
+and closing it. **Sync all** and the background sync give no such message, only warnings.
+
+In a dry run only failures are warnings, not what it would leave alone or couldn't send. The last are in the history. While sync or
+*Sync progress* is off, or the linked user can't open a book, its warnings are hidden.
+
+To check: rename the key file on the server for a moment, or stop sharing the folder, and open a linked book's page. The message, the
+banner and the triangle appear. Undo it and open the page again: they are gone.
+
 ## Which books are linked
 
 A Moon+ book is linked to the **file** in Grimmory that has **exactly the same name**, extension included. Titles and
@@ -347,15 +383,15 @@ Google Drive.
 - A link rests, and nothing is synced, while Moon+'s file is missing or the linked user can't open the book. In some
   cases Grimmory makes the file when you read on here, see [Books you start here](#books-you-start-here).
 
-Books are linked when sync is turned on and when the connection changes, and also when you read on
-here in a book that isn't linked and that *Start books in Moon+* would start. The book's page shows its link and the name of
-Moon+'s file. To link a book that wasn't, give its file in Grimmory exactly the name it has on the phone, then turn sync
-off and on. Do the same after fixing a connection that didn't work when sync was turned on, for books added since, and
+Books are linked when sync is turned on and when the connection changes, by **Sync all** and the background sync, and also when you
+read on here in a book that isn't linked and that *Start books in Moon+* would start. The book's page shows its link and the name of
+Moon+'s file. To link a book that wasn't, give its file in Grimmory exactly the name it has on the phone, then press
+**Sync all**. Do the same after fixing a connection that didn't work when sync was turned on, for books added since, and
 for books that **Linked books** says Grimmory was changing at the time.
 
 ## When it doesn't work
 
-**Test connection** and **Linked books** say what is wrong. The server's log has the details, in lines starting with
+[Warnings](#warnings), **Test connection** and **Linked books** say what is wrong. The server's log has the details, in lines starting with
 `Moon+ sync:`; which book was linked to what, and why others weren't, is logged at `DEBUG` for
 `org.booklore.service.moonsync`.
 
