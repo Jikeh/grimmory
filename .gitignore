@@ -59,3 +59,4 @@ backend/src/main/resources/application-local.yaml
 .worktrees/
 grimmory.compose.yml
 .claude/settings.local.json
+/secrets
