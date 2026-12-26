@@ -232,6 +232,20 @@ class MoonWarningDatabaseTest extends MoonSyncDatabaseTest {
         assertThat(warnings()).isEqualTo(MoonSyncWarnings.NONE);
     }
 
+    /** Reviewed: the warning stayed, although both sides were at one place by then. */
+    @Test
+    void goingToThatPlaceOnThePhoneLeavesNothingToSendEither() {
+        synced(PLACE);
+        grimmoryIsAt(cfi(LATER), percent(LATER), SOON);
+        store.readOnly = true;
+        sync();
+
+        moonIsAt(LATER, 34.3, TOMORROW);
+        assertThat(pullOne().result()).isEqualTo(MoonSyncResult.ALREADY_THERE);
+
+        assertThat(warnings()).isEqualTo(MoonSyncWarnings.NONE);
+    }
+
     @Test
     void theLinkTakesItsWarningsWithIt() {
         synced(PLACE);

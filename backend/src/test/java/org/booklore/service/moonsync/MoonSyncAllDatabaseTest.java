@@ -292,6 +292,25 @@ class MoonSyncAllDatabaseTest extends MoonSyncDatabaseTest {
         assertThat(placeInMoon()).isEqualTo(LATER);
     }
 
+    /** Reviewed: the book's page asked about the phone's old place then, although someone had read on here. */
+    @Test
+    void whatWasReadJustNowSettlesAnOldPlaceOfThePhonesAfterwards() {
+        synced(PLACE);
+        moonIsAt(EVEN_LATER, 35.7, YESTERDAY.minusSeconds(60));
+        pullOne();
+        moonIsAt(PLACE, 33.8, YESTERDAY);
+        planSyncs();
+        readPage(userId, bookFileId, cfi(LATER), percent(LATER));
+
+        syncAll();
+        assertThat(placeInMoon()).isEqualTo(PLACE);
+        assertThat(warnings()).isEqualTo(MoonSyncWarnings.NONE);
+
+        runPlanned(MoonReadingListener.AFTER_LAST_PAGE);
+        assertThat(placeInMoon()).isEqualTo(LATER);
+        assertThat(warnings()).isEqualTo(MoonSyncWarnings.NONE);
+    }
+
     @Test
     void aPlaceThatCouldNotBeSentIsSentAlsoWhenTheBookWasOpenedThereSince() {
         synced(PLACE);

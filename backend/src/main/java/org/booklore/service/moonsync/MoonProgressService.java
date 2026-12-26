@@ -177,7 +177,8 @@ class MoonProgressService {
                 return sync(link, settings);
             }
             boolean send = !justSaved && before.isOpenedUnsent() && isSent(link.type(), settings);
-            return sync(link, settings, send, null, Sync::pullUnlessOlder, Sync::pullUnlessOlder);
+            Function<Sync, Optional<MoonSyncHistoryEntry>> pull = sync -> sync.pullUnlessOlder(justSaved);
+            return sync(link, settings, send, null, pull, pull);
         } finally {
             lock.unlock();
         }
@@ -197,7 +198,7 @@ class MoonProgressService {
         ReentrantLock lock = locks.get(link.bookFileId());
         lock.lock();
         try {
-            withoutMoon(link, settings).hasReadOn(firstRead);
+            withoutMoon(link, settings).noteWhetherReadOn(firstRead);
         } finally {
             lock.unlock();
         }
@@ -349,13 +350,13 @@ class MoonProgressService {
             for (int attempt = 0; attempt < ATTEMPTS; attempt++) {
                 direction = MoonSyncDirection.TO_GRIMMORY;
                 Sync sync = new Sync(link, settings, findings, true);
-                if (firstRead != null && !sync.hasReadOn(firstRead)) {
+                if (firstRead != null && !sync.noteWhetherReadOn(firstRead)) {
                     return;
                 }
                 Optional<MoonSyncHistoryEntry> done = (attempt == 0 ? beforeSending : again).apply(sync);
                 done.ifPresent(entries::add);
                 boolean applied = done.filter(entry -> entry.result() == MoonSyncResult.APPLIED).isPresent();
-                findings.nothingLeftToSend = applied;
+                findings.nothingLeftToSend = applied || done.filter(entry -> entry.result() == MoonSyncResult.ALREADY_THERE).isPresent();
                 if (!send || sync.sendsNothing || applied) {
                     return;
                 }
@@ -391,7 +392,7 @@ class MoonProgressService {
     private boolean isUnsent(MoonLinkedFile link, MoonSyncSettings settings, @Nullable BookReadEvent firstRead) {
         try {
             Sync sync = withoutMoon(link, settings);
-            return (firstRead == null || sync.hasReadOn(firstRead)) && sync.isUnsent();
+            return (firstRead == null || sync.noteWhetherReadOn(firstRead)) && sync.isUnsent();
         } catch (RuntimeException e) {
             log.warn("Moon+ sync: can't tell whether the position of '{}' is still to be sent: {}", link.moonFileName(), e.toString());
             return false;
@@ -537,12 +538,18 @@ class MoonProgressService {
             return pull(this::decide);
         }
 
-        /** As {@link #pull}, but decides nothing when Grimmory's position is the newer one, and then sends nothing either. */
-        Optional<MoonSyncHistoryEntry> pullUnlessOlder() {
-            onlyOpened = true;
+        /**
+         * As {@link #pull}, but decides nothing when Grimmory's position is the newer one, and then sends nothing either.
+         *
+         * @param justSaved whether the sync after reading is still to come, which then decides about an old place of Moon+'s, too.
+         *                  Otherwise the file was only opened, and someone is to be asked about that
+         */
+        Optional<MoonSyncHistoryEntry> pullUnlessOlder(boolean justSaved) {
+            onlyOpened = !justSaved;
             return pull((moon, grimmory) -> {
                 MoonSyncResult result = decide(moon, grimmory);
-                sendsNothing = result == MoonSyncResult.GRIMMORY_NEWER;
+                sendsNothing = result == MoonSyncResult.GRIMMORY_NEWER
+                        || justSaved && result == MoonSyncResult.STALE && isGrimmoryNewer(moon, grimmory);
                 return sendsNothing ? null : result;
             });
         }
@@ -1264,7 +1271,7 @@ class MoonProgressService {
         }
 
         /** {@link #hasReadOnSince}, which is remembered for {@link #syncUnasked}. */
-        boolean hasReadOn(BookReadEvent firstRead) {
+        boolean noteWhetherReadOn(BookReadEvent firstRead) {
             boolean readOn = hasReadOnSince(firstRead);
             if (readOn) {
                 rememberOpenedAt(GrimmoryPlace.NONE, false);

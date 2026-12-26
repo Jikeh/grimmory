@@ -328,11 +328,13 @@ while Google Drive couldn't be reached or Grimmory was restarted.
 - Books that the linked user can't open are left out, and so are formats that aren't synced yet.
 - **A place that was only opened here isn't sent**, unlike with **Sync now**, and doesn't win over Moon+'s, although it was saved
   later. That goes for a book that was opened at the place of a Kobo, of KOReader or of another of its files. If Moon+'s isn't newer
-  than that, nothing is done until you read on, or press **Sync now**. A place that you had read here before, and that couldn't be
-  sent yet, is sent also when you opened the book there again, but only if Moon+'s hasn't changed since. Neither is a page sent that you turned in the last three
-  minutes: that is on its way anyway. Grimmory can't tell opening from reading when it was
-  restarted in those minutes, or when the book wasn't linked yet or *Sync progress* was off then. So when you turn sync on, a book that
-  you only opened here lately can count as read later than on the phone, see [the rules](#the-rules): a **dry run** first shows it.
+  than that, nothing is done until you read on, or press **Sync now**.
+- **A place that you had read here before**, and that couldn't be sent yet, is sent also when you opened the book there again, but only
+  if Moon+'s hasn't changed since.
+- **A page that you turned in the last three minutes** isn't sent either: that is on its way anyway.
+- **Grimmory can't tell opening from reading** when it was restarted in those minutes, or when the book wasn't linked yet or *Sync
+  progress* was off then. So when you turn sync on, a book that you only opened here lately can count as read later than on the
+  phone, see [the rules](#the-rules): a **dry run** first shows it.
 - It never starts books in Moon+ that aren't linked yet: that takes reading on in them here. One that is linked but has no position
   file yet, because there was no spare file, gets it.
 - A position that would be left alone is left alone here, too, and becomes a [warning](#warnings).
