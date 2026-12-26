@@ -35,9 +35,11 @@ describe('MoonBookLinksComponent', () => {
   let http: HttpTestingController;
   let client: QueryClient;
   let choices: MoonSyncChoices;
+  let admin: boolean;
   const confirm = vi.fn<(confirmation: Confirmation) => void>();
 
   beforeEach(() => {
+    admin = false;
     choices = {skipped: [], undoable: []};
     confirm.mockReset();
     TestBed.configureTestingModule({
@@ -46,7 +48,7 @@ describe('MoonBookLinksComponent', () => {
         ...createQueryClientHarness().providers,
         provideRouter([]),
         {provide: AuthService, useValue: createAuthServiceStub()},
-        {provide: UserService, useValue: {}},
+        {provide: UserService, useValue: {currentUser: () => ({permissions: {admin}})}},
         {provide: ConfirmationService, useValue: {confirm}},
       ],
     });
@@ -233,6 +235,23 @@ describe('MoonBookLinksComponent', () => {
 
     expect(textOf(element().querySelector('app-moon-undo app-message'))).toBe('Couldn\'t sync with Moon+.');
     expect(button('Undo: back to 12%')).toBeDefined();
+  });
+
+  it('lets only admins inspect a linked book, also while its progress isn\'t synced', async () => {
+    const inspect = () => element().querySelector('a[href="/book/3/moon-sync"]');
+    admin = true;
+    await show({...LINKED, synced: false});
+    expect(textOf(inspect())).toBe('Inspect');
+
+    client.setQueryData(moonSyncQueryKeys.bookLinks(3), [NOT_LINKED]);
+    await flushQueryAsync(2);
+    expect(inspect()).toBeNull();
+  });
+
+  it('doesn\'t offer others to inspect a book', async () => {
+    await show({...LINKED, synced: false});
+
+    expect(element().querySelector('a')).toBeNull();
   });
 
   it('reads the history only once it is opened', async () => {

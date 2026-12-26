@@ -77,7 +77,7 @@ public final class MoonAnnotationFile {
 
     /** Decompresses and parses an {@code .an} file. */
     public static MoonAnnotationFile parse(byte[] compressed) {
-        return parseText(decompress(Objects.requireNonNull(compressed, "compressed")));
+        return parseText(unpack(compressed));
     }
 
     /** Parses the decompressed text of an {@code .an} file. */
@@ -185,7 +185,13 @@ public final class MoonAnnotationFile {
         return out.toByteArray();
     }
 
-    private static String decompress(byte[] compressed) {
+    /**
+     * The text of an {@code .an} file, a PDF's as well.
+     *
+     * @throws MoonFormatException when it isn't one
+     */
+    public static String unpack(byte[] compressed) {
+        Objects.requireNonNull(compressed, "compressed");
         byte[] bytes;
         try (InputStream in = new InflaterInputStream(new ByteArrayInputStream(compressed))) {
             bytes = in.readNBytes(MAX_DECOMPRESSED_BYTES + 1);

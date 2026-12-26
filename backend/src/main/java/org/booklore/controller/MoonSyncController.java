@@ -8,6 +8,7 @@ import lombok.RequiredArgsConstructor;
 import org.booklore.config.security.annotation.CheckBookAccess;
 import org.booklore.model.dto.moonsync.MoonBookLink;
 import org.booklore.model.dto.moonsync.MoonConnectionTestResult;
+import org.booklore.model.dto.moonsync.MoonInspection;
 import org.booklore.model.dto.moonsync.MoonLinkOverview;
 import org.booklore.model.dto.moonsync.MoonReaderOpening;
 import org.booklore.model.dto.moonsync.MoonReaderPlace;
@@ -196,6 +197,16 @@ public class MoonSyncController {
             @Parameter(description = "ID of the book file") @PathVariable long bookFileId,
             @Parameter(description = "'moonPlace' of the position asked about") @RequestParam String moonPlace) {
         return moonSyncService.stay(bookId, bookFileId, moonPlace);
+    }
+
+    @Operation(summary = "Look at both sides of a book's sync, to find out why a place is wrong",
+            description = "Moon+'s files as they are, each step from its position to the place in Grimmory, what was stored at the last sync, and Grimmory's "
+                    + "progress. One entry per linked file; none while sync is off. Changes nothing.")
+    @PreAuthorize("@securityUtil.isAdmin()")
+    @CheckBookAccess(bookIdParam = "bookId")
+    @GetMapping("/books/{bookId}/inspection")
+    public List<MoonInspection> inspectBook(@Parameter(description = "ID of the book") @PathVariable long bookId) {
+        return moonSyncService.inspect(bookId);
     }
 
     @Operation(summary = "Get a page of a book's sync history", description = "Newest first; none for users sync isn't linked to.")

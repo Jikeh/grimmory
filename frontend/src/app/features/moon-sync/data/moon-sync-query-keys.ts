@@ -6,6 +6,7 @@ export const moonSyncQueryKeys = {
   overview: () => [...moonSyncQueryKeys.links(), 'overview'] as const,
   bookLinks: (bookId: number) => [...moonSyncQueryKeys.links(), 'book', bookId] as const,
   reader: (bookId: number, bookFileId: number) => [...moonSyncQueryKeys.links(), 'reader', bookId, bookFileId] as const,
+  inspection: (bookId: number) => [...moonSyncQueryKeys.all(), 'inspection', bookId] as const,
   warnings: () => [...moonSyncQueryKeys.all(), 'warnings'] as const,
   syncAll: () => [...moonSyncQueryKeys.all(), 'sync-all'] as const,
   histories: () => [...moonSyncQueryKeys.all(), 'history'] as const,

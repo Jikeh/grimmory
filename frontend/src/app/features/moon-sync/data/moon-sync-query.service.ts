@@ -8,7 +8,7 @@ import {AuthService} from '../../../shared/service/auth.service';
 import {UserService} from '../../settings/user-management/user.service';
 import {moonSyncQueryKeys} from './moon-sync-query-keys';
 import type {
-  MoonBookLink, MoonLinkOverview, MoonReaderFile, MoonReaderSync, MoonSyncAllRun, MoonSyncChoices, MoonSyncHistoryPage, MoonSyncSettingsResponse,
+  MoonBookLink, MoonInspection, MoonLinkOverview, MoonReaderFile, MoonReaderSync, MoonSyncAllRun, MoonSyncChoices, MoonSyncHistoryPage, MoonSyncSettingsResponse,
   MoonSyncWarnings,
 } from './moon-sync.models';
 
@@ -101,6 +101,18 @@ export class MoonSyncQueryService {
       queryKey: moonSyncQueryKeys.choices(bookId),
       queryFn: ({signal}) => httpGet<MoonSyncChoices>(this.http, `${this.url}/books/${bookId}/choices`, signal),
       ...QUERY_DEFAULTS,
+    });
+  }
+
+  /** Both sides of a book as they are, for admins. Reads Moon+'s files each time, so only when someone looks or asks again. */
+  inspection(bookId: number) {
+    return queryOptions({
+      queryKey: moonSyncQueryKeys.inspection(bookId),
+      queryFn: ({signal}) => httpGet<readonly MoonInspection[]>(this.http, `${this.url}/books/${bookId}/inspection`, signal),
+      staleTime: 0,
+      gcTime: 0,
+      retry: false,
+      refetchOnWindowFocus: false,
     });
   }
 

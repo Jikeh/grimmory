@@ -56,6 +56,8 @@ class MoonSyncServiceTest {
     @Mock
     private MoonSyncAll syncAll;
     @Mock
+    private MoonInspector inspector;
+    @Mock
     private NotificationService notificationService;
 
     private final AppProperties appProperties = new AppProperties();
@@ -69,7 +71,7 @@ class MoonSyncServiceTest {
         doAnswer(call -> stored = call.getArgument(1)).when(appSettingService).updateSetting(eq(AppSettingKey.MOON_SYNC_SETTINGS), any());
         when(userRepository.existsById(7L)).thenReturn(true);
         service = new MoonSyncService(appSettingService, appProperties, userRepository, authenticationService, storeFactory, linkService,
-                progressService, history, warnings, syncAll, notificationService);
+                progressService, history, warnings, syncAll, inspector, notificationService);
     }
 
     @Test

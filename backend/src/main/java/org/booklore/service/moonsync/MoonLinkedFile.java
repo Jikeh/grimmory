@@ -2,9 +2,14 @@ package org.booklore.service.moonsync;
 
 import org.booklore.model.entity.BookFileEntity;
 import org.booklore.model.enums.BookFileType;
+import org.booklore.service.moonsync.position.epub.EpubPackage;
+import org.booklore.service.moonsync.position.epub.MoonCfiConverter;
+import org.booklore.service.moonsync.position.format.MoonAnnotationRecord;
+import org.booklore.service.moonsync.position.mobi.SyncedMobi;
 
 import java.nio.file.Path;
 import java.time.Instant;
+import java.util.List;
 
 /**
  * A book file that is linked, or one that is about to be ({@link #notLinkedYet}), and may be synced now: Moon+ sync is on, and the
@@ -23,5 +28,19 @@ record MoonLinkedFile(long matchId, long userId, long bookId, long bookFileId, B
     static MoonLinkedFile notLinkedYet(long userId, BookFileEntity file) {
         return new MoonLinkedFile(NO_MATCH, userId, file.getBook().getId(), file.getId(), file.getBookType(), file.getFullFilePath(), file.getFileName(),
                 Instant.now());
+    }
+
+    /**
+     * Reads the book, to find places in it.
+     *
+     * @param notes Moon+'s highlights in it, which show how it counts characters
+     * @throws RuntimeException when it can't be read, or is a PDF, which only has pages
+     */
+    MoonCfiConverter readBook(List<MoonAnnotationRecord> notes) {
+        return switch (type) {
+            case EPUB -> MoonCfiConverter.calibrated(EpubPackage.read(path), notes, Instant.now());
+            case MOBI, AZW3 -> MoonCfiConverter.calibrated(SyncedMobi.read(path), notes, Instant.now());
+            default -> throw new IllegalArgumentException("There are no places to look up in a " + type);
+        };
     }
 }

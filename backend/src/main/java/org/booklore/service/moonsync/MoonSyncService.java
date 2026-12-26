@@ -8,6 +8,7 @@ import org.booklore.exception.ApiError;
 import org.booklore.model.dto.BookLoreUser;
 import org.booklore.model.dto.moonsync.MoonBookLink;
 import org.booklore.model.dto.moonsync.MoonConnectionTestResult;
+import org.booklore.model.dto.moonsync.MoonInspection;
 import org.booklore.model.dto.moonsync.MoonLinkOverview;
 import org.booklore.model.dto.moonsync.MoonReaderOpening;
 import org.booklore.model.dto.moonsync.MoonReaderPlace;
@@ -68,6 +69,7 @@ public class MoonSyncService {
     private final MoonSyncHistory history;
     private final MoonWarningService warningService;
     private final MoonSyncAll syncAll;
+    private final MoonInspector inspector;
     private final NotificationService notificationService;
 
     public MoonSyncSettingsResponse settings() {
@@ -323,6 +325,16 @@ public class MoonSyncService {
             usernameOf(file.userId()).ifPresent(username -> sendFailure(username, new MoonSyncFailure(file.moonFileName(),
                     MoonSyncDirection.TO_MOON, MoonSyncResult.FAILED, e.getProblem(), file.moonFileName())));
         }
+    }
+
+    /**
+     * Both sides of each linked file of a book as they are now, and each step from Moon+'s position to the place in Grimmory, to
+     * find out why a place is wrong. Changes nothing. Also for formats that aren't synced; empty while sync is off, and for a
+     * book that isn't linked or that the linked user can't open.
+     */
+    public List<MoonInspection> inspect(long bookId) {
+        MoonSyncSettings settings = currentSettings();
+        return linkService.filesToSync(bookId, settings).stream().map(link -> inspector.inspect(link, settings)).toList();
     }
 
     /**

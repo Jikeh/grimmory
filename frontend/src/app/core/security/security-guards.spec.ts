@@ -3,6 +3,7 @@ import {ActivatedRouteSnapshot, convertToParamMap, type Params, Router, RouterSt
 import {beforeEach, describe, expect, it, vi} from 'vitest';
 
 import {UserService} from '../../features/settings/user-management/user.service';
+import {AdminGuard} from './guards/admin.guard';
 import {BookdropGuard} from './guards/bookdrop.guard';
 import {EditMetadataGuard} from './guards/edit-metdata.guard';
 import {ManageLibraryGuard} from './guards/manage-library.guard';
@@ -92,6 +93,14 @@ describe('security guards', () => {
     expect(result).toBe(false);
     expect(router.navigate).toHaveBeenCalledWith(['/dashboard']);
   }
+
+  it('lets admins pass where only they may go, and sends others to the dashboard', () => {
+    userService.currentUser.mockReturnValue(createUser('canManageLibrary', true, true));
+    expect(TestBed.runInInjectionContext(() => AdminGuard(route, state))).toBe(true);
+
+    userService.currentUser.mockReturnValue(createUser('canManageLibrary', true));
+    expect(TestBed.runInInjectionContext(() => AdminGuard(route, state))).toEqual({commands: ['/dashboard'], extras: undefined});
+  });
 
   it('allows bookdrop access for admins and users with the explicit permission', () => {
     expectGuardAllows('canAccessBookdrop', BookdropGuard);

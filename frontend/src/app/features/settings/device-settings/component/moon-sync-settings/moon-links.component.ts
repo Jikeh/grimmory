@@ -45,6 +45,7 @@ import {MOON_LINK_COLORS} from '../../../../moon-sync/moon-link-colors';
                   <div class="flex flex-wrap items-center gap-2">
                     <a class="font-medium text-text-strong underline-offset-2 hover:underline" [routerLink]="['/book', link.bookId]">{{ link.bookTitle }}</a>
                     <app-tag size="sm" [color]="colors[link.state]" [label]="t('links.state.' + link.state)" />
+                    <a class="ml-auto text-text-secondary underline underline-offset-2 hover:text-text" [routerLink]="['/book', link.bookId, 'moon-sync']" [attr.aria-label]="t('inspect.linkFor', {book: link.bookTitle})">{{ t('inspect.link') }}</a>
                   </div>
                   <span class="break-words text-text-secondary">{{ link.moonFileName }}</span>
                 </li>

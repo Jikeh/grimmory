@@ -110,6 +110,14 @@ public final class MoonChapterText {
         });
     }
 
+    /** What chunk {@code split} has at a rendered offset. */
+    MoonPlaceTrace.Chunk trace(int split, int offset) {
+        MoonSplit.Chunk chunk = chunks.get(split);
+        MoonRendered text = rendered(split);
+        return new MoonPlaceTrace.Chunk(chunk.rawStart(), chunk.rawEnd(), text.text().length(), text.inexactReason().isEmpty() ? null : text.exactLength(),
+                text.inexactReason().orElse(null), text.toSource(offset), MoonPlaceTrace.Excerpt.of(text.text(), offset));
+    }
+
     /**
      * The spine file position of a Moon+ position, or empty for no such chunk, text Moon+ added itself, or text that isn't
      * in the file's plain text (all of a file that an HTML parser takes to be its {@code <title/>}). As in

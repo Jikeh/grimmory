@@ -3,6 +3,8 @@ package org.booklore.service.moonsync.position.epub;
 import org.booklore.service.moonsync.position.epub.MoonCfiConverter.MoonPoint;
 import org.booklore.service.moonsync.position.epub.MoonCfiConverter.MoonRange;
 import org.booklore.service.moonsync.position.epub.MoonCfiConverter.ReaderPosition;
+import org.booklore.service.moonsync.position.epub.MoonPlaceTrace.Excerpt;
+import org.booklore.service.moonsync.position.epub.MoonPlaceTrace.Failure;
 import org.booklore.service.moonsync.position.format.MoonAnnotationFile;
 import org.booklore.service.moonsync.position.format.MoonAnnotationRecord;
 import org.junit.jupiter.api.Test;
@@ -469,6 +471,94 @@ class MoonCfiConverterTest {
         assertThat(converter.isAtStart("epubcfi(/6/2!/4)")).as("it can be far on in the file").isEmpty();
     }
 
+    // ---- Step by step ----
+
+    private static final String TWO = "<p>Two.</p><p>Hello world.</p>";
+
+    private MoonCfiConverter twoChapters() {
+        Map<String, String> files = new LinkedHashMap<>();
+        files.put("one.xhtml", page("<p>One.</p>"));
+        files.put("two.xhtml", page(TWO));
+        return book(files, TestEpubs.navPoint("1", "First", "one.xhtml") + TestEpubs.navPoint("2", "Second", "two.xhtml"));
+    }
+
+    @Test
+    void eachStepToACfiCanBeLookedAt() {
+        MoonPlaceTrace trace = twoChapters().trace(1, 0, "Two.\nHello ".length());
+
+        assertThat(trace.chapter()).isEqualTo(new MoonPlaceTrace.Chapter("Second",
+                List.of(new MoonPlaceTrace.File(1, "OEBPS/two.xhtml", page(TWO).indexOf(TWO))), 1));
+        assertThat(trace.chunk().htmlStart()).isZero();
+        assertThat(trace.chunk().htmlEnd()).isEqualTo(TWO.length());
+        assertThat(trace.chunk().plainOffset()).as("without the line break that Moon+ adds").isEqualTo("Two.Hello ".length());
+        assertThat(trace.chunk().inexactFrom()).isNull();
+        assertThat(trace.chunk().text().before()).isEqualTo("Two.\nHello ");
+        assertThat(trace.chunk().text().after()).startsWith("world.");
+        assertThat(trace.section()).isEqualTo(new MoonPlaceTrace.Section(1, "OEBPS/two.xhtml", "Two.Hello ".length(), true,
+                new Excerpt("Two.Hello ", "world.")));
+        assertThat(trace.place()).isEqualTo(new ReaderPosition("epubcfi(/6/4!/4/4/1:6)", "OEBPS/two.xhtml", true));
+        assertThat(trace.failure()).isNull();
+    }
+
+    @Test
+    void theStepThatLeadsNowhereSaysWhy() {
+        MoonPlaceTrace noChapter = twoChapters().trace(2, 0, 0);
+        assertThat(noChapter.failure()).isEqualTo(Failure.NO_CHAPTER);
+        assertThat(noChapter.chapter()).isNull();
+
+        MoonPlaceTrace noChunk = twoChapters().trace(1, 1, 0);
+        assertThat(noChunk.failure()).isEqualTo(Failure.NO_CHUNK);
+        assertThat(noChunk.chapter().chunks()).isEqualTo(1);
+        assertThat(noChunk.chunk()).isNull();
+    }
+
+    @Test
+    void aBookThatMoonNumbersInAnotherWaySaysSo() {
+        MoonPlaceTrace trace = book(Map.of("one.xhtml", page("<p>One.</p>")), TestEpubs.navPoint("1", "First", "one.xhtml#")
+                + TestEpubs.navPoint("2", "Second", "one.xhtml")).trace(0, 0, 0);
+
+        assertThat(trace.failure()).isEqualTo(Failure.BOOK_UNSUPPORTED);
+        assertThat(trace.detail()).contains("empty '#'");
+    }
+
+    /** Moon+ shows the title of a chapter that is empty. */
+    @Test
+    void textThatMoonAddedItselfIsInNoFile() {
+        Map<String, String> files = new LinkedHashMap<>();
+        files.put("one.xhtml", page("<p>One.</p>"));
+        files.put("two.xhtml", page("<p></p>"));
+        MoonPlaceTrace trace = book(files, TestEpubs.navPoint("1", "First", "one.xhtml") + TestEpubs.navPoint("2", "Second", "two.xhtml")).trace(1, 0, 0);
+
+        assertThat(trace.failure()).isEqualTo(Failure.NOT_IN_BOOK);
+        assertThat(trace.chunk().text().after()).contains("Second");
+        assertThat(trace.section()).isNull();
+    }
+
+    @Test
+    void aFileThatTheReaderCountsInAnotherWayHasNoCfis() {
+        String opf = TestEpubs.opf(false, "one.xhtml", "two.svg").replace("two.svg\" media-type=\"application/xhtml+xml", "two.svg\" media-type=\"image/svg+xml");
+        MoonPlaceTrace trace = new MoonCfiConverter(EpubPackage.read(TestEpubs.epub(dir, opf, null, Map.of("one.xhtml", page("<p>One.</p>"),
+                "two.svg", "<svg xmlns=\"http://www.w3.org/2000/svg\"><text>Words</text></svg>"))), MoonRenderMode.DEFAULT).trace(1, 0, 0);
+
+        assertThat(trace.failure()).isEqualTo(Failure.NO_CFI);
+        assertThat(trace.section().href()).isEqualTo("OEBPS/two.svg");
+        assertThat(trace.place()).isNull();
+    }
+
+    @Test
+    void theTextAtACfiCanBeLookedAt() {
+        assertThat(twoChapters().textAt("epubcfi(/6/4!/4/4,/1:6,/1:12)")).contains(new Excerpt("Two.Hello ", "world."));
+        assertThat(twoChapters().textAt("epubcfi(/6/8!/4/2/1:0)")).isEmpty();
+    }
+
+    /** Half a character can't be sent to a browser. */
+    @Test
+    void anExcerptHasNoHalvesOfCharacters() {
+        String smile = "\uD83D\uDE00";
+        assertThat(Excerpt.of("a" + smile + "b", 2)).isEqualTo(new Excerpt("a?", "?b"));
+        assertThat(Excerpt.of(smile.repeat(100) + "|", 200).after()).isEqualTo("|");
+    }
+
     // ---- Calibration ----
 
     @Test
@@ -489,5 +579,7 @@ class MoonCfiConverterTest {
 
         assertThat(calibrated.toCfi(0, 0, offset)).map(ReaderPosition::cfi).contains("epubcfi(/6/2!/4/6/1:0)");
         assertThat(uncalibrated.toCfi(0, 0, offset)).map(ReaderPosition::cfi).isNotEqualTo(Optional.of("epubcfi(/6/2!/4/6/1:0)"));
+        assertThat(calibrated.renderMode()).isEqualTo(new MoonRenderModeInference.Result(untrimmed, true));
+        assertThat(uncalibrated.renderMode()).isEqualTo(new MoonRenderModeInference.Result(MoonRenderMode.DEFAULT, false));
     }
 }

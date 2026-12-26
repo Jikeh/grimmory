@@ -1,6 +1,7 @@
 import {describe, expect, it} from 'vitest';
 
 import {routes} from './app.routes';
+import {AdminGuard} from './core/security/guards/admin.guard';
 import {AuthChildGuard, AuthGuard} from './core/security/auth.guard';
 import {BookdropGuard} from './core/security/guards/bookdrop.guard';
 import {EditMetadataGuard} from './core/security/guards/edit-metdata.guard';
@@ -30,7 +31,7 @@ describe('app routes', () => {
     const browseFilterPage = (path: string) => children.find(route => route.path === path)
       ?.children?.find(route => route.path === 'filter');
 
-    expect(children).toHaveLength(23);
+    expect(children).toHaveLength(24);
     expect(children.find(route => route.path === 'browse/filter')).toBeUndefined();
     expect(shellRoute?.canActivateChild).toEqual([AuthChildGuard]);
     expect(children.find(route => route.path === 'dashboard')?.canActivate).toBeUndefined();
@@ -63,6 +64,7 @@ describe('app routes', () => {
     expect(typeof children.find(route => route.path === 'settings')?.loadComponent).toBe('function');
     expect(typeof children.find(route => route.path === 'series')?.loadComponent).toBe('function');
     expect(typeof children.find(route => route.path === 'book/:bookId')?.loadComponent).toBe('function');
+    expect(children.find(route => route.path === 'book/:bookId/moon-sync')?.canActivate).toEqual([AdminGuard]);
   });
 
   it('defines the dedicated reader routes outside the shell', () => {

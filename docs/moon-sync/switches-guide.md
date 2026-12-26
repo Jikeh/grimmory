@@ -412,6 +412,27 @@ asks for more than 30 seconds, it gives up and says so.
 this folder* means that it is shared as Viewer. If it was sent, check that Moon+ syncs automatically, that the device ID is
 *Grimmory's own*, and that the phone wasn't on that page already.
 
+### A book opens at the wrong place
+
+**Inspect**, on the book's page and next to each book under **Linked books**, shows admins both sides of a linked book as they are right
+now, and each step from Moon+'s position to the place in Grimmory. It changes nothing and isn't in the history, so it can be used at any
+time, also in a dry run and while *Sync progress* is off. It works for every format that is linked, also for those that aren't synced yet.
+
+Close the book on the phone and in Grimmory first: Moon+ only writes its file then, and Grimmory's reader saves its place when it opens a
+book. Then compare the text that the page shows with what the phone shows at the top of the screen, as only the text says for certain
+where a place is. Percentages are counted in different ways.
+
+| What you see | What it means |
+|---|---|
+| *Moon+ now* has another place than the phone | Moon+ hasn't uploaded it yet, or it doesn't sync by itself. Look at the time of the file. |
+| The text under *Part … of the chapter* isn't what the phone shows | The file on the phone is another edition, or Moon+ shows it in a way that Grimmory doesn't know. *How Moon+ shows the book* is only assumed until a highlight in Moon+ confirms it: make one in that book, close it, and press **Look again**. |
+| That text is right, but *The same text in Grimmory's file* is another one | A mistake in Grimmory. |
+| A message instead of the next step | Moon+'s position leads to no exact place, for the reason given. A sync takes over the percentage alone. |
+| All steps are right, but *Grimmory now* is somewhere else | The position wasn't taken over, or someone read on here since. The history of the book says which. Under *at the last sync* is what Grimmory remembers to tell what is new on either side. |
+| *Where the reader opens it* | Another EPUB, MOBI or AZW3 file of the book was read last, and the reader opens all of them at that place. |
+
+The highlight file is shown as Moon+ wrote it, with the text of your highlights and notes: mind that when you share a picture of the page.
+
 ## Checks on a real phone
 
 The sync tests run against an emulated Moon+ (`EmulatedMoonReader` in the backend's tests). Its rules come from the decompiled

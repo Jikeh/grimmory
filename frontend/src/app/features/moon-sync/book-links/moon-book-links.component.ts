@@ -1,4 +1,5 @@
 import {ChangeDetectionStrategy, Component, computed, effect, inject, input, signal, untracked} from '@angular/core';
+import {RouterLink} from '@angular/router';
 import {TranslocoDirective} from '@jsverse/transloco';
 import {injectMutation, injectQuery} from '@tanstack/angular-query';
 
@@ -7,6 +8,7 @@ import {AppAccordionContentDirective} from '../../../shared/ui/accordion/app-acc
 import {AppButtonComponent} from '../../../shared/ui/button/app-button.component';
 import {AppMessageComponent} from '../../../shared/ui/message/app-message.component';
 import {AppTagComponent} from '../../../shared/ui/tag/app-tag.component';
+import {UserService} from '../../settings/user-management/user.service';
 import {canSync} from '../can-sync';
 import {MoonUndoComponent} from '../choices/moon-undo.component';
 import {MoonSyncCommandService} from '../data/moon-sync-command.service';
@@ -24,7 +26,7 @@ import {MOON_LINK_COLORS} from '../moon-link-colors';
 @Component({
   selector: 'app-moon-book-links',
   imports: [
-    TranslocoDirective, AppAccordionComponent, AppAccordionContentDirective, AppButtonComponent, AppMessageComponent, AppTagComponent,
+    RouterLink, TranslocoDirective, AppAccordionComponent, AppAccordionContentDirective, AppButtonComponent, AppMessageComponent, AppTagComponent,
     MoonHistoryComponent, MoonHistoryEntryComponent, MoonUndoComponent,
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -65,6 +67,9 @@ import {MOON_LINK_COLORS} from '../moon-link-colors';
           </div>
           <app-moon-undo [bookId]="bookId()" />
         }
+        @if (canInspect()) {
+          <a class="self-start text-text-secondary underline underline-offset-2 hover:text-text" [routerLink]="['/book', bookId(), 'moon-sync']">{{ t('inspect.link') }}</a>
+        }
         <app-accordion class="max-w-2xl" [items]="[t('history.title')]">
           <ng-template appAccordionContent><app-moon-history [bookId]="bookId()" /></ng-template>
         </app-accordion>
@@ -75,6 +80,7 @@ import {MOON_LINK_COLORS} from '../moon-link-colors';
 export class MoonBookLinksComponent {
   private readonly queries = inject(MoonSyncQueryService);
   private readonly commands = inject(MoonSyncCommandService);
+  private readonly userService = inject(UserService);
   readonly bookId = input.required<number>();
   private readonly query = injectQuery(() => this.queries.bookLinks(this.bookId()));
   protected readonly sync = injectMutation(() => this.commands.syncBook());
@@ -82,6 +88,9 @@ export class MoonBookLinksComponent {
   protected readonly colors = MOON_LINK_COLORS;
   protected readonly links = computed(() => this.query.data() ?? []);
   protected readonly canSync = computed(() => canSync(this.links()));
+  /** Also while progress isn't synced yet: that is a time to look. */
+  protected readonly canInspect = computed(() => (this.userService.currentUser()?.permissions.admin ?? false)
+    && this.links().some(link => link.moonFileName !== null && link.state !== 'NO_ACCESS'));
   /** Whether someone has chosen something else since the last sync, which says itself what came of it. */
   private readonly latestAction = injectLatestMoonAction(this.bookId);
   private readonly overruled = computed(() => this.latestAction() > this.sync.submittedAt());

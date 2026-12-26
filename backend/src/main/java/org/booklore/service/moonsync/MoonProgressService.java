@@ -28,7 +28,6 @@ import org.booklore.repository.UserBookProgressRepository;
 import org.booklore.service.event.BookReadEvent;
 import org.booklore.service.moonsync.MoonWarningService.Cause;
 import org.booklore.service.moonsync.position.epub.EpubCfi;
-import org.booklore.service.moonsync.position.epub.EpubPackage;
 import org.booklore.service.moonsync.position.epub.MoonCfiConverter;
 import org.booklore.service.moonsync.position.epub.MoonCfiConverter.MoonPoint;
 import org.booklore.service.moonsync.position.epub.MoonCfiConverter.ReaderPosition;
@@ -58,7 +57,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
-import java.util.OptionalDouble;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.concurrent.locks.ReentrantLock;
 import java.util.function.BiFunction;
@@ -951,10 +949,7 @@ class MoonProgressService {
             } catch (RuntimeException e) {
                 log.warn("Moon+ sync: can't find Moon+'s position in book file {}, taking its percentage: {}", link.bookFileId(), e.toString());
             }
-            OptionalDouble fraction = places.fraction(place.map(ReaderPosition::cfi).orElse(null));
-            // At the end Moon+ says 100% on a page whose start isn't quite there, and only 100% makes the book read.
-            double percent = fraction.isPresent() && position.percent() < 100 ? fraction.getAsDouble() * 100 : position.percent();
-            return new MoonPlace(position, place.orElse(null), Math.round(Math.min(percent, 100) * 10) / 10.0);
+            return MoonPlace.of(position, place.orElse(null), converter);
         }
 
         private void loadConverter() {
@@ -976,7 +971,7 @@ class MoonProgressService {
 
         private Optional<MoonCfiConverter> readBook(List<MoonAnnotationRecord> records) {
             try {
-                return Optional.of(MoonCfiConverter.calibrated(EpubPackage.read(link.path()), records, Instant.now()));
+                return Optional.of(link.readBook(records));
             } catch (RuntimeException e) {
                 log.warn("Moon+ sync: can't read book file {}, so no exact places in it are known: {}", link.bookFileId(), e.toString());
                 return Optional.empty();

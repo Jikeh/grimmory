@@ -2,11 +2,14 @@ package org.booklore.service.moonsync.position.epub;
 
 import org.booklore.service.moonsync.position.epub.MoonChapterText.ChunkPosition;
 import org.booklore.service.moonsync.position.epub.MoonChapterText.SpinePosition;
+import org.booklore.service.moonsync.position.epub.MoonPlaceTrace.Excerpt;
+import org.booklore.service.moonsync.position.epub.MoonPlaceTrace.Failure;
 import org.booklore.service.moonsync.position.format.MoonAnnotationRecord;
 import org.jspecify.annotations.Nullable;
 
 import java.time.Instant;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -83,6 +86,8 @@ public final class MoonCfiConverter {
     private final SyncedBook book;
     private final MoonRenderMode mode;
     private final Map<Integer, Optional<MoonChapterText>> chapters = new HashMap<>();
+    /** Whether a highlight confirmed {@link #mode}. */
+    private boolean calibrated;
 
     public MoonCfiConverter(EpubPackage epub, MoonRenderMode mode) {
         this(new SyncedEpub(epub), mode);
@@ -113,8 +118,16 @@ public final class MoonCfiConverter {
         Content content = Content.of(book);
         Map<MoonRenderMode, MoonCfiConverter> byMode = new HashMap<>();
         MoonRenderMode.CANDIDATES.forEach(mode -> byMode.put(mode, new MoonCfiConverter(content, mode)));
-        return byMode.get(MoonRenderModeInference.infer(records, (chapter, split, mode) -> byMode.get(mode).chapter(chapter)
-                .map(text -> text.rendered(split).text()), now).mode());
+        MoonRenderModeInference.Result found = MoonRenderModeInference.infer(records, (chapter, split, mode) -> byMode.get(mode).chapter(chapter)
+                .map(text -> text.rendered(split).text()), now);
+        MoonCfiConverter converter = byMode.get(found.mode());
+        converter.calibrated = found.calibrated();
+        return converter;
+    }
+
+    /** How Moon+ is taken to show the book, and whether one of its highlights confirmed that. */
+    public MoonRenderModeInference.Result renderMode() {
+        return new MoonRenderModeInference.Result(mode, calibrated);
     }
 
     /**
@@ -123,6 +136,54 @@ public final class MoonCfiConverter {
      */
     public Optional<ReaderPosition> toCfi(int chapter, int split, int offset) {
         return ifReadable(() -> chapter(chapter).flatMap(text -> text.toSpine(split, offset)).flatMap(this::readerPosition));
+    }
+
+    /** {@link #toCfi} with what each of its steps comes to. */
+    public MoonPlaceTrace trace(int chapter, int split, int offset) {
+        MoonChapterAssembly.ChapterHtml html = content.assembly().chapter(chapter).orElse(null);
+        if (html == null) {
+            return content.assembly().unsupportedReason().map(reason -> MoonPlaceTrace.failed(Failure.BOOK_UNSUPPORTED, reason))
+                    .orElseGet(() -> MoonPlaceTrace.failed(Failure.NO_CHAPTER, null));
+        }
+        MoonChapterText text = chapter(chapter).orElse(null);
+        MoonPlaceTrace.Chapter found = new MoonPlaceTrace.Chapter(chapterTitle(chapter).orElse(null), filesOf(html), text == null ? 0 : text.chunkCount());
+        if (text == null) {
+            return new MoonPlaceTrace(found, null, null, null, Failure.CHAPTER_UNREADABLE, null);
+        }
+        if (split < 0 || split >= text.chunkCount()) {
+            return new MoonPlaceTrace(found, null, null, null, Failure.NO_CHUNK, null);
+        }
+        MoonPlaceTrace.Chunk chunk = text.trace(split, offset);
+        SpinePosition inFile;
+        try {
+            inFile = text.toSpine(split, offset).orElse(null);
+        } catch (EpubContentException e) {
+            return new MoonPlaceTrace(found, chunk, null, null, Failure.CHAPTER_UNREADABLE, e.getMessage());
+        }
+        if (inFile == null) {
+            return new MoonPlaceTrace(found, chunk, null, null, Failure.NOT_IN_BOOK, null);
+        }
+        MoonPlaceTrace.Section section = new MoonPlaceTrace.Section(inFile.spineIndex(), book.href(inFile.spineIndex()), inFile.offset(), inFile.exact(),
+                excerpt(inFile));
+        ReaderPosition place = readerPosition(inFile).orElse(null);
+        return new MoonPlaceTrace(found, chunk, section, place, place == null ? Failure.NO_CFI : null, null);
+    }
+
+    /** Where each section first comes in the chapter: Moon+ takes comments out, which leaves several pieces of one. */
+    private List<MoonPlaceTrace.File> filesOf(MoonChapterAssembly.ChapterHtml chapter) {
+        Map<Integer, MoonPlaceTrace.File> files = new LinkedHashMap<>();
+        chapter.pieces().stream().filter(piece -> !piece.synthetic()).forEach(piece -> files.putIfAbsent(piece.spineIndex(),
+                new MoonPlaceTrace.File(piece.spineIndex(), book.href(piece.spineIndex()), piece.sourceStart())));
+        return List.copyOf(files.values());
+    }
+
+    private Excerpt excerpt(SpinePosition place) {
+        return Excerpt.of(content.section(place.spineIndex()).orElseThrow().written().text(), place.offset());
+    }
+
+    /** The text where a CFI starts; empty when that is no certain place. */
+    public Optional<Excerpt> textAt(String cfi) {
+        return startPlace(cfi).map(this::excerpt);
     }
 
     /** What Moon+'s table of contents calls a chapter, if that is known. */

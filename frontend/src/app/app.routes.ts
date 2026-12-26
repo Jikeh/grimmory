@@ -11,6 +11,7 @@ import {EmptyComponent} from './shared/components/empty/empty.component';
 import {OidcCallbackComponent} from './core/security/oidc-callback/oidc-callback.component';
 import {DashboardPageComponent} from './features/dashboard/components/dashboard-page/dashboard-page.component';
 import {LoginGuard} from './shared/components/setup/login.guard';
+import {AdminGuard} from './core/security/guards/admin.guard';
 import {BookdropGuard} from './core/security/guards/bookdrop.guard';
 import {StatsGuard} from './core/security/guards/stats.guard';
 import {EditMetadataGuard} from './core/security/guards/edit-metdata.guard';
@@ -68,6 +69,7 @@ export const routes: Routes = [
       {path: 'author/:authorId', loadComponent: () => import('./features/author/detail/author-detail/author-detail.component').then(m => m.AuthorDetailComponent)},
       {path: 'magic-shelf/:magicShelfId/books', canActivateChild: [validBookBrowseScope], children: bookBrowseRoutes()},
       {path: 'book/:bookId', loadComponent: () => import('./features/metadata/component/book-metadata-center/book-metadata-center.component').then(m => m.BookMetadataCenterComponent)},
+      {path: 'book/:bookId/moon-sync', loadComponent: () => import('./features/moon-sync/inspect/moon-inspect-page.component').then(m => m.MoonInspectPageComponent), canActivate: [AdminGuard]},
       {path: 'bookdrop', loadComponent: () => import('./features/bookdrop/component/bookdrop-file-review/bookdrop-file-review.component').then(m => m.BookdropFileReviewComponent), canActivate: [BookdropGuard]},
       {path: 'metadata-manager', loadComponent: () => import('./features/metadata/component/metadata-manager/metadata-manager.component').then(m => m.MetadataManagerComponent), canActivate: [EditMetadataGuard]},
       {path: 'stats', loadComponent: loadStatsPage, canActivate: [StatsGuard], runGuardsAndResolvers: 'paramsOrQueryParamsChange'},

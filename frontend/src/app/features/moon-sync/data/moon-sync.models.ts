@@ -258,6 +258,159 @@ export interface MoonSyncHistoryPage {
   readonly next: number | null;
 }
 
+/** Where in Moon+'s text of a book something is. */
+export interface MoonPoint {
+  readonly chapter: number;
+  readonly split: number;
+  readonly offset: number;
+  /** False where that can be a few characters off. */
+  readonly exact: boolean;
+}
+
+/** The text before a place and from there on. */
+export interface MoonExcerpt {
+  readonly before: string;
+  readonly after: string;
+}
+
+/** Why there is no place in Grimmory for one of Moon+'s. */
+export type MoonPlaceFailure = 'BOOK_UNSUPPORTED' | 'NO_CHAPTER' | 'CHAPTER_UNREADABLE' | 'NO_CHUNK' | 'NOT_IN_BOOK' | 'NO_CFI';
+
+/** What each step from Moon+'s position to a place in Grimmory comes to. Those after one that leads nowhere are null. */
+export interface MoonPlaceTrace {
+  readonly chapter: {
+    readonly title: string | null;
+    /** What Moon+ put the chapter together from; none when it only shows the title. */
+    readonly files: readonly {
+      readonly index: number;
+      /** Empty in a MOBI book. */
+      readonly href: string;
+      /** Where in the file's HTML the chapter's part of it starts. */
+      readonly htmlFrom: number;
+    }[];
+    /** Into how many Moon+ splits it. */
+    readonly chunks: number;
+  } | null;
+  readonly chunk: {
+    readonly htmlStart: number;
+    readonly htmlEnd: number;
+    /** Of the text that Moon+ shows. */
+    readonly renderedLength: number;
+    /** Where that stops being certain. */
+    readonly inexactFrom: number | null;
+    readonly inexactReason: string | null;
+    /** The position in the text as it is in the HTML. */
+    readonly plainOffset: number;
+    readonly text: MoonExcerpt;
+  } | null;
+  readonly section: {
+    readonly index: number;
+    readonly href: string;
+    readonly offset: number;
+    readonly exact: boolean;
+    readonly text: MoonExcerpt;
+  } | null;
+  readonly place: {
+    readonly cfi: string;
+    readonly href: string;
+    readonly exact: boolean;
+  } | null;
+  readonly failure: MoonPlaceFailure | null;
+  /** More about it, only in English. */
+  readonly detail: string | null;
+}
+
+/** One of Moon+'s files as it is on Google Drive. */
+export interface MoonFileContent {
+  readonly name: string;
+  readonly modifiedAt: string;
+  readonly md5: string;
+  /** Null when it can't be unpacked. */
+  readonly text: string | null;
+  /** Why it can't be understood, only in English. */
+  readonly error: string | null;
+}
+
+/** A place as Grimmory stores it. */
+export interface MoonStoredPlace {
+  /** A CFI, or a PDF's page. */
+  readonly position: string | null;
+  readonly href: string | null;
+  readonly percent: number | null;
+  readonly readAt: string | null;
+}
+
+/** Both sides of a linked book file as they are, and each step from Moon+'s position to the place in Grimmory. */
+export interface MoonInspection {
+  readonly bookFileId: number;
+  readonly fileName: string;
+  readonly type: 'EPUB' | 'MOBI' | 'AZW3' | 'PDF';
+  readonly moonFileName: string;
+  /** Why Moon+'s folder can't be read. */
+  readonly problem: MoonStoreProblem | null;
+  readonly positionFile: MoonFileContent | null;
+  readonly notesFile: MoonFileContent | null;
+  /** What the position file says: a chapter, split and offset, or a page. */
+  readonly position: {
+    readonly deviceId: string;
+    readonly chapter: number | null;
+    readonly split: number | null;
+    readonly offset: number | null;
+    /** Counted from 0. */
+    readonly page: number | null;
+    readonly percent: string;
+    readonly webViewScrollOffset: string | null;
+  } | null;
+  readonly renderMode: {
+    readonly trimBlankSpace: boolean;
+    readonly indentParagraph: boolean;
+    /** Whether one of the book's highlights confirmed it. */
+    readonly calibrated: boolean;
+  } | null;
+  /** Why the book can't be read, only in English. */
+  readonly bookError: string | null;
+  readonly conversion: {
+    /** Null for a PDF. */
+    readonly steps: MoonPlaceTrace | null;
+    /** Of a PDF, counted from 1. */
+    readonly page: number | null;
+    /** What a sync takes for the place. */
+    readonly percent: number;
+  } | null;
+  /** Both sides at the last sync; null when there was none. */
+  readonly state: {
+    readonly moonModifiedAt: string;
+    readonly moonMd5: string;
+    readonly moonPosition: string;
+    /** Whether that leads to no exact place. */
+    readonly positionUnresolvable: boolean;
+    readonly grimmoryPosition: string | null;
+    readonly grimmoryPercent: number | null;
+    /** Whether both were at the same place then. */
+    readonly inStep: boolean;
+    /** Whether Grimmory's position is still to be sent, also without anyone reading on. */
+    readonly overwriteMoon: boolean;
+    /** Moon+'s place that was left alone and is still to be decided on. */
+    readonly skippedPlace: string | null;
+  } | null;
+  /** Grimmory's place when the file was last only opened there. */
+  readonly opened: {
+    readonly position: string | null;
+    readonly percent: number;
+    /** Whether someone had read on to it before, and it is still to be sent. */
+    readonly unsent: boolean;
+  } | null;
+  readonly grimmory: {
+    /** Null when the file wasn't read. */
+    readonly file: MoonStoredPlace | null;
+    /** Where the reader opens any e-book file of the book. */
+    readonly book: MoonStoredPlace | null;
+    /** Null when the place in the file is no certain one. */
+    readonly text: MoonExcerpt | null;
+    readonly inMoon: MoonPoint | null;
+  };
+}
+
 export interface MoonLinkOverview {
   readonly linked: readonly MoonBookLink[];
   readonly unlinked: readonly {
