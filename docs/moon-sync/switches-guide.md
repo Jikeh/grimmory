@@ -56,8 +56,12 @@ official version: look at what it says about these numbers before updating.
 
 ## Progress
 
-So far only for EPUB: the switches for the other formats are *not built yet*. What sync does with them is under
-[How progress is synced](#how-progress-is-synced).
+For EPUB, MOBI and AZW3; a file ending in `.azw` is an AZW3 here. The switches for PDF are *not built yet*. What sync does with
+them is under [How progress is synced](#how-progress-is-synced).
+
+**MOBI and AZW3 were added later.** With *Sync progress* on, linked books in these formats are synced from the version on that has
+this, by the same rules as any first sync. With their two switches off, that takes over Moon+'s percentage, and sends nothing. To see
+first what it would do, turn on **Dry run** before you update.
 
 | Switch | Default | What it does | How to check it on a phone |
 |---|---|---|---|
@@ -215,6 +219,9 @@ again.
 - When the exact place can't be found in Grimmory's file, Moon+'s percentage is used. With *exact position in Grimmory*
   on, the history says so, and also when the place can be off: past the end of a chapter's text, as in another edition of
   the book, the end of that text is taken.
+- **In a few MOBI and AZW3 books no exact place is known**, in some parts or anywhere: protected ones, dictionaries, comics and
+  others with fixed pages, and damaged ones ([mobi-decoding.md](mobi-decoding.md), "Known gaps"). Only the percentage comes from
+  Moon+ then, and nothing is sent to it.
 - **Moon+'s web view mode**: only going to another chapter counts, as Moon+ gives the start of the
   chapter as its place.
 
@@ -530,12 +537,15 @@ None checked yet.
 
 ### 6. MOBI books
 
-Not the emulator's rules, but what [mobi-decoding.md](mobi-decoding.md) says of Moon+ without a phone having shown it.
+6a and 6b aren't the emulator's rules, but what [mobi-decoding.md](mobi-decoding.md) says of Moon+ without a phone having shown it.
+6c and 6d are the scenarios that `just api test-moon-phone` plays with an EPUB, played with these books: give it their names.
 
 | # | Do | Expected | Source |
 |---|---|---|---|
 | 6a | Open a joint MOBI6+KF8 file whose halves have different chapter lists, and look at Moon+'s list. | the KF8 half's chapters | libmobi's default; [disassembled] |
 | 6b | Alice AZW: highlight the first words after the cover in chapter 0, close, and read the offset in the `.an`. | unknown: 1 if Moon+ doesn't add the cover, more if it does | [device: alice-azw `po-chapter0-start`] fits both |
+| 6c | MOBI6 (`TEST - Alices Adventures in Wonderland MOBI.mobi`): read by turns on the phone and in Grimmory. | after each step both are at the same passage, give or take a line. **Not run on a phone yet** | the scenarios, with the emulator |
+| 6d | AZW3 (`TEST - Alices Adventures in Wonderland AZW.azw`): the same. | the same. **Not run on a phone yet** | same |
 
 ## Drive sandbox
 

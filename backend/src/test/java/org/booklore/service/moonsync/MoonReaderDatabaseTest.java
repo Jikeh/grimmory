@@ -721,7 +721,7 @@ class MoonReaderDatabaseTest extends MoonSyncDatabaseTest {
         factory().failure = Problem.UNREACHABLE;
 
         assertThat(controller.getReaderSync(bookId, bookFileId)).isEqualTo(new MoonReaderSync(true, 7));
-        assertThat(controller.getReaderSync(bookId, addAnotherFile(BookFileType.AZW3)).synced()).isFalse();
+        assertThat(controller.getReaderSync(bookId, addAnotherFile(BookFileType.AZW3)).synced()).as("not linked").isFalse();
 
         settings.getProgress().setEnabled(false);
         saveSettings();

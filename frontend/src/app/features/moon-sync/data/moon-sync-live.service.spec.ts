@@ -53,7 +53,7 @@ describe('MoonSyncLiveService', () => {
   it.each([
     [FAILURE, 'Couldn\'t send Grimmory\'s position to Moon+. The server can\'t reach Google Drive. Check its internet connection.'],
     [{...FAILURE, direction: 'TO_GRIMMORY', problem: null}, 'Something went wrong in Grimmory. The server\'s log has the details.'],
-    [{...FAILURE, direction: 'TO_GRIMMORY', result: 'UNREADABLE', problem: null}, 'Moon+\'s position file Dune_12.epub.po holds no position in an EPUB book.'],
+    [{...FAILURE, direction: 'TO_GRIMMORY', result: 'UNREADABLE', problem: null}, 'Moon+\'s position file Dune_12.epub.po holds no position in an e-book.'],
   ] as const)('says at once that a sync failed', (failure, detail) => {
     topics['/user/queue/moon-sync-failed'].next({body: JSON.stringify(failure)});
 

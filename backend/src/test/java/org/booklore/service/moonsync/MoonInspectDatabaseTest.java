@@ -4,9 +4,8 @@ import org.booklore.model.dto.moonsync.MoonInspection;
 import org.booklore.model.dto.moonsync.MoonInspection.Conversion;
 import org.booklore.model.dto.moonsync.MoonInspection.Position;
 import org.booklore.model.dto.moonsync.MoonInspection.RenderMode;
-import org.booklore.model.entity.BookEntity;
-import org.booklore.model.entity.BookFileEntity;
 import org.booklore.model.enums.BookFileType;
+import org.booklore.model.enums.MoonSyncResult;
 import org.booklore.service.moonsync.position.epub.MoonCfiConverter.MoonPoint;
 import org.booklore.service.moonsync.position.epub.MoonPlaceTrace.Failure;
 import org.booklore.service.moonsync.position.format.MoonAnnotationFile;
@@ -243,6 +242,17 @@ class MoonInspectDatabaseTest extends MoonSyncDatabaseTest {
         assertThat(inspection.conversion().steps().chunk().text().after()).startsWith("I\u2014DOWN THE RABBIT-HOLE");
         assertThat(inspection.conversion().steps().section().text().after().strip()).startsWith("I\u2014DOWN THE RABBIT-HOLE");
         assertThat(inspection.conversion().steps().place().cfi()).startsWith("epubcfi(");
+        assertThat(inspection.synced()).isTrue();
+        assertThat(inspection.exact()).as("the switch for EPUB doesn't matter").isFalse();
+
+        settings.getProgress().getExactToGrimmory().setMobi(true);
+        saveSettings();
+        assertThat(pullOne().result()).isEqualTo(MoonSyncResult.APPLIED);
+        MoonInspection synced = inspectOne();
+        assertThat(synced.exact()).isTrue();
+        assertThat(synced.grimmory().file().position()).isEqualTo(synced.conversion().steps().place().cfi());
+        assertThat(synced.grimmory().text().after().strip()).startsWith("I\u2014DOWN THE RABBIT-HOLE");
+        assertThat(synced.grimmory().inMoon()).isEqualTo(new MoonPoint(5, 0, 0, true));
     }
 
     /** Moon+ counts a PDF's pages from 0 (moonsync/device/cs-for-dummies-pdf.json), Grimmory from 1. */
@@ -352,14 +362,5 @@ class MoonInspectDatabaseTest extends MoonSyncDatabaseTest {
             out.write(text.getBytes(UTF_8));
         }
         return packed.toByteArray();
-    }
-
-    private long addFile(String name, BookFileType type) {
-        return transactionTemplate.execute(_ -> {
-            BookFileEntity added = BookFileEntity.builder().book(em.getReference(BookEntity.class, bookId)).fileName(name)
-                    .fileSubPath("").isBookFormat(true).bookType(type).fileSizeKb(0L).initialHash(name).currentHash(name).addedOn(Instant.now()).build();
-            em.persist(added);
-            return added.getId();
-        });
     }
 }

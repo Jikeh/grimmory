@@ -53,10 +53,12 @@ import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.EnumMap;
+import java.util.EnumSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.concurrent.locks.ReentrantLock;
 import java.util.function.BiFunction;
@@ -87,6 +89,9 @@ class MoonProgressService {
     private static final double WORTH_ASKING = 1;
     /** How often a side's position may change meanwhile, before it is left to the next sync. */
     private static final int ATTEMPTS = 3;
+    /** The formats whose progress is synced so far. AZW files count as AZW3. */
+    private static final Set<BookFileType> SYNCED = EnumSet.of(BookFileType.EPUB, BookFileType.MOBI, BookFileType.AZW3);
+
     private final MoonStoreFactory storeFactory;
     private final MoonFolderListing folderListing;
     private final MoonBookMatchRepository matchRepository;
@@ -108,23 +113,26 @@ class MoonProgressService {
 
     /** Whether progress is synced for a format, as things are now. */
     static boolean isSynced(BookFileType type, MoonSyncSettings settings) {
-        return settings.getProgress().isEnabled() && type == BookFileType.EPUB;
+        return settings.getProgress().isEnabled() && SYNCED.contains(type);
     }
 
     /** Whether Moon+'s exact place is taken over into a format, and not only the percentage, as things are now. */
     static boolean isTakenOverExactly(BookFileType type, MoonSyncSettings settings) {
-        MoonSyncSettings.Formats exact = settings.getProgress().getExactToGrimmory();
-        return switch (type) {
-            case EPUB -> exact.isEpub();
-            case MOBI, AZW3 -> exact.isMobi();
-            case PDF -> exact.isPdf();
-            default -> false;
-        };
+        return isOn(settings.getProgress().getExactToGrimmory(), type);
     }
 
     /** Whether Grimmory's positions in a format are sent to Moon+, as things are now. */
     static boolean isSent(BookFileType type, MoonSyncSettings settings) {
-        return isSynced(type, settings) && settings.getProgress().getExactToMoon().isEpub();
+        return isSynced(type, settings) && isOn(settings.getProgress().getExactToMoon(), type);
+    }
+
+    private static boolean isOn(MoonSyncSettings.Formats switches, BookFileType type) {
+        return switch (type) {
+            case EPUB -> switches.isEpub();
+            case MOBI, AZW3 -> switches.isMobi();
+            case PDF -> switches.isPdf();
+            default -> false;
+        };
     }
 
     /** Whether a book that Moon+ has nothing of may get its file there once it is read on in Grimmory, as things are now. */
@@ -385,7 +393,7 @@ class MoonProgressService {
                     .ifPresent(entries::add);
             findings.unsent = send && direction == MoonSyncDirection.TO_GRIMMORY && isUnsent(link, settings, firstRead);
         } catch (MoonFormatException e) {
-            log.warn("Moon+ sync: the file of '{}' holds no position in an EPUB: {}", link.moonFileName(), e.getMessage());
+            log.warn("Moon+ sync: the file of '{}' holds no position in an e-book: {}", link.moonFileName(), e.getMessage());
             history.add(link.bookFileId(), entry(link, settings, direction, MoonSyncResult.UNREADABLE).build()).ifPresent(entries::add);
         } catch (RuntimeException e) {
             log.error("Moon+ sync: syncing the position of '{}' {} failed", link.moonFileName(), direction, e);

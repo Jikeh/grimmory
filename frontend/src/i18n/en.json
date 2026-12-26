@@ -4893,7 +4893,7 @@
       },
       "progress": {
         "title": "Progress",
-        "description": "Where you are in a book. So far only for EPUB: the switches for MOBI, AZW3 and PDF are remembered, but do nothing yet. Opening a book's page takes over Moon+'s position, and the reader asks first when that is well away from Grimmory's. With Exact position in Moon+ on, Grimmory's goes there about 2 minutes after the last page you read here, sooner when you close the book, or at once with Sync now.",
+        "description": "Where you are in a book. For EPUB, MOBI and AZW3. The switches for PDF are remembered, but do nothing yet. Opening a book's page takes over Moon+'s position, and the reader asks first when that is well away from Grimmory's. With Exact position in Moon+ on, Grimmory's goes there about 2 minutes after the last page you read here, sooner when you close the book, or at once with Sync now.",
         "enabled": {
           "label": "Sync progress",
           "description": "Bring Moon+'s progress to Grimmory, and Grimmory's back for the formats chosen below. Turning it on syncs every linked book right away. Turn on Dry run first to only see what that would do."
@@ -5098,7 +5098,7 @@
         "UNDONE": "Undid the last sync: Grimmory went back from {{grimmory}} to {{moon}}.",
         "WOULD_BE_UNDONE": "Would undo the last sync: Grimmory would go back from {{grimmory}} to {{moon}}.",
         "OTHER_COPY": "Moon+ also has {{file}}. It isn't synced with this book.",
-        "UNREADABLE": "Moon+'s position file {{file}}.po holds no position in an EPUB book.",
+        "UNREADABLE": "Moon+'s position file {{file}}.po holds no position in an e-book.",
         "FAILED": "Couldn't read Moon+'s position.",
         "FAILED_IN_GRIMMORY": "Something went wrong in Grimmory. The server's log has the details."
       },

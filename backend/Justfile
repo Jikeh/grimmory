@@ -59,12 +59,14 @@ test-moon-position:
 # Run the Moon+ emulator's tests in Docker, one per rule of Moon+'s cloud sync it imitates.
 test-moon-emulator: (test-docker 'org.booklore.service.moonsync.emulator.*')
 
-# Run the Moon+ sync database tests in Docker. They start MariaDB with Testcontainers through the host's Docker socket, so its container is the host's and is reached through the host: by name on Docker Desktop, by the gateway's address elsewhere.
+# Run the Moon+ sync database tests in Docker. MOON_LOCAL_BOOKS is as in test-moon-position. They start MariaDB with Testcontainers through the host's Docker socket, so its container is the host's and is reached through the host: by name on Docker Desktop, by the gateway's address elsewhere.
 test-moon-database filter='org.booklore.service.moonsync.*':
-    MSYS_NO_PATHCONV=1 docker compose -f ../dev.docker-compose.yml run --rm --no-deps -T -v /var/run/docker.sock:/var/run/docker.sock backend \
+    args=(); \
+    if [[ -n "${MOON_LOCAL_BOOKS:-}" ]]; then args+=(-v "$(cd "$MOON_LOCAL_BOOKS" && (pwd -W 2>/dev/null || pwd)):/moon-local-books:ro" -e MOON_LOCAL_BOOKS=/moon-local-books); fi; \
+    MSYS_NO_PATHCONV=1 docker compose -f ../dev.docker-compose.yml run --rm --no-deps -T -v /var/run/docker.sock:/var/run/docker.sock ${args[@]+"${args[@]}"} backend \
       sh -c '{{ on_hosts_docker }} ./gradlew databaseTest --no-daemon --build-cache --tests "{{ filter }}"'
 
-# Read EPUBs by turns on the emulated Moon+ and in Grimmory, in Docker, and check that both stay at the same passage. MOON_SCENARIO_BOOKS adds every EPUB of a folder to the two books it uses anyway; one it can't use is skipped, and named at the end with the reason.
+# Read EPUBs and MOBI books by turns on the emulated Moon+ and in Grimmory, in Docker, and check that both stay at the same passage. MOON_SCENARIO_BOOKS adds every EPUB, MOBI, AZW and AZW3 file of a folder to the four books it uses anyway; one it can't use is skipped, and named at the end with the reason.
 test-moon-scenarios:
     args=(); \
     if [[ -n "${MOON_SCENARIO_BOOKS:-}" ]]; then args+=(-v "$(cd "$MOON_SCENARIO_BOOKS" && (pwd -W 2>/dev/null || pwd)):/moon-scenario-books:ro" -e MOON_SCENARIO_BOOKS=/moon-scenario-books); fi; \
@@ -88,15 +90,15 @@ test-moon-scenarios-drive-sandbox:
       -e MOON_SANDBOX_KEY_FILE=/run/moon-sandbox-key.json -e MOON_SANDBOX_FOLDER_ID backend \
       sh -c '{{ on_hosts_docker }} ./gradlew databaseTest --no-daemon --build-cache --rerun --tests "org.booklore.service.moonsync.SandboxMoonScenariosDatabaseTest"'
 
-# As test-moon-scenarios, but with Moon+ itself on the phone of tools/moon-device (read its PLAYBOOK.md first) and its own Drive folder, where only the test books are touched. Needs MOON_PHONE_BOOKS, a folder with the test books. `epubs` are names from test_books.txt, separated by |, or '' for Ulysses; `scenario` narrows it down, e.g. `just api test-moon-phone '' theReaderAsksAndJumps`. About half an hour a book, in which nobody can use the phone.
-test-moon-phone epubs='' scenario='*': (_with-phone 'databaseTest' 'org.booklore.service.moonsync.PhoneMoonScenariosDatabaseTest.' + scenario epubs)
+# As test-moon-scenarios, but with Moon+ itself on the phone of tools/moon-device (read its PLAYBOOK.md first) and its own Drive folder, where only the test books are touched. Needs MOON_PHONE_BOOKS, a folder with the test books. `books` are names of EPUBs and MOBI books from test_books.txt, separated by |, or '' for Ulysses; `scenario` narrows it down, e.g. `just api test-moon-phone '' theReaderAsksAndJumps`. About half an hour a book, in which nobody can use the phone.
+test-moon-phone books='' scenario='*': (_with-phone 'databaseTest' 'org.booklore.service.moonsync.PhoneMoonScenariosDatabaseTest.' + scenario books)
 
 # Check on the phone that Moon+ asks about a position as the emulator does (docs/moon-sync/switches-guide.md, "Checks on a real phone"). Needs the same as test-moon-phone. About a quarter of an hour.
 test-moon-phone-checks check='*': (_with-phone 'test' 'org.booklore.service.moonsync.PhoneMoonFidelityTest.' + check '')
 
-_with-phone task filter epubs:
+_with-phone task filter books:
     : "${MOON_PHONE_BOOKS:?set it to a folder with the test books}"; \
-    export MOON_PHONE_BOOKS="$(cd "$MOON_PHONE_BOOKS" && (pwd -W 2>/dev/null || pwd))" MOON_PHONE_EPUBS={{ quote(epubs) }}; \
+    export MOON_PHONE_BOOKS="$(cd "$MOON_PHONE_BOOKS" && (pwd -W 2>/dev/null || pwd))" MOON_PHONE_CHOSEN_BOOKS={{ quote(books) }}; \
     cd ../tools/moon-device && uv run python moon_device.py serve-for just --justfile {{ quote(source_file()) }} _on-phone {{ quote(task) }} {{ quote(filter) }}
 
 # Within moon_device.py, which has the settings of tools/moon-device/.env and tells the tests where it is.
@@ -104,7 +106,7 @@ _on-phone task filter:
     MSYS_NO_PATHCONV=1 docker compose -f ../dev.docker-compose.yml run --rm --no-deps -T -v /var/run/docker.sock:/var/run/docker.sock \
       -v "$MOON_DRIVE_SA_JSON:/run/moon-phone-key.json:ro" -v "$MOON_PHONE_BOOKS:/moon-phone-books:ro" -v "$(cd ../tools/moon-device && (pwd -W 2>/dev/null || pwd))/test_books.txt:/moon-test-books.txt:ro" \
       -e MOON_PHONE_KEY_FILE=/run/moon-phone-key.json -e "MOON_PHONE_FOLDER_ID=$MOON_DRIVE_FOLDER_ID" -e MOON_PHONE_BOOKS=/moon-phone-books -e MOON_PHONE_TEST_BOOKS=/moon-test-books.txt \
-      -e MOON_PHONE_DRIVER -e MOON_PHONE_TOKEN -e MOON_PHONE_EPUBS backend \
+      -e MOON_PHONE_DRIVER -e MOON_PHONE_TOKEN -e MOON_PHONE_CHOSEN_BOOKS backend \
       sh -c '{{ on_hosts_docker }} ./gradlew {{ task }} --no-daemon --build-cache --rerun --tests "{{ filter }}"'
 
 # Run tests and generate combined JaCoCo coverage output.

@@ -29,13 +29,7 @@ class PhoneMoonScenariosDatabaseTest extends MoonScenariosDatabaseTest {
 
     static Stream<ScenarioBook> books() throws IOException {
         RealPhone real = RealPhone.connect();
-        return RealPhone.epubs().stream().map(name -> ScenarioBook.of(real.fileOf(name), NEAR_START_OF_CHAPTER).verified());
-    }
-
-    /** Moon+ and Grimmory know a book by its file's name. */
-    @Override
-    String bookFileName() {
-        return book.path().getFileName().toString();
+        return RealPhone.chosenBooks().stream().map(name -> ScenarioBook.of(real.fileOf(name), NEAR_START_OF_CHAPTER).verified());
     }
 
     @Override
@@ -46,7 +40,7 @@ class PhoneMoonScenariosDatabaseTest extends MoonScenariosDatabaseTest {
 
     @Override
     MoonReader phone() {
-        return real.reader(chapter -> converter.chapterTitle(chapter).orElseThrow());
+        return real.reader(chapter -> converter.chapterTitle(chapter).or(() -> RealPhone.titleOfFrontMatter(bookFileName())).orElseThrow());
     }
 
     /** Google's clock and this one can be a bit apart, and Grimmory keeps the time of reading in whole seconds. */

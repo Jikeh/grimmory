@@ -34,7 +34,7 @@ import org.booklore.repository.UserRepository;
 import org.booklore.service.appsettings.AppSettingService;
 import org.booklore.service.book.BookService;
 import org.booklore.service.hardcover.HardcoverSyncService;
-import org.booklore.service.moonsync.position.epub.EpubPackage;
+import org.booklore.service.moonsync.position.epub.SyncedBooks;
 import org.booklore.service.moonsync.position.epub.MoonCfiConverter;
 import org.booklore.service.moonsync.position.epub.MoonRenderMode;
 import org.booklore.service.moonsync.store.FakeMoonStoreFactory;
@@ -176,7 +176,7 @@ abstract class MoonSyncDatabaseTest {
     void setUp() throws IOException {
         file = directory.resolve(bookFileName());
         restoreBook();
-        converter = new MoonCfiConverter(EpubPackage.read(file), MoonRenderMode.DEFAULT);
+        converter = new MoonCfiConverter(SyncedBooks.read(file), MoonRenderMode.DEFAULT);
         factory().store = store;
         factory().failure = null;
         transactionTemplate.executeWithoutResult(_ -> {
@@ -192,7 +192,7 @@ abstract class MoonSyncDatabaseTest {
             em.persist(book);
             em.persist(BookMetadataEntity.builder().book(book).bookId(book.getId()).title("Ulysses").build());
             BookFileEntity bookFile = BookFileEntity.builder().book(book).fileName(bookFileName()).fileSubPath("").isBookFormat(true)
-                    .bookType(BookFileType.EPUB).fileSizeKb(0L).initialHash("hash").currentHash("hash").addedOn(Instant.now()).build();
+                    .bookType(SyncedBooks.typeOf(file)).fileSizeKb(0L).initialHash("hash").currentHash("hash").addedOn(Instant.now()).build();
             em.persist(bookFile);
             libraryId = library.getId();
             userId = user.getId();
@@ -203,7 +203,7 @@ abstract class MoonSyncDatabaseTest {
         settings.getConnection().setLinkedUserId(userId);
         settings.getConnection().setDriveFolderId("folder-" + System.nanoTime());
         settings.getProgress().setEnabled(true);
-        settings.getProgress().getExactToGrimmory().setEpub(true);
+        setExact(settings.getProgress().getExactToGrimmory(), true);
         saveSettings();
         signIn(userId, false);
     }
@@ -239,7 +239,7 @@ abstract class MoonSyncDatabaseTest {
     }
 
     void moonIsAt(String place, double percent, Instant at) {
-        moonIsAt("Ulysses.epub", place, percent, at);
+        moonIsAt(bookFileName(), place, percent, at);
     }
 
     void moonIsAt(String moonFileName, String place, double percent, Instant at) {
@@ -280,6 +280,16 @@ abstract class MoonSyncDatabaseTest {
         });
     }
 
+    /** One that can be on the phone. */
+    long addFile(String name, BookFileType type) {
+        return transactionTemplate.execute(_ -> {
+            BookFileEntity added = BookFileEntity.builder().book(em.getReference(BookEntity.class, bookId)).fileName(name)
+                    .fileSubPath("").isBookFormat(true).bookType(type).fileSizeKb(0L).initialHash(name).currentHash(name).addedOn(Instant.now()).build();
+            em.persist(added);
+            return added.getId();
+        });
+    }
+
     void link() {
         linkService.linkNewBooks(settings);
     }
@@ -296,6 +306,15 @@ abstract class MoonSyncDatabaseTest {
         List<MoonSyncHistoryEntry> entries = pull();
         assertThat(entries).hasSize(1);
         return entries.getFirst();
+    }
+
+    /** Only the switch for the book's format: those for the others mustn't matter to it. */
+    void setExact(MoonSyncSettings.Formats formats, boolean on) {
+        if (SyncedBooks.typeOf(file) == BookFileType.EPUB) {
+            formats.setEpub(on);
+        } else {
+            formats.setMobi(on);
+        }
     }
 
     void saveSettings() {

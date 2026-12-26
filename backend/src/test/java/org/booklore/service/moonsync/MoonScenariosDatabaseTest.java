@@ -33,7 +33,7 @@ import static org.assertj.core.api.Assertions.tuple;
 import static org.assertj.core.api.Assumptions.assumeThat;
 
 /**
- * Someone reads an EPUB by turns on the phone and in Grimmory. After every step that brings one side to the other, both have to
+ * Someone reads a book by turns on the phone and in Grimmory. After every step that brings one side to the other, both have to
  * be at the same passage of the text ({@link #assertSamePassage}).
  *
  * <p>The phone, Moon+'s folder and the time are the subclass's: the emulated Moon+ with a folder in memory or on Google Drive,
@@ -66,6 +66,12 @@ abstract class MoonScenariosDatabaseTest extends MoonSyncDatabaseTest {
     /** How far from the place that was meant a page can start on the phone, in characters. */
     abstract int tolerance();
 
+    /** Moon+ and Grimmory know a book by its file's name. */
+    @Override
+    String bookFileName() {
+        return book.path().getFileName().toString();
+    }
+
     @Override
     void restoreBook() throws IOException {
         Files.copy(book.path(), file);
@@ -78,7 +84,7 @@ abstract class MoonScenariosDatabaseTest extends MoonSyncDatabaseTest {
         super.setUp();
         folder = folder();
         factory().store = folder;
-        settings.getProgress().getExactToMoon().setEpub(true);
+        setExact(settings.getProgress().getExactToMoon(), true);
         saveSettings();
         planSyncs();
         onPhone = RealPhone.onPhone(bookFileName());

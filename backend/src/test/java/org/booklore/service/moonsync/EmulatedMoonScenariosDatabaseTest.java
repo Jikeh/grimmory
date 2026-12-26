@@ -1,5 +1,6 @@
 package org.booklore.service.moonsync;
 
+import org.booklore.service.moonsync.position.mobi.Mobi6Half;
 import org.booklore.test.DatabaseTest;
 import org.junit.jupiter.params.ParameterizedClass;
 import org.junit.jupiter.params.provider.MethodSource;
@@ -12,18 +13,28 @@ import java.util.stream.Stream;
 
 /**
  * The scenarios with the emulated Moon+ and its folder in memory: {@code just api test-moon-scenarios}. With Ulysses, a made-up
- * book, and every EPUB in the folder {@code MOON_SCENARIO_BOOKS}, if that is set.
+ * EPUB, Alice as KF8 and as MOBI6, and every EPUB and MOBI-family book in the folder {@code MOON_SCENARIO_BOOKS}, if that is set.
  */
 @DatabaseTest
 @ParameterizedClass(name = "{0}")
 @MethodSource("books")
 class EmulatedMoonScenariosDatabaseTest extends EmulatedPhoneScenariosDatabaseTest {
 
-    static Stream<ScenarioBook> books() throws URISyntaxException, IOException {
-        Path ulysses = Path.of(EmulatedMoonScenariosDatabaseTest.class.getResource("/moonsync/books/ulysses.epub").toURI());
-        ScenarioBook madeUp = ScenarioBook.madeUp(Files.createTempDirectory("moon-scenarios"));
+    static Stream<ScenarioBook> books() throws IOException {
+        Path folder = Files.createTempDirectory("moon-scenarios");
+        Path mobi6 = Files.write(folder.resolve("alice.mobi"), Mobi6Half.bytes());
+        Stream<ScenarioBook> always = Stream.concat(Stream.of(ScenarioBook.madeUp(folder)),
+                Stream.of(committed("ulysses.epub"), committed("alice-azw.azw"), mobi6).map(book -> ScenarioBook.of(book).verified()));
         String chosen = System.getenv("MOON_SCENARIO_BOOKS");
         Stream<Path> more = chosen == null || chosen.isBlank() ? Stream.empty() : ScenarioBook.in(Path.of(chosen)).stream();
-        return Stream.concat(Stream.of(ScenarioBook.of(ulysses).verified(), madeUp), more.map(ScenarioBook::ofChosen));
+        return Stream.concat(always, more.map(ScenarioBook::ofChosen));
+    }
+
+    private static Path committed(String name) {
+        try {
+            return Path.of(EmulatedMoonScenariosDatabaseTest.class.getResource("/moonsync/books/" + name).toURI());
+        } catch (URISyntaxException e) {
+            throw new IllegalStateException(e);
+        }
     }
 }

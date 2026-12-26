@@ -16,6 +16,8 @@ import java.net.http.HttpClient;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.function.IntFunction;
 import java.util.stream.Collectors;
@@ -30,6 +32,9 @@ record RealPhone(URI driver, String token, MoonStore folder, Set<String> testBoo
 
     /** Set when there is a phone. */
     static final String DRIVER = "MOON_PHONE_DRIVER";
+    private static final Map<String, String> TITLES = Map.of(
+            "TEST - Alices Adventures in Wonderland AZW.azw", "Alice's Adventures in Wonderland",
+            "TEST - Alices Adventures in Wonderland MOBI.mobi", "Alice\u2019s Adventures in Wonderland");
 
     static RealPhone connect() throws IOException {
         Set<String> testBooks;
@@ -61,9 +66,14 @@ record RealPhone(URI driver, String token, MoonStore folder, Set<String> testBoo
         return new MoonBook("/sdcard/Books/MoonReader/TEST/" + name, name, 0);
     }
 
-    /** The EPUBs to use, by name, separated by {@code |}. */
-    static List<String> epubs() {
-        String chosen = System.getenv("MOON_PHONE_EPUBS");
+    /** What Moon+'s chapter list calls the text before the first chapter: by its captures ({@code moonsync/device}), the book's title. */
+    static Optional<String> titleOfFrontMatter(String name) {
+        return Optional.ofNullable(TITLES.get(name));
+    }
+
+    /** The EPUBs and MOBI-family books to use, by name, separated by {@code |}. */
+    static List<String> chosenBooks() {
+        String chosen = System.getenv("MOON_PHONE_CHOSEN_BOOKS");
         return List.of((chosen == null || chosen.isBlank() ? "TEST - ULYSSES.epub" : chosen).split("\\|"));
     }
 }

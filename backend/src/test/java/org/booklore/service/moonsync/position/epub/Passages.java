@@ -10,10 +10,11 @@ import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 
 /**
- * What is written at a place in an EPUB: by Moon+'s coordinates in the text that Moon+ shows, and by a CFI in the text that
+ * What is written at a place in a book: by Moon+'s coordinates in the text that Moon+ shows, and by a CFI in the text that
  * Grimmory's reader has. The two are looked up apart from each other, without {@link MoonCfiConverter}, so that comparing
  * them says whether both sides are at the same passage. That each text is what the app shows is checked elsewhere: Moon+'s in
- * {@link MoonChapterTextDeviceTest}, the reader's in {@link ReaderCaptureTest}.
+ * {@link MoonChapterTextDeviceTest} and {@link MoonMobiDeviceTest}, the reader's in {@link ReaderCaptureTest} and
+ * {@code MobiReaderCaptureTest}.
  */
 public final class Passages {
 
@@ -22,18 +23,18 @@ public final class Passages {
     /** Where a file or a chunk ends, there can be less to compare. */
     private static final int ENOUGH = 10;
 
-    private final SyncedEpub book;
+    private final SyncedBook book;
     private final MoonChapterAssembly assembly;
     private final Map<Integer, Optional<MoonChapterText>> chapters = new HashMap<>();
     private final Map<Integer, ChapterText> files = new HashMap<>();
 
-    private Passages(SyncedEpub book) {
+    private Passages(SyncedBook book) {
         this.book = book;
         this.assembly = MoonChapterAssembly.of(book);
     }
 
-    public static Passages of(Path epub) {
-        return new Passages(new SyncedEpub(EpubPackage.read(epub)));
+    public static Passages of(Path book) {
+        return new Passages(SyncedBooks.read(book));
     }
 
     /** Why Moon+'s chapters of the book aren't known, if so. */
@@ -44,7 +45,7 @@ public final class Passages {
     /** Empty when Moon+ has no such chapter. */
     public Optional<MoonChapterText> chapter(int number) {
         return chapters.computeIfAbsent(number, _ -> assembly.chapter(number)
-                .map(chapter -> MoonChapterText.of(chapter, book.moonFiles(), MoonRenderMode.DEFAULT)));
+                .map(chapter -> MoonChapterText.of(chapter, book.moonFiles(), MoonRenderMode.DEFAULT, section -> book.section(section).orElseThrow().written())));
     }
 
     /** One more than the highest chapter there can be: Moon+ also has one for what comes before the first of the table of contents. */

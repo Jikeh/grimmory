@@ -1,6 +1,5 @@
 package org.booklore.service.moonsync;
 
-import org.booklore.service.moonsync.position.epub.EpubPackage;
 import org.booklore.service.moonsync.position.epub.MadeUpEpub;
 import org.booklore.service.moonsync.position.epub.MoonCfiConverter;
 import org.booklore.service.moonsync.position.epub.MoonChapterText;
@@ -8,6 +7,7 @@ import org.booklore.service.moonsync.position.epub.MoonChapterText.SpinePosition
 import org.booklore.service.moonsync.position.epub.MoonRenderMode;
 import org.booklore.service.moonsync.position.epub.MoonRendered;
 import org.booklore.service.moonsync.position.epub.Passages;
+import org.booklore.service.moonsync.position.epub.SyncedBooks;
 import org.jspecify.annotations.Nullable;
 
 import java.io.IOException;
@@ -24,7 +24,8 @@ import java.util.stream.IntStream;
 import java.util.stream.Stream;
 
 /**
- * An EPUB that the scenarios are played with, and the places in it that they go to: Moon+'s {@code chapter@split#offset}.
+ * An EPUB or MOBI-family book that the scenarios are played with, and the places in it that they go to: Moon+'s
+ * {@code chapter@split#offset}.
  */
 final class ScenarioBook {
 
@@ -83,7 +84,7 @@ final class ScenarioBook {
     /** @param intoChapter how many characters into a chapter a place may be: turning to it takes a phone a while */
     static ScenarioBook of(Path path, int intoChapter) {
         Passages passages = Passages.of(path);
-        MoonCfiConverter converter = new MoonCfiConverter(EpubPackage.read(path), MoonRenderMode.DEFAULT);
+        MoonCfiConverter converter = new MoonCfiConverter(SyncedBooks.read(path), MoonRenderMode.DEFAULT);
         List<Place> places = new ArrayList<>();
         // By file, how far the chapters so far go: Moon+ can show a file again in a later one.
         Map<Integer, Integer> shown = new HashMap<>();
@@ -130,14 +131,14 @@ final class ScenarioBook {
         return at;
     }
 
-    /** The EPUBs in a folder that someone chose for them. */
+    /** The EPUBs and MOBI-family books in a folder that someone chose for them. */
     static List<Path> in(Path folder) {
         try (Stream<Path> files = Files.list(folder)) {
-            List<Path> epubs = files.filter(file -> file.getFileName().toString().toLowerCase(Locale.ROOT).endsWith(".epub")).sorted().toList();
-            if (epubs.isEmpty()) {
-                throw new IllegalArgumentException("There is no EPUB in " + folder + "; its subfolders aren't searched");
+            List<Path> books = files.filter(file -> file.getFileName().toString().toLowerCase(Locale.ROOT).matches(".*\\.(epub|mobi|azw3?)")).sorted().toList();
+            if (books.isEmpty()) {
+                throw new IllegalArgumentException("There is no EPUB or MOBI book in " + folder + "; its subfolders aren't searched");
             }
-            return epubs;
+            return books;
         } catch (IOException e) {
             throw new UncheckedIOException(e);
         }
