@@ -265,7 +265,9 @@ class Phone:
 
     def open_readers(self) -> set[str]:
         """The identities (as reader_token) of every reader that is open, also behind other apps."""
-        return set(re.findall(rf"ActivityRecord\{{(\w+) \S+ {re.escape(READER)}\b", self.sh("dumpsys", "activity", "activities")))
+        dump = self.sh("dumpsys", "activity", "activities")
+        # Behind "source=" is what turned the screen, also hours after it was closed (Android's RotationHistory).
+        return set(re.findall(rf"(?<!source=)ActivityRecord\{{(\w+) \S+ {re.escape(READER)}\b", dump))
 
     def in_reader(self) -> bool:
         return self.foreground() == READER
