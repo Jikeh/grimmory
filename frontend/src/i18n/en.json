@@ -5141,6 +5141,7 @@
       "webView": "Web view scroll offset",
       "href": "File in the book",
       "readAt": "Saved",
+      "bookReadAt": "Book last read",
       "textThere": "Text there",
       "inMoon": "In Moon+",
       "moonPlace": "Chapter {{chapter}}, part {{chunk}}, character {{offset}}, each counted from 0",

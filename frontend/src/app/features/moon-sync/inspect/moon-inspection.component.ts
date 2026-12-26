@@ -94,7 +94,7 @@ import {MoonPlaceStepsComponent} from './moon-place-steps.component';
             <dl class="m-0">
               <div appMoonFact [label]="t('inspect.place')"><code class="break-all">{{ place.position ?? t('inspect.onlyPercent') }}</code></div>
               <div appMoonFact [label]="t('inspect.percent')">{{ place.percent | moonPercent }}</div>
-              <div appMoonFact [label]="t('inspect.readAt')">{{ place.readAt | date: 'medium' }}</div>
+              <div appMoonFact [label]="t('inspect.bookReadAt')">{{ place.readAt | date: 'medium' }}</div>
             </dl>
           }
         </section>
@@ -153,7 +153,7 @@ import {MoonPlaceStepsComponent} from './moon-place-steps.component';
             <app-message class="mb-2" color="amber">{{ t('inspect.notUnderstood') }} <span class="break-words">{{ file.error }}</span></app-message>
           }
           @if (file.text !== null) {
-            <pre class="m-0 max-h-96 overflow-auto rounded-md border border-border bg-page p-3 text-xs" tabindex="0" [attr.aria-label]="t('inspect.notes')">{{ file.text }}</pre>
+            <pre class="m-0 max-h-96 overflow-auto rounded-md border border-border bg-page p-3 text-xs" role="region" tabindex="0" [attr.aria-label]="t('inspect.notes')">{{ file.text }}</pre>
           }
         } @else {
           <p class="m-0 text-text-secondary">{{ t(it.problem ? 'inspect.notRead' : 'inspect.noFile') }}</p>
