@@ -154,8 +154,9 @@ public final class MoonCfiConverter {
         if (split < 0 || split >= text.chunkCount() || offset < 0) {
             return new MoonPlaceTrace(found, null, null, null, Failure.NO_CHUNK, null);
         }
-        MoonPlaceTrace.Chunk chunk = text.trace(split, offset);
+        MoonPlaceTrace.Chunk chunk = null;
         try {
+            chunk = text.trace(split, offset);
             return trace(found, chunk, text.toSpine(split, offset).orElse(null));
         } catch (EpubContentException e) {
             return new MoonPlaceTrace(found, chunk, null, null, Failure.CHAPTER_UNREADABLE, e.getMessage());

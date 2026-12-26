@@ -53,6 +53,7 @@ class MoonInspector {
     private final UserBookFileProgressRepository progressRepository;
     private final UserBookProgressRepository bookProgressRepository;
     private final GrimmoryPlaces grimmoryPlaces;
+    private final MoonDeviceId deviceId;
     private final MoonInspectionMapper mapper;
 
     MoonInspection inspect(MoonLinkedFile link, MoonSyncSettings settings) {
@@ -88,16 +89,8 @@ class MoonInspector {
             GrimmoryProgress grimmory = grimmory(state);
             return new MoonInspection(link.bookFileId(), link.path().getFileName().toString(), link.type(), link.moonFileName(), problem,
                     positionFile, notesFile, toDto(position), renderMode(), bookError, conversion,
-                    MoonProgressService.isSynced(link.type(), settings), isTakenOverExactly(settings.getProgress().getExactToGrimmory()), mapper.toDto(state), opened(), grimmory);
-        }
-
-        private boolean isTakenOverExactly(MoonSyncSettings.Formats exact) {
-            return switch (link.type()) {
-                case EPUB -> exact.isEpub();
-                case MOBI, AZW3 -> exact.isMobi();
-                case PDF -> exact.isPdf();
-                default -> false;
-            };
+                    MoonProgressService.isSynced(link.type(), settings), settings.getRunning().isDryRun(),
+                    MoonProgressService.isTakenOverExactly(link.type(), settings), mapper.toDto(state), opened(), grimmory);
         }
 
         private void readMoon(MoonSyncSettings settings) {
@@ -182,12 +175,13 @@ class MoonInspector {
             return inBook != null ? inBook : new Conversion(null, null, MoonPlace.of(epub, null, null).percent());
         }
 
-        private static @Nullable Position toDto(@Nullable MoonPosition position) {
+        private @Nullable Position toDto(@Nullable MoonPosition position) {
             if (position instanceof MoonPosition.Epub epub) {
-                return new Position(epub.deviceId(), epub.chapter(), epub.split(), epub.offset(), null, epub.percentText(), epub.webViewScrollOffset());
+                return new Position(epub.deviceId(), epub.chapter(), epub.split(), epub.offset(), null, epub.percentText(),
+                        epub.webViewScrollOffset(), deviceId.isOwn(epub.deviceId()));
             }
             return position instanceof MoonPosition.Pdf pdf
-                    ? new Position(pdf.deviceId(), null, null, null, pdf.page(), pdf.percentText(), pdf.webViewScrollOffset()) : null;
+                    ? new Position(pdf.deviceId(), null, null, null, pdf.page(), pdf.percentText(), pdf.webViewScrollOffset(), deviceId.isOwn(pdf.deviceId())) : null;
         }
 
         private @Nullable RenderMode renderMode() {

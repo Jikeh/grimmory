@@ -37,6 +37,11 @@ class MoonDeviceId {
         });
     }
 
+    /** Whether a position says that it is from Grimmory. One that was sent with a borrowed ID doesn't. */
+    boolean isOwn(String device) {
+        return existing().filter(device::equals).isPresent();
+    }
+
     private Optional<String> existing() {
         return Optional.ofNullable(repository.findByName(NAME)).map(AppSettingEntity::getVal);
     }

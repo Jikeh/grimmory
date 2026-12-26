@@ -111,6 +111,17 @@ class MoonProgressService {
         return settings.getProgress().isEnabled() && type == BookFileType.EPUB;
     }
 
+    /** Whether Moon+'s exact place is taken over into a format, and not only the percentage, as things are now. */
+    static boolean isTakenOverExactly(BookFileType type, MoonSyncSettings settings) {
+        MoonSyncSettings.Formats exact = settings.getProgress().getExactToGrimmory();
+        return switch (type) {
+            case EPUB -> exact.isEpub();
+            case MOBI, AZW3 -> exact.isMobi();
+            case PDF -> exact.isPdf();
+            default -> false;
+        };
+    }
+
     /** Whether Grimmory's positions in a format are sent to Moon+, as things are now. */
     static boolean isSent(BookFileType type, MoonSyncSettings settings) {
         return isSynced(type, settings) && settings.getProgress().getExactToMoon().isEpub();
@@ -515,7 +526,7 @@ class MoonProgressService {
             this.findings = findings;
             this.withMoon = withMoon;
             this.dryRun = settings.getRunning().isDryRun();
-            this.exact = settings.getProgress().getExactToGrimmory().isEpub();
+            this.exact = isTakenOverExactly(link.type(), settings);
             stateRepository.findById(link.matchId()).ifPresent(this::know);
         }
 

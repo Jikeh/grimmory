@@ -30,11 +30,11 @@ const INSPECTION: MoonInspection = {
   bookFileId: 30, fileName: 'Ulysses.epub', type: 'EPUB', moonFileName: 'Ulysses_2.epub', problem: null,
   positionFile: {name: 'Ulysses_2.epub.po', modifiedAt: '2026-12-26T10:00:00Z', md5: 'abc123', text: '17386*15@0#24956:33.8%', error: null},
   notesFile: {name: 'Ulysses_2.epub.an', modifiedAt: '2026-12-25T10:00:00Z', md5: 'def456', text: '1000\nindent:true\ntrim:true', error: null},
-  position: {deviceId: '17386', chapter: 15, split: 0, offset: 24_956, page: null, percent: '33.8', webViewScrollOffset: null},
+  position: {deviceId: '17386', chapter: 15, split: 0, offset: 24_956, page: null, percent: '33.8', webViewScrollOffset: null, sentByGrimmory: false},
   renderMode: {trimBlankSpace: true, indentParagraph: false, calibrated: true},
   bookError: null,
   conversion: {steps: STEPS, page: null, percent: 34.1},
-  synced: true, exact: true,
+  synced: true, dryRun: false, exact: true,
   state: {
     moonModifiedAt: '2026-12-24T10:00:00Z', moonMd5: 'old789', moonPosition: '17386*15@0#0:32.6%', positionUnresolvable: false,
     grimmoryPosition: 'epubcfi(/6/30!/4/2/1:0)', grimmoryPercent: 32.6, inStep: true, overwriteMoon: false, skippedPlace: null,
@@ -142,6 +142,21 @@ describe('MoonInspectPageComponent', () => {
     expect(steps().at(-1)).not.toContain('is off for this format');
   });
 
+  it('says that a dry run takes nothing over, and what else is in the way', async () => {
+    await show({...INSPECTION, dryRun: true, exact: false});
+
+    expect(steps().at(-1)).toMatch(/This is a dry run.*Exact position in Grimmory is off/);
+  });
+
+  it('says that Grimmory sent the position in Moon+\'s file', async () => {
+    await show(INSPECTION);
+    expect(card('Moon+ now')).not.toContain('it sent this position');
+    TestBed.inject(QueryClient).setQueryData(moonSyncQueryKeys.inspection(3), [{...INSPECTION, position: {...INSPECTION.position!, sentByGrimmory: true}}]);
+    await flushQueryAsync(2);
+
+    expect(card('Moon+ now')).toContain('it sent this position, so the phone can still be somewhere else');
+  });
+
   it('says that the file wasn\'t read here at the last sync', async () => {
     await show({...INSPECTION, state: {...INSPECTION.state!, grimmoryPosition: null, grimmoryPercent: null}});
 
@@ -181,7 +196,7 @@ describe('MoonInspectPageComponent', () => {
     expect(card('Moon+ now')).toContain('It couldn\'t be read.');
     expect(textOf(element().querySelector('app-moon-place-steps'))).toBe('There is no position of Moon+\'s to follow.');
     expect(card('Grimmory now')).toMatch(/This file wasn't read in Grimmory\. ?Where the reader opens it: another file/);
-    expect(card('Moon+ at the last sync')).toContain('This file was never synced.');
+    expect(card('Moon+ at the last sync')).toContain('This file was never synced, or only in a dry run.');
   });
 
   it('gives Moon+\'s percentage when the book can\'t be read', async () => {

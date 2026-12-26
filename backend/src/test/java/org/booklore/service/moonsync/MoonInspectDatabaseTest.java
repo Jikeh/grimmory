@@ -62,7 +62,7 @@ class MoonInspectDatabaseTest extends MoonSyncDatabaseTest {
         assertThat(inspection.positionFile().text()).isEqualTo("1738611943423*15@0#24956:33.8%");
         assertThat(inspection.positionFile().modifiedAt()).isEqualTo(NOW);
         assertThat(inspection.positionFile().md5()).isEqualTo(store.find("Ulysses.epub.po").orElseThrow().md5());
-        assertThat(inspection.position()).isEqualTo(new Position("1738611943423", 15, 0, 24956L, null, "33.8", null));
+        assertThat(inspection.position()).isEqualTo(new Position("1738611943423", 15, 0, 24956L, null, "33.8", null, false));
         assertThat(inspection.notesFile()).as("Moon+ has none").isNull();
         assertThat(inspection.bookError()).isNull();
         assertThat(inspection.renderMode()).isEqualTo(new RenderMode(true, false, false));
@@ -91,6 +91,29 @@ class MoonInspectDatabaseTest extends MoonSyncDatabaseTest {
         assertThat(inspection.grimmory().book().position()).as("where the reader opens the book").isEqualTo(page);
         assertThat(inspection.grimmory().inMoon()).as("the same place as Moon+'s").isEqualTo(new MoonPoint(15, 0, 35533, true));
         assertThat(inspection.grimmory().text()).isEqualTo(inspection.conversion().steps().section().text());
+    }
+
+    /** Moon+'s file has it then, but the phone needn't have been there. */
+    @Test
+    void saysThatAPositionWasSentByGrimmory() {
+        settings.getProgress().getExactToMoon().setEpub(true);
+        saveSettings();
+        synced(PLACE);
+        assertThat(inspectOne().position().sentByGrimmory()).isFalse();
+        grimmoryIsAt(cfi(LATER), percent(LATER), LATER_ON);
+        controller.syncBook(bookId);
+
+        assertThat(inspectOne().position().offset()).isEqualTo(35533);
+        assertThat(inspectOne().position().sentByGrimmory()).isTrue();
+    }
+
+    @Test
+    void saysThatADryRunTakesNothingOver() {
+        settings.getRunning().setDryRun(true);
+        saveSettings();
+        moonIsAt(PLACE, 33.8, NOW);
+
+        assertThat(inspectNow().dryRun()).isTrue();
     }
 
     /** As a sync does, see {@code MoonSyncChoicesDatabaseTest.aPlaceFromBeforeFilesHadTheirOwnCounts}. */

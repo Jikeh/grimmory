@@ -41,7 +41,7 @@ import {MoonPlaceStepsComponent} from './moon-place-steps.component';
               <div appMoonFact label="MD5"><code class="break-all">{{ file.md5 }}</code></div>
               <div appMoonFact [label]="t('inspect.content')"><code class="break-all">{{ file.text }}</code></div>
               @if (it.position; as position) {
-                <div appMoonFact [label]="t('inspect.device')">{{ position.deviceId }}</div>
+                <div appMoonFact [label]="t('inspect.device')">{{ position.deviceId }} {{ position.sentByGrimmory ? t('inspect.sentByGrimmory') : '' }}</div>
                 <div appMoonFact [label]="t('inspect.place')">
                   {{ position.page === null ? t('inspect.moonPlace', {chapter: position.chapter, chunk: position.split, offset: position.offset}) : t('inspect.moonPage', {page: position.page}) }}
                 </div>

@@ -360,6 +360,8 @@ export interface MoonInspection {
     readonly page: number | null;
     readonly percent: string;
     readonly webViewScrollOffset: string | null;
+    /** Then the phone can be elsewhere. */
+    readonly sentByGrimmory: boolean;
   } | null;
   readonly renderMode: {
     readonly trimBlankSpace: boolean;
@@ -379,6 +381,8 @@ export interface MoonInspection {
   } | null;
   /** Whether progress is synced for the format, with the switches as they are. */
   readonly synced: boolean;
+  /** A sync only writes down what it would do. */
+  readonly dryRun: boolean;
   /** Whether a sync takes over exact places in this format, or only the percentage. */
   readonly exact: boolean;
   /** Both sides at the last sync; null when there was none. */

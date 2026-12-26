@@ -424,13 +424,14 @@ where a place is. Percentages are counted in different ways.
 
 | What you see | What it means |
 |---|---|
-| *Moon+ now* has another place than the phone | Moon+ hasn't uploaded it yet, or it doesn't sync by itself. Look at the time of the file. |
-| The text under *Part … of the chapter* isn't what the phone shows | The file on the phone is another edition, or Moon+ shows it in a way that Grimmory doesn't know. *How Moon+ shows the book* is only assumed until a highlight in Moon+ confirms it: make one in that book, close it, and press **Look again**. |
+| *Moon+ now* has another place than the phone | With Grimmory's own device ID, Grimmory sent it, and the phone hasn't gone there. Otherwise Moon+ hasn't uploaded its place yet, uploaded an old one again, or doesn't sync by itself: look at the time of the file. |
+| The text under *Part … of the chapter* isn't what the phone shows | In Moon+'s web view mode that is always so, as it gives the start of the chapter. Otherwise the file on the phone is another edition, or Moon+ shows it in a way that Grimmory doesn't know. *How Moon+ shows the book* is only assumed until a highlight in Moon+ confirms it: make one in that book, close it, and press **Look again**. |
 | That text is right, but *The same text in Grimmory's file* is another one | A mistake in Grimmory. |
 | A message instead of the next step | Moon+'s position leads to no exact place, for the reason given. A sync takes over the percentage alone. |
 | It says that nothing is synced for the file | *Sync progress* is off, or the format isn't [built yet](#progress). The steps then only show where Moon+ is; Grimmory stays where it was read here. |
+| It says that it is a dry run | A sync writes into the history what it would do, and nothing else. *At the last sync* then has nothing newer than the last real one. |
 | It says that *Exact position in Grimmory* is off | A sync only takes over the percentage, and the reader can open some pages off. Turn the switch on for the format, see [Progress](#progress). |
-| All steps are right, but *Grimmory now* is somewhere else | The position wasn't taken over, or someone read on here since. The history of the book says which. Under *at the last sync* is what Grimmory remembers to tell what is new on either side. *Last position taken* can be another one than in the file that it looked at last: an old position that Moon+ uploaded again was left alone then. |
+| All steps are right, but *Grimmory now* is somewhere else | The position wasn't taken over, or someone read on here since. The history of the book says which. Under *at the last sync* is what Grimmory remembers to tell what is new on either side. *Last known position* can be one that Grimmory sent. It can also differ from what the file looked at last had, when Moon+ had uploaded an old position again and that was left alone. |
 | *Where the reader opens it* | Another EPUB, MOBI or AZW3 file of the book was read last, and the reader opens all of them at that place. |
 
 The highlight file is shown as Moon+ wrote it, with the text of your highlights and notes: mind that when you share a picture of the page.

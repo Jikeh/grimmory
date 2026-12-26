@@ -20,6 +20,7 @@ import java.time.Instant;
  * @param bookError    why the book's file can't be read or converted in, or null
  * @param conversion   null without a position in the book's format
  * @param synced       whether progress is synced for the format, with the switches as they are
+ * @param dryRun       whether a sync only writes down what it would do
  * @param exact        whether exact positions are to be taken over into this format; otherwise a sync only takes the percentage
  * @param state        what both sides were at the last sync; null when there was none
  * @param opened       Grimmory's place when the file was last opened there without anyone reading on; null when it wasn't, or was read since
@@ -37,6 +38,7 @@ public record MoonInspection(
         String bookError,
         Conversion conversion,
         boolean synced,
+        boolean dryRun,
         boolean exact,
         SyncState state,
         OpenedPlace opened,
@@ -55,8 +57,10 @@ public record MoonInspection(
      *
      * @param page    counted from 0
      * @param percent as it is written, without the sign
+     * @param sentByGrimmory whether it carries Grimmory's own device ID, so the phone can be elsewhere; one sent with a borrowed ID doesn't
      */
-    public record Position(String deviceId, Integer chapter, Integer split, Long offset, Integer page, String percent, String webViewScrollOffset) {
+    public record Position(String deviceId, Integer chapter, Integer split, Long offset, Integer page, String percent, String webViewScrollOffset,
+                           boolean sentByGrimmory) {
     }
 
     /** @param calibrated whether one of the book's highlights confirmed it; otherwise it is what current versions of Moon+ do */
