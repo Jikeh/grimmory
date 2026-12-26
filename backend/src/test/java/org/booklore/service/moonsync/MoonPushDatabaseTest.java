@@ -1082,6 +1082,11 @@ class MoonPushDatabaseTest extends MoonSyncDatabaseTest {
             meanwhile = () -> { };
             return store.writeIfUnchanged(name, content, lastSeen);
         }
+
+        @Override
+        public int spareFiles() {
+            return store.spareFiles();
+        }
     }
 
     private EmulatedMoonReader phoneAt(String place) {

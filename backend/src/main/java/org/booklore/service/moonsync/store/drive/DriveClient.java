@@ -224,19 +224,13 @@ final class DriveClient {
             case 403 -> switch (reason) {
                 case "accessNotConfigured" -> Problem.DRIVE_API_DISABLED;
                 case "insufficientFilePermissions", "insufficientParentPermissions", "forbidden" -> Problem.READ_ONLY;
-                // For a file that is there already, it is its owner's storage that is full.
-                case "storageQuotaExceeded" -> response.request().method().equals("POST") ? Problem.NO_STORAGE : Problem.UNEXPECTED;
                 case "dailyLimitExceeded" -> Problem.RATE_LIMITED;
                 default -> Problem.UNEXPECTED;
             };
             default -> Problem.UNEXPECTED;
         };
         String message = "Google Drive answered " + response.statusCode() + " " + reason + " to " + describe(response.request());
-        return switch (response.statusCode()) {
-            case 404 -> new DriveNotFoundException(message);
-            case 409 -> new DriveConflictException(message);
-            default -> new MoonStoreException(problem, message);
-        };
+        return response.statusCode() == 404 ? new DriveNotFoundException(message) : new MoonStoreException(problem, message);
     }
 
     private MoonStoreException tokenFailure(HttpResponse<byte[]> response, ServiceAccountKey key) {

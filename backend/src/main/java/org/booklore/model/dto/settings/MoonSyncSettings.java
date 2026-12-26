@@ -47,6 +47,8 @@ public class MoonSyncSettings {
         /** Positions to Moon+, which are always exact; off, nothing is pushed for the format. */
         @JsonSetter(nulls = Nulls.SKIP)
         private Formats exactToMoon = new Formats();
+        /** Make the position file of a book that is read in Grimmory first, for the formats of {@link #exactToMoon}. */
+        private boolean startInMoon;
         @JsonSetter(nulls = Nulls.SKIP)
         private DeviceId deviceId = DeviceId.GRIMMORY;
     }

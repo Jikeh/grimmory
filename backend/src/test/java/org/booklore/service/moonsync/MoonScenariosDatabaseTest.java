@@ -152,6 +152,36 @@ abstract class MoonScenariosDatabaseTest extends MoonSyncDatabaseTest {
         assertThePhoneFollows();
     }
 
+    /** Grimmory makes the file that Moon+ would have made, and Moon+ asks about it the first time that it opens the book. */
+    @Test
+    void aBookStartedHereGoesOnOnAPhoneThatNeverHadItOpen() {
+        assumeThat(folder.find(positionName())).as("Moon+'s file of %s", book).isEmpty();
+        settings.getProgress().setStartInMoon(true);
+        saveSettings();
+        readHere(book.at(20));
+        readHere(book.at(60));
+        stopReadingHere();
+        assertSamePassage();
+        MoonFile sent = folder.find(positionName()).orElseThrow();
+        String grimmorysId = inMoon().deviceId();
+        String read = progress().getPositionData();
+
+        timePasses();
+        phone.open(onPhone);
+        assertThat(phone.isPromptShown()).as("Moon+ asks whether to go to %s", placeInMoon()).isTrue();
+        phone.answerPrompt(PromptAnswer.OK);
+        phone.close();
+        assertThat(folder.find(positionName()).orElseThrow()).as("Moon+'s own upload").isNotEqualTo(sent);
+        assertThat(inMoon().deviceId()).isNotEqualTo(grimmorysId);
+        assertSamePassage();
+        assertThat(sync()).isEmpty();
+        assertThat(progress().getPositionData()).isEqualTo(read);
+
+        readOnPhone(book.at(80));
+        assertTakenOver(pull());
+        assertSamePassage();
+    }
+
     /** Moon+ writes its old place over the one that was sent, as nobody wanted to go there. */
     @Test
     void anOldPlaceThatThePhoneUploadsAfterGrimmorysWasSentIsLeftAlone() {

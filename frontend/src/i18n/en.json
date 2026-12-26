@@ -4906,6 +4906,10 @@
           "label": "Exact position in Moon+",
           "description": "Send Grimmory's position to Moon+. Off, nothing is sent for that format, because a percentage alone would make Moon+ jump back."
         },
+        "startInMoon": {
+          "label": "Start books in Moon+",
+          "description": "When you read on here in a book that Moon+ doesn't know yet, make its position file, so that Moon+ asks to go there when you first open it. Only for the formats with Exact position in Moon+ on. Each book uses up one spare file, which you upload with Moon+ beforehand; the switches guide says how."
+        },
         "format": {
           "epub": "EPUB",
           "mobi": "MOBI and AZW3",
@@ -4975,6 +4979,7 @@
       "FOLDER_NOT_SHARED": "The service account can't see this folder. Check the ID, and share the folder with it.",
       "NOT_A_FOLDER": "This is the ID of a file, not of a folder.",
       "READ_ONLY": "The service account can only view this folder. Share it as Editor.",
+      "NO_SPARE_FILES": "There is no spare file left to make Moon+'s file from. Upload more with Moon+, as the switches guide says, or open the book in Moon+ and close it, so that Moon+ makes the file.",
       "NO_STORAGE": "Google doesn't let the service account add files to this folder, only change those that are there. Open the book in Moon+ and close it, so that Moon+ makes the file.",
       "DRIVE_API_DISABLED": "The Google Drive API is turned off for the service account's project. Turn it on in the Google Cloud console.",
       "RATE_LIMITED": "Google Drive is getting too many requests. Try again in a few minutes.",
@@ -4989,6 +4994,8 @@
       "loadError": "Couldn't load the linked books.",
       "linked": "Linked ({{count}})",
       "unlinked": "In Moon+ but not linked ({{count}})",
+      "spareFiles": "Spare files left for books you start here: {{count}}",
+      "noSpareFiles": "There are no spare files, so books you start here can't be started in Moon+. The switches guide says how to upload some with Moon+.",
       "label": "Moon+:",
       "labelWithFormat": "Moon+ ({{format}}):",
       "state": {

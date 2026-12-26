@@ -54,14 +54,18 @@ fetch book:
 scenario name:
     uv run python scenarios.py "{{ name }}"
 
-# Offline checks of the test-book guard and the version comparison (no phone needed).
+# Offline checks of the test-book guard, the version comparison and the spare files (no phone needed).
 test:
-    uv run python -m unittest -v test_safety test_compare_versions
+    uv run python -m unittest -v test_safety test_compare_versions test_make_spares
 
 # Copy the allowlisted test books from a local folder to the phone's test folder, e.g. `just device push-test-books 'C:/Users/Eddy/Downloads/moon-an-samples'`.
 push-test-books source:
     MSYS_NO_PATHCONV=1 "{{ adb }}" shell mkdir -p "/storage/emulated/0/Books/MoonReader/TEST"
     grep -v '^#' test_books.txt | grep -v '^[[:space:]]*$' | while IFS= read -r f; do MSYS_NO_PATHCONV=1 "{{ adb }}" push "{{ source }}/$f" "/storage/emulated/0/Books/MoonReader/TEST/"; done
+
+# Make spare files for Moon+ to upload, one for each book that will be started in Grimmory, e.g. `just device make-spares ~/Desktop`. What to do with them: docs/moon-sync/switches-guide.md, "Spare files".
+make-spares folder count='1000':
+    uv run python make_spares.py "{{ folder }}" {{ count }}
 
 # Remove the test books from the phone: the TEST folder and Moon+'s cached covers for those books. Their Drive .po/.an files and Moon+ library/history entries are listed in the README as manual steps.
 remove-test-books:

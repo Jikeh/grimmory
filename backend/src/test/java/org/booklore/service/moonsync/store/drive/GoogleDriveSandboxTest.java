@@ -74,14 +74,12 @@ class GoogleDriveSandboxTest {
         assertThat(store.read(FILE).orElseThrow()).asString(UTF_8).isEqualTo("from Moon+");
     }
 
-    /**
-     * A folder in a personal Google Drive: a service account has no storage for a file of its own. If this fails because Google
-     * did take it, delete the file, and tell so in the switches guide.
-     */
+    /** The folder has none of Moon+'s spare files, and a service account can't add any. */
     @Test
     void cannotAddAFile() {
+        assertThat(store.spareFiles()).isZero();
         assertThatThrownBy(() -> store.writeIfUnchanged("SANDBOX-NEW.epub.po", "new".getBytes(UTF_8), Optional.empty()))
-                .isInstanceOfSatisfying(MoonStoreException.class, e -> assertThat(e.getProblem()).isEqualTo(Problem.NO_STORAGE));
+                .isInstanceOfSatisfying(MoonStoreException.class, e -> assertThat(e.getProblem()).isEqualTo(Problem.NO_SPARE_FILES));
     }
 
     @Test

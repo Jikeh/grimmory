@@ -17,7 +17,10 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.concurrent.locks.ReentrantLock;
 import java.util.function.BooleanSupplier;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 import static java.nio.charset.StandardCharsets.UTF_8;
 
@@ -30,6 +33,10 @@ import static java.nio.charset.StandardCharsets.UTF_8;
  *       phone or a reinstall.</li>
  *   <li>A file keeps its id when it is written. Moon+ remembers ids until it hasn't used them for 10 minutes
  *       ({@code Gdrive.getGdriveFile}), so a file that was deleted and made again would be lost on it.</li>
+ *   <li>Moon+ may only see files that it made itself ({@code Gdrive.getGoogleDriveService}: {@code drive.file}), whoever
+ *       owns the others, and a service account can't add files to someone's Drive anyway. But a file that Moon+ made stays
+ *       visible to it when it is moved and renamed. So Moon+ makes spare files, in folders named {@value #SPARES}, and a
+ *       new file is one of those.</li>
  * </ul>
  */
 @Slf4j
@@ -39,7 +46,13 @@ public final class GoogleDriveMoonStore implements MoonStore {
     static final String UPLOAD_URL = "https://www.googleapis.com/upload/drive/v3/files";
 
     private static final String FOLDER_TYPE = "application/vnd.google-apps.folder";
+    private static final String FOLDERS_ONLY = " and mimeType = '" + FOLDER_TYPE + "'";
     private static final String FILE_FIELDS = "id,name,modifiedTime,md5Checksum";
+    /** In Moon+'s folder. The files can also be in folders within it. */
+    private static final String SPARES = "Grimmory spares";
+    private static final String SPARE_NAME = "grimmory-spare-";
+    /** Two books must not get the same spare file. */
+    private static final ReentrantLock TAKING_A_SPARE = new ReentrantLock();
 
     private final DriveClient drive;
     private final String folderId;
@@ -50,6 +63,9 @@ public final class GoogleDriveMoonStore implements MoonStore {
     }
 
     private record DriveFile(String id, MoonFile file) {
+    }
+
+    private record SpareFile(String id, String folderId) {
     }
 
     /**
@@ -108,7 +124,7 @@ public final class GoogleDriveMoonStore implements MoonStore {
         Optional<DriveFile> current = lookUp(name);
         // Whatever is there may go, so a request can always be sent again.
         return current.map(file -> replaceContent(file, content, () -> true))
-                .orElseGet(() -> create(newId(), name, content, () -> true))
+                .orElseGet(() -> create(name, content))
                 .orElseThrow();
     }
 
@@ -118,27 +134,22 @@ public final class GoogleDriveMoonStore implements MoonStore {
      */
     @Override
     public Optional<MoonFile> writeIfUnchanged(String name, byte[] content, Optional<MoonFile> lastSeen) {
-        // Asked for before looking, so nothing comes between the look and the write.
-        String newId = lastSeen.isEmpty() ? newId() : null;
+        if (lastSeen.isEmpty()) {
+            return create(name, content);
+        }
         Optional<DriveFile> current = lookUp(name);
         if (!current.map(DriveFile::file).equals(lastSeen)) {
             return Optional.empty();
         }
-        BooleanSupplier unchanged = () -> lookUp(name).equals(current);
-        if (current.isPresent()) {
-            try {
-                // It changed, but maybe by this write, whose answer got lost.
-                return replaceContent(current.get(), content, unchanged).or(() -> lookUp(name)
-                        .filter(found -> found.id().equals(current.get().id()) && found.file().md5().equals(DigestUtils.md5DigestAsHex(content)))
-                        .map(DriveFile::file));
-            } catch (DriveNotFoundException _) {
-                // Deleted since the look.
-                return Optional.empty();
-            }
+        try {
+            // It changed, but maybe by this write, whose answer got lost.
+            return replaceContent(current.get(), content, () -> lookUp(name).equals(current)).or(() -> lookUp(name)
+                    .filter(found -> found.id().equals(current.get().id()) && found.file().md5().equals(DigestUtils.md5DigestAsHex(content)))
+                    .map(DriveFile::file));
+        } catch (DriveNotFoundException _) {
+            // Deleted since the look.
+            return Optional.empty();
         }
-        return create(newId, name, content, unchanged).or(() -> lookUp(name)
-                .filter(found -> found.id().equals(newId))
-                .map(DriveFile::file));
     }
 
     /** Without a content type, as readsync does, so the file keeps the one Moon+ gave it. */
@@ -149,29 +160,72 @@ public final class GoogleDriveMoonStore implements MoonStore {
     }
 
     /**
-     * Under an id asked for beforehand. A request sent again because its answer got lost then can't make a second
-     * file: Drive refuses the id with a 409.
+     * Turns a spare file into this one, in a single request: Moon+ never finds it half done.
+     *
+     * @return empty when there is a file of that name by now
      */
-    private Optional<MoonFile> create(String id, String name, byte[] content, BooleanSupplier sendAgain) {
-        String boundary = "grimmory-" + UUID.randomUUID();
+    private Optional<MoonFile> create(String name, byte[] content) {
+        TAKING_A_SPARE.lock();
         try {
-            return drive.sendJson("POST", UPLOAD_URL, Map.of("uploadType", "multipart", "fields", FILE_FIELDS),
-                            "multipart/related; boundary=" + boundary, multipart(boundary, id, name, content), sendAgain)
-                    .map(json -> parse(json).orElseThrow().file());
-        } catch (DriveConflictException _) {
-            return Optional.of(parse(drive.getJson(FILES_URL + "/" + id, Map.of("fields", FILE_FIELDS))).orElseThrow().file());
+            Optional<SpareFile> spare = findSpares().stream().filter(this::isStillSpare).findFirst();
+            // Only now, so that Moon+ has little time left to make the file itself.
+            BooleanSupplier missing = () -> lookUp(name).isEmpty();
+            if (!missing.getAsBoolean()) {
+                return Optional.empty();
+            }
+            SpareFile taken = spare.orElseThrow(() -> new MoonStoreException(Problem.NO_SPARE_FILES,
+                    "No spare file is left in the folder '" + SPARES + "' to make '" + name + "' from"));
+            String boundary = "grimmory-" + UUID.randomUUID();
+            Map<String, String> parameters = Map.of("uploadType", "multipart", "fields", FILE_FIELDS,
+                    "addParents", folderId, "removeParents", taken.folderId());
+            // It is there by now, but maybe by this write, whose answer got lost.
+            return drive.sendJson("PATCH", UPLOAD_URL + "/" + taken.id(), parameters, "multipart/related; boundary=" + boundary,
+                            multipart(boundary, name, content), missing)
+                    .map(json -> parse(json).orElseThrow().file())
+                    .or(() -> lookUp(name).filter(found -> found.id().equals(taken.id())).map(DriveFile::file));
+        } catch (DriveNotFoundException _) {
+            // The spare file was deleted since the look.
+            return Optional.empty();
+        } finally {
+            TAKING_A_SPARE.unlock();
         }
     }
 
-    private String newId() {
-        return drive.getJson(FILES_URL + "/generateIds", Map.of("count", "1", "space", "drive", "type", "files"))
-                .path("ids").path(0).asString();
+    @Override
+    public int spareFiles() {
+        return findSpares().size();
     }
 
-    private byte[] multipart(String boundary, String id, String name, byte[] content) {
+    private List<SpareFile> findSpares() {
+        requireFolderId();
+        List<String> folders = children(List.of(folderId), FOLDERS_ONLY, "id,name").stream()
+                .filter(folder -> SPARES.equals(folder.path("name").asString())).map(folder -> folder.path("id").asString()).toList();
+        if (folders.isEmpty()) {
+            return List.of();
+        }
+        List<String> within = children(folders, FOLDERS_ONLY, "id").stream().map(folder -> folder.path("id").asString()).toList();
+        return children(Stream.concat(folders.stream(), within.stream()).toList(), "", "id,name,parents").stream()
+                .filter(GoogleDriveMoonStore::hasSpareName)
+                .map(file -> new SpareFile(file.path("id").asString(), file.path("parents").path(0).asString())).toList();
+    }
+
+    /** Google's lists can lag behind, so one that was just used may still be in them. */
+    private boolean isStillSpare(SpareFile spare) {
+        try {
+            return hasSpareName(drive.getJson(FILES_URL + "/" + spare.id(), Map.of("fields", "name")));
+        } catch (DriveNotFoundException _) {
+            return false;
+        }
+    }
+
+    private static boolean hasSpareName(JsonNode file) {
+        return file.path("name").asString("").startsWith(SPARE_NAME);
+    }
+
+    private byte[] multipart(String boundary, String name, byte[] content) {
         ByteArrayOutputStream body = new ByteArrayOutputStream();
         body.writeBytes(("--" + boundary + "\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n").getBytes(UTF_8));
-        body.writeBytes(drive.toJson(Map.of("id", id, "name", name, "parents", List.of(folderId))));
+        body.writeBytes(drive.toJson(Map.of("name", name)));
         body.writeBytes(("\r\n--" + boundary + "\r\nContent-Type: application/octet-stream\r\n\r\n").getBytes(UTF_8));
         body.writeBytes(content);
         body.writeBytes(("\r\n--" + boundary + "--\r\n").getBytes(UTF_8));
@@ -188,11 +242,16 @@ public final class GoogleDriveMoonStore implements MoonStore {
 
     private List<DriveFile> search(String condition) {
         requireFolderId();
+        return children(List.of(folderId), condition, FILE_FIELDS).stream().flatMap(file -> parse(file).stream()).toList();
+    }
+
+    /** What is directly in any of these folders. */
+    private List<JsonNode> children(List<String> folderIds, String condition, String fields) {
         Map<String, String> parameters = new HashMap<>(Map.of(
-                "q", "'" + folderId + "' in parents and trashed = false" + condition,
-                "fields", "nextPageToken,files(" + FILE_FIELDS + ")",
+                "q", folderIds.stream().map(id -> "'" + id + "' in parents").collect(Collectors.joining(" or ", "(", ")")) + " and trashed = false" + condition,
+                "fields", "nextPageToken,files(" + fields + ")",
                 "pageSize", "1000"));
-        List<DriveFile> files = new ArrayList<>();
+        List<JsonNode> files = new ArrayList<>();
         while (true) {
             JsonNode page;
             try {
@@ -200,7 +259,7 @@ public final class GoogleDriveMoonStore implements MoonStore {
             } catch (DriveNotFoundException e) {
                 throw notShared(e);
             }
-            page.path("files").forEach(file -> parse(file).ifPresent(files::add));
+            page.path("files").forEach(files::add);
             String next = page.path("nextPageToken").asString("");
             if (next.isEmpty()) {
                 return files;

@@ -28,7 +28,10 @@ section (`.scratch/moon-sync/spec.md`).
   calls `require_test_book` / `require_reader` first and is listed in `BOOK_COMMANDS` and in
   `test_safety.py`'s `ARGS`. The driver never writes to Drive; the backend's tests write
   the `.po` files of test books (README, "The backend's scenarios on the phone"), which needs the user's OK.
-- **Don't change Moon+ or phone settings.** Highlight-style, bookmark and note dialogs contain settings
+- **Screen timeout: 10 minutes while you work, 30 seconds after.** The user asked for this on 2026-12-26, for every session: the
+  phone locks after 30 seconds, and only the user can unlock it. First `adb shell settings put system screen_off_timeout 600000`,
+  and at the end, also when something failed, the same with `30000`.
+- **Don't change other Moon+ or phone settings.** Highlight-style, bookmark and note dialogs contain settings
   checkboxes and style radios. Only press OK on a dialog whose effect you know; to back out of an
   unknown or mis-tapped dialog, press **Cancel**, never OK. (Last session a mis-timed tap selected
   "Squiggly" in the highlight-style dialog; Cancel kept the user's style.)

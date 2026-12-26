@@ -22,7 +22,9 @@ public class MoonStoreException extends RuntimeException {
         NOT_A_FOLDER,
         /** The service account may read but not write. */
         READ_ONLY,
-        /** Google gives service accounts no storage: they can change files in the folder but not add any. */
+        /** There is no spare file left to make a new one from, see {@link MoonStore#spareFiles}. */
+        NO_SPARE_FILES,
+        /** Only in old entries of the history, from before there were spare files: a service account can't add files. */
         NO_STORAGE,
         /** The service account's Google Cloud project doesn't have the Drive API turned on. */
         DRIVE_API_DISABLED,

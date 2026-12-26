@@ -40,6 +40,16 @@ public class MoonFolderListing {
         return filesOf(listings.get(connection, this::load));
     }
 
+    /** To be read again, as a file was added. */
+    public void forget() {
+        listings.invalidateAll();
+    }
+
+    /** {@link MoonStore#spareFiles}, as they are now. */
+    public int spareFiles(MoonConnection connection) {
+        return storeFactory.open(connection).spareFiles();
+    }
+
     private Listing load(MoonConnection connection) {
         try {
             return new Listing(List.copyOf(storeFactory.open(connection).list()), null);

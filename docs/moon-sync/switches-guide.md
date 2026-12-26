@@ -64,6 +64,7 @@ So far only for EPUB: the switches for the other formats are *not built yet*. Wh
 | Sync progress | off | Moon+'s progress comes to Grimmory when a book is opened in Grimmory's reader, when its page is opened or **Sync now** is pressed there, and, with *Exact position in Moon+* on for the book's format, after reading here if it is the newer one. It goes on to KOReader and Hardcover like any other progress. Grimmory's goes back for the formats chosen under *Exact position in Moon+*. | Read on the phone, close the book, open its page in Grimmory: the progress follows. |
 | Exact position in Grimmory: EPUB, MOBI and AZW3, PDF | off | Grimmory opens the book where Moon+ left off. Off for a format, only the percentage is updated, and the reader opens there, which can be some pages off. Turned on later, the exact place of the last position is added when the book or its page is opened, unless the book was opened in Grimmory's reader, or read on a Kobo or in KOReader, since: then it stays there until you read on in Moon+. | Close a book in the middle of a page you recognize and open it in Grimmory's reader. |
 | Exact position in Moon+: EPUB, MOBI and AZW3, PDF | off | Grimmory's position goes to Moon+. Off for a format, **nothing** is sent for it: a percentage alone would leave Moon+'s old position in the file and send the phone back to it. Needs the folder shared as **Editor**. | Read a few pages in Grimmory and go back to the book's page. When its history, opened again after about 2 minutes, says *Sent Grimmory's position to Moon+*, open the book on the phone: Moon+ asks whether to jump, and goes to the first line of the page you were on. |
+| Start books in Moon+ | off | A book that you read here first, and that Moon+ doesn't know yet, gets its position file once you read on in it, and is linked. Moon+ then asks whether to go there when you first open the book on the phone. Only for the formats with *Exact position in Moon+* on, and not in a dry run. Each book uses up one [spare file](#spare-files). | Read a few pages here in a book that was never open on the phone. About 2 minutes later its page says *Linked*. Open it on the phone: Moon+ asks whether to jump. |
 | Device ID in written positions | Grimmory's own | Which device a position sent to Moon+ says it is from. Grimmory's own is a number that it makes once and keeps. Moon+ ignores a position with its own ID when it opens a book, so *borrowed* only works with Moon+'s own *Sync from cloud*. It is there to compare with readsync, and takes the ID of the book's last position, or else of the newest one in the folder. As long as Moon+ has written none, nothing is sent. | See [check 1](#1-device-id-does-moon-take-a-position-that-carries-its-own), settled on Moon+ 11.0. |
 
 ## Highlights
@@ -76,7 +77,7 @@ So far only for EPUB: the switches for the other formats are *not built yet*. Wh
 | Grimmory to Moon+ | off | Highlights made in Grimmory are added to Moon+. | Highlight in Grimmory, close, open the book on the phone. |
 | Delete in Grimmory | off | A highlight deleted in Moon+ is deleted here. | Delete a synced highlight on the phone and close the book. |
 | Delete in Moon+ | off | A highlight deleted here is removed from Moon+'s file. Moon+ keeps its own copy of notes it already has. | Delete a synced highlight here and look at the book's `.an` file. |
-| Create highlight files (experimental) | off | Sends highlights for a book that has none in Moon+ yet. Moon+ only takes them when the phone has the same file. In a folder of a personal Google Drive this can't work: Google doesn't let a service account add files there. Off, you make the first highlight on the phone. | Highlight in Grimmory in a book without highlights, then open it on the phone. |
+| Create highlight files (experimental) | off | Sends highlights for a book that has none in Moon+ yet. Moon+ only takes them when the phone has the same file. It will use up [spare files](#spare-files), too. Off, you make the first highlight on the phone. | Highlight in Grimmory in a book without highlights, then open it on the phone. |
 
 ## Running
 
@@ -237,13 +238,74 @@ What goes to Moon+:
 - **After Cancel**, Moon+ can write its old place over the one that was sent. Going back to that old place on the phone by hand
   looks the same, so Grimmory keeps its own and asks on the book's page. It sends its place again when you choose **Keep
   Grimmory's** or read on here.
-- **A book that Moon+ never wrote a position for** gets one if it has highlights in Moon+, which show that the phone has it.
-  Otherwise nothing is sent until you opened and closed it on the phone. In a folder of a personal Google Drive this
-  can't work with highlights alone (tried on 2026-12-26): Google doesn't let a service account add files there. The history
-  then says so.
+- **A book that Moon+ never wrote a position for** gets one if it has highlights in Moon+, which show that the phone has it, or
+  with *Start books in Moon+* on, see [Books you start here](#books-you-start-here). Either way it takes a
+  [spare file](#spare-files); without one, the history says so. Otherwise nothing is sent until you opened and closed the book
+  on the phone.
 
 If Moon+'s folder has the same file name with another number too, a copy or another volume, the history of the linked book
 mentions that it isn't synced.
+
+### Books you start here
+
+With *Start books in Moon+* on, a book that Moon+ has nothing of gets its position file about 2 minutes after you read on in it
+here, or a few seconds after you close the reader. From then on it is linked and syncs both ways like any other.
+
+- **Only books you read.** Opening one isn't reading. A book you read here before the switch was on gets its file once you read
+  on in it, never the whole library at once.
+- **The phone's file must have exactly the same name** as Grimmory's, extension included. Grimmory can't see the phone. If the
+  name is another, Moon+ never reads the position, and both the link and the spare file are wasted.
+- **Nothing is made when the name isn't clear,** because several books here have a file of that name.
+- If you opened the book on the phone in the meantime, Grimmory finds Moon+'s own file and links that; the newer place wins.
+- If something goes wrong after it was linked, such as no spare file being left, the history says so, the page says
+  *Moon+ file missing*, and it is tried again when you read on or press **Sync now**.
+- **To undo it**, delete the book's `.po` in Google Drive. Grimmory doesn't make it again.
+
+## Spare files
+
+Moon+ only sees files in Google Drive that it made itself. One that Grimmory adds stays invisible to it, whoever's login makes
+it: Moon+ then doesn't ask, and makes a second file of the same name (tried on 2026-12-26). But a file that Moon+ made stays
+visible to it when Grimmory renames and moves it. So Moon+ uploads a stock of files with nothing in them, and Grimmory turns
+one into the position file of each book you start here.
+
+**How many are left** is said under **Linked books** in the settings, while *Start books in Moon+* is on. The history of a book
+says *There is no spare file left* when it needed one and there was none.
+
+### Upload spare files
+
+For the first time, and again whenever they run low. New ones just add to those that are left.
+
+1. **Make the files** on a computer. With this repository: `just device make-spares <folder>` makes 1000 of them, in a folder
+   named `Grimmory spares`; a number after it makes another amount. Without it, in PowerShell:
+
+   ```powershell
+   $batch = Get-Date -Format yyyyMMddHHmm
+   1..1000 | ForEach-Object {
+     $part = "Grimmory spares/$batch-{0:00}" -f [math]::Ceiling($_ / 100)
+     New-Item -ItemType Directory -Force $part | Out-Null
+     Set-Content -NoNewline "$part/grimmory-spare-$batch-$('{0:0000}' -f $_).po" 'spare'
+   }
+   ```
+
+   The names matter: the folder is called `Grimmory spares`, and each file starts with `grimmory-spare-`. They can be in folders
+   directly within it, but no deeper. Use new names each time, as Moon+ skips a name that it uploaded a few minutes ago.
+2. **Copy the folder** `Grimmory spares` to the phone, into the internal storage.
+3. **Let Moon+ show Google Drive:** in Moon+, open **My Files**, tap **Local Files** at the top, then **+ (Options)**, tick
+   **[Gdrive]** and press **OK**. You can untick it afterwards.
+4. **Upload it with Moon+**, not with the Google Drive app or a browser: go to the folder in **My Files**, press it long,
+   and tap **Copy**. Tap **Local Files** and choose the Google Drive icon, go to **Apps**, then **Books**, and tap **Paste**. Moon+ uploads
+   about one file every two seconds, so 1000 take about half an hour. Keep the screen on and Moon+ in front.
+
+   If it breaks off (*connection abort*), copy and paste the same folder again: Moon+ skips what is there already. It checks each
+   of those, too, so it goes faster when you first delete from the phone the numbered folders that are complete.
+5. **Move the folder into Moon+'s sync folder** on [drive.google.com](https://drive.google.com): right-click `Grimmory spares`
+   in **Apps > Books**, choose **Organize > Move**, and pick the folder you entered as *Drive folder* (usually **Apps > Books >
+   .Moon+ > Cache**). Moon+'s own list doesn't show that folder, which is why it takes this step. If one of that name is there from
+   last time, leave it: Grimmory uses both.
+6. **Check:** open the Moon+ settings in Grimmory again. **Linked books** says how many spare files are left.
+7. Delete the folder from the phone.
+
+Don't upload them right into Moon+'s sync folder, without a folder of their own: Moon+ reads the list of that whole folder again and again, and Grimmory only looks in `Grimmory spares`.
 
 ## Which books are linked
 
@@ -276,7 +338,8 @@ Google Drive.
   is back before that, it is linked as it was. Deleting a book in Grimmory removes its link at once.
 - A link rests, and nothing is synced, while Moon+'s file is missing or the linked user can't open the book.
 
-Books are linked when sync is turned on and when the connection changes. The book's page shows its link and the name of
+Books are linked when sync is turned on and when the connection changes, and with *Start books in Moon+* on also when you read on
+here in a book that isn't linked. The book's page shows its link and the name of
 Moon+'s file. To link a book that wasn't, give its file in Grimmory exactly the name it has on the phone, then turn sync
 off and on. Do the same after fixing a connection that didn't work when sync was turned on, for books added since, and
 for books that **Linked books** says Grimmory was changing at the time.
@@ -351,6 +414,9 @@ All **[test]**, on 2026-12-26, with positions that another device wrote.
 | 2e | `…*0@0#0:0.0%` while the phone is further on. | doesn't ask and stays where it is | same | same |
 | 2f | EPUB: while it asks, force-stop Moon+ and open the book again. | opens at the cloud's position without asking | same | `Sync.notifyNewCloudPosition` saves it first |
 | 2g | PDF: the same. | opens at the phone's own page and asks again | same | `ActivityTxt.pdfLoadLastPositionHandler` |
+
+| 2h | Make the `.po` of a book that the phone never opened from a [spare file](#spare-files). Open. | asks; OK goes there | same, 2026-12-26 by hand | `ActivityTxt.showHintForCloudPositionSync` |
+| 2i | The same with a file that another app added to the folder, also when it signed in as the owner. | not modelled | **doesn't ask**, and makes a second `.po` on closing | `Gdrive.getGoogleDriveService` asks for `drive.file` only |
 
 After 2f the phone may show Moon+'s shelf first: stopped with a book open, it doesn't open that book by itself the next time.
 

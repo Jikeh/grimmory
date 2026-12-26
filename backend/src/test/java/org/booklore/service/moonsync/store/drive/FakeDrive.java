@@ -44,12 +44,14 @@ import static java.nio.charset.StandardCharsets.ISO_8859_1;
 import static java.nio.charset.StandardCharsets.UTF_8;
 
 /**
- * Google Drive behind an {@link HttpClient}: the endpoints {@link GoogleDriveMoonStore} uses, with one shared folder,
- * and failures on request.
+ * Google Drive behind an {@link HttpClient}: the endpoints {@link GoogleDriveMoonStore} uses, with one shared folder and
+ * those in it, and failures on request. As a service account sees it, which can't add files.
  */
 final class FakeDrive extends HttpClient {
 
     static final String FOLDER = "folder-1";
+    private static final String FOLDER_TYPE = "application/vnd.google-apps.folder";
+    private static final Pattern IN_PARENTS = Pattern.compile("'([^']+)' in parents");
 
     /** What happens to a request instead of, or after, being answered normally. */
     @FunctionalInterface
@@ -64,13 +66,16 @@ final class FakeDrive extends HttpClient {
 
     static final class File {
         final String id;
-        final String name;
+        String name;
+        String parent;
         Instant modifiedAt;
+        /** Null for a folder. */
         byte[] content;
 
-        File(String id, String name, Instant modifiedAt, byte[] content) {
+        File(String id, String name, String parent, Instant modifiedAt, byte[] content) {
             this.id = id;
             this.name = name;
+            this.parent = parent;
             this.modifiedAt = modifiedAt;
             this.content = content;
         }
@@ -137,9 +142,27 @@ final class FakeDrive extends HttpClient {
     }
 
     File add(String name, Instant modifiedAt, String content) {
-        File file = new File("id-" + nextId++, name, modifiedAt, content.getBytes(UTF_8));
+        return add(FOLDER, name, modifiedAt, content.getBytes(UTF_8));
+    }
+
+    /** @return its id */
+    String addFolder(String parent, String name) {
+        return add(parent, name, clock.instant(), null).id;
+    }
+
+    File addSpare(String folder, String name) {
+        return add(folder, name, clock.instant(), "spare".getBytes(UTF_8));
+    }
+
+    private File add(String parent, String name, Instant modifiedAt, byte[] content) {
+        File file = new File("id-" + nextId++, name, parent, modifiedAt, content);
         files.put(file.id, file);
         return file;
+    }
+
+    /** What is in the shared folder itself, without its folders. */
+    List<File> inFolder() {
+        return files.values().stream().filter(file -> file.parent.equals(FOLDER) && file.content != null).toList();
     }
 
     List<String> requestsTo(String path) {
@@ -177,16 +200,13 @@ final class FakeDrive extends HttpClient {
         String path = uri.getPath();
         String id = path.substring(path.lastIndexOf('/') + 1);
         if (path.startsWith("/upload/")) {
-            return request.method().equals("PATCH") ? replace(id, body(request)) : create(body(request));
+            return request.method().equals("PATCH") ? replace(id, parameters, body(request)) : error("storageQuotaExceeded");
         }
         if (id.equals("files")) {
             return search(parameters);
         }
-        if (id.equals("generateIds")) {
-            return json(200, Map.of("ids", List.of("id-" + nextId++)));
-        }
         if (id.equals(FOLDER)) {
-            return json(200, Map.of("name", "Cache", "mimeType", "application/vnd.google-apps.folder", "trashed", trashed,
+            return json(200, Map.of("name", "Cache", "mimeType", FOLDER_TYPE, "trashed", trashed,
                     "capabilities", Map.of("canEdit", writable)));
         }
         File file = files.get(id);
@@ -198,12 +218,14 @@ final class FakeDrive extends HttpClient {
 
     private Answer search(Map<String, String> parameters) {
         String query = parameters.get("q");
-        if (!query.startsWith("'" + FOLDER + "' in parents and trashed = false")) {
+        List<String> parents = IN_PARENTS.matcher(query).results().map(found -> found.group(1)).toList();
+        if (!query.contains("trashed = false") || !parents.stream().allMatch(this::isFolder)) {
             return json(404, Map.of());
         }
         int nameStart = query.indexOf(" and name = '");
         // Drive compares names without their case.
         List<File> found = files.values().stream()
+                .filter(f -> parents.contains(f.parent) && (f.content == null || !query.contains("mimeType = '" + FOLDER_TYPE + "'")))
                 .filter(f -> nameStart < 0 || f.name.equalsIgnoreCase(
                         query.substring(nameStart + 13, query.length() - 1).replace("\\'", "'").replace("\\\\", "\\")))
                 .toList();
@@ -216,34 +238,35 @@ final class FakeDrive extends HttpClient {
         return json(200, page);
     }
 
-    private Answer replace(String id, byte[] content) {
+    private boolean isFolder(String id) {
+        return id.equals(FOLDER) || files.containsKey(id) && files.get(id).content == null;
+    }
+
+    private Answer replace(String id, Map<String, String> parameters, byte[] body) {
         if (!writable) {
-            return json(403, Map.of("error", Map.of("errors", List.of(Map.of("reason", "insufficientFilePermissions")))));
+            return error("insufficientFilePermissions");
         }
         File file = files.get(id);
         if (file == null) {
             return json(404, Map.of());
         }
-        file.content = content;
+        if (parameters.get("uploadType").equals("multipart")) {
+            String text = new String(body, ISO_8859_1);
+            String[] parts = text.split(Pattern.quote(text.substring(0, text.indexOf("\r\n"))));
+            file.name = objectMapper.readTree(content(parts[1])).path("name").asString();
+            file.content = content(parts[2]);
+        } else {
+            file.content = body;
+        }
+        if (file.parent.equals(parameters.get("removeParents"))) {
+            file.parent = parameters.get("addParents");
+        }
         file.modifiedAt = clock.instant();
         return json(200, describe(file));
     }
 
-    private Answer create(byte[] body) {
-        String text = new String(body, ISO_8859_1);
-        String boundary = text.substring(0, text.indexOf("\r\n"));
-        String[] parts = text.split(Pattern.quote(boundary));
-        JsonNode metadata = objectMapper.readTree(content(parts[1]));
-        String id = metadata.path("id").asString();
-        if (files.containsKey(id)) {
-            return json(409, Map.of());
-        }
-        if (!metadata.path("parents").path(0).asString().equals(FOLDER)) {
-            return json(404, Map.of());
-        }
-        File file = new File(id, metadata.path("name").asString(), clock.instant(), content(parts[2]));
-        files.put(id, file);
-        return json(200, describe(file));
+    private Answer error(String reason) {
+        return json(403, Map.of("error", Map.of("errors", List.of(Map.of("reason", reason)))));
     }
 
     private static byte[] content(String part) {
@@ -252,9 +275,13 @@ final class FakeDrive extends HttpClient {
     }
 
     private static Map<String, Object> describe(File file) {
+        if (file.content == null) {
+            return Map.of("id", file.id, "name", file.name, "mimeType", FOLDER_TYPE, "parents", List.of(file.parent));
+        }
         try {
             String md5 = HexFormat.of().formatHex(MessageDigest.getInstance("MD5").digest(file.content));
-            return Map.of("id", file.id, "name", file.name, "modifiedTime", file.modifiedAt.toString(), "md5Checksum", md5);
+            return Map.of("id", file.id, "name", file.name, "modifiedTime", file.modifiedAt.toString(), "md5Checksum", md5,
+                    "parents", List.of(file.parent));
         } catch (NoSuchAlgorithmException e) {
             throw new IllegalStateException(e);
         }

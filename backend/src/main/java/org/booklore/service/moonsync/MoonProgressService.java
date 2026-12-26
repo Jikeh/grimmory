@@ -107,6 +107,21 @@ class MoonProgressService {
         return isSynced(type, settings) && settings.getProgress().getExactToMoon().isEpub();
     }
 
+    /** Whether a book that Moon+ has nothing of gets its file there once it is read on in Grimmory, as things are now. */
+    static boolean isStarted(BookFileType type, MoonSyncSettings settings) {
+        return isSent(type, settings) && settings.getProgress().isStartInMoon() && !settings.getRunning().isDryRun();
+    }
+
+    /**
+     * Whether someone has read on in a file that isn't linked, and so is somewhere to go on from in Moon+.
+     *
+     * @param firstRead as in {@link #syncAfterReading}
+     */
+    boolean isToBeStarted(MoonLinkedFile file, MoonSyncSettings settings, BookReadEvent firstRead) {
+        Sync sync = new Sync(file, settings);
+        return isStarted(file.type(), settings) && sync.hasReadOnSince(firstRead) && sync.isNews(sync.grimmoryPlace());
+    }
+
     /**
      * Takes over Moon+'s position if it is news.
      *
@@ -1016,7 +1031,9 @@ class MoonProgressService {
          * percentage alone: Moon+'s old place would stay in the file and send the phone back there.
          */
         Outcome push() {
-            boolean decided = file != null ? state != null && isLastSeen(file) : store().find(MoonFile.notesName(link.moonFileName())).isPresent();
+            // Without a file it is a book that Moon+ doesn't know yet, or one that was deleted there: that stays deleted.
+            boolean decided = file != null ? state != null && isLastSeen(file)
+                    : state == null && isStarted(link.type(), settings) || store().find(MoonFile.notesName(link.moonFileName())).isPresent();
             GrimmoryPlace grimmory = grimmoryPlace();
             if (!decided || isUpForDecision() || !isNews(grimmory)) {
                 return Outcome.NOTHING_TO_DO;

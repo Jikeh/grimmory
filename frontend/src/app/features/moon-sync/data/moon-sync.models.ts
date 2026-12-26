@@ -19,6 +19,7 @@ export interface MoonSyncSettings {
     readonly enabled: boolean;
     readonly exactToGrimmory: MoonFormats;
     readonly exactToMoon: MoonFormats;
+    readonly startInMoon: boolean;
     readonly deviceId: MoonDeviceId;
   };
   readonly highlights: {
@@ -52,6 +53,8 @@ export type MoonStoreProblem =
   | 'FOLDER_NOT_SHARED'
   | 'NOT_A_FOLDER'
   | 'READ_ONLY'
+  | 'NO_SPARE_FILES'
+  /** Only in old entries of the history. */
   | 'NO_STORAGE'
   | 'DRIVE_API_DISABLED'
   | 'RATE_LIMITED'
@@ -205,4 +208,6 @@ export interface MoonLinkOverview {
   readonly problem: MoonStoreProblem | null;
   /** Books are being linked right now, and the rest is empty until that is done. */
   readonly linking: boolean;
+  /** How many books can still be started in Moon+; null while that is off, or when it isn't known. */
+  readonly spareFiles: number | null;
 }

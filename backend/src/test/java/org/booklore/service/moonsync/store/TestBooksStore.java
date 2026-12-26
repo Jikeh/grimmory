@@ -44,6 +44,11 @@ public final class TestBooksStore implements MoonStore {
         return folder.writeIfUnchanged(checkedPosition(name), content, lastSeen);
     }
 
+    @Override
+    public int spareFiles() {
+        return folder.spareFiles();
+    }
+
     private boolean isOfTestBook(String name) {
         return MoonFile.bookFileName(name).filter(testBooks::contains).isPresent();
     }

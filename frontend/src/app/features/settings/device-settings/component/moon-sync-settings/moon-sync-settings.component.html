@@ -117,6 +117,17 @@
               </div>
             </div>
           }
+          <div class="setting">
+            <div>
+              <label class="setting-label" for="moon-start">{{ t('settings.progress.startInMoon.label') }}</label>
+              <p class="setting-description" id="moon-start-description">{{ t('settings.progress.startInMoon.description') }}</p>
+            </div>
+            <app-switch
+              inputId="moon-start"
+              ariaDescribedBy="moon-start-description"
+              [checked]="settings.progress.startInMoon"
+              (checkedChange)="set('progress', {startInMoon: $event})" />
+          </div>
           <app-field class="short-field" [label]="t('settings.deviceId.label')" [hint]="t('settings.deviceId.description')">
             <app-select
               [options]="deviceIdOptions()"

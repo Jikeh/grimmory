@@ -27,6 +27,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Base64;
+import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -39,6 +40,9 @@ class GoogleDriveMoonStoreTest extends MoonStoreContract {
     private static final String PO = "Dune.epub.po";
     private static final String EMAIL = "moon@project.iam.gserviceaccount.com";
 
+    /** The folders for spare files, those in them, the spare files, the one that is taken, and whether the file is there by now. */
+    private static final List<FakeDrive.Failure> BEFORE_TAKING_A_SPARE = Collections.nCopies(5, FakeDrive.none());
+
     private static KeyPair keys;
 
     @TempDir
@@ -48,6 +52,8 @@ class GoogleDriveMoonStoreTest extends MoonStoreContract {
     private final FakeDrive drive = new FakeDrive(clock, objectMapper);
     private final List<Duration> waits = new ArrayList<>();
     private Duration requestTimeout = DriveClient.REQUEST_TIMEOUT;
+    private String spares;
+    private FakeDrive.File spare;
 
     @BeforeAll
     static void generateKeys() throws Exception {
@@ -58,6 +64,8 @@ class GoogleDriveMoonStoreTest extends MoonStoreContract {
 
     @Override
     protected MoonStore newStore() {
+        spares = drive.addFolder(FakeDrive.FOLDER, "Grimmory spares");
+        spare = drive.addSpare(drive.addFolder(spares, "01"), "grimmory-spare-0001.po");
         return store(keyFile(), FakeDrive.FOLDER);
     }
 
@@ -90,7 +98,7 @@ class GoogleDriveMoonStoreTest extends MoonStoreContract {
 
         store.write(PO, bytes("new"));
 
-        assertThat(drive.files).containsOnlyKeys(file.id);
+        assertThat(drive.inFolder()).containsExactly(file);
         assertThat(file.content).asString().isEqualTo("new");
         assertThat(drive.requestsTo("/upload/")).containsExactly("PATCH /upload/drive/v3/files/" + file.id);
         assertThat(drive.requests).noneMatch(request -> request.method().equals("DELETE"));
@@ -125,16 +133,103 @@ class GoogleDriveMoonStoreTest extends MoonStoreContract {
         assertThat(store.list()).hasSize(5);
     }
 
+    // --- a file that isn't there yet
+
+    /** Moon+ only sees files that it made itself, and those keep that when they are moved and renamed. */
     @Test
-    void aLostAnswerDoesNotMakeASecondFile() {
-        drive.failures.add(FakeDrive.none()); // the look-up
-        drive.failures.add(FakeDrive.none()); // the id
-        drive.failures.add(FakeDrive.answerLost());
+    void makesAFileFromASpareOneThatMoonMade() {
+        MoonFile written = store.writeIfUnchanged(PO, bytes("new"), Optional.empty()).orElseThrow();
 
-        MoonFile written = store.write(PO, bytes("abc"));
+        assertThat(drive.inFolder()).containsExactly(spare);
+        assertThat(spare.name).isEqualTo(PO);
+        assertThat(store.find(PO)).hasValue(written);
+        assertThat(content(PO)).isEqualTo("new");
+        assertThat(drive.requests).noneMatch(request -> request.method().equals("POST") && request.uri().getPath().contains("/files"));
+    }
 
-        assertThat(drive.files).hasSize(1);
-        assertThat(store.find(PO)).contains(written);
+    @Test
+    void usesEachSpareFileOnce() {
+        drive.addSpare(spares, "grimmory-spare-0002.po");
+        assertThat(store.spareFiles()).isEqualTo(2);
+
+        store.writeIfUnchanged(PO, bytes("one"), Optional.empty());
+        assertThat(store.spareFiles()).isEqualTo(1);
+        store.writeIfUnchanged("Other.epub.po", bytes("two"), Optional.empty());
+
+        assertThat(content(PO)).isEqualTo("one");
+        assertThat(content("Other.epub.po")).isEqualTo("two");
+        assertThat(store.spareFiles()).isZero();
+    }
+
+    /** Google's lists can lag behind: a file is still in the one of its old folder, under its old name. */
+    @Test
+    void leavesASpareFileAloneThatOnlyTheListStillHas() {
+        FakeDrive.File second = drive.addSpare(spares, "grimmory-spare-0002.po");
+        // The folders, those in it, the spare files; and then one of them is gone from there.
+        drive.failures.addAll(List.of(FakeDrive.none(), FakeDrive.none(), (next, request) -> {
+            FakeDrive.Answer list = next.apply(request);
+            spare.name = "Other.epub.po";
+            spare.parent = FakeDrive.FOLDER;
+            return list;
+        }));
+
+        store.writeIfUnchanged(PO, bytes("new"), Optional.empty());
+
+        assertThat(second.name).isEqualTo(PO);
+        assertThat(spare.content).asString().isEqualTo("spare");
+    }
+
+    @Test
+    void takesSpareFilesFromEveryFolderOfThatName() {
+        drive.files.remove(spare.id);
+        FakeDrive.File other = drive.addSpare(drive.addFolder(FakeDrive.FOLDER, "Grimmory spares"), "grimmory-spare-0001.po");
+
+        store.writeIfUnchanged(PO, bytes("new"), Optional.empty());
+
+        assertThat(other.name).isEqualTo(PO);
+    }
+
+    @Test
+    void saysWhenThereIsNoSpareFileLeft() {
+        spare.name = "My notes.txt";
+        drive.addSpare(FakeDrive.FOLDER, "grimmory-spare-0002.po");
+        drive.addSpare(drive.addFolder(FakeDrive.FOLDER, "Something else"), "grimmory-spare-0003.po");
+
+        assertThat(store.spareFiles()).isZero();
+        assertProblem(Problem.NO_SPARE_FILES, () -> store.writeIfUnchanged(PO, bytes("new"), Optional.empty()));
+        assertThat(spare.content).asString().isEqualTo("spare");
+    }
+
+    @Test
+    void saysSoToWithoutAFolderForThem() {
+        drive.files.clear();
+
+        assertThat(store.spareFiles()).isZero();
+        assertProblem(Problem.NO_SPARE_FILES, () -> store.writeIfUnchanged(PO, bytes("new"), Optional.empty()));
+    }
+
+    @Test
+    void moonsFileThatAppearsWhileLookingForASpareOneIsKept() {
+        drive.failures.add((next, request) -> {
+            drive.add(PO, clock.instant(), "by Moon+");
+            return next.apply(request);
+        });
+
+        assertThat(store.writeIfUnchanged(PO, bytes("new"), Optional.empty())).isEmpty();
+        assertThat(content(PO)).isEqualTo("by Moon+");
+        assertThat(store.spareFiles()).isEqualTo(1);
+    }
+
+    @Test
+    void aSpareFileDeletedRightBeforeTheWriteMakesNoFile() {
+        drive.failures.addAll(BEFORE_TAKING_A_SPARE);
+        drive.failures.add((next, request) -> {
+            drive.files.remove(spare.id);
+            return next.apply(request);
+        });
+
+        assertThat(store.writeIfUnchanged(PO, bytes("new"), Optional.empty())).isEmpty();
+        assertThat(store.list()).isEmpty();
     }
 
     // --- writing again after a failure
@@ -170,11 +265,12 @@ class GoogleDriveMoonStoreTest extends MoonStoreContract {
 
     @Test
     void moonsNewFileWhileWaitingToWriteAgainIsKept() {
-        drive.failures.addAll(List.of(FakeDrive.none(), FakeDrive.none())); // the id and the look
+        drive.failures.addAll(BEFORE_TAKING_A_SPARE);
         drive.failures.add(FakeDrive.errorWhile(429, () -> drive.add(PO, clock.instant(), "by Moon+")));
 
         assertThat(store.writeIfUnchanged(PO, bytes("new"), Optional.empty())).isEmpty();
-        assertThat(drive.files.values()).singleElement().satisfies(file -> assertThat(file.content).asString().isEqualTo("by Moon+"));
+        assertThat(drive.inFolder()).singleElement().satisfies(file -> assertThat(file.content).asString().isEqualTo("by Moon+"));
+        assertThat(store.spareFiles()).isEqualTo(1);
     }
 
     @Test
@@ -200,10 +296,11 @@ class GoogleDriveMoonStoreTest extends MoonStoreContract {
 
     @Test
     void itsOwnNewFileIsNotSomeoneElsesWhenTheAnswerWasLost() {
-        drive.failures.addAll(List.of(FakeDrive.none(), FakeDrive.none(), FakeDrive.answerLost()));
+        drive.failures.addAll(BEFORE_TAKING_A_SPARE);
+        drive.failures.add(FakeDrive.answerLost());
 
         assertThat(store.writeIfUnchanged(PO, bytes("new"), Optional.empty())).isEqualTo(store.find(PO)).isPresent();
-        assertThat(drive.files).hasSize(1);
+        assertThat(drive.inFolder()).containsExactly(spare);
     }
 
     @Test
@@ -372,16 +469,6 @@ class GoogleDriveMoonStoreTest extends MoonStoreContract {
         FakeDrive.File file = drive.add(PO, START, "abc");
 
         assertProblem(Problem.NOT_A_FOLDER, () -> store(keyFile(), file.id).folder());
-    }
-
-    /** What Google documents for a service account that adds a file to a personal Drive; not seen yet. */
-    @Test
-    void saysWhenTheServiceAccountMayNotAddFiles() {
-        // The new id, the look, the write.
-        drive.failures.addAll(List.of(FakeDrive.none(), FakeDrive.none(), FakeDrive.error(403, "storageQuotaExceeded")));
-
-        assertProblem(Problem.NO_STORAGE, () -> store.writeIfUnchanged(PO, bytes("new"), Optional.empty()));
-        assertThat(waits).isEmpty();
     }
 
     /** A file that is there counts for its owner's storage, so this isn't about the service account. */

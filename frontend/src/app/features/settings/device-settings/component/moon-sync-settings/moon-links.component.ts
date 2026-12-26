@@ -31,6 +31,11 @@ import {MOON_LINK_COLORS} from '../../../../moon-sync/moon-link-colors';
           @if (data.problem; as problem) {
             <app-message color="red">{{ t('problem.' + problem) }}</app-message>
           }
+          @if (data.spareFiles === 0) {
+            <app-message color="amber">{{ t('links.noSpareFiles') }}</app-message>
+          } @else if (data.spareFiles !== null) {
+            <p class="m-0 text-sm text-text-secondary">{{ t('links.spareFiles', {count: data.spareFiles}) }}</p>
+          }
 
           <section class="flex flex-col gap-2">
             <h4 class="m-0 text-sm font-semibold text-text-strong">{{ t('links.linked', {count: data.linked.length}) }}</h4>

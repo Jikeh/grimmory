@@ -37,6 +37,11 @@ it. Both start again whenever it checks or uploads the file, so with regular use
 a file is deleted and created again under the same name, Moon+ may go on using the deleted one [from the code, not
 tested]. **Replace a file's content, never the file.**
 
+Moon+ only sees files that it made itself: it asks Google for `drive.file` and nothing more. A file that another app added to its
+folder isn't in its lists, also when that app signed in as the folder's owner; Moon+ then makes a second one of that name. One that
+Moon+ made stays visible when someone else renames, moves or rewrites it. [device, 2026-12-26, Moon+ 11.0; decompiled
+`Gdrive.getGoogleDriveService`] What follows from that: "Spare files" in [the switches guide](switches-guide.md#spare-files).
+
 ## `.po`: reading position
 
 ### Grammar

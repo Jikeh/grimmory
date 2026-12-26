@@ -206,7 +206,7 @@ public class MoonSyncService {
 
     /**
      * Syncs the files of a book that someone has read on in, without anyone being logged in. Does nothing unless that was the
-     * linked user, and only for formats that are sent to Moon+.
+     * linked user, and only for formats that are sent to Moon+. A book that Moon+ doesn't know yet is started there, if that is on.
      *
      * @param firstRead by book file, the first place saved since the last such sync
      */
@@ -215,9 +215,24 @@ public class MoonSyncService {
         if (!Objects.equals(settings.getConnection().getLinkedUserId(), userId)) {
             return;
         }
+        List<MoonLinkedFile> started = !settings.getProgress().isStartInMoon() ? List.of() : linkService.filesToStart(bookId, settings).stream()
+                .filter(file -> firstRead.containsKey(file.bookFileId()) && start(file, settings, firstRead.get(file.bookFileId()))).toList();
         linkService.filesToSync(bookId, settings).stream()
                 .filter(link -> firstRead.containsKey(link.bookFileId()) && MoonProgressService.isSent(link.type(), settings))
                 .forEach(link -> progressService.syncAfterReading(link, settings, firstRead.get(link.bookFileId())));
+        if (!started.isEmpty()) {
+            linkService.fileAdded();
+        }
+    }
+
+    /** @return whether the file is linked now, so that syncing it makes Moon+'s file */
+    private boolean start(MoonLinkedFile file, MoonSyncSettings settings, BookReadEvent firstRead) {
+        try {
+            return progressService.isToBeStarted(file, settings, firstRead) && linkService.link(file, settings);
+        } catch (MoonStoreException e) {
+            log.warn("Moon+ sync: can't start '{}' in Moon+ ({}): {}", file.moonFileName(), e.getProblem(), e.getMessage());
+            return false;
+        }
     }
 
     /**

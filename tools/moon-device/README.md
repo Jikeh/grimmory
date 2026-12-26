@@ -67,6 +67,11 @@ Local copies of the test books live in `C:\Users\Eddy\Downloads\moon-an-samples\
 a commercial book). `just device push-test-books '<folder>'` copies them to
 `/storage/emulated/0/Books/MoonReader/TEST/` on the phone.
 
+## Spare files
+
+`just device make-spares <folder> [count]` makes the files that Moon+ has to upload before Grimmory can start books in it. It
+doesn't touch the phone. The rest of the steps: "Spare files" in `docs/moon-sync/switches-guide.md`.
+
 ## Commands
 
 Every command prints one JSON object and exits 0 on success, 1 on failure:
@@ -143,6 +148,10 @@ just api test-moon-phone '' theReaderAsksAndJumps      # one of them
 Close every book in Moon+ first, also one behind another app; the driver refuses to run over one that isn't its own. The
 Grimmory in these tests is their own, with an empty database; your running one isn't involved. When a test fails, its message
 names the capture of the phone's screen. The phone stays where the last test left it.
+
+`aBookStartedHereGoesOnOnAPhoneThatNeverHadItOpen` is skipped for a book that has a `.po` already, so for those of the list. To
+play it, copy an EPUB under a new name that starts with `TEST - `, put that name in `test_books.txt`, copy the book to the phone
+(`push-test-books`), and name it: `just api test-moon-phone '<file name>' aBookStartedHere*`. It uses up one spare file.
 
 `TEST - Rendering rules.epub` is made by `make_rendering_book.py`; its copy in the repo is
 `backend/src/test/resources/moonsync/device/rendering-rules.epub`.

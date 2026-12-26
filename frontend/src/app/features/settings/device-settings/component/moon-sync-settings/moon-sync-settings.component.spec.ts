@@ -18,7 +18,7 @@ const URL = `${API_CONFIG.BASE_URL}/api/v1/moon-sync`;
 const NO_FORMATS = {epub: false, mobi: false, pdf: false};
 const DEFAULTS: MoonSyncSettings = {
   connection: {enabled: false, linkedUserId: null, driveFolderId: null, serviceAccountFile: null},
-  progress: {enabled: false, exactToGrimmory: NO_FORMATS, exactToMoon: NO_FORMATS, deviceId: 'GRIMMORY'},
+  progress: {enabled: false, exactToGrimmory: NO_FORMATS, exactToMoon: NO_FORMATS, startInMoon: false, deviceId: 'GRIMMORY'},
   highlights: {toGrimmory: false, toMoon: false, deleteInGrimmory: false, deleteInMoon: false, createMoonFiles: false},
   running: {dryRun: false, sweepEnabled: false, sweepIntervalMinutes: 60, pullWaitSeconds: 3},
 };
@@ -26,7 +26,7 @@ const CONNECTED: MoonSyncSettings = {
   ...DEFAULTS,
   connection: {enabled: false, linkedUserId: 7, driveFolderId: 'folder1', serviceAccountFile: null},
 };
-const NO_LINKS: MoonLinkOverview = {linked: [], unlinked: [], problem: null, linking: false};
+const NO_LINKS: MoonLinkOverview = {linked: [], unlinked: [], problem: null, linking: false, spareFiles: null};
 const OTHER_COPY: MoonSyncHistoryEntry = {
   id: 1, createdAt: '2026-12-24T10:00:00Z', bookId: 3, bookTitle: 'Dune', bookFileId: 4, fileName: 'Dune.epub', direction: 'TO_GRIMMORY',
   kind: 'LINK', result: 'OTHER_COPY', note: null, problem: null, moonFileName: 'Dune_2.epub', moonPlace: null, grimmoryPercent: null,
@@ -107,7 +107,7 @@ describe('MoonSyncSettingsComponent', () => {
   it('shows every switch off at first, and none that can turn sync on before it is connected', async () => {
     await show(DEFAULTS);
 
-    expect(switches()).toHaveLength(15);
+    expect(switches()).toHaveLength(16);
     expect(switches().filter(input => input.checked)).toEqual([]);
     expect(control('Enable Moon+ sync').disabled).toBe(true);
     expect(text()).toContain('Choose the linked user and the Drive folder and save the connection first.');
@@ -197,6 +197,32 @@ describe('MoonSyncSettingsComponent', () => {
     element().querySelector<HTMLInputElement>('#moon-exactToMoon-mobi')!.click();
 
     expect((await save()).progress).toEqual({...CONNECTED.progress, exactToMoon: {...NO_FORMATS, mobi: true}});
+  });
+
+  it('starts books in Moon+ once that is turned on', async () => {
+    await show(CONNECTED);
+
+    control('Start books in Moon+').click();
+
+    expect((await save()).progress).toEqual({...CONNECTED.progress, startInMoon: true});
+  });
+
+  it.each([
+    [987, 'Spare files left for books you start here: 987'],
+    [0, "There are no spare files, so books you start here can't be started in Moon+."],
+  ])('says so when %s spare files are left', async (spareFiles, message) => {
+    stored = {...CONNECTED, connection: {...CONNECTED.connection, enabled: true}};
+    fixture = TestBed.createComponent(MoonSyncSettingsComponent);
+    await answer({...NO_LINKS, spareFiles});
+
+    expect(text()).toContain(message);
+  });
+
+  it('says nothing about spare files while no books are started in Moon+', async () => {
+    await show({...CONNECTED, connection: {...CONNECTED.connection, enabled: true}});
+
+    expect(text()).toContain('Linked (0)');
+    expect(text()).not.toContain('pare files');
   });
 
   it('saves a number once the field is left, and only one in range', async () => {
@@ -320,6 +346,7 @@ describe('MoonSyncSettingsComponent', () => {
       unlinked: [{moonFileName: 'Emma.epub', reason: 'AMBIGUOUS'}, {moonFileName: 'New.epub', reason: null}],
       problem: null,
       linking: false,
+      spareFiles: null,
     });
 
     expect(element().querySelector('a[href="/book/3"]')?.textContent).toBe('Dune');

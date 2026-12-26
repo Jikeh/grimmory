@@ -9,6 +9,9 @@ import java.util.Optional;
  *
  * <p>Moon+ writes to the folder at any time, so Grimmory writes with {@link #writeIfUnchanged}.
  *
+ * <p>Moon+ only sees files that it made itself. So one that isn't there yet is made from a spare file, which Moon+ made
+ * beforehand: see {@link #spareFiles}.
+ *
  * <p>Every method can throw {@link MoonStoreException}.
  */
 public interface MoonStore {
@@ -33,7 +36,8 @@ public interface MoonStore {
      * @param lastSeen the file when it was last listed, found or written; empty when it didn't exist
      * @return the file as written, or empty when it had changed and was left alone
      */
-    default Optional<MoonFile> writeIfUnchanged(String name, byte[] content, Optional<MoonFile> lastSeen) {
-        return find(name).equals(lastSeen) ? Optional.of(write(name, content)) : Optional.empty();
-    }
+    Optional<MoonFile> writeIfUnchanged(String name, byte[] content, Optional<MoonFile> lastSeen);
+
+    /** How many files can still be made. */
+    int spareFiles();
 }

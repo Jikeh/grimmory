@@ -1,5 +1,7 @@
 package org.booklore.service.moonsync.store;
 
+import org.booklore.service.moonsync.store.MoonStoreException.Problem;
+
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.time.Clock;
@@ -17,6 +19,8 @@ public final class InMemoryMoonStore implements MoonStore {
 
     private final Clock clock;
     private final Map<String, Entry> entries = new LinkedHashMap<>();
+    /** As on Google Drive, only Moon+ makes files: {@link #write} does that in its name, {@link #writeIfUnchanged} uses one of these up. */
+    public int spareFiles = 100;
 
     public InMemoryMoonStore(Clock clock) {
         this.clock = clock;
@@ -42,6 +46,25 @@ public final class InMemoryMoonStore implements MoonStore {
         MoonFile file = new MoonFile(name, clock.instant(), md5(content));
         entries.put(name, new Entry(file, content.clone()));
         return file;
+    }
+
+    @Override
+    public Optional<MoonFile> writeIfUnchanged(String name, byte[] content, Optional<MoonFile> lastSeen) {
+        if (!find(name).equals(lastSeen)) {
+            return Optional.empty();
+        }
+        if (lastSeen.isEmpty()) {
+            if (spareFiles == 0) {
+                throw new MoonStoreException(Problem.NO_SPARE_FILES, "The test has none left");
+            }
+            spareFiles--;
+        }
+        return Optional.of(write(name, content));
+    }
+
+    @Override
+    public int spareFiles() {
+        return spareFiles;
     }
 
     /** Removes a file, as someone tidying the Drive folder would. */
