@@ -35,7 +35,7 @@ import static java.nio.charset.StandardCharsets.UTF_8;
  *       ({@code Gdrive.getGdriveFile}), so a file that was deleted and made again would be lost on it.</li>
  *   <li>Moon+ may only see files that it made itself ({@code Gdrive.getGoogleDriveService}: {@code drive.file}), whoever
  *       owns the others, and a service account can't add files to someone's Drive anyway. But a file that Moon+ made stays
- *       visible to it when it is moved and renamed. So Moon+ makes spare files, in folders named {@value #SPARES}, and a
+ *       visible to it when someone else renames it. So Moon+ makes spare files, in folders named {@value #SPARES}, and a
  *       new file is one of those.</li>
  * </ul>
  */

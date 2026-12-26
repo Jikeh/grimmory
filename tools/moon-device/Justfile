@@ -63,7 +63,7 @@ push-test-books source:
     MSYS_NO_PATHCONV=1 "{{ adb }}" shell mkdir -p "/storage/emulated/0/Books/MoonReader/TEST"
     grep -v '^#' test_books.txt | grep -v '^[[:space:]]*$' | while IFS= read -r f; do MSYS_NO_PATHCONV=1 "{{ adb }}" push "{{ source }}/$f" "/storage/emulated/0/Books/MoonReader/TEST/"; done
 
-# Make spare files for Moon+ to upload, one for each book that will be started in Grimmory, e.g. `just device make-spares ~/Desktop`. What to do with them: docs/moon-sync/switches-guide.md, "Spare files".
+# Make spare files for Moon+ to upload, one for each book that will be started in Grimmory, e.g. `just device make-spares ~/Desktop`. `folder` is a full path. What to do with them: docs/moon-sync/switches-guide.md, "Spare files".
 make-spares folder count='1000':
     uv run python make_spares.py "{{ folder }}" {{ count }}
 

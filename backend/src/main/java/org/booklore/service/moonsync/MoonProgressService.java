@@ -1033,10 +1033,7 @@ class MoonProgressService {
          * percentage alone: Moon+'s old place would stay in the file and send the phone back there.
          */
         Outcome push() {
-            // Without a file it is a book that Moon+ doesn't know yet, or one whose file was deleted. That stays deleted, unless the notes
-            // show that the phone has the book.
-            boolean decided = file != null ? state != null && isLastSeen(file)
-                    : state == null && isStarted(link.type(), settings) || store().find(MoonFile.notesName(link.moonFileName())).isPresent();
+            boolean decided = file != null ? state != null && isLastSeen(file) : getsFile();
             GrimmoryPlace grimmory = grimmoryPlace();
             if (!decided || isUpForDecision() || !isNews(grimmory)) {
                 return Outcome.NOTHING_TO_DO;
@@ -1054,6 +1051,15 @@ class MoonProgressService {
                 return skip(MoonSyncResult.NO_DEVICE_ID, grimmory);
             }
             return send(MoonPosition.epub(device, place.chapter(), place.split(), place.offset(), percentOf(grimmory), null), place.exact(), grimmory);
+        }
+
+        /**
+         * Whether a book without a position in Moon+'s folder gets one: a book that Moon+ doesn't know yet, if that is on, or one that
+         * the phone has by its notes. A position that was synced before was deleted by someone, and only comes back with notes.
+         */
+        private boolean getsFile() {
+            boolean startedHere = state == null && isStarted(link.type(), settings);
+            return startedHere || store().find(MoonFile.notesName(link.moonFileName())).isPresent();
         }
 
         /** While the book's page asks which side to keep, nothing is written over. It can't ask what the history has forgotten. */

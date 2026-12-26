@@ -16,6 +16,8 @@ def make_spares(target: Path, count: int, batch: str) -> Path:
     """The batch is in every name: Moon+ remembers for some minutes what it uploaded under a name, and would skip it."""
     if count < 1:
         raise ValueError("count must be at least 1")
+    if not target.is_absolute():
+        raise ValueError("give the folder's full path: `just` runs this in tools/moon-device")
     folder = target / FOLDER
     if folder.exists():
         raise FileExistsError(f"{folder} is there already; choose another folder, or delete it if you uploaded it")
@@ -29,4 +31,4 @@ def make_spares(target: Path, count: int, batch: str) -> Path:
 
 if __name__ == "__main__":
     made = int(sys.argv[2]) if len(sys.argv) > 2 else 1000
-    print(f"{made} spare files in {make_spares(Path(sys.argv[1]), made, f'{dt.datetime.now():%Y%m%d%H%M}')}")
+    print(f"{made} spare files in {make_spares(Path(sys.argv[1]).expanduser(), made, f'{dt.datetime.now():%Y%m%d%H%M}')}")

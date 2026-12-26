@@ -18,6 +18,10 @@ class TestMakeSpares(unittest.TestCase):
                 self.assertTrue(path.name.startswith("grimmory-spare-202612261700-"), path.name)
                 self.assertGreater(path.stat().st_size, 0)
 
+    def test_wants_to_know_exactly_where(self):
+        with self.assertRaises(ValueError):
+            make_spares(Path("."), 1, "1")
+
     def test_does_not_add_to_an_earlier_batch(self):
         with tempfile.TemporaryDirectory() as target:
             make_spares(Path(target), 1, "1")

@@ -262,13 +262,13 @@ here, or a few seconds after you close the reader. From then on it is linked and
 - If something goes wrong after it was linked, such as no spare file being left, the history says so, the page says
   *Moon+ file missing*, and it is tried again when you read on or press **Sync now**.
 - **To undo it**, delete the book's `.po` in Google Drive. Grimmory doesn't make it again, unless the book has highlights in
-  Moon+.
+  Moon+, its progress was never synced before you deleted the file, or its file in Grimmory was replaced since.
 
 ## Spare files
 
 Moon+ only sees files in Google Drive that it made itself. One that Grimmory adds stays invisible to it, whoever's login makes
 it: Moon+ then doesn't ask, and makes a second file of the same name (tried on 2026-12-26). But a file that Moon+ made stays
-visible to it when Grimmory renames and moves it. So Moon+ uploads a stock of files that mean nothing yet, and Grimmory turns
+visible to it when Grimmory renames it and writes a position in it. So Moon+ uploads a stock of files that mean nothing yet, and Grimmory turns
 one into the position file of each book you start here.
 
 **How many are left** is said under **Linked books** in the settings, while *Start books in Moon+* is on. The history of a book
@@ -278,7 +278,7 @@ says *There is no spare file left* when it needed one and there was none.
 
 For the first time, and again whenever they run low. New ones just add to those that are left.
 
-1. **Make the files** on a computer. With this repository: `just device make-spares <folder>` makes 1000 of them, in a folder
+1. **Make the files** on a computer. With this repository: `just device make-spares <full path of a folder>` makes 1000 of them, in a folder
    named `Grimmory spares`; a number after it makes another amount. Without it, in PowerShell:
 
    ```powershell
@@ -339,8 +339,8 @@ Google Drive.
   Grimmory writes into the file doesn't count. A file that is overwritten in place is noticed at the next scan of the library, and only if its size changed by a kilobyte or more, or when Grimmory
   writes into it. A book whose file is missing keeps its link, unseen, until books are linked the next time: if the file
   is back before that, it is linked as it was. Deleting a book in Grimmory removes its link at once.
-- A link rests, and nothing is synced, while Moon+'s file is missing or the linked user can't open the book. Only when the file
-  was never there, or the book has highlights in Moon+, does Grimmory make it, see [Books you start here](#books-you-start-here).
+- A link rests, and nothing is synced, while Moon+'s file is missing or the linked user can't open the book. In some
+  cases Grimmory makes the file when you read on here, see [Books you start here](#books-you-start-here).
 
 Books are linked when sync is turned on and when the connection changes, and with *Start books in Moon+* on also when you read on
 here in a book that isn't linked. The book's page shows its link and the name of
@@ -407,7 +407,7 @@ that was sent, in landscape up to 118 (2026-12-26). Grimmory allows for 200 befo
 
 ### 2. When Moon+ asks to jump
 
-All **[test]**, on 2026-12-26, with positions that another device wrote.
+2a to 2g are **[test]**. All on 2026-12-26, with positions that another device wrote.
 
 | # | Do | The emulator says | On the phone | Source |
 |---|---|---|---|---|
@@ -418,8 +418,8 @@ All **[test]**, on 2026-12-26, with positions that another device wrote.
 | 2e | `…*0@0#0:0.0%` while the phone is further on. | doesn't ask and stays where it is | same | same |
 | 2f | EPUB: while it asks, force-stop Moon+ and open the book again. | opens at the cloud's position without asking | same | `Sync.notifyNewCloudPosition` saves it first |
 | 2g | PDF: the same. | opens at the phone's own page and asks again | same | `ActivityTxt.pdfLoadLastPositionHandler` |
-| 2h | Make the `.po` of a book that the phone never opened from a [spare file](#spare-files). Open. | asks; OK goes there | same, 2026-12-26 by hand | `ActivityTxt.showHintForCloudPositionSync` |
-| 2i | The same with a file that another app added to the folder, also when it signed in as the owner. | not modelled | **doesn't ask**, and makes a second `.po` on closing | `Gdrive.getGoogleDriveService` asks for `drive.file` only |
+| 2h | Make the `.po` of a book that the phone never opened from another `.po` of Moon+'s, by renaming it and writing a position in it. Open. | asks; OK goes there | same, by hand | `ActivityTxt.showHintForCloudPositionSync` |
+| 2i | The same with a file that another app added to the folder, also when it signed in as the owner. | not modelled | **doesn't ask**, and makes a second `.po` on closing, by hand | `Gdrive.getGoogleDriveService` asks for `drive.file` only |
 
 After 2f the phone may show Moon+'s shelf first: stopped with a book open, it doesn't open that book by itself the next time.
 
@@ -465,7 +465,7 @@ Not the emulator's rules, but what [mobi-decoding.md](mobi-decoding.md) says of 
 ## Drive sandbox
 
 For developers. `just api test-moon-drive-sandbox` runs the Drive code against Google itself, in a folder made for it.
-**Never use Moon+'s own folder**; a subfolder of it is fine, as neither Moon+ nor Grimmory looks in there. The test writes; it stops
+**Never use Moon+'s own folder**; a subfolder of it is fine, as neither Moon+ nor Grimmory looks in there, unless it is `Grimmory spares`. The test writes; it stops
 before that when the folder holds any file but its own.
 
 1. Make a new, empty folder in your Google Drive and share it with a service account as **Editor**.
