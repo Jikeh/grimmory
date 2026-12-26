@@ -1,6 +1,8 @@
 package org.booklore.service.moonsync.store.drive;
 
 import org.booklore.service.moonsync.store.MoonFile;
+import org.booklore.service.moonsync.store.MoonStoreException;
+import org.booklore.service.moonsync.store.MoonStoreException.Problem;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
@@ -14,6 +16,7 @@ import java.util.UUID;
 
 import static java.nio.charset.StandardCharsets.UTF_8;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /**
  * The store against Google itself, in a folder made for it: {@code just api test-moon-drive-sandbox}. The folder must
@@ -69,6 +72,16 @@ class GoogleDriveSandboxTest {
         assertThat(store.writeIfUnchanged(FILE, "new".getBytes(UTF_8), Optional.of(seen))).isEmpty();
 
         assertThat(store.read(FILE).orElseThrow()).asString(UTF_8).isEqualTo("from Moon+");
+    }
+
+    /**
+     * A folder in a personal Google Drive: a service account has no storage for a file of its own. If this fails because Google
+     * did take it, delete the file, and tell so in the switches guide.
+     */
+    @Test
+    void cannotAddAFile() {
+        assertThatThrownBy(() -> store.writeIfUnchanged("SANDBOX-NEW.epub.po", "new".getBytes(UTF_8), Optional.empty()))
+                .isInstanceOfSatisfying(MoonStoreException.class, e -> assertThat(e.getProblem()).isEqualTo(Problem.NO_STORAGE));
     }
 
     @Test

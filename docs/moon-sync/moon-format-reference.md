@@ -2,7 +2,7 @@
 
 What Moon+ Reader Pro writes to its Google Drive sync folder, and what its positions mean, for the formats
 Grimmory syncs. Written for whoever implements the Moon+ position and highlight code (tickets 04–08, 16, 17,
-19–21). Moon+ on an Android phone (Samsung Galaxy S25, Android 17): version **10.8**, and **11.0** for the device runs of
+19–21). Moon+ on an Android phone (Samsung Galaxy S25, Android 17): version **10.8**, and **11.0** for the device runs since
 2026-12-23. The code of the two behaves the same except where this says so.
 
 Every fact carries its source:
@@ -17,7 +17,7 @@ Every fact carries its source:
 - **[unknown]**: not settled; says what is missing.
 
 Fixtures: `ulysses.json`, `pride-and-prejudice.json`, `pinocchio.json` (EPUB), `alice-mobi.json` (MOBI6),
-`alice-azw.json` (MOBI6+KF8), `cs-for-dummies-pdf.json` (PDF).
+`alice-azw.json` (MOBI6+KF8), `cs-for-dummies-pdf.json` (PDF), `rendering-rules.json` (a made-up EPUB, on 11.0).
 
 ## Files
 
@@ -250,7 +250,7 @@ bytes. [decompiled `MRTextView`; readsync; device]
     classes match one by one and all together in the attribute's order; `:` selectors are ignored; the conditions
     of `@media`/`@supports` are ignored and the first rule inside such a block is lost. A chapter gets the
     stylesheets its files link, the files they `@import` (10.8 didn't find one written `url(name.css)` without quotes, 11.0
-    does), and each file's first `<style>` block. Its files
+    does [device: rendering-rules `po-imported-styles-p2`]), and each file's first `<style>` block. Its files
     (`Chapter.usedFiles`) are not always all it shows: of several spine files appended when it is read, those another
     chapter counts as its own bring their text but not their styles. A chapter whose title replaces its empty text
     (`ifContentEmpty`) gets none.
@@ -262,7 +262,7 @@ bytes. [decompiled `MRTextView`; readsync; device]
     ends its line; so does a `<li>` with `text-align`. [decompiled]
   - An element whose `epub:type` contains "title" is centred and so ends its line (not a heading, an inline `<span>` or
     anything in a table). Since 11.0 not when it contains "titlepage"; 10.8 centred title pages too.
-    [decompiled `HtmlToSpannedConverter.startCSS`]
+    [decompiled `HtmlToSpannedConverter.startCSS`; device, 11.0: rendering-rules `po-title-page-p2`]
   - An `<ol>` is never taken off Moon+'s stack of open elements, so an element of the same name around it can end with
     the wrong style: `<div style="display:none"><div><ol>…</ol></div>…</div>` stays visible. [decompiled]
   - An image wider than a third of the page gets a line of its own (a break before and after); a narrower one
@@ -272,7 +272,9 @@ bytes. [decompiled `MRTextView`; readsync; device]
     size: a percentage from 1 to 99 (`width` only), `em` or `pt`. The height counts only without a width; since 11.0
     any `width` attribute is one, so `<img width="600" style="height:3em">` keeps its file's size (`MoonRender` reports
     that one as inexact). [decompiled; device, seen on 11.0 on 2026-12-23 for a percentage: the 200-pixel Instagram icon
-    with `width="3%"` in Pinocchio's colophon is tiny and stands in its line] Images with `display: block`
+    with `width="3%"` in Pinocchio's colophon is tiny and stands in its line; rendering-rules `po-width-percent-p2`] In a small
+    test book, 1,200-pixel images with `width="2em"` and with `height="12pt"` each had a line of their own. That is one size of each,
+    not a rule, so any size in `em` or `pt` is still reported as inexact. [device, 11.0: rendering-rules `po-width-em-p2`, `po-height-pt-p2`] Images with `display: block`
     always get one, and so do `<audio>` and `<video>`, unless they have `alt="nobreak"` and no `display: block`. In a
     chapter that is nothing but one image (under 600 characters of HTML, at most one character of text), neither the image nor a player beside
     it gets breaks. Pride and
@@ -334,7 +336,7 @@ the real position. [device: ulysses `po-forced-sync-stale-after-jump`, `po-force
 
 - An automatic download (opening the book, resuming) ignores a position with the phone's own device id; "Sync from
   cloud" doesn't. A position with another id is asked about in all three cases. [device, 2026-12-23, see the
-  [fidelity checklist](moon-emulator-fidelity-checklist.md)] Why positions readsync wrote with the phone's id were applied
+  [checks on a real phone](switches-guide.md#checks-on-a-real-phone)] Why positions readsync wrote with the phone's id were applied
   is not known.
 - After a jump Moon+ uploads its own percent for the place, not the one it was sent: `5.0%` came back as `4.6%`. [device,
   2026-12-23]

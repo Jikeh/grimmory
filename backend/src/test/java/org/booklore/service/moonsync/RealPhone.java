@@ -1,0 +1,69 @@
+package org.booklore.service.moonsync;
+
+import org.booklore.config.AppProperties;
+import org.booklore.service.moonsync.emulator.DeviceMoonReader;
+import org.booklore.service.moonsync.emulator.MoonBook;
+import org.booklore.service.moonsync.emulator.MoonReader;
+import org.booklore.service.moonsync.store.MoonConnection;
+import org.booklore.service.moonsync.store.MoonStore;
+import org.booklore.service.moonsync.store.TestBooksStore;
+import org.booklore.service.moonsync.store.drive.GoogleDriveMoonStoreFactory;
+import tools.jackson.databind.json.JsonMapper;
+
+import java.io.IOException;
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.List;
+import java.util.Set;
+import java.util.function.IntFunction;
+import java.util.stream.Collectors;
+
+/**
+ * The phone that {@code just api test-moon-phone} connects to, through the environment, and the folder that its Moon+ syncs to.
+ * Of both, only the test books are touched.
+ *
+ * @param books folder of the test books, the same files as on the phone
+ */
+record RealPhone(URI driver, String token, MoonStore folder, Set<String> testBooks, Path books) {
+
+    /** Set when there is a phone. */
+    static final String DRIVER = "MOON_PHONE_DRIVER";
+
+    static RealPhone connect() throws IOException {
+        Set<String> testBooks;
+        try (var lines = Files.lines(Path.of(System.getenv("MOON_PHONE_TEST_BOOKS")))) {
+            testBooks = lines.map(String::strip).filter(line -> !line.isEmpty() && !line.startsWith("#")).collect(Collectors.toUnmodifiableSet());
+        }
+        return new RealPhone(URI.create(System.getenv(DRIVER)), System.getenv("MOON_PHONE_TOKEN"),
+                new TestBooksStore(onDrive(System.getenv("MOON_PHONE_KEY_FILE"), System.getenv("MOON_PHONE_FOLDER_ID")), testBooks), testBooks,
+                Path.of(System.getenv("MOON_PHONE_BOOKS")));
+    }
+
+    static MoonStore onDrive(String keyFile, String folderId) {
+        return new GoogleDriveMoonStoreFactory(HttpClient.newHttpClient(), JsonMapper.builder().build(), new AppProperties())
+                .open(new MoonConnection(folderId, keyFile));
+    }
+
+    /** Moon+ just started, so that it uploads any place, also the last one. */
+    MoonReader reader(IntFunction<String> chapterTitles) {
+        MoonReader reader = DeviceMoonReader.at(driver, token, folder, testBooks, chapterTitles);
+        reader.forceStop();
+        return reader;
+    }
+
+    Path fileOf(String name) {
+        return books.resolve(name);
+    }
+
+    static MoonBook onPhone(String name) {
+        return new MoonBook("/sdcard/Books/MoonReader/TEST/" + name, name, 0);
+    }
+
+    /** The EPUBs to use, by name, separated by {@code |}. */
+    static List<String> epubs() {
+        String chosen = System.getenv("MOON_PHONE_EPUBS");
+        return List.of((chosen == null || chosen.isBlank() ? "TEST - ULYSSES.epub" : chosen).split("\\|"));
+    }
+}

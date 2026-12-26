@@ -3,8 +3,6 @@ package org.booklore.service.moonsync;
 import org.booklore.config.security.userdetails.KoreaderUserDetails;
 import org.booklore.model.dto.moonsync.MoonSyncHistoryEntry;
 import org.booklore.model.dto.progress.KoreaderProgress;
-import org.booklore.model.dto.request.BookFileProgress;
-import org.booklore.model.dto.request.ReadProgressRequest;
 import org.booklore.model.dto.request.ReadingSessionRequest;
 import org.booklore.model.dto.settings.MoonSyncSettings.DeviceId;
 import org.booklore.model.entity.MoonSyncHistoryEntity;
@@ -13,7 +11,6 @@ import org.booklore.model.enums.MoonSyncDirection;
 import org.booklore.model.enums.MoonSyncNote;
 import org.booklore.model.enums.MoonSyncResult;
 import org.booklore.model.enums.ResetProgressType;
-import org.booklore.repository.AppSettingsRepository;
 import org.booklore.service.ReadingSessionService;
 import org.booklore.service.koreader.KoreaderService;
 import org.booklore.service.moonsync.emulator.EmulatedMoonReader;
@@ -34,12 +31,10 @@ import org.booklore.service.moonsync.store.MoonStoreException;
 import org.booklore.service.moonsync.store.MoonStoreException.Problem;
 import org.booklore.test.DatabaseTest;
 import org.assertj.core.data.Offset;
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
-import org.mockito.ArgumentCaptor;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.context.SecurityContextHolder;
@@ -61,7 +56,6 @@ import static java.nio.charset.StandardCharsets.UTF_8;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.Mockito.atLeastOnce;
 import static org.mockito.Mockito.clearInvocations;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mock;
@@ -83,20 +77,12 @@ class MoonPushDatabaseTest extends MoonSyncDatabaseTest {
     private ReadingSessionService sessionService;
     @Autowired
     private KoreaderService koreaderService;
-    @Autowired
-    private AppSettingsRepository appSettingsRepository;
 
     @BeforeEach
     void sendToMoon() {
         settings.getProgress().getExactToMoon().setEpub(true);
         saveSettings();
-        doReturn(mock(ScheduledFuture.class)).when(taskScheduler).schedule(any(Runnable.class), any(Instant.class));
-        clearInvocations(taskScheduler);
-    }
-
-    @AfterEach
-    void forgetDeviceId() {
-        Optional.ofNullable(appSettingsRepository.findByName(MoonDeviceId.NAME)).ifPresent(appSettingsRepository::delete);
+        planSyncs();
     }
 
     // ---- What is sent ----
@@ -1127,16 +1113,6 @@ class MoonPushDatabaseTest extends MoonSyncDatabaseTest {
         readPage(readerId, bookFileId, page, percent);
     }
 
-    /** As Grimmory's reader does. */
-    private void readPage(long readerId, long fileId, String page, float percent) {
-        signIn(readerId, false);
-        ReadProgressRequest request = new ReadProgressRequest();
-        request.setBookId(bookId);
-        request.setFileProgress(new BookFileProgress(fileId, page, null, percent, null, null));
-        readingProgressService.updateReadProgress(request);
-        signIn(userId, false);
-    }
-
     private void inKoreader(String pointer, float share) {
         KoreaderUserDetails device = new KoreaderUserDetails("pulling", "-", true, userId, List.of());
         SecurityContextHolder.getContext().setAuthentication(new UsernamePasswordAuthenticationToken(device, null, List.of()));
@@ -1153,17 +1129,6 @@ class MoonPushDatabaseTest extends MoonSyncDatabaseTest {
         request.setEndTime(Instant.now());
         request.setDurationSeconds(60);
         sessionService.recordSession(request);
-        signIn(userId, false);
-    }
-
-    /** Runs what was planned last, which has to be after this long, with nobody logged in. */
-    private void runPlanned(Duration after) {
-        ArgumentCaptor<Runnable> run = ArgumentCaptor.forClass(Runnable.class);
-        ArgumentCaptor<Instant> at = ArgumentCaptor.forClass(Instant.class);
-        verify(taskScheduler, atLeastOnce()).schedule(run.capture(), at.capture());
-        assertThat(Duration.between(Instant.now(), at.getValue())).isCloseTo(after, Duration.ofSeconds(4));
-        SecurityContextHolder.clearContext();
-        run.getValue().run();
         signIn(userId, false);
     }
 

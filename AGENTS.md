@@ -25,7 +25,10 @@ To check Moon+ Reader behaviour on the user's phone, use the driver in `tools/mo
 
 Sync scenarios run against an emulated Moon+ (`EmulatedMoonReader`, backend tests, package `moonsync.emulator`) over an
 in-memory `MoonStore`: `just api test-moon-emulator`. A rule changes only with a decompiled or device source, named in its
-test. What a phone still has to confirm: `docs/moon-sync/moon-emulator-fidelity-checklist.md`.
+test. What a phone has confirmed and what not: "Checks on a real phone" in `docs/moon-sync/switches-guide.md`.
+
+Reading by turns in Moon+ and Grimmory, both checked to be at the same passage: `just api test-moon-scenarios` with the
+emulated Moon+; `just api test-moon-phone` and `test-moon-phone-checks` with Moon+ itself (see `tools/moon-device/README.md`).
 
 ### Moon+ sync settings and Drive
 

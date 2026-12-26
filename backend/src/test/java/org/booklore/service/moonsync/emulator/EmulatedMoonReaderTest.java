@@ -1107,7 +1107,7 @@ class EmulatedMoonReaderTest {
             assertThat(moon.isPromptShown()).isTrue();
         }
 
-        /** {@code Sync.notifyNewCloudPosition} skips this phone's own device id; device: fidelity checklist 1a. */
+        /** {@code Sync.notifyNewCloudPosition} skips this phone's own device id; device: switches guide, "Checks on a real phone", 1. */
         @Test
         void anAutomaticSyncIgnoresAPositionWithThePhonesOwnId() {
             readTo(CHAPTER_1_PAGE_2);
@@ -1118,7 +1118,7 @@ class EmulatedMoonReaderTest {
             assertThat(moon.isPromptShown()).isFalse();
         }
 
-        /** {@code ActivityTxt.onResume} downloads by the same rule as opening; device: fidelity checklist 1c, 1d. */
+        /** {@code ActivityTxt.onResume} downloads by the same rule as opening; device: switches guide, "Checks on a real phone", 1. */
         @ParameterizedTest
         @CsvSource({PHONE + ", false", OTHER_DEVICE + ", true"})
         void aPositionWrittenWhileInAnotherAppPromptsUnlessItHasThePhonesOwnId(String device, boolean prompts) {

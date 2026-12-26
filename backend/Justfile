@@ -2,6 +2,9 @@ set shell := ["bash", "-eu", "-o", "pipefail", "-c"]
 
 gradle := "./gradlew"
 
+# For tests in Docker that start containers of their own with the host's Docker.
+on_hosts_docker := 'if getent hosts host.docker.internal >/dev/null; then export TESTCONTAINERS_HOST_OVERRIDE=host.docker.internal; fi; cd /backend &&'
+
 # Show the backend recipes available in this directory.
 help:
     @just --list
@@ -59,7 +62,14 @@ test-moon-emulator: (test-docker 'org.booklore.service.moonsync.emulator.*')
 # Run the Moon+ sync database tests in Docker. They start MariaDB with Testcontainers through the host's Docker socket, so its container is the host's and is reached through the host: by name on Docker Desktop, by the gateway's address elsewhere.
 test-moon-database filter='org.booklore.service.moonsync.*':
     MSYS_NO_PATHCONV=1 docker compose -f ../dev.docker-compose.yml run --rm --no-deps -T -v /var/run/docker.sock:/var/run/docker.sock backend \
-      sh -c 'if getent hosts host.docker.internal >/dev/null; then export TESTCONTAINERS_HOST_OVERRIDE=host.docker.internal; fi; cd /backend && ./gradlew databaseTest --no-daemon --build-cache --tests "{{ filter }}"'
+      sh -c '{{ on_hosts_docker }} ./gradlew databaseTest --no-daemon --build-cache --tests "{{ filter }}"'
+
+# Read EPUBs by turns on the emulated Moon+ and in Grimmory, in Docker, and check that both stay at the same passage. MOON_SCENARIO_BOOKS adds every EPUB of a folder to the two books it uses anyway; one it can't use is reported as skipped, with the reason.
+test-moon-scenarios:
+    args=(); \
+    if [[ -n "${MOON_SCENARIO_BOOKS:-}" ]]; then args+=(-v "$(cd "$MOON_SCENARIO_BOOKS" && (pwd -W 2>/dev/null || pwd)):/moon-scenario-books:ro" -e MOON_SCENARIO_BOOKS=/moon-scenario-books); fi; \
+    MSYS_NO_PATHCONV=1 docker compose -f ../dev.docker-compose.yml run --rm --no-deps -T -v /var/run/docker.sock:/var/run/docker.sock ${args[@]+"${args[@]}"} backend \
+      sh -c '{{ on_hosts_docker }} ./gradlew databaseTest --no-daemon --build-cache --rerun --tests "org.booklore.service.moonsync.EmulatedMoonScenariosDatabaseTest"'
 
 # Run the Google Drive store against a real Drive folder made for it, never Moon+'s own. Needs MOON_SANDBOX_KEY_FILE (the service account's key file) and MOON_SANDBOX_FOLDER_ID; docs/moon-sync/switches-guide.md, "Drive sandbox", has the set-up.
 test-moon-drive-sandbox:
@@ -68,6 +78,34 @@ test-moon-drive-sandbox:
     key="$(cd "$(dirname "$MOON_SANDBOX_KEY_FILE")" && (pwd -W 2>/dev/null || pwd))/$(basename "$MOON_SANDBOX_KEY_FILE")"; \
     MSYS_NO_PATHCONV=1 docker compose -f ../dev.docker-compose.yml run --rm --no-deps -T -v "$key:/run/moon-sandbox-key.json:ro" -e MOON_SANDBOX_KEY_FILE=/run/moon-sandbox-key.json -e MOON_SANDBOX_FOLDER_ID backend \
       sh -c 'cd /backend && ./gradlew test --no-daemon --build-cache --rerun --tests "org.booklore.service.moonsync.store.drive.GoogleDriveSandboxTest"'
+
+# As test-moon-scenarios, but with the emulated Moon+'s folder on Google Drive: the sandbox folder of test-moon-drive-sandbox, with the same two variables. About 10 minutes.
+test-moon-scenarios-drive-sandbox:
+    : "${MOON_SANDBOX_KEY_FILE:?set it to the path of the service account key file}" "${MOON_SANDBOX_FOLDER_ID:?set it to the ID of the sandbox folder}"; \
+    [[ -f "$MOON_SANDBOX_KEY_FILE" ]] || { echo "No file at MOON_SANDBOX_KEY_FILE" >&2; exit 1; }; \
+    key="$(cd "$(dirname "$MOON_SANDBOX_KEY_FILE")" && (pwd -W 2>/dev/null || pwd))/$(basename "$MOON_SANDBOX_KEY_FILE")"; \
+    MSYS_NO_PATHCONV=1 docker compose -f ../dev.docker-compose.yml run --rm --no-deps -T -v /var/run/docker.sock:/var/run/docker.sock -v "$key:/run/moon-sandbox-key.json:ro" \
+      -e MOON_SANDBOX_KEY_FILE=/run/moon-sandbox-key.json -e MOON_SANDBOX_FOLDER_ID backend \
+      sh -c '{{ on_hosts_docker }} ./gradlew databaseTest --no-daemon --build-cache --rerun --tests "org.booklore.service.moonsync.SandboxMoonScenariosDatabaseTest"'
+
+# As test-moon-scenarios, but with Moon+ itself on the phone of tools/moon-device (read its PLAYBOOK.md first) and its own Drive folder, where only the test books are touched. Needs MOON_PHONE_BOOKS, a folder with the test books. `epubs` are names from test_books.txt, separated by |, or '' for Ulysses; `scenario` narrows it down, e.g. `just api test-moon-phone '' theReaderAsksAndJumps`. About half an hour a book, in which nobody can use the phone.
+test-moon-phone epubs='' scenario='*': (_with-phone 'databaseTest' 'org.booklore.service.moonsync.PhoneMoonScenariosDatabaseTest.' + scenario epubs)
+
+# Check on the phone that Moon+ asks about a position as the emulator does (docs/moon-sync/switches-guide.md, "Checks on a real phone"). Needs the same as test-moon-phone. About a quarter of an hour.
+test-moon-phone-checks check='*': (_with-phone 'test' 'org.booklore.service.moonsync.PhoneMoonFidelityTest.' + check '')
+
+_with-phone task filter epubs:
+    : "${MOON_PHONE_BOOKS:?set it to a folder with the test books}"; \
+    export MOON_PHONE_BOOKS="$(cd "$MOON_PHONE_BOOKS" && (pwd -W 2>/dev/null || pwd))" MOON_PHONE_EPUBS={{ quote(epubs) }}; \
+    cd ../tools/moon-device && uv run python moon_device.py serve-for just --justfile {{ quote(source_file()) }} _on-phone {{ quote(task) }} {{ quote(filter) }}
+
+# Within moon_device.py, which has the settings of tools/moon-device/.env and tells the tests where it is.
+_on-phone task filter:
+    MSYS_NO_PATHCONV=1 docker compose -f ../dev.docker-compose.yml run --rm --no-deps -T -v /var/run/docker.sock:/var/run/docker.sock \
+      -v "$MOON_DRIVE_SA_JSON:/run/moon-phone-key.json:ro" -v "$MOON_PHONE_BOOKS:/moon-phone-books:ro" -v "$(cd ../tools/moon-device && (pwd -W 2>/dev/null || pwd))/test_books.txt:/moon-test-books.txt:ro" \
+      -e MOON_PHONE_KEY_FILE=/run/moon-phone-key.json -e "MOON_PHONE_FOLDER_ID=$MOON_DRIVE_FOLDER_ID" -e MOON_PHONE_BOOKS=/moon-phone-books -e MOON_PHONE_TEST_BOOKS=/moon-test-books.txt \
+      -e MOON_PHONE_DRIVER -e MOON_PHONE_TOKEN -e MOON_PHONE_EPUBS backend \
+      sh -c '{{ on_hosts_docker }} ./gradlew {{ task }} --no-daemon --build-cache --rerun --tests "{{ filter }}"'
 
 # Run tests and generate combined JaCoCo coverage output.
 coverage:

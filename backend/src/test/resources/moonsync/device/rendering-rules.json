@@ -1,0 +1,135 @@
+{
+  "book": {
+    "moonFileName": "TEST - Rendering rules.epub",
+    "resource": "moonsync/device/rendering-rules.epub",
+    "format": "EPUB",
+    "edition": "Made for this test by tools/moon-device/make_rendering_book.py",
+    "structure": "5 spine items, one per NCX navPoint. Each has one of the rules that are new in Moon+ 11.0 ten times, and then numbered words, no two the same.",
+    "sha256": "f4828e716b65c8de8e5a5fccf88bc385629de599c97048682a83bf2a6d78ec15",
+    "size": 16402
+  },
+  "moonVersion": "11.0",
+  "device": "Samsung Galaxy S25 (SM-S931B), Android 17, 1080x2340; Moon+ Reader Pro 11.0, automatic Drive sync",
+  "display": "The user's Moon+ display settings, unchanged (light theme, status line on), portrait 1080x2340.",
+  "notes": [
+    "Captured on 2026-12-26 with tools/moon-device: read-to <chapter> 1, close, fetch. The page's first words were read from the capture of the screen.",
+    "The page of 'Imported styles' starts in the middle of a word: the line before it ends with its 'w'."
+  ],
+  "captures": [
+    {
+      "id": "po-title-page-p2",
+      "kind": "po",
+      "context": {
+        "how": "chapter list → Title page, one page turn, close",
+        "page": "Title page, page 2",
+        "pageStartsWith": "w341 w342 w343 w344",
+        "statusLine": [
+          "Title page (2/4)",
+          "4.5%"
+        ]
+      },
+      "raw": "1738611943423*0@0#1584:4.5%",
+      "parsed": {
+        "format": "epub",
+        "deviceId": "1738611943423",
+        "chapter": 0,
+        "split": 0,
+        "offset": 1584,
+        "percent": "4.5",
+        "scroll": null
+      }
+    },
+    {
+      "id": "po-imported-styles-p2",
+      "kind": "po",
+      "context": {
+        "how": "chapter list → Imported styles, one page turn, close",
+        "page": "Imported styles, page 2",
+        "pageStartsWith": "1389 w1390 w1391 w1392",
+        "statusLine": [
+          "Imported styles (2/5)",
+          "20.4%"
+        ]
+      },
+      "raw": "1738611943423*1@0#786:20.4%",
+      "parsed": {
+        "format": "epub",
+        "deviceId": "1738611943423",
+        "chapter": 1,
+        "split": 0,
+        "offset": 786,
+        "percent": "20.4",
+        "scroll": null
+      }
+    },
+    {
+      "id": "po-width-percent-p2",
+      "kind": "po",
+      "context": {
+        "how": "chapter list → Width in percent, one page turn, close",
+        "page": "Width in percent, page 2",
+        "pageStartsWith": "w2941 w2942 w2943 w2944",
+        "statusLine": [
+          "Width in percent (2/4)",
+          "42.9%"
+        ]
+      },
+      "raw": "1738611943423*2@0#1698:42.9%",
+      "parsed": {
+        "format": "epub",
+        "deviceId": "1738611943423",
+        "chapter": 2,
+        "split": 0,
+        "offset": 1698,
+        "percent": "42.9",
+        "scroll": null
+      }
+    },
+    {
+      "id": "po-width-em-p2",
+      "kind": "po",
+      "context": {
+        "how": "chapter list → Width in em, one page turn, close",
+        "page": "Width in em, page 2",
+        "pageStartsWith": "w3996 w3997 w3998 w3999",
+        "statusLine": [
+          "Width in em (2/5)",
+          "61.1%"
+        ]
+      },
+      "raw": "1738611943423*3@0#843:61.1%",
+      "parsed": {
+        "format": "epub",
+        "deviceId": "1738611943423",
+        "chapter": 3,
+        "split": 0,
+        "offset": 843,
+        "percent": "61.1",
+        "scroll": null
+      }
+    },
+    {
+      "id": "po-height-pt-p2",
+      "kind": "po",
+      "context": {
+        "how": "chapter list → Height in pt, one page turn, close",
+        "page": "Height in pt, page 2",
+        "pageStartsWith": "w5187 w5188 w5189 w5190",
+        "statusLine": [
+          "Height in pt (2/5)",
+          "81.5%"
+        ]
+      },
+      "raw": "1738611943423*4@0#790:81.5%",
+      "parsed": {
+        "format": "epub",
+        "deviceId": "1738611943423",
+        "chapter": 4,
+        "split": 0,
+        "offset": 790,
+        "percent": "81.5",
+        "scroll": null
+      }
+    }
+  ]
+}

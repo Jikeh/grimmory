@@ -64,7 +64,7 @@ So far only for EPUB: the switches for the other formats are *not built yet*. Wh
 | Sync progress | off | Moon+'s progress comes to Grimmory when a book is opened in Grimmory's reader, when its page is opened or **Sync now** is pressed there, and, with *Exact position in Moon+* on for the book's format, after reading here if it is the newer one. It goes on to KOReader and Hardcover like any other progress. Grimmory's goes back for the formats chosen under *Exact position in Moon+*. | Read on the phone, close the book, open its page in Grimmory: the progress follows. |
 | Exact position in Grimmory: EPUB, MOBI and AZW3, PDF | off | Grimmory opens the book where Moon+ left off. Off for a format, only the percentage is updated, and the reader opens there, which can be some pages off. Turned on later, the exact place of the last position is added when the book or its page is opened, unless the book was opened in Grimmory's reader, or read on a Kobo or in KOReader, since: then it stays there until you read on in Moon+. | Close a book in the middle of a page you recognize and open it in Grimmory's reader. |
 | Exact position in Moon+: EPUB, MOBI and AZW3, PDF | off | Grimmory's position goes to Moon+. Off for a format, **nothing** is sent for it: a percentage alone would leave Moon+'s old position in the file and send the phone back to it. Needs the folder shared as **Editor**. | Read a few pages in Grimmory and go back to the book's page. When its history, opened again after about 2 minutes, says *Sent Grimmory's position to Moon+*, open the book on the phone: Moon+ asks whether to jump, and goes to the first line of the page you were on. |
-| Device ID in written positions | Grimmory's own | Which device a position sent to Moon+ says it is from. Grimmory's own is a number that it makes once and keeps. Moon+ ignores a position with its own ID when it opens a book, so *borrowed* only works with Moon+'s own *Sync from cloud*. It is there to compare with readsync, and takes the ID of the book's last position, or else of the newest one in the folder. As long as Moon+ has written none, nothing is sent. | See [check 1](moon-emulator-fidelity-checklist.md#1-device-id-does-moon-take-a-position-that-carries-its-own-id), settled on Moon+ 11.0. |
+| Device ID in written positions | Grimmory's own | Which device a position sent to Moon+ says it is from. Grimmory's own is a number that it makes once and keeps. Moon+ ignores a position with its own ID when it opens a book, so *borrowed* only works with Moon+'s own *Sync from cloud*. It is there to compare with readsync, and takes the ID of the book's last position, or else of the newest one in the folder. As long as Moon+ has written none, nothing is sent. | See [check 1](#1-device-id-does-moon-take-a-position-that-carries-its-own), settled on Moon+ 11.0. |
 
 ## Highlights
 
@@ -222,7 +222,7 @@ What goes to Moon+:
 
 - **The first line of the page** in Grimmory's reader, as Moon+ gives its own place. Moon+ asks when you open the book, and
   only when that line is more than a line or two away from its own place. Answering *Cancel* keeps the
-  phone where it is; once you read on there, that counts as reading in Moon+. For the very start of a book it never asks.
+  phone where it is; once you read on there, that counts as reading in Moon+. For the very start of a book it never asks, unless the book starts with a picture.
 - **Only when you read on here.** Moon+'s position is looked at first, and it is left alone if it is the newer one. If it
   changes while Grimmory is sending, it is looked at again. A position that was left alone isn't
   written over either, until you choose **Keep Grimmory's** or read on in Grimmory.
@@ -296,8 +296,98 @@ this folder* means that it is shared as Viewer. If it was sent, check that Moon+
 
 ## Checks on a real phone
 
-What Moon+ does is imitated in the automated tests. What a phone still has to confirm is in the
-[fidelity checklist](moon-emulator-fidelity-checklist.md).
+The sync tests run against an emulated Moon+ (`EmulatedMoonReader` in the backend's tests). Its rules come from the decompiled
+Moon+ 10.8 (11.0 is the same) and from device runs; `EmulatedMoonReaderTest` names the source of each. This list holds what the
+emulator says and what a phone did, the device ID first. *Not checked* means that only Moon+'s code says so.
+
+All runs were on Moon+ 11.0 on a Galaxy S25, those of 2026-12-23 by hand and those of 2026-12-26 by the tests:
+
+- `just api test-moon-phone-checks` repeats the checks marked **[test]**. The same tests run with the emulator in every build.
+- `just api test-moon-phone` plays the progress scenarios with the phone: someone reads by turns there and in Grimmory, and after each
+  step both have to be at the same passage, give or take the line at the top of the screen.
+
+Both only touch the test books. `tools/moon-device/README.md` says how to connect the phone. After an update of Moon+, run both.
+
+To check something by hand, use only the test books (`tools/moon-device/test_books.txt`), with Moon+'s sync set to automatic. "Write a
+`.po`" means having Grimmory push, or uploading a new version of the same file in Drive ("Manage versions"). Don't
+delete the file and upload another: Moon+ may go on using the deleted one, by its Drive file id, until it hasn't used it
+for 10 minutes (`Gdrive.getGdriveFile`).
+
+### 1. Device ID: does Moon+ take a position that carries its own?
+
+**No.** So *Device ID in written positions* is *Grimmory's own* by default, and that is the setting to keep.
+
+| Positions sent with | Opening the book | Coming back to Moon+ with the book open | "Sync from cloud" |
+|---|---|---|---|
+| **Grimmory's own** ID | asks; OK goes there | asks; OK goes there | asks (not tried) |
+| the phone's ID (***borrowed***) | nothing happens | nothing happens | asks; OK goes there |
+
+The phone did the same as the emulator, on 2026-12-23 with files made by hand and on 2026-12-26 with positions that Grimmory's own
+code sent. `just api test-moon-phone '' '*DeviceId*'` repeats it.
+
+After OK, Moon+ uploads the place as its own. That was within the same line of text as the place that was sent, so Grimmory
+doesn't take it for reading on.
+
+- **What it does then:** a position that Moon+ ignored stays in Drive until the phone uploads its own again. Grimmory takes that for an old
+  place and asks on the book's page.
+- **In the emulator** the rule can be turned off (`ignoreOwnDeviceId`); then Moon+ asks in all six cases. That is only there
+  because positions that readsync wrote with the phone's ID have been applied in practice, which is not explained.
+- **Source:** `Sync.notifyNewCloudPosition`.
+
+### 2. When Moon+ asks to jump
+
+All **[test]**, on 2026-12-26, with positions that another device wrote.
+
+| # | Do | The emulator says | On the phone | Source |
+|---|---|---|---|---|
+| 2a | Write a position 80 characters further on in the same chapter. Open. | doesn't ask | same | `ActivityTxt.showHintForCloudPositionSync` |
+| 2b | 81 characters further on. | asks | same | same |
+| 2c | The same offset in the next chapter. | asks | same | same |
+| 2d | PDF: the next page. | asks; OK goes there | same | same |
+| 2e | `…*0@0#0:0.0%` while the phone is further on. | doesn't ask and stays where it is | same | same |
+| 2f | EPUB: while it asks, force-stop Moon+ and open the book again. | opens at the cloud's position without asking | same | `Sync.notifyNewCloudPosition` saves it first |
+| 2g | PDF: the same. | opens at the phone's own page and asks again | same | `ActivityTxt.pdfLoadLastPositionHandler` |
+
+After 2f the phone may show Moon+'s shelf first: stopped with a book open, it doesn't open that book by itself the next time.
+
+### 3. When Moon+ uploads
+
+| # | Do | The emulator says | On the phone | Source |
+|---|---|---|---|---|
+| 3a | Close, open and close without moving, within 5 minutes. | the `.po` isn't written again | same, 2026-12-23 | `Sync.uploadCloudPositionFile` |
+| 3b | The same, more than 5 minutes after the last upload. | it **is** written again: new modified time, same content | same, 2026-12-23 | same |
+| 3c | Force-stop Moon+, open and close without moving, within 5 minutes. | it is written again | same, 2026-12-23 | `Sync.lastUploadedText` isn't kept |
+| 3d | A book with notes, more than 10 minutes after Moon+ last synced it (it remembers Drive's file ids that long): delete its `.po` in Drive, open and close without a note change. | both files are written | not checked | `Sync.dealDownloadedCloudPosition` |
+| 3e | Close at a page. Within 5 minutes, write another position, open, answer Cancel, close. | the `.po` keeps the other position | same, 2026-12-26 **[test]** | the 5-minute rule doesn't look at the cloud |
+
+### 4. Notes
+
+None checked yet.
+
+| # | Do | The emulator says | Source |
+|---|---|---|---|
+| 4a | Highlight with a two-line note, close, open, delete it, switch to another app and back, change another note, close. | the `.an` has a live record at that place with length 0, the note's first line as note and its second line as text | `BookDb.deletedNotesToText`, `importNotesFromText` |
+| 4b | Write an `.an` whose first line is 100,001 bytes off the book's size. Open. | nothing is imported | `BookDb.importNotesFromText` |
+| 4c | Write an `.an` without one of the phone's highlights. Open. | the highlight stays | same |
+| 4d | Bookmarks → ADD NEW BOOKMARK on a page that has a bookmark. Switch to another app and back. | the new one replaces the old one, and is gone after the switch; the `.an` has the new one live and the old one's `*DELETED*` record | `ActivityTxt.createBookmark`, `BookDb.importNotesFromText` |
+| 4e | Write an `.an` with only `*DELETED*` records and no header. Open. | nothing is deleted | `BookDb.importNotesFromText` |
+
+### 5. Display
+
+| # | Do | The emulator says | On the phone | Source |
+|---|---|---|---|---|
+| 5a | EPUB, with page numbers for the whole book off: close on some page and look at the percent. (With them on, Moon+ writes whole, rounded percents, which the emulator doesn't do.) | cut to one decimal, not rounded | same at the starts of chapters, where the exact value is known: 32.65% is `32.6%`, 0.186% is `0.1%`. For any other page Moon+ uses the same function, which is also a PDF's | `T.getPercentStr` |
+| 5b | WebView mode: read on within a chapter, close. | the `.po` ends in `\|` and the scroll offset, and its text offset is the chapter's start | not checked | `ActivityTxt.saveLastPostion` |
+| 5c | WebView mode: write a position in another chapter ending in `\|3000` (another ID). Open, answer OK, close. | the chapter shows from its top, and the `.po` ends in `\|0` | not checked | `ActivityTxt.showInWebView` |
+
+### 6. MOBI books
+
+Not the emulator's rules, but what [mobi-decoding.md](mobi-decoding.md) says of Moon+ without a phone having shown it.
+
+| # | Do | Expected | Source |
+|---|---|---|---|
+| 6a | Open a joint MOBI6+KF8 file whose halves have different chapter lists, and look at Moon+'s list. | the KF8 half's chapters | libmobi's default; [disassembled] |
+| 6b | Alice AZW: highlight the first words after the cover in chapter 0, close, and read the offset in the `.an`. | unknown: 1 if Moon+ doesn't add the cover, more if it does | [device: alice-azw `po-chapter0-start`] fits both |
 
 ## Drive sandbox
 
@@ -308,3 +398,5 @@ For developers. `just api test-moon-drive-sandbox` runs the Drive code against G
 2. Upload a file named `SANDBOX.epub.po` with any text in it. It has to be yours: a service account has no storage of
    its own, so Google lets it change your files but not add new ones to your folder.
 3. Set `MOON_SANDBOX_KEY_FILE` (path of the key file) and `MOON_SANDBOX_FOLDER_ID`, and run the command.
+
+`just api test-moon-scenarios-drive-sandbox` plays the scenarios of the emulated Moon+ in the same folder, in about 10 minutes.

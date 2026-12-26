@@ -22,20 +22,29 @@ interface; command names follow the Moon+ emulator actions (ticket 09) so ticket
     delete-listed <book> <text>
     add-bookmark <book> [name]
     sync-up <book> | sync-down <book> normal|forced
-    answer-prompt <book> ok|cancel [timeout]
+    prompt <book> [timeout] | answer-prompt <book> ok|cancel [timeout]
+    pause <book> | resume <book>
     fetch <book>
+
+`serve-for <program> [args]` runs these commands for the backend's tests in Docker while that program runs, see serve().
 """
 
 from __future__ import annotations
 
 import datetime as dt
+import hmac
 import json
 import os
 import re
+import secrets
+import shutil
+import subprocess
 import sys
+import threading
 import time
 import zlib
 from dataclasses import dataclass
+from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -509,9 +518,17 @@ def cmd_open(p: Phone, book: str) -> dict:
     mime = MIME_TYPES.get(Path(book).suffix.lower(), "*/*")
     # The reader activity isn't exported; Moon+'s exported "open file" entry point is ActivityMain
     # (VIEW, file:// and content:// schemes — see the 10.8 manifest), which then opens the reader.
-    p.sh("am", "start", "-a", "android.intent.action.VIEW", "-t", mime, "-d", f"file://{path}",
-         "-n", f"{MOON_PACKAGE}/{MAIN_ACTIVITY}")
-    if not wait_for(p.in_reader):
+    for _ in range(2):
+        p.sh("am", "start", "-a", "android.intent.action.VIEW", "-t", mime, "-d", f"file://{path}",
+             "-n", f"{MOON_PACKAGE}/{MAIN_ACTIVITY}")
+        if wait_for(p.in_reader):
+            break
+        # Stopped while a book was open, Moon+ starts on its shelf once, in case the book was to blame
+        # (ActivityMain, forceRebootToMain). The shelf ignores the request, so leave it first.
+        if p.foreground().startswith(f"{MOON_PACKAGE}/"):
+            p.back()
+            time.sleep(2)
+    else:
         raise DriverError("Moon+ reader did not open")
     save_reader_state(book, p.reader_token())
     p.step("open", 2.5)  # let the page render and Moon+'s on-open sync start
@@ -764,6 +781,41 @@ def cmd_sync_down(p: Phone, book: str, mode: str = "forced") -> dict:
     return {"book": book, "mode": mode, "prompt": prompt.text if prompt else None, **status(p)}
 
 
+def cmd_prompt(p: Phone, book: str, timeout: str = "12") -> dict:
+    """Report whether Moon+'s jump prompt shows, or comes up within `timeout` seconds (it follows the download
+    that opening the book or coming back to it starts). Leaves it open."""
+    require_reader(p, book)
+    prompt = wait_prompt(p, float(timeout))
+    p.step("prompt-shown" if prompt else "no-prompt", 0)
+    return {"book": book, "prompt": prompt.text if prompt else None}
+
+
+def cmd_pause(p: Phone, book: str) -> dict:
+    """Leave Moon+ for the home screen with the book open: Moon+ uploads as on closing it."""
+    require_reader(p, book)
+    p.sh("input", "keyevent", "KEYCODE_HOME")
+    if not wait_for(lambda: not p.in_reader()):
+        raise DriverError("Moon+'s reader is still in front")
+    p.step("pause", 0.5)
+    return {"book": book}
+
+
+def cmd_resume(p: Phone, book: str) -> dict:
+    """Come back to the book that `pause` left: Moon+ downloads as on opening it."""
+    require_test_book(book)
+    p.ensure_awake()
+    # As from the list of recent apps. Moon+'s icon starts another reader instead, which is opening the book.
+    task = re.search(rf"{re.escape(READER)} t(\d+)", p.sh("dumpsys", "activity", "activities"))
+    if task is None:
+        raise DriverError("Moon+'s reader isn't open any more")
+    p.sh("am", "task", "focus", task.group(1))
+    if not wait_for(p.in_reader):
+        raise DriverError("Moon+ did not come back to the reader")
+    require_reader(p, book)
+    p.step("resume", 0.5)
+    return {"book": book}
+
+
 def cmd_answer_prompt(p: Phone, book: str, answer: str, timeout: str = "10") -> dict:
     """Answer Moon+'s jump prompt ("There is a new reading position in your Google Drive, sync with it?")."""
     if answer not in ("ok", "cancel"):
@@ -805,12 +857,13 @@ COMMANDS = {
     "read-to": cmd_read_to, "turn": cmd_turn, "select": cmd_select, "add-highlight": cmd_add_highlight,
     "edit-note": cmd_edit_note, "delete-highlight": cmd_delete_highlight,
     "delete-listed": cmd_delete_listed, "add-bookmark": cmd_add_bookmark,
-    "sync-up": cmd_sync_up, "sync-down": cmd_sync_down, "answer-prompt": cmd_answer_prompt,
+    "sync-up": cmd_sync_up, "sync-down": cmd_sync_down, "prompt": cmd_prompt, "answer-prompt": cmd_answer_prompt,
+    "pause": cmd_pause, "resume": cmd_resume,
     "fetch": cmd_fetch,
 }
 NO_PHONE = {"fetch"}
 BOOK_COMMANDS = {"open", "restart", "read-to", "turn", "select", "add-highlight", "edit-note", "delete-highlight",
-                 "delete-listed", "add-bookmark", "sync-up", "sync-down", "answer-prompt", "fetch"}
+                 "delete-listed", "add-bookmark", "sync-up", "sync-down", "prompt", "answer-prompt", "pause", "resume", "fetch"}
 
 
 def run(command: str, args: list[str]) -> dict:
@@ -840,8 +893,46 @@ def run(command: str, args: list[str]) -> dict:
         return result
 
 
+def serve(token: str) -> HTTPServer:
+    """A server for the backend's tests, which run in Docker, where neither adb nor the phone's pairing is. They POST
+    {"command": ..., "args": [...]} and get the command's JSON result. It only listens on this computer, and only runs a
+    command that comes with the token, since every program here could reach it."""
+
+    class Handler(BaseHTTPRequestHandler):
+        def do_POST(self) -> None:
+            if not hmac.compare_digest(self.headers.get("Authorization", "").encode(), f"Bearer {token}".encode()):
+                self.answer(403, {"ok": False, "error": "wrong token"})
+                return
+            request = json.loads(self.rfile.read(int(self.headers.get("Content-Length", "0"))))
+            self.answer(200, run(request["command"], [str(arg) for arg in request["args"]]))
+
+        def answer(self, code: int, result: dict) -> None:
+            body = json.dumps(result, ensure_ascii=False).encode()
+            self.send_response(code)
+            self.send_header("Content-Type", "application/json; charset=utf-8")
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+
+        def log_message(self, *_: object) -> None:
+            pass  # each command's captures tell more
+
+    return HTTPServer(("127.0.0.1", 0), Handler)
+
+
+def serve_for(program: list[str]) -> int:
+    """Run a program that finds the server in MOON_PHONE_DRIVER and MOON_PHONE_TOKEN, and stop with it."""
+    token = secrets.token_urlsafe(32)
+    server = serve(token)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    environment = os.environ | {"MOON_PHONE_DRIVER": f"http://host.docker.internal:{server.server_port}/", "MOON_PHONE_TOKEN": token}
+    return subprocess.run([shutil.which(program[0]) or program[0], *program[1:]], env=environment, check=False).returncode
+
+
 def main(argv: list[str]) -> int:
     command, *args = argv or ["smoke"]
+    if command == "serve-for":
+        return serve_for(args)
     result = run(command, args)
     print(json.dumps(result, ensure_ascii=False, indent=2))
     return 0 if result.get("ok") else 1

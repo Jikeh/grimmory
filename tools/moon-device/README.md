@@ -61,7 +61,7 @@ repeated spaces in file names; the device fixtures and Drive files captured befo
 phone or Drive (`just device test` checks this offline). In-reader commands also refuse to act unless the
 reader in front is the one `open` started for that same book (the driver records the reader's activity
 instance in `captures/reader-state.json`), and `open` refuses to leave a reader it didn't open. The driver
-never writes to Drive (read-only scope), never changes Moon+ settings, and never deletes files on the phone.
+never writes to Drive (read-only scope; the backend's tests do, see below), never changes Moon+ settings, and never deletes files on the phone.
 
 Local copies of the test books live in `C:\Users\Eddy\Downloads\moon-an-samples\` (not in the repo; one is
 a commercial book). `just device push-test-books '<folder>'` copies them to
@@ -83,7 +83,8 @@ a failure adds `failure_capture`, the screen at the moment it failed. Reader com
 also report the position from Moon+'s status line (`status`, `chapter`, `page`/`pages` within the
 chapter, `percent`).
 
-Names follow the Moon+ emulator's actions (ticket 09) so ticket 15's Java adapter can map them 1:1.
+Names follow the Moon+ emulator's actions, and the backend's `DeviceMoonReader` maps them 1:1 (see
+[The backend's scenarios on the phone](#the-backends-scenarios-on-the-phone)).
 Run them with `just device run <command> [args]` (or `uv run python moon_device.py ...`).
 
 | Command | Emulator action | What it does |
@@ -106,7 +107,11 @@ Run them with `just device run <command> [args]` (or `uv run python moon_device.
 | `add-bookmark <book> [name]` | add bookmark | Bookmarks → ADD NEW BOOKMARK at the current page; default name is Moon+'s |
 | `sync-up <book>` | sync up | reader bar "Sync to cloud" (forced position upload) |
 | `sync-down <book> forced\|normal` | sync down | forced: reader bar "Sync from cloud"; normal: close + open. Reports `prompt` if the jump prompt shows |
+| `prompt <book> [timeout]` | is the prompt shown | whether the jump prompt shows or comes up within `timeout` seconds (12), without answering it |
 | `answer-prompt <book> ok\|cancel [timeout]` | answer the prompt | answers "There is a new reading position in your Google Drive, sync with it?" |
+| `pause <book>` | pause | leaves Moon+ for the home screen with the book open; Moon+ uploads as on closing |
+| `resume <book>` | resume | comes back to it; Moon+ downloads as on opening |
+| `serve-for <program> [args]` | — | runs a program that can send these commands over HTTP; for the backend's tests |
 | `fetch <book>` | — | Drive `.po` and `.an` (decompressed text), with modified time and md5; raw files saved in `captures/` |
 
 ### Scenarios
@@ -120,6 +125,26 @@ every result in Drive (about 5 minutes):
 4. reopen, delete via the note popup's Delete, close, fetch → a `*DELETED*` record;
 5. reopen, highlight, close → the record is gone and the new highlight is there;
 6. tidy up: delete that highlight.
+
+## The backend's scenarios on the phone
+
+The backend's Moon+ tests can use the phone instead of their emulated Moon+. They run in Docker, so `serve-for` passes their
+commands on: it listens on this computer only, for as long as the tests run, and wants a token that it makes for them. They
+read and write Moon+'s Drive folder themselves, with the key of `.env`, but only the `.po` and `.an` files of the books in
+`test_books.txt`, and of those they only write the `.po`. The key needs **Editor** rights on the folder for that.
+
+```
+export MOON_PHONE_BOOKS=<folder with the test books>
+just api test-moon-phone-checks                    # does Moon+ ask as the emulator does? about 15 minutes
+just api test-moon-phone                           # reading by turns on the phone and in a test Grimmory, about 30 minutes
+just api test-moon-phone '' theReaderAsksAndJumps      # one of them
+```
+
+The Grimmory in these tests is their own, with an empty database; your running one isn't involved. When a test fails, its message
+names the capture of the phone's screen. The phone stays where the last test left it.
+
+`TEST - Rendering rules.epub` is made by `make_rendering_book.py`; its copy in the repo is
+`backend/src/test/resources/moonsync/device/rendering-rules.epub`.
 
 ## Calibration
 

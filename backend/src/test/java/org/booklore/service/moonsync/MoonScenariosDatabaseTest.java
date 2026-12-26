@@ -1,0 +1,433 @@
+package org.booklore.service.moonsync;
+
+import org.booklore.model.dto.moonsync.MoonReaderOpening;
+import org.booklore.model.dto.moonsync.MoonReaderPlace;
+import org.booklore.model.dto.moonsync.MoonSyncHistoryEntry;
+import org.booklore.model.dto.settings.MoonSyncSettings.DeviceId;
+import org.booklore.model.entity.UserBookFileProgressEntity;
+import org.booklore.model.enums.MoonSyncDirection;
+import org.booklore.model.enums.MoonSyncResult;
+import org.booklore.service.moonsync.emulator.MoonBook;
+import org.booklore.service.moonsync.emulator.MoonPage;
+import org.booklore.service.moonsync.emulator.MoonReader;
+import org.booklore.service.moonsync.emulator.MoonReader.PromptAnswer;
+import org.booklore.service.moonsync.emulator.MoonReader.SyncDownMode;
+import org.booklore.service.moonsync.position.format.MoonPosition;
+import org.booklore.service.moonsync.store.MoonFile;
+import org.booklore.service.moonsync.store.MoonStore;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.Parameter;
+
+import java.io.IOException;
+import java.nio.file.Files;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.List;
+import java.util.Optional;
+
+import static java.nio.charset.StandardCharsets.UTF_8;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.tuple;
+import static org.assertj.core.api.Assumptions.assumeThat;
+
+/**
+ * Someone reads an EPUB by turns on the phone and in Grimmory. After every step that brings one side to the other, both have to
+ * be at the same passage of the text ({@link #assertSamePassage}).
+ *
+ * <p>The phone, Moon+'s folder and the time are the subclass's: the emulated Moon+ with a folder in memory or on Google Drive,
+ * or Moon+ itself. So a step only relies on what a phone can do, and asks the folder where Moon+ is: a real phone turns
+ * whole pages.
+ */
+abstract class MoonScenariosDatabaseTest extends MoonSyncDatabaseTest {
+
+    /** In characters. On a phone held upright a line isn't longer; Moon+ can give the one before or after as its place. */
+    static final int ONE_LINE = 60;
+
+    @Parameter
+    ScenarioBook book;
+    MoonReader phone;
+    MoonStore folder;
+    MoonBook onPhone;
+
+    /** The folder that Moon+ syncs to. */
+    abstract MoonStore folder() throws IOException;
+
+    abstract MoonReader phone();
+
+    /** Whatever happens from here on is later than what happened before, for both sides. */
+    abstract void timePasses();
+
+    abstract Instant now();
+
+    /** How far from the place that was meant a page can start on the phone, in characters. */
+    abstract int tolerance();
+
+    @Override
+    void restoreBook() throws IOException {
+        Files.copy(book.path(), file);
+    }
+
+    @BeforeEach
+    void takeThePhone() throws IOException {
+        assumeThat(book.unsuitable()).as("why %s can't be read here", book).isNull();
+        folder = folder();
+        factory().store = folder;
+        settings.getProgress().getExactToMoon().setEpub(true);
+        saveSettings();
+        planSyncs();
+        onPhone = RealPhone.onPhone(bookFileName());
+        phone = phone();
+    }
+
+    // ---- Read on the phone ----
+
+    @Test
+    void whatIsReadOnThePhoneShowsOnTheBooksPage() {
+        readOnPhone(book.at(20));
+        link();
+        assertTakenOver(pull());
+        assertSamePassage();
+        assertThat(pull()).isEmpty();
+
+        readOnPhone(book.at(60));
+        assertTakenOver(pull());
+        assertSamePassage();
+    }
+
+    @Test
+    void theReaderAsksAndJumps() {
+        bothAt(book.at(20));
+        readOnPhone(book.at(60));
+        String before = progress().getPositionData();
+
+        MoonReaderPlace asked = openReader().orElseThrow();
+        assertThat(asked.ask()).isTrue();
+        assertThat(progress().getPositionData()).as("until it is answered").isEqualTo(before);
+        assertTakenOver(controller.jumpToMoon(bookId, bookFileId, asked.moonPlace()));
+
+        assertThat(progress().getPositionData()).isEqualTo(asked.cfi());
+        assertSamePassage();
+        assertThat(openReader()).isEmpty();
+    }
+
+    @Test
+    void theReaderAsksAndStaysAndThePhoneFollows() {
+        bothAt(book.at(60));
+        readOnPhone(book.at(20));
+
+        MoonReaderPlace asked = openReader().orElseThrow();
+        assertThat(asked.ask()).isTrue();
+        timePasses();
+        assertThat(controller.stayInGrimmory(bookId, bookFileId, asked.moonPlace())).extracting(MoonSyncHistoryEntry::direction, MoonSyncHistoryEntry::result)
+                .containsExactly(tuple(MoonSyncDirection.TO_GRIMMORY, MoonSyncResult.KEPT), tuple(MoonSyncDirection.TO_MOON, MoonSyncResult.APPLIED));
+
+        assertSamePassage();
+        assertThePhoneFollows();
+    }
+
+    // ---- Read in Grimmory ----
+
+    @Test
+    void whatIsReadInGrimmoryGoesToThePhone() {
+        bothAt(book.at(20));
+
+        readHere(book.at(60));
+        stopReadingHere();
+
+        assertSamePassage();
+        assertThePhoneFollows();
+    }
+
+    /** Moon+ writes its old place over the one that was sent, as nobody wanted to go there. */
+    @Test
+    void anOldPlaceThatThePhoneUploadsAfterGrimmorysWasSentIsLeftAlone() {
+        bothAt(book.at(20));
+        String old = placeInMoon();
+        readHere(book.at(60));
+        stopReadingHere();
+        String read = progress().getPositionData();
+        timePasses();
+        phone.forceStop(); // or Moon+ would remember for 5 minutes that it uploaded the old place already
+        phone.open(onPhone);
+        assertThat(phone.isPromptShown()).isTrue();
+        phone.answerPrompt(PromptAnswer.CANCEL);
+        phone.close();
+        assertThat(placeInMoon()).isEqualTo(old);
+
+        List<MoonSyncHistoryEntry> skipped = sync();
+        assertThat(skipped).extracting(MoonSyncHistoryEntry::result).containsExactly(MoonSyncResult.STALE);
+        assertThat(progress().getPositionData()).isEqualTo(read);
+        assertThat(placeInMoon()).as("someone may have gone back there").isEqualTo(old);
+        assertThat(openReader()).hasValueSatisfying(asked -> assertThat(asked.skipped()).isEqualTo(MoonSyncResult.STALE));
+
+        timePasses();
+        controller.keepGrimmory(bookId, skipped.getFirst().id());
+        assertSamePassage();
+        assertThePhoneFollows();
+    }
+
+    /** Within 80 characters Moon+ doesn't ask, and nobody has to be sent there. */
+    @Test
+    void thePhoneOnlyAsksAboutAPlaceFurtherAwayThanALineOrTwo() {
+        bothAt(book.at(40));
+        String place = placeInMoon();
+        readHere(after(place, 50));
+        stopReadingHere();
+        assertThat(placeInMoon()).isNotEqualTo(place);
+        String read = progress().getPositionData();
+
+        timePasses();
+        phone.open(onPhone);
+        assertThat(phone.isPromptShown()).isFalse();
+        phone.close();
+        assertThat(pull()).isEmpty();
+        assertThat(progress().getPositionData()).isEqualTo(read);
+
+        readHere(after(place, 200));
+        stopReadingHere();
+        assertSamePassage();
+        assertThePhoneFollows();
+    }
+
+    @Test
+    void grimmorysOwnDeviceIdMakesThePhoneAsk() {
+        assertThatThePhoneAsks(DeviceId.GRIMMORY, true);
+    }
+
+    @Test
+    void thePhoneIgnoresItsOwnDeviceId() {
+        assertThatThePhoneAsks(DeviceId.BORROWED, false);
+    }
+
+    /** On opening the book and on coming back to it. "Sync from cloud" asks whoever's ID it is. */
+    void assertThatThePhoneAsks(DeviceId mode, boolean asks) {
+        settings.getProgress().setDeviceId(mode);
+        saveSettings();
+        bothAt(book.at(20));
+        String phonesId = inMoon().deviceId();
+        readHere(book.at(60));
+        stopReadingHere();
+        assertThat(inMoon().deviceId().equals(phonesId)).isEqualTo(mode == DeviceId.BORROWED);
+
+        timePasses();
+        phone.open(onPhone);
+        assertThat(phone.isPromptShown()).as("on opening").isEqualTo(asks);
+        if (asks) {
+            phone.answerPrompt(PromptAnswer.CANCEL);
+        }
+        phone.pauseAndResume();
+        assertThat(phone.isPromptShown()).as("on coming back").isEqualTo(asks);
+        if (!asks) {
+            phone.syncDown(SyncDownMode.FORCED);
+            assertThat(phone.isPromptShown()).as("on \"Sync from cloud\"").isTrue();
+        }
+        phone.answerPrompt(PromptAnswer.OK);
+        phone.close();
+
+        assertSamePassage();
+        assertThat(sync()).isEmpty();
+    }
+
+    // ---- Nobody reads ----
+
+    @Test
+    void syncingAgainWithNothingReadChangesNothing() {
+        bothAt(book.at(20));
+        readHere(book.at(60));
+        stopReadingHere();
+        assertThePhoneFollows();
+        String place = placeInMoon();
+        MoonFile sent = folder.find(positionName()).orElseThrow();
+        UserBookFileProgressEntity read = progress();
+        long entries = historyRepository.count();
+
+        timePasses();
+        readHere(book.at(60)); // the reader saves the page it opens
+        stopReadingHere();
+        for (int time = 0; time < 3; time++) {
+            assertThat(pull()).isEmpty();
+            assertThat(sync()).isEmpty();
+            assertThat(openReader()).isEmpty();
+        }
+        assertThat(folder.find(positionName())).hasValue(sent);
+
+        timePasses();
+        phone.open(onPhone);
+        assertThat(phone.isPromptShown()).isFalse();
+        phone.close();
+        assertThat(sync()).isEmpty();
+        assertThat(placeInMoon()).isEqualTo(place);
+        assertThat(progress().getPositionData()).isEqualTo(read.getPositionData());
+        assertThat(historyRepository.count()).isEqualTo(entries);
+    }
+
+    // ---- Going back ----
+
+    @Test
+    void goingBackOnThePhoneIsFollowed() {
+        bothAt(book.at(80));
+        readOnPhone(book.at(30));
+
+        assertTakenOver(sync());
+        assertSamePassage();
+    }
+
+    @Test
+    void goingBackInGrimmoryIsFollowed() {
+        bothAt(book.at(80));
+        readHere(book.at(30));
+        stopReadingHere();
+
+        assertSamePassage();
+        assertThePhoneFollows();
+    }
+
+    /** Moon+ may have been installed again. */
+    @Test
+    void thePhoneAtTheStartOfTheBookIsAskedAbout() {
+        bothAt(book.at(60));
+        String read = progress().getPositionData();
+        readOnPhone(START);
+
+        assertThat(sync()).extracting(MoonSyncHistoryEntry::result).containsExactly(MoonSyncResult.BACKWARDS);
+        assertThat(progress().getPositionData()).isEqualTo(read);
+        MoonReaderPlace asked = openReader().orElseThrow();
+        assertThat(asked.skipped()).isEqualTo(MoonSyncResult.BACKWARDS);
+
+        timePasses();
+        controller.stayInGrimmory(bookId, bookFileId, asked.moonPlace());
+        assertSamePassage();
+        assertThePhoneFollows();
+    }
+
+    // ---- The first sync ----
+
+    @Test
+    void theFirstSyncTakesThePhonesPlaceWhenItWasReadLast() {
+        readHere(book.at(20));
+        readOnPhone(book.at(70));
+        link();
+
+        assertTakenOver(sync());
+        assertSamePassage();
+    }
+
+    @Test
+    void theFirstSyncSendsGrimmorysPlaceWhenItWasReadLast() {
+        readOnPhone(book.at(70));
+        readHere(book.at(20));
+        link();
+
+        assertThat(sync()).extracting(MoonSyncHistoryEntry::direction, MoonSyncHistoryEntry::result).containsExactly(
+                tuple(MoonSyncDirection.TO_GRIMMORY, MoonSyncResult.GRIMMORY_NEWER), tuple(MoonSyncDirection.TO_MOON, MoonSyncResult.APPLIED));
+        assertSamePassage();
+        assertThePhoneFollows();
+    }
+
+    // ---- Steps ----
+
+    /** The phone was read there, and Grimmory followed. */
+    void bothAt(String place) {
+        readOnPhone(place);
+        link();
+        assertTakenOver(pull());
+        assertSamePassage();
+    }
+
+    /** Whatever Moon+ asks on opening, it is to stay where it is and go to the place from there. */
+    void readOnPhone(String place) {
+        timePasses();
+        phone.open(onPhone);
+        if (phone.isPromptShown()) {
+            phone.answerPrompt(PromptAnswer.CANCEL);
+        }
+        phone.readTo(pageOnPhone(place));
+        phone.close();
+    }
+
+    static void sleep(Duration time) {
+        try {
+            Thread.sleep(time);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new IllegalStateException(e);
+        }
+    }
+
+    MoonPage pageOnPhone(String place) {
+        MoonPosition.Epub at = parse(place);
+        return MoonPage.of(at.chapter(), at.split(), at.offset(), percent(place));
+    }
+
+    /** A page that starts there, as the reader saves it. */
+    void readHere(String place) {
+        timePasses();
+        String end = after(place, ScenarioBook.PAGE);
+        readPage(userId, bookFileId, page(place, end), percent(end));
+        transactionTemplate.executeWithoutResult(_ -> progress().setLastReadTime(now()));
+    }
+
+    void stopReadingHere() {
+        runPlanned(MoonReadingListener.AFTER_LAST_PAGE);
+    }
+
+    Optional<MoonReaderPlace> openReader() {
+        return controller.openReader(bookId, bookFileId, new MoonReaderOpening(progress().getPositionData(), progress().getProgressPercent()));
+    }
+
+    /** Moon+ asks about the place it was sent, goes there and says so, which is no news to Grimmory. */
+    void assertThePhoneFollows() {
+        String read = progress().getPositionData();
+        timePasses();
+        phone.open(onPhone);
+        assertThat(phone.isPromptShown()).as("Moon+ asks whether to go to %s", placeInMoon()).isTrue();
+        phone.answerPrompt(PromptAnswer.OK);
+        phone.close();
+
+        assertSamePassage();
+        assertThat(sync()).isEmpty();
+        assertThat(progress().getPositionData()).isEqualTo(read);
+    }
+
+    static void assertTakenOver(List<MoonSyncHistoryEntry> entries) {
+        assertThat(entries).extracting(MoonSyncHistoryEntry::direction, MoonSyncHistoryEntry::result, MoonSyncHistoryEntry::note)
+                .containsExactly(tuple(MoonSyncDirection.TO_GRIMMORY, MoonSyncResult.APPLIED, null));
+    }
+
+    /** The first line of Grimmory's page is where Moon+ is. */
+    void assertSamePassage() {
+        assertSamePassage(tolerance());
+    }
+
+    void assertSamePassage(int tolerance) {
+        MoonPosition.Epub moon = inMoon();
+        String cfi = progress().getPositionData();
+        assertThat(book.passages().distance(cfi, moon.chapter(), moon.split(), moon.offset(), tolerance))
+                .as("Moon+ at %s: \"%s\", Grimmory at %s: \"%s\"", placeInMoon(), book.passages().onPhone(moon.chapter(), moon.split(), moon.offset()),
+                        cfi, book.passages().inReader(cfi))
+                .isPresent();
+    }
+
+    String positionName() {
+        return MoonFile.positionName(bookFileName());
+    }
+
+    /** What is in Moon+'s folder, whoever wrote it. */
+    MoonPosition.Epub inMoon() {
+        return (MoonPosition.Epub) MoonPosition.parse(new String(folder.read(positionName()).orElseThrow(), UTF_8));
+    }
+
+    String placeInMoon() {
+        return MoonPlace.keyOf(inMoon());
+    }
+
+    static String after(String place, int characters) {
+        MoonPosition.Epub at = parse(place);
+        return ScenarioBook.key(at.chapter(), at.split(), at.offset() + characters);
+    }
+
+    private static MoonPosition.Epub parse(String place) {
+        return (MoonPosition.Epub) MoonPosition.parse("1*" + place + ":0.0%");
+    }
+}

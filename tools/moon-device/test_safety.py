@@ -1,6 +1,12 @@
-"""Offline checks of the test-book guard (no phone or Drive needed): `uv run python -m unittest`."""
+"""Offline checks of the test-book guard and of the bridge for the backend's tests (no phone or Drive needed):
+`uv run python -m unittest`."""
 
+import json
+import sys
+import threading
 import unittest
+import urllib.error
+import urllib.request
 from unittest import mock
 
 import moon_device as md
@@ -13,7 +19,8 @@ ARGS = {
     "edit-note": [REAL_BOOK, "1", "2", "n"], "delete-highlight": [REAL_BOOK, "1", "2", "trash"],
     "delete-listed": [REAL_BOOK, "x"],
     "add-bookmark": [REAL_BOOK], "sync-up": [REAL_BOOK], "sync-down": [REAL_BOOK, "forced"],
-    "answer-prompt": [REAL_BOOK, "ok"], "fetch": [REAL_BOOK],
+    "prompt": [REAL_BOOK], "answer-prompt": [REAL_BOOK, "ok"], "pause": [REAL_BOOK], "resume": [REAL_BOOK],
+    "fetch": [REAL_BOOK],
 }
 
 
@@ -39,6 +46,46 @@ class TestBookGuard(unittest.TestCase):
     def test_every_allowlisted_book_is_marked_as_a_test_book(self):
         for book in md.test_books():
             self.assertTrue(book.startswith("TEST - "), book)
+
+
+class TestServe(unittest.TestCase):
+    def setUp(self):
+        self.server = md.serve("secret")
+        self.addCleanup(self.server.server_close)
+        thread = threading.Thread(target=self.server.serve_forever)
+        thread.start()
+        self.addCleanup(thread.join)
+        self.addCleanup(self.server.shutdown)
+
+    def post(self, token: str, command: str, *args: str) -> dict:
+        request = urllib.request.Request(f"http://127.0.0.1:{self.server.server_port}/", method="POST",
+                                         data=json.dumps({"command": command, "args": args}).encode(),
+                                         headers={"Authorization": f"Bearer {token}"})
+        with urllib.request.urlopen(request, timeout=10) as response:
+            return json.load(response)
+
+    def test_runs_a_command_and_gives_its_result(self):
+        with mock.patch.object(md, "Phone", side_effect=AssertionError("must not connect")):
+            result = self.post("secret", "open", REAL_BOOK)
+        self.assertFalse(result["ok"])
+        self.assertIn("NotATestBook", result["error"])
+
+    def test_refuses_a_request_without_the_token(self):
+        with mock.patch.object(md, "run", side_effect=AssertionError("must not run")):
+            with self.assertRaises(urllib.error.HTTPError) as refused:
+                self.post("guess", "smoke")
+        self.assertEqual(refused.exception.code, 403)
+        refused.exception.close()
+
+    def test_only_listens_on_this_computer(self):
+        self.assertEqual(self.server.server_address[0], "127.0.0.1")
+
+    def test_runs_as_long_as_the_program_it_is_for(self):
+        ask = ("import os, urllib.request; url = os.environ['MOON_PHONE_DRIVER'].replace('host.docker.internal', '127.0.0.1'); "
+               "request = urllib.request.Request(url, data=b'{\"command\": \"open\", \"args\": [\"x\"]}', "
+               "headers={'Authorization': 'Bearer ' + os.environ['MOON_PHONE_TOKEN']}); "
+               "exit(7 if b'NotATestBook' in urllib.request.urlopen(request, timeout=10).read() else 1)")
+        self.assertEqual(md.serve_for([sys.executable, "-c", ask]), 7)
 
 
 if __name__ == "__main__":

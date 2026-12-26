@@ -1,0 +1,246 @@
+package org.booklore.service.moonsync.emulator;
+
+import org.booklore.service.moonsync.store.MoonFile;
+import org.booklore.service.moonsync.store.MoonStore;
+import org.jspecify.annotations.Nullable;
+import tools.jackson.databind.JsonNode;
+
+import java.net.URI;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
+import java.util.function.IntFunction;
+import java.util.stream.Stream;
+
+/**
+ * Moon+ itself, on a real phone: each action is a command of {@code tools/moon-device}, and what Moon+ uploaded is read from its
+ * own folder on Google Drive. It only opens the driver's test books.
+ *
+ * <p>Unlike the emulator it can't go to an exact place. It turns whole pages, so look in the folder for where it is.
+ */
+public final class DeviceMoonReader implements MoonReader {
+
+    /** Two points on the calibrated page of {@code tools/moon-device/README.md} between which a passage is selected. */
+    public record Line(int x1, int y1, int x2, int y2) {
+    }
+
+    /** On page 1 of Chapter 2 of "TEST - Pride Prejudice.epub", which has to be open there. */
+    private static final Map<MoonPassage, Line> CALIBRATED = Map.of(
+            new MoonPassage(2, 0, 396, "I hope Mr. Bingley will like it, Lizzy."), new Line(110, 618, 689, 618),
+            new MoonPassage(2, 0, 1346, "To-morrow fortnight."), new Line(110, 1624, 450, 1624));
+
+    /**
+     * In characters: about what a page has with the phone's display settings (Ulysses XII: page 13 starts at 24,956, page
+     * 18 at 35,533).
+     */
+    private static final int PAGE = 2000;
+    /** Mostly it takes a few seconds, but not always. */
+    private static final Duration UPLOAD = Duration.ofSeconds(25);
+    private static final Duration BETWEEN_LOOKS = Duration.ofSeconds(2);
+
+    private final MoonDriver driver;
+    private final MoonStore folder;
+    private final Set<String> testBooks;
+    private final IntFunction<String> chapterTitles;
+    private final Map<MoonPassage, Line> lines;
+    private final Duration uploadWait;
+
+    private @Nullable MoonBook book;
+    private boolean notesChanged;
+
+    /**
+     * @param testBooks     file names, as in the driver's {@code test_books.txt}
+     * @param chapterTitles what Moon+'s chapter list calls a chapter
+     * @param lines         where the passages are that can be highlighted
+     */
+    DeviceMoonReader(MoonDriver driver, MoonStore folder, Set<String> testBooks, IntFunction<String> chapterTitles, Map<MoonPassage, Line> lines,
+                     Duration uploadWait) {
+        this.driver = driver;
+        this.folder = folder;
+        this.testBooks = testBooks;
+        this.chapterTitles = chapterTitles;
+        this.lines = lines;
+        this.uploadWait = uploadWait;
+    }
+
+    /** The phone behind {@code moon_device.py serve}. */
+    public static DeviceMoonReader at(URI driver, String token, MoonStore folder, Set<String> testBooks, IntFunction<String> chapterTitles) {
+        return new DeviceMoonReader(MoonDriver.at(driver, token), folder, testBooks, chapterTitles, CALIBRATED, UPLOAD);
+    }
+
+    @Override
+    public void open(MoonBook newBook) {
+        if (!testBooks.contains(newBook.fileName())) {
+            throw new IllegalArgumentException(newBook.fileName() + " is not one of the driver's test books");
+        }
+        run("open", newBook.fileName());
+        book = newBook;
+    }
+
+    @Override
+    public void close() {
+        MoonBook open = requireBook();
+        awaitUpload(open, () -> run("close"));
+        book = null;
+    }
+
+    @Override
+    public void forceStop() {
+        run("force-stop");
+        book = null;
+        notesChanged = false;
+    }
+
+    @Override
+    public void pause() {
+        MoonBook open = requireBook();
+        awaitUpload(open, () -> run("pause", open.fileName()));
+    }
+
+    @Override
+    public void resume() {
+        run("resume", requireBook().fileName());
+    }
+
+    @Override
+    public void readTo(MoonPage page) {
+        if (page.split() != 0) {
+            throw new UnsupportedOperationException("Too many pages to turn to a later part of a chapter");
+        }
+        run("read-to", requireBook().fileName(), chapterTitles.apply(page.chapter()), String.valueOf(Math.round((double) page.offset() / PAGE)));
+    }
+
+    @Override
+    public void turn(TurnDirection direction, MoonPage page) {
+        run("turn", requireBook().fileName(), "1", direction.name().toLowerCase(Locale.ROOT));
+    }
+
+    @Override
+    public void addHighlight(MoonPassage passage, String note) {
+        Line line = lineOf(passage);
+        run("add-highlight", requireBook().fileName(), text(line.x1()), text(line.y1()), text(line.x2()), text(line.y2()), note);
+        notesChanged = true;
+    }
+
+    @Override
+    public void editNote(MoonPassage passage, String note) {
+        Line line = lineOf(passage);
+        run("edit-note", requireBook().fileName(), text(middle(line)), text(line.y1()), note);
+        notesChanged = true;
+    }
+
+    @Override
+    public void deleteHighlight(MoonPassage passage, DeleteWay way) {
+        Line line = lineOf(passage);
+        run("delete-highlight", requireBook().fileName(), text(middle(line)), text(line.y1()), way == DeleteWay.TRASH_BIN ? "trash" : "note-popup");
+        notesChanged = true;
+    }
+
+    @Override
+    public void addBookmark(String name) {
+        run("add-bookmark", requireBook().fileName(), name);
+        notesChanged = true;
+    }
+
+    @Override
+    public void editBookmark(String name, String newName) {
+        throw new UnsupportedOperationException("The driver has no command for it");
+    }
+
+    @Override
+    public void deleteListed(String text) {
+        run("delete-listed", requireBook().fileName(), text);
+        notesChanged = true;
+    }
+
+    @Override
+    public void syncUp() {
+        MoonBook open = requireBook();
+        awaitUpload(open, () -> run("sync-up", open.fileName()));
+    }
+
+    @Override
+    public void syncDown(SyncDownMode mode) {
+        MoonBook open = requireBook();
+        if (mode == SyncDownMode.FORCED) {
+            run("sync-down", open.fileName(), "forced");
+        } else {
+            close();
+            open(open);
+        }
+    }
+
+    /** Waits a while before it says no: the question comes once Moon+ has downloaded the position. */
+    @Override
+    public boolean isPromptShown() {
+        return run("prompt", requireBook().fileName()).hasNonNull("prompt");
+    }
+
+    @Override
+    public void answerPrompt(PromptAnswer answer) {
+        run("answer-prompt", requireBook().fileName(), answer.name().toLowerCase(Locale.ROOT));
+    }
+
+    /**
+     * Moon+ uploads in the background. It doesn't upload a place again within 5 minutes, so nothing may come; then this waits
+     * in vain.
+     */
+    private void awaitUpload(MoonBook open, Runnable action) {
+        String notes = MoonFile.notesName(open.fileName());
+        List<String> expected = Stream.concat(Stream.of(MoonFile.positionName(open.fileName())), notesChanged ? Stream.of(notes) : Stream.empty()).toList();
+        List<Optional<MoonFile>> before = expected.stream().map(folder::find).toList();
+        action.run();
+        notesChanged = false;
+        Instant until = Instant.now().plus(uploadWait);
+        for (int i = 0; i < expected.size(); i++) {
+            while (folder.find(expected.get(i)).equals(before.get(i)) && Instant.now().isBefore(until)) {
+                sleep(uploadWait.compareTo(BETWEEN_LOOKS) < 0 ? uploadWait : BETWEEN_LOOKS);
+            }
+        }
+    }
+
+    private static void sleep(Duration time) {
+        try {
+            Thread.sleep(time);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new IllegalStateException(e);
+        }
+    }
+
+    private JsonNode run(String command, String... arguments) {
+        JsonNode result = driver.run(command, List.of(arguments));
+        if (!result.path("ok").asBoolean(false)) {
+            throw new MoonDriver.DriverException(command + " failed: " + result.path("error").asString("no reason given")
+                    + " (screen: " + result.path("failure_capture").asString("not captured") + ")");
+        }
+        return result;
+    }
+
+    private Line lineOf(MoonPassage passage) {
+        Line line = lines.get(passage);
+        if (line == null) {
+            throw new IllegalArgumentException("Nobody measured where \"" + passage.text() + "\" is on the phone's screen");
+        }
+        return line;
+    }
+
+    private static int middle(Line line) {
+        return (line.x1() + line.x2()) / 2;
+    }
+
+    private static String text(int number) {
+        return String.valueOf(number);
+    }
+
+    private MoonBook requireBook() {
+        if (book == null) {
+            throw new IllegalStateException("No book is open");
+        }
+        return book;
+    }
+}

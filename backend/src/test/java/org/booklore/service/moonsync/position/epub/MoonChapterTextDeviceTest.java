@@ -2,6 +2,7 @@ package org.booklore.service.moonsync.position.epub;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import tools.jackson.databind.JsonNode;
 
@@ -154,7 +155,7 @@ class MoonChapterTextDeviceTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"pride-and-prejudice", "ulysses"}) // none was noted for pinocchio
+    @ValueSource(strings = {"pride-and-prejudice", "ulysses", "rendering-rules"}) // none was noted for pinocchio
     void everyPageStartIsWhereThePageBegan(String fixtureName) {
         Device device = Device.open(fixtureName);
         List<String> failures = new ArrayList<>();
@@ -187,6 +188,23 @@ class MoonChapterTextDeviceTest {
         }
         assertThat(checked).isPositive();
         assertThat(failures).isEmpty();
+    }
+
+    /**
+     * The phone gave a wide picture with {@code width="2em"} or {@code height="12pt"} a line of its own. One of each was looked
+     * at, which is no rule, so what comes after such a picture stays inexact here.
+     */
+    @ParameterizedTest
+    @CsvSource({"po-width-em-p2, w3996", "po-height-pt-p2, w5187"})
+    void aPictureSizedByTheTextHadItsOwnLine(String id, String firstWord) {
+        Device device = Device.open("rendering-rules");
+        JsonNode parsed = device.fixture.get("captures").valueStream().filter(capture -> capture.get("id").asString().equals(id))
+                .findFirst().orElseThrow().get("parsed");
+        MoonRendered text = device.chunk(parsed.get("chapter").asInt(), 0);
+        String withOwnLines = text.text().replaceAll("\n?\uFFFC\n?", "\n\uFFFC\n");
+
+        assertThat(text.inexactReason()).isPresent();
+        assertThat(withOwnLines.indexOf(firstWord)).isEqualTo(parsed.get("offset").asInt());
     }
 
     /**

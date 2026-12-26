@@ -8,6 +8,7 @@ import org.booklore.mapper.custom.BookLoreUserTransformer;
 import org.booklore.model.dto.BookLoreUser;
 import org.booklore.model.dto.moonsync.MoonSyncHistoryEntry;
 import org.booklore.model.dto.request.BookFileProgress;
+import org.booklore.model.dto.request.ReadProgressRequest;
 import org.booklore.model.dto.settings.AppSettingKey;
 import org.booklore.model.dto.settings.MoonSyncSettings;
 import org.booklore.model.entity.BookEntity;
@@ -24,6 +25,7 @@ import org.booklore.model.entity.UserPermissionsEntity;
 import org.booklore.model.enums.BookFileType;
 import org.booklore.model.enums.MoonSyncResult;
 import org.booklore.model.enums.ReadStatus;
+import org.booklore.repository.AppSettingsRepository;
 import org.booklore.repository.MoonSyncHistoryRepository;
 import org.booklore.repository.MoonSyncStateRepository;
 import org.booklore.repository.UserBookFileProgressRepository;
@@ -42,6 +44,7 @@ import org.booklore.service.progress.ReadingProgressService;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.io.TempDir;
+import org.mockito.ArgumentCaptor;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.ApplicationEventPublisher;
@@ -63,10 +66,17 @@ import java.time.Instant;
 import java.time.LocalDateTime;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Optional;
+import java.util.concurrent.ScheduledFuture;
 
 import static java.nio.charset.StandardCharsets.UTF_8;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.atLeastOnce;
 import static org.mockito.Mockito.clearInvocations;
+import static org.mockito.Mockito.doReturn;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
 
 /**
  * Moon+ sync through its facade, with Grimmory's own progress services on the real schema and Moon+'s folder in memory. The
@@ -118,6 +128,8 @@ abstract class MoonSyncDatabaseTest {
     @Autowired
     AppSettingService appSettingService;
     @Autowired
+    AppSettingsRepository appSettingsRepository;
+    @Autowired
     ReadingProgressService readingProgressService;
     @Autowired
     BookService bookService;
@@ -158,7 +170,7 @@ abstract class MoonSyncDatabaseTest {
 
     @BeforeEach
     void setUp() throws IOException {
-        file = directory.resolve("Ulysses.epub");
+        file = directory.resolve(bookFileName());
         restoreBook();
         converter = new MoonCfiConverter(EpubPackage.read(file), MoonRenderMode.DEFAULT);
         factory().store = store;
@@ -175,7 +187,7 @@ abstract class MoonSyncDatabaseTest {
                     .bookFiles(new HashSet<>()).build();
             em.persist(book);
             em.persist(BookMetadataEntity.builder().book(book).bookId(book.getId()).title("Ulysses").build());
-            BookFileEntity bookFile = BookFileEntity.builder().book(book).fileName("Ulysses.epub").fileSubPath("").isBookFormat(true)
+            BookFileEntity bookFile = BookFileEntity.builder().book(book).fileName(bookFileName()).fileSubPath("").isBookFormat(true)
                     .bookType(BookFileType.EPUB).fileSizeKb(0L).initialHash("hash").currentHash("hash").addedOn(Instant.now()).build();
             em.persist(bookFile);
             libraryId = library.getId();
@@ -195,6 +207,7 @@ abstract class MoonSyncDatabaseTest {
     @AfterEach
     void cleanUp() {
         saveSettings(new MoonSyncSettings());
+        Optional.ofNullable(appSettingsRepository.findByName(MoonDeviceId.NAME)).ifPresent(appSettingsRepository::delete);
         SecurityContextHolder.clearContext();
         transactionTemplate.executeWithoutResult(_ -> {
             em.createQuery("DELETE FROM KoreaderUserEntity k WHERE k.bookLoreUser.id = :id").setParameter("id", userId).executeUpdate();
@@ -326,10 +339,41 @@ abstract class MoonSyncDatabaseTest {
         return start.substring(0, file) + "," + start.substring(file, start.length() - 1) + "," + end.substring(file);
     }
 
+    String bookFileName() {
+        return "Ulysses.epub";
+    }
+
     void restoreBook() throws IOException {
         try (InputStream book = getClass().getResourceAsStream("/moonsync/books/ulysses.epub")) {
             Files.write(file, book.readAllBytes());
         }
+    }
+
+    /** As Grimmory's reader does. */
+    void readPage(long readerId, long fileId, String page, float percent) {
+        signIn(readerId, false);
+        ReadProgressRequest request = new ReadProgressRequest();
+        request.setBookId(bookId);
+        request.setFileProgress(new BookFileProgress(fileId, page, null, percent, null, null));
+        readingProgressService.updateReadProgress(request);
+        signIn(userId, false);
+    }
+
+    /** Lets reading plan a sync, for {@link #runPlanned}. */
+    void planSyncs() {
+        doReturn(mock(ScheduledFuture.class)).when(taskScheduler).schedule(any(Runnable.class), any(Instant.class));
+        clearInvocations(taskScheduler);
+    }
+
+    /** Runs what was planned last, which has to be after this long, with nobody logged in. */
+    void runPlanned(Duration after) {
+        ArgumentCaptor<Runnable> run = ArgumentCaptor.forClass(Runnable.class);
+        ArgumentCaptor<Instant> at = ArgumentCaptor.forClass(Instant.class);
+        verify(taskScheduler, atLeastOnce()).schedule(run.capture(), at.capture());
+        assertThat(Duration.between(Instant.now(), at.getValue())).isCloseTo(after, Duration.ofSeconds(4));
+        SecurityContextHolder.clearContext();
+        run.getValue().run();
+        signIn(userId, false);
     }
 
     FakeMoonStoreFactory factory() {

@@ -20,14 +20,14 @@ section (`.scratch/moon-sync/spec.md`).
    plus the foreground activity. Read the PNG too, since book text isn't in the widget list. The last
    session may have left a popup or selection open.
 4. Run everything from `tools/moon-device/`: `uv run python moon_device.py <command> …` and
-   `uv run python scenarios.py <name>`. `just` is not installed on this PC (`just device …` only works
-   after the user installs it). The shell's working directory can reset between calls, so `cd` explicitly.
+   `uv run python scenarios.py <name>`, or `just device …`. The shell's working directory can reset between calls, so `cd` explicitly.
 
 ## 2. Hard rules
 
 - **Test books only** (`test_books.txt`). Moon+ uploads to the user's real Drive folder. Every new command
   calls `require_test_book` / `require_reader` first and is listed in `BOOK_COMMANDS` and in
-  `test_safety.py`'s `ARGS`. The driver never writes to Drive.
+  `test_safety.py`'s `ARGS`. The driver never writes to Drive; the backend's tests write
+  the `.po` files of test books (README, "The backend's scenarios on the phone"), which needs the user's OK.
 - **Don't change Moon+ or phone settings.** Highlight-style, bookmark and note dialogs contain settings
   checkboxes and style radios. Only press OK on a dialog whose effect you know; to back out of an
   unknown or mis-tapped dialog, press **Cancel**, never OK. (Last session a mis-timed tap selected
@@ -59,10 +59,11 @@ section (`.scratch/moon-sync/spec.md`).
   of your action.
 - **To get the jump prompt** without writing to Drive: move the local position away from the cloud one
   (`read-to <book> "Chapter 2" 2` turns 2 pages), then `sync-down <book> forced`, then
-  `answer-prompt <book> ok|cancel`. `open` (normal sync) never prompted in our runs, but the cloud
-  `.po` always matched the local position then. Whether a normal sync prompts for a differing position
-  (own or another device ID) needs a Drive write that the driver doesn't do; that's for the
-  Grimmory-side tickets.
+  `answer-prompt <book> ok|cancel`. Opening the book asks too, but only about a
+  position of another device; see the backend's scenarios.
+- **After a `force-stop` with a book open, Moon+ starts on its shelf once** instead of opening the book (its protection
+  against a book that crashes it), and a shelf that is already open ignores the request. `open` notices, leaves the shelf
+  and asks again; it takes 20 seconds longer then.
 - Dialogs slide in. Tap only once a widget's bounds are stable (`Phone.tap_node` does this). Raw taps
   on remembered coordinates during an animation hit whatever is underneath.
 - **Capture `.po` with `close`, not `sync-up`.** Right after a chapter-list jump or a backward page turn,
@@ -152,5 +153,5 @@ Prefer resource ids, then text; use coordinates only for book text. Known contro
    anything unexpected.
 2. Register it in `COMMANDS` and, if it takes a book, in `BOOK_COMMANDS` and `test_safety.py` `ARGS`.
    Run `uv run python -m unittest test_safety`.
-3. Name it after the Moon+ emulator action it stands for (ticket 09); ticket 15's Java adapter maps
-   these names one to one. Add it to the README table.
+3. Name it after the Moon+ emulator action it stands for: the backend's `DeviceMoonReader` maps these names one to
+   one. Add it to the README table.
