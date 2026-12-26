@@ -15,6 +15,7 @@ import org.booklore.model.enums.MoonSyncDirection;
 import org.booklore.model.enums.MoonSyncResult;
 import org.booklore.model.enums.MoonWarningKind;
 import org.booklore.model.websocket.Topic;
+import org.booklore.service.moonsync.position.format.MoonPosition;
 import org.booklore.service.moonsync.store.MoonStore;
 import org.booklore.service.moonsync.store.MoonStoreException;
 import org.booklore.service.moonsync.store.MoonStoreException.Problem;
@@ -50,6 +51,7 @@ class MoonSyncAllDatabaseTest extends MoonSyncDatabaseTest {
 
     private static final String POSITION = "Ulysses.epub.po";
     private static final String OTHER = "Another copy.epub";
+    private static final Instant AN_HOUR_AGO = NOW.minus(Duration.ofHours(1));
 
     @Autowired
     private MoonSyncAll syncAll;
@@ -81,7 +83,7 @@ class MoonSyncAllDatabaseTest extends MoonSyncDatabaseTest {
     @Test
     void linksNewBooksAndSyncsEachBothWays() {
         synced(PLACE);
-        grimmoryIsAt(cfi(LATER), percent(LATER), SOON);
+        grimmoryIsAt(cfi(LATER), percent(LATER), AN_HOUR_AGO);
         moonIsAt(OTHER, EVEN_LATER, 35.7, SOON);
 
         MoonSyncAllRun run = syncAll();
@@ -177,7 +179,7 @@ class MoonSyncAllDatabaseTest extends MoonSyncDatabaseTest {
         when(broken.list()).thenThrow(new IllegalStateException("The test asked for it"));
         factory().store = broken;
 
-        assertThat(syncAll().running()).isFalse();
+        assertThat(syncAll()).extracting(MoonSyncAllRun::running, MoonSyncAllRun::unexpected).containsExactly(false, true);
         assertThat(warnings().general()).extracting(MoonSyncWarning::kind, MoonSyncWarning::problem)
                 .containsExactly(tuple(MoonWarningKind.SYNC_ALL_FAILED, null));
         pull();
@@ -214,6 +216,79 @@ class MoonSyncAllDatabaseTest extends MoonSyncDatabaseTest {
         assertThat(controller.syncAll()).isEqualTo(MoonSyncAllRun.NONE);
 
         assertThat(factory().opened).isEqualTo(opened);
+    }
+
+    /** Reviewed: they were counted as synced. */
+    @Test
+    void booksThatCannotBeSyncedAreNotCounted() {
+        moonIsAt(PLACE, 33.8, NOW);
+        moonIsAt(OTHER, LATER, 34.3, NOW);
+        link();
+        transactionTemplate.executeWithoutResult(_ -> em.find(BookEntity.class, otherBookId).setDeleted(true));
+
+        assertThat(syncAll()).extracting(MoonSyncAllRun::done, MoonSyncAllRun::total).containsExactly(1, 1);
+    }
+
+    // ---- Places that nobody read ----
+
+    /** Reviewed: the phone's newer place was written over. The reader saves its page when it opens, at that time. */
+    @Test
+    void aBookThatWasOnlyOpenedBeforeItsFirstSyncIsLeftToWhoeverReadsOn() {
+        grimmoryIsAt(cfi(PLACE), percent(PLACE), YESTERDAY.minus(Duration.ofDays(9)));
+        moonIsAt(LATER, 34.3, YESTERDAY);
+        link();
+        open(bookFileId, PLACE);
+
+        syncAll();
+        assertThat(placeInMoon()).isEqualTo(LATER);
+        assertThat(moonSync.historyOf(bookId, null).entries()).isEmpty();
+
+        moonIsAt(EVEN_LATER, 35.7, TOMORROW);
+        syncAll();
+        assertThat(progress().getPositionData()).as("read on the phone since").isEqualTo(cfi(EVEN_LATER));
+    }
+
+    @Test
+    void thePlaceOfAnotherFileOfTheBookIsNotSent() {
+        synced(PLACE);
+        open(addAnotherFile(BookFileType.MOBI), LATER);
+        open(bookFileId, LATER);
+
+        syncAll();
+        assertThat(placeInMoon()).isEqualTo(PLACE);
+
+        open(bookFileId, EVEN_LATER);
+        assertThat(placeInMoon()).as("a page turned").isEqualTo(EVEN_LATER);
+    }
+
+    /** The sync that is planned after reading knows whether it was only opened. */
+    @Test
+    void aPlaceThatWasSavedJustNowIsLeftToTheSyncAfterReading() {
+        synced(PLACE);
+        planSyncs();
+        readPage(userId, bookFileId, cfi(LATER), percent(LATER));
+
+        syncAll();
+        assertThat(placeInMoon()).isEqualTo(PLACE);
+
+        runPlanned(MoonReadingListener.AFTER_LAST_PAGE);
+        assertThat(placeInMoon()).isEqualTo(LATER);
+    }
+
+    @Test
+    void aPlaceThatCouldNotBeSentIsSentAlsoWhenTheBookWasOpenedThereSince() {
+        synced(PLACE);
+        store.readOnly = true;
+        open(bookFileId, LATER);
+        assertThat(warnings().books()).extracting(MoonSyncWarning::kind).containsExactly(MoonWarningKind.PUSH_FAILED);
+        open(bookFileId, LATER);
+        store.readOnly = false;
+        savedLongAgo();
+
+        syncAll();
+
+        assertThat(placeInMoon()).isEqualTo(LATER);
+        assertThat(warnings()).isEqualTo(MoonSyncWarnings.NONE);
     }
 
     // ---- In the background ----
@@ -271,6 +346,25 @@ class MoonSyncAllDatabaseTest extends MoonSyncDatabaseTest {
 
         assertThat(progress().getPositionData()).isEqualTo(cfi(PLACE));
         assertThat(progressRepository.findByUserIdAndBookFileId(userId, otherFileId)).isPresent();
+    }
+
+    /** Reviewed: the run under way had found nothing to sync, and nothing followed. */
+    @Test
+    void turningProgressOnWhileBooksAreLinkedSyncsThemAllTheSame() {
+        settings.getProgress().setEnabled(false);
+        saveSettings();
+        moonIsAt(PLACE, 33.8, NOW);
+        MoonStore turnedOnMeanwhile = spy(store);
+        when(turnedOnMeanwhile.list()).thenAnswer(call -> {
+            settings.getProgress().setEnabled(true);
+            saveSettings();
+            return call.callRealMethod();
+        });
+        factory().store = turnedOnMeanwhile;
+
+        assertThat(syncAll().total()).isEqualTo(1);
+
+        assertThat(progress().getPositionData()).isEqualTo(cfi(PLACE));
     }
 
     // ---- Who hears of a failure at once ----
@@ -341,6 +435,23 @@ class MoonSyncAllDatabaseTest extends MoonSyncDatabaseTest {
     }
 
     // ---- Steps ----
+
+    /** Opens a file at a place in Grimmory's reader and closes it, long ago by now. */
+    private void open(long fileId, String place) {
+        planSyncs();
+        readPage(userId, fileId, cfi(place), percent(place));
+        runPlanned(MoonReadingListener.AFTER_LAST_PAGE);
+        savedLongAgo();
+    }
+
+    private void savedLongAgo() {
+        transactionTemplate.executeWithoutResult(_ -> em.createQuery("UPDATE UserBookFileProgressEntity p SET p.lastReadTime = :at WHERE p.user.id = :id AND p.lastReadTime > :at")
+                .setParameter("at", AN_HOUR_AGO).setParameter("id", userId).executeUpdate());
+    }
+
+    private String placeInMoon() {
+        return MoonPlace.keyOf((MoonPosition.Epub) MoonPosition.parse(new String(store.read(POSITION).orElseThrow(), UTF_8)));
+    }
 
     private MoonSyncAllRun syncAll() {
         signIn(userId, true);

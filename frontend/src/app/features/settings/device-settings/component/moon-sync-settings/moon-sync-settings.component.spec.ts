@@ -43,7 +43,7 @@ describe('MoonSyncSettingsComponent', () => {
   let run: MoonSyncAllRun;
 
   beforeEach(() => {
-    run = {running: false, done: 0, total: 0, failed: 0, problem: null, startedAt: null};
+    run = {running: false, done: 0, total: 0, failed: 0, problem: null, unexpected: false, startedAt: null};
     const harness = createQueryClientHarness();
     TestBed.configureTestingModule({
       imports: [MoonSyncSettingsComponent, getTranslocoModule()],
@@ -263,6 +263,14 @@ describe('MoonSyncSettingsComponent', () => {
     await show({...CONNECTED, connection: {...CONNECTED.connection, enabled: true}});
 
     expect(text()).toMatch(/Last run .*: ended early, after 1 of 42 books\./);
+  });
+
+  it('doesn\'t call a run that broke off a success', async () => {
+    run = {...run, unexpected: true, startedAt: '2026-12-26T10:00:00Z'};
+
+    await show({...CONNECTED, connection: {...CONNECTED.connection, enabled: true}});
+
+    expect(text()).toMatch(/Last run .*: something went wrong in Grimmory\. The server's log has the details\./);
   });
 
   it('saves a number once the field is left, and only one in range', async () => {

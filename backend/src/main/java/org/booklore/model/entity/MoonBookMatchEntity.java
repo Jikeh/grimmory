@@ -56,4 +56,11 @@ public class MoonBookMatchEntity {
     /** What the book file held when it was linked. Null when the file couldn't be read. */
     @Column(name = "content_hash", length = 128)
     private String contentHash;
+
+    /** Grimmory's position when the file was last opened there without anyone reading on. While it is still there, that isn't news. */
+    @Column(name = "opened_position", length = 1000)
+    private String openedPosition;
+
+    @Column(name = "opened_percent")
+    private Float openedPercent;
 }

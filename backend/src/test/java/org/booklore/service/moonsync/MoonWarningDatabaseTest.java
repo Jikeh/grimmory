@@ -75,6 +75,7 @@ class MoonWarningDatabaseTest extends MoonSyncDatabaseTest {
             assertThat(warning.bookTitle()).isEqualTo("Ulysses");
             assertThat(warning.bookFileId()).isEqualTo(bookFileId);
             assertThat(warning.fileName()).isEqualTo("Ulysses.epub");
+            assertThat(warning.moonFileName()).isEqualTo("Ulysses.epub");
             assertThat(warning.createdAt()).isCloseTo(Instant.now(), within(Duration.ofMinutes(1)));
         });
 
@@ -127,6 +128,17 @@ class MoonWarningDatabaseTest extends MoonSyncDatabaseTest {
         grimmoryIsAt(cfi(LATER), percent(LATER), LATER_ON);
         sync();
         assertThat(placeInMoon()).isEqualTo(LATER);
+        assertThat(warnings()).isEqualTo(MoonSyncWarnings.NONE);
+    }
+
+    /** Reviewed: every book that was read on a Kobo or in KOReader would have had one. */
+    @Test
+    void thatOnlyAPercentageIsKnownIsNoWarning() {
+        synced(PLACE);
+        grimmoryIsAt(null, 60, SOON);
+
+        assertThat(sync()).extracting(MoonSyncHistoryEntry::result).containsExactly(MoonSyncResult.UNRESOLVABLE);
+
         assertThat(warnings()).isEqualTo(MoonSyncWarnings.NONE);
     }
 
@@ -199,7 +211,9 @@ class MoonWarningDatabaseTest extends MoonSyncDatabaseTest {
         assertThat(warnings().books()).hasSize(1);
 
         moonIsAt("Ulysses_2.epub", LATER, 34.3, LATER_ON);
+        clearInvocations(messaging);
         link();
+        verify(messaging).convertAndSendToUser(eq("pulling"), eq(Topic.MOON_SYNC_WARNINGS.getPath()), any(Object.class));
 
         assertThat(warnings()).isEqualTo(MoonSyncWarnings.NONE);
     }

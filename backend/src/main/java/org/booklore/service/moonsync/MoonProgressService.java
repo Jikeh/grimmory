@@ -158,6 +158,21 @@ class MoonProgressService {
         return sync(link, settings, isSent(link.type(), settings), firstRead);
     }
 
+    /**
+     * {@link #sync}, without anyone having asked for this file. A place that was only opened isn't sent, and doesn't win over
+     * Moon+'s either, although it was saved later: that is left to someone who reads on or asks. The same goes for a place that was
+     * saved just now, as {@link #syncAfterReading} is still to come and knows more.
+     */
+    List<MoonSyncHistoryEntry> syncUnasked(MoonLinkedFile link, MoonSyncSettings settings) {
+        ReentrantLock lock = locks.get(link.bookFileId());
+        lock.lock();
+        try {
+            return new Sync(link, settings).mayOnlyBeOpened() ? sync(link, settings, false, null, Sync::pullUnlessOlder) : sync(link, settings);
+        } finally {
+            lock.unlock();
+        }
+    }
+
     /** What someone can decide about the file's sync. */
     MoonSyncChoices choices(MoonLinkedFile link, MoonSyncSettings settings) {
         if (!isSynced(link.type(), settings)) {
@@ -295,6 +310,7 @@ class MoonProgressService {
                 direction = MoonSyncDirection.TO_GRIMMORY;
                 Sync sync = new Sync(link, settings, findings);
                 if (firstRead != null && !sync.hasReadOnSince(firstRead)) {
+                    sync.rememberOnlyOpened(firstRead);
                     return;
                 }
                 Optional<MoonSyncHistoryEntry> done = attempt == 0 ? beforeSending.apply(sync) : sync.pull();
@@ -336,15 +352,14 @@ class MoonProgressService {
         if (pullFailed.isPresent() || findings.sawFolder) {
             found.put(MoonWarningKind.PULL_FAILED, pullFailed);
         }
-        Optional<Cause> folder = findings.entries.stream().map(MoonSyncHistoryEntry::problem)
-                .filter(problem -> problem != null && problem.affectsEveryBook()).findFirst().map(problem -> new Cause(null, problem));
+        Optional<Cause> folder = MoonWarningService.folderProblem(findings.entries).map(problem -> new Cause(null, problem));
         if (folder.isPresent() || findings.sawFolder) {
             found.put(MoonWarningKind.FOLDER_UNAVAILABLE, folder);
         }
         if (!settings.getRunning().isDryRun()) {
             Optional<Cause> pushFailed = findings.cause(MoonSyncDirection.TO_MOON, MoonSyncResult::isFailure);
             Optional<Cause> pushSkipped = findings.cause(MoonSyncDirection.TO_MOON,
-                    result -> result == MoonSyncResult.UNRESOLVABLE || result == MoonSyncResult.NO_DEVICE_ID);
+                    result -> result == MoonSyncResult.UNRESOLVABLE && !findings.onlyPercentKnown || result == MoonSyncResult.NO_DEVICE_ID);
             if (pushFailed.isPresent() || findings.nothingLeftToSend) {
                 found.put(MoonWarningKind.PUSH_FAILED, pushFailed);
                 found.put(MoonWarningKind.PUSH_SKIPPED, pushSkipped);
@@ -378,6 +393,8 @@ class MoonProgressService {
         private boolean sawFolder;
         /** Grimmory's position was sent, or needn't be, or can't be. */
         private boolean nothingLeftToSend;
+        /** It wasn't sent because it is only a percentage, as after reading on a Kobo or in KOReader. Nothing is wrong then. */
+        private boolean onlyPercentKnown;
 
         Optional<Cause> cause(MoonSyncDirection direction, Predicate<MoonSyncResult> isOne) {
             return entries.stream().filter(entry -> entry.direction() == direction && isOne.test(entry.result())).findFirst().map(Cause::of);
@@ -455,6 +472,18 @@ class MoonProgressService {
             MoonPlace moon = findNews();
             if (moon != null) {
                 return decideAndCommit(moon, grimmory -> decide(moon, grimmory));
+            }
+            return file == null ? Optional.empty() : withoutNews();
+        }
+
+        /** As {@link #pull}, but decides nothing when Grimmory's position is the newer one. */
+        Optional<MoonSyncHistoryEntry> pullUnlessOlder() {
+            MoonPlace moon = findNews();
+            if (moon != null) {
+                return decideAndCommit(moon, grimmory -> {
+                    MoonSyncResult result = decide(moon, grimmory);
+                    return result == MoonSyncResult.GRIMMORY_NEWER ? null : result;
+                });
             }
             return file == null ? Optional.empty() : withoutNews();
         }
@@ -1118,6 +1147,7 @@ class MoonProgressService {
             }
             MoonPoint place = converter == null || grimmory.cfi() == null ? null : inMoon(grimmory.cfi()).orElse(null);
             if (place == null) {
+                findings.onlyPercentKnown = grimmory.cfi() == null;
                 return skip(MoonSyncResult.UNRESOLVABLE, grimmory);
             }
             String device = device().orElse(null);
@@ -1172,6 +1202,35 @@ class MoonProgressService {
             GrimmoryPlace grimmory = grimmoryPlace();
             return grimmory.exists() && hasReadOnFrom(before, opened, grimmory)
                     && (!shared.exists() || shared.equals(before) || hasReadOnFrom(shared, opened, grimmory));
+        }
+
+        /** Whether nobody may have read Grimmory's place, as far as is known without having seen how it got there. */
+        boolean mayOnlyBeOpened() {
+            GrimmoryPlace grimmory = grimmoryPlace();
+            boolean justSaved = grimmory.readAt() != null && grimmory.readAt().isAfter(Instant.now().minus(MoonReadingListener.AFTER_LAST_PAGE));
+            return justSaved || wasOnlyOpened(grimmory);
+        }
+
+        private boolean wasOnlyOpened(GrimmoryPlace grimmory) {
+            return grimmory.exists() && matchRepository.findById(link.matchId()).map(GrimmoryPlace::opened)
+                    .filter(opened -> opened.exists() && Objects.equals(opened.cfi(), grimmory.cfi())
+                            && (opened.cfi() != null || PlaceComparison.isSamePercent(opened.percent(), grimmory.percent()))).isPresent();
+        }
+
+        /**
+         * For {@link #syncUnasked}. Not when the place before that was read and is still to be sent: opening the book there
+         * doesn't change that. Without a sync before, nobody knows when that was read, so it is left to someone who reads on.
+         */
+        void rememberOnlyOpened(BookReadEvent firstRead) {
+            GrimmoryPlace before = GrimmoryPlace.of(firstRead.before());
+            GrimmoryPlace grimmory = grimmoryPlace();
+            if (!grimmory.exists() || state != null && before.cfi() != null && isNews(before) && !wasOnlyOpened(before)) {
+                return;
+            }
+            transactionTemplate.executeWithoutResult(_ -> matchRepository.findById(link.matchId()).ifPresent(match -> {
+                match.setOpenedPosition(grimmory.cfi());
+                match.setOpenedPercent(grimmory.percent());
+            }));
         }
 
         private boolean hasReadOnFrom(GrimmoryPlace before, GrimmoryPlace opened, GrimmoryPlace grimmory) {

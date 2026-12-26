@@ -12,7 +12,7 @@ import {failureTextKey} from '../failure-text';
   template: `
     <ng-container *transloco="let t; prefix: 'moonSync'">
       @let problem = warning().problem;
-      {{ t(textKey(), {file: warning().fileName}) }}
+      {{ t(textKey(), {file: warning().moonFileName}) }}
       @if (problem) {
         {{ t('problem.' + problem) }}
       }

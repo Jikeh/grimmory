@@ -19,7 +19,7 @@ should have been changed just now.
 Moon+ sync isn't in the official Grimmory, only in this fork, and it adds tables to the database. **Back up the database
 first**, and restore that backup if you go back to the official version; what was done since, like reading progress and
 added books, is lost then. Without the backup, a later official version can leave out a change to the database that has
-the same number (V151 to V155) as one of these, without saying so. The same can happen when this fork takes over such an
+the same number (V151 to V156) as one of these, without saying so. The same can happen when this fork takes over such an
 official version: look at what it says about these numbers before updating.
 
 ## Set up the connection
@@ -316,16 +316,20 @@ Don't upload them right into Moon+'s sync folder, without a folder of their own:
 
 ## Sync all and the background sync
 
-**Sync all**, under **Linked books** in the settings, links Moon+'s new books and then syncs every linked one, as **Sync now** on its
-page does: Moon+'s position comes here, or Grimmory's goes there where that is the news and *exact position in Moon+* is on. It
+**Sync all**, under **Linked books** in the settings, links Moon+'s new books and then syncs every linked one, much as **Sync now** on
+its page does: Moon+'s position comes here, or Grimmory's goes there where that is the news and *exact position in Moon+* is on. It
 goes on in the background, one book after the other, and the settings say how far it is. It also makes up for what was missed
 while Google Drive couldn't be reached or Grimmory was restarted.
 
 - **The background sync** does the same at an interval. It is off by default. The first run is within a minute after it is turned
-  on or Grimmory was started. **Sync all** starts the interval anew.
+  on or Grimmory was started, unless all books were synced less than an interval ago. **Sync all** starts the interval anew.
 - **All books are synced once** also when *Sync progress* or *Enable Moon+ sync* is turned on, and when the connection changes while
   both are on.
 - Books that the linked user can't open are left out, and so are formats that aren't synced yet.
+- **A place that was only opened here isn't sent**, unlike with **Sync now**, and doesn't win over Moon+'s, although it was saved
+  later. That goes for a book that was opened at the place of a Kobo, of KOReader or of another of its files. If Moon+'s isn't newer
+  than that, nothing is done until you read on, or press **Sync now**. Neither is a page sent that you turned in the last two
+  minutes: that is on its way anyway. If Grimmory is restarted in those minutes, it can't tell opening from reading any more.
 - It never starts books in Moon+: that takes reading on in them here.
 - A position that would be left alone is left alone here, too, and becomes a [warning](#warnings).
 - A book that fails stops no other. When Moon+'s folder can't be used at all, the run ends early, and the next one tries again.
@@ -337,8 +341,8 @@ The linked user and admins are told what is wrong with sync, without reloading t
 | Where | What | It goes away |
 |---|---|---|
 | **Home page**, a red banner | Something keeps every book from syncing: the key file is missing or refused, the folder can't be reached or isn't shared, or Google gave no answer after several tries. Or syncing all books broke off for another reason. For admins it links to the settings. | With the next sync that reaches the folder, of any book. The other kind once all books were synced again. |
-| **A book's card**, a triangle, also on the card of its series | The book has one of the warnings below. | With them. |
-| **The book's page**, at the top | Its last sync failed, or Grimmory's position wasn't sent because its place in Moon+ isn't known, or no device ID could be borrowed. **Sync now** tries again. | With the next sync that works. One about sending stays when you only open the page, as that sends nothing. |
+| **A book's card**, a triangle, also where the books of a series share one card | The book has one of the warnings below. | With them. |
+| **The book's page**, at the top | Its last sync failed, or Grimmory's position wasn't sent because its place in Moon+ isn't known, or no device ID could be borrowed. Not when Grimmory only has a percentage, as after a Kobo or KOReader. **Sync now** tries again. | With the next sync that works. One about sending stays when you only open the page, as that sends nothing. |
 | **The book's page**, at the top | Moon+'s position wasn't taken over. The two buttons choose a side, see [the rules](#the-rules). | When you choose, or read on in either. |
 | **Settings, Warnings** | All of these in one list. | With them. |
 

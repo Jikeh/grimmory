@@ -1,5 +1,6 @@
 package org.booklore.service.moonsync;
 
+import org.booklore.model.entity.MoonBookMatchEntity;
 import org.booklore.model.entity.MoonSyncHistoryEntity;
 import org.booklore.model.entity.MoonSyncStateEntity;
 import org.booklore.model.entity.UserBookFileProgressEntity;
@@ -38,6 +39,11 @@ record GrimmoryPlace(@Nullable String cfi, @Nullable Float percent, @Nullable In
 
     static GrimmoryPlace of(BookReadEvent.Place place, @Nullable Instant readAt) {
         return place.percent() == null ? NONE : new GrimmoryPlace(cfiOrNull(place.position()), place.percent(), readAt);
+    }
+
+    /** Where the file was when it was last only opened. */
+    static GrimmoryPlace opened(MoonBookMatchEntity match) {
+        return new GrimmoryPlace(match.getOpenedPosition(), match.getOpenedPercent(), null);
     }
 
     /** Where Grimmory was before something was done. */

@@ -55,6 +55,11 @@ public class MoonWarningService {
         }
     }
 
+    /** What is wrong with Moon+'s folder, if that keeps every book from being synced. */
+    static Optional<Problem> folderProblem(List<MoonSyncHistoryEntry> entries) {
+        return entries.stream().map(MoonSyncHistoryEntry::problem).filter(problem -> problem != null && problem.affectsEveryBook()).findFirst();
+    }
+
     /** Every open warning, the newest first. */
     @Transactional(readOnly = true)
     public List<MoonSyncWarning> open(long userId) {
@@ -63,7 +68,7 @@ public class MoonWarningService {
 
     /** @param found by kind, empty for what works; kinds that it says nothing about stay as they are */
     void settle(MoonLinkedFile link, Supplier<Map<MoonWarningKind, Optional<Cause>>> found) {
-        settle(link.userId(), link.matchId(), found);
+        settle(link.userId(), link, found);
     }
 
     /** As {@link #settle(MoonLinkedFile, Supplier)}, about every book. */
@@ -71,13 +76,17 @@ public class MoonWarningService {
         settle(userId, null, () -> Map.of(kind, found));
     }
 
+    void folderFailed(long userId, Problem problem) {
+        settle(userId, MoonWarningKind.FOLDER_UNAVAILABLE, Optional.of(new Cause(null, problem)));
+    }
+
     /**
      * One at a time, so that no kind is opened twice. Never fails: that something went wrong is said in the history and the log,
      * too, and what was synced is synced.
      */
-    private synchronized void settle(long userId, @Nullable Long matchId, Supplier<Map<MoonWarningKind, Optional<Cause>>> found) {
+    private synchronized void settle(long userId, @Nullable MoonLinkedFile link, Supplier<Map<MoonWarningKind, Optional<Cause>>> found) {
         try {
-            if (Boolean.TRUE.equals(transactionTemplate.execute(_ -> store(userId, matchId, found.get())))) {
+            if (Boolean.TRUE.equals(transactionTemplate.execute(_ -> store(userId, link, found.get())))) {
                 tell(userId);
             }
         } catch (RuntimeException e) {
@@ -86,8 +95,8 @@ public class MoonWarningService {
     }
 
     /** @return whether that changed anything */
-    private boolean store(long userId, @Nullable Long matchId, Map<MoonWarningKind, Optional<Cause>> found) {
-        List<MoonSyncWarningEntity> open = repository.findOpen(userId, matchId);
+    private boolean store(long userId, @Nullable MoonLinkedFile link, Map<MoonWarningKind, Optional<Cause>> found) {
+        List<MoonSyncWarningEntity> open = repository.findOpen(userId, link == null ? null : link.matchId());
         boolean changed = false;
         for (Map.Entry<MoonWarningKind, Optional<Cause>> each : found.entrySet()) {
             MoonWarningKind kind = each.getKey();
@@ -99,7 +108,7 @@ public class MoonWarningService {
                     changed = true;
                 }
             } else if (warning == null) {
-                changed |= open(userId, kind.isGeneral() ? null : matchId, kind, cause);
+                changed |= open(userId, kind.isGeneral() ? null : link, kind, cause);
             } else if (!cause.equals(new Cause(warning.getResult(), warning.getProblem()))) {
                 warning.setResult(cause.result());
                 warning.setProblem(cause.problem());
@@ -109,10 +118,11 @@ public class MoonWarningService {
         return changed;
     }
 
-    /** @return false when the user or the link is gone, and the warning with it */
-    private boolean open(long userId, @Nullable Long matchId, MoonWarningKind kind, Cause cause) {
-        MoonBookMatchEntity match = matchId == null ? null : matchRepository.findById(matchId).orElse(null);
-        if (matchId == null ? !userRepository.existsById(userId) : match == null) {
+    /** @return false when the user or the link is gone, or the link is to another file in Moon+ by now, and the warning with it */
+    private boolean open(long userId, @Nullable MoonLinkedFile link, MoonWarningKind kind, Cause cause) {
+        MoonBookMatchEntity match = link == null ? null
+                : matchRepository.findById(link.matchId()).filter(now -> now.getMoonFileName().equals(link.moonFileName())).orElse(null);
+        if (link == null ? !userRepository.existsById(userId) : match == null) {
             return false;
         }
         repository.save(MoonSyncWarningEntity.builder().userId(userId).match(match).kind(kind)
@@ -120,13 +130,13 @@ public class MoonWarningService {
         return true;
     }
 
-    /** What was wrong with a link's old file in Moon+ says nothing about its new one. For the transaction that changes the link. */
+    /** What was wrong with a link's old file in Moon+ says nothing about its new one. For the transaction that changes the link; {@link #tell} after it. */
     void forget(long matchId) {
         repository.deleteOfMatch(matchId);
     }
 
     /** That there is something to look at, as not everyone may see everything. Nobody is logged in when a sync runs by itself. */
-    private void tell(long userId) {
+    void tell(long userId) {
         Map<String, Object> nothingMore = Map.of();
         userRepository.findById(userId).map(BookLoreUserEntity::getUsername)
                 .ifPresent(name -> notificationService.sendMessageToUser(name, Topic.MOON_SYNC_WARNINGS, nothingMore));

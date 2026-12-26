@@ -31,7 +31,10 @@ import {MoonWarningTextComponent} from './moon-warning-text.component';
               <app-moon-warning-text [warning]="warning" />
             </p>
           }
-          <app-button class="mt-2 block" size="sm" [label]="t('sync.action')" [loading]="sync.isPending()" (clicked)="syncNow()" />
+          <div class="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1">
+            <app-button size="sm" [label]="t('sync.action')" [loading]="sync.isPending()" (clicked)="syncNow()" />
+            <span class="text-text-secondary" role="status">{{ syncedHere() ? t('warnings.stillThere') : '' }}</span>
+          </div>
         </app-message>
       } @else if (syncedHere()) {
         <app-moon-choice-result [entries]="sync.data()" [failed]="sync.isError()" nothingDone="sync.nothingNew" />

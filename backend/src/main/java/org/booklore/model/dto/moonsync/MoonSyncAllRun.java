@@ -11,9 +11,34 @@ import java.time.Instant;
  * @param total     0 until new books are linked
  * @param failed    how many of those that were looked at failed
  * @param problem   why Moon+'s folder couldn't be used, which ended it, or null
+ * @param unexpected whether something went wrong in Grimmory, which the log has
  * @param startedAt null when there was none since Grimmory started
  */
-public record MoonSyncAllRun(boolean running, int done, int total, int failed, MoonStoreException.Problem problem, Instant startedAt) {
+public record MoonSyncAllRun(boolean running, int done, int total, int failed, MoonStoreException.Problem problem, boolean unexpected, Instant startedAt) {
 
-    public static final MoonSyncAllRun NONE = new MoonSyncAllRun(false, 0, 0, 0, null, null);
+    public static final MoonSyncAllRun NONE = new MoonSyncAllRun(false, 0, 0, 0, null, false, null);
+
+    public static MoonSyncAllRun started(Instant now) {
+        return new MoonSyncAllRun(true, 0, 0, 0, null, false, now);
+    }
+
+    public MoonSyncAllRun of(int books) {
+        return new MoonSyncAllRun(running, done, books, failed, problem, unexpected, startedAt);
+    }
+
+    public MoonSyncAllRun oneMore(boolean hasFailed) {
+        return new MoonSyncAllRun(running, done + 1, total, failed + (hasFailed ? 1 : 0), problem, unexpected, startedAt);
+    }
+
+    public MoonSyncAllRun stoppedBy(MoonStoreException.Problem folderProblem) {
+        return new MoonSyncAllRun(running, done, total, failed, folderProblem, unexpected, startedAt);
+    }
+
+    public MoonSyncAllRun brokenOff() {
+        return new MoonSyncAllRun(running, done, total, failed, problem, true, startedAt);
+    }
+
+    public MoonSyncAllRun ended() {
+        return new MoonSyncAllRun(false, done, total, failed, problem, unexpected, startedAt);
+    }
 }

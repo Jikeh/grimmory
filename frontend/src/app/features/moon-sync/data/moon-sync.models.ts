@@ -119,6 +119,7 @@ export interface MoonSyncWarning {
   readonly bookTitle: string | null;
   readonly bookFileId: number | null;
   readonly fileName: string | null;
+  readonly moonFileName: string | null;
   /** What came of the book's sync. */
   readonly result: MoonSyncResult | null;
   /** What is wrong with Moon+'s folder. */
@@ -145,6 +146,8 @@ export interface MoonSyncAllRun {
   readonly failed: number;
   /** Why Moon+'s folder couldn't be used, which ended it. */
   readonly problem: MoonStoreProblem | null;
+  /** Something went wrong in Grimmory, which the server's log has. */
+  readonly unexpected: boolean;
   /** Null when there was none since the server started. */
   readonly startedAt: string | null;
 }

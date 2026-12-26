@@ -19,11 +19,12 @@ import {MoonWarningOverviewComponent} from './moon-warning-overview.component';
 
 const URL = `${API_CONFIG.BASE_URL}/api/v1/moon-sync`;
 const FOLDER: MoonSyncWarning = {
-  id: 1, kind: 'FOLDER_UNAVAILABLE', bookId: null, bookTitle: null, bookFileId: null, fileName: null, result: null, problem: 'FOLDER_NOT_SHARED',
+  id: 1, kind: 'FOLDER_UNAVAILABLE', bookId: null, bookTitle: null, bookFileId: null, fileName: null, moonFileName: null, result: null, problem: 'FOLDER_NOT_SHARED',
   createdAt: '2026-12-26T10:00:00Z',
 };
 const NOT_READ: MoonSyncWarning = {
-  id: 2, kind: 'PULL_FAILED', bookId: 3, bookTitle: 'Dune', bookFileId: 30, fileName: 'Dune.epub', result: 'FAILED', problem: 'UNREACHABLE',
+  id: 2, kind: 'PULL_FAILED', bookId: 3, bookTitle: 'Dune', bookFileId: 30, fileName: 'Dune.epub', moonFileName: 'Dune_12.epub', result: 'FAILED',
+  problem: 'UNREACHABLE',
   createdAt: '2026-12-26T11:00:00Z',
 };
 const NOT_SENT: MoonSyncWarning = {...NOT_READ, id: 3, kind: 'PUSH_FAILED', problem: 'READ_ONLY'};
@@ -141,6 +142,12 @@ describe('Moon+ sync warnings', () => {
       expect(text()).toContain('Couldn\'t read Moon+\'s position. The server can\'t reach Google Drive.');
     });
 
+    it('names Moon+\'s file when that can\'t be read', async () => {
+      await show(MoonBookWarningsComponent, {books: [{...NOT_READ, result: 'UNREADABLE', problem: null}]}, {bookId: 3});
+
+      expect(text()).toContain('Moon+\'s position file Dune_12.epub.po holds no position');
+    });
+
     it('says why nothing was sent', async () => {
       await show(MoonBookWarningsComponent, {books: [NO_PLACE]}, {bookId: 3});
 
@@ -168,6 +175,7 @@ describe('Moon+ sync warnings', () => {
       await answer({books: [NOT_SENT]});
 
       expect(text().match(/Couldn't send/g)).toHaveLength(1);
+      expect(text()).toContain('Synced again, but this is still so.');
       expect(button('Sync now')!.disabled).toBe(false);
     });
 

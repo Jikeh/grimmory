@@ -12,5 +12,6 @@ public interface MoonSyncWarningMapper {
     @Mapping(source = "match.bookFile.book.metadata.title", target = "bookTitle")
     @Mapping(source = "match.bookFile.id", target = "bookFileId")
     @Mapping(source = "match.bookFile.fileName", target = "fileName")
+    @Mapping(source = "match.moonFileName", target = "moonFileName")
     MoonSyncWarning toDto(MoonSyncWarningEntity entity);
 }

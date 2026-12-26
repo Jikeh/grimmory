@@ -7,6 +7,7 @@ import org.booklore.model.dto.moonsync.MoonSyncHistoryEntry;
 import org.booklore.model.dto.settings.MoonSyncSettings;
 import org.booklore.model.enums.MoonWarningKind;
 import org.booklore.service.appsettings.AppSettingService;
+import org.booklore.service.moonsync.MoonBookLinkService.SyncedFile;
 import org.booklore.service.moonsync.MoonWarningService.Cause;
 import org.booklore.service.moonsync.store.MoonStoreException;
 import org.booklore.service.moonsync.store.MoonStoreException.Problem;
@@ -17,7 +18,6 @@ import org.springframework.stereotype.Service;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
-import java.util.Objects;
 import java.util.Optional;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -43,6 +43,8 @@ class MoonSyncAll {
     private volatile MoonSyncAllRun last = MoonSyncAllRun.NONE;
     /** Whose books {@link #last} is about. */
     private MoonSyncSettings.@Nullable Connection connection;
+    /** Whether {@link #last} has chosen its books while none was synced, so that it won't sync any. */
+    private boolean onlyLinks;
 
     /** The run that is under way, or else the last one. */
     MoonSyncAllRun last() {
@@ -59,11 +61,12 @@ class MoonSyncAll {
         if (!MoonBookLinkService.isActive(settings)) {
             return MoonSyncAllRun.NONE;
         }
-        // One for another folder or user ends by itself, and this one waits for it.
-        if (!last.running() || !settings.getConnection().equals(connection)) {
+        // One for another folder or user, or that came too early to sync anything, ends by itself, and this one waits for it.
+        if (!last.running() || !settings.getConnection().equals(connection) || onlyLinks && settings.getProgress().isEnabled()) {
             MoonSyncSettings.Connection connected = settings.getConnection();
             connection = connected;
-            last = new MoonSyncAllRun(true, 0, 0, 0, null, now);
+            onlyLinks = false;
+            last = MoonSyncAllRun.started(now);
             inOrder.execute(() -> run(connected, now));
         }
         return last;
@@ -90,8 +93,7 @@ class MoonSyncAll {
                 return;
             }
             linkService.linkNewBooks(settings);
-            List<Long> bookIds = linkService.booksToSync(settings);
-            show(startedAt, _ -> new MoonSyncAllRun(true, 0, bookIds.size(), 0, null, startedAt));
+            List<Long> bookIds = chooseBooks(startedAt);
             if (syncEach(bookIds, connected, startedAt)) {
                 log.info("Moon+ sync: synced all {} books", bookIds.size());
                 warnings.settle(userId, MoonWarningKind.SYNC_ALL_FAILED, Optional.empty());
@@ -99,13 +101,25 @@ class MoonSyncAll {
         } catch (MoonStoreException e) {
             // Linking has warned about it.
             log.warn("Moon+ sync: can't read the folder to sync all books ({}): {}", e.getProblem(), e.getMessage());
-            show(startedAt, _ -> new MoonSyncAllRun(true, 0, 0, 0, e.getProblem(), startedAt));
+            show(startedAt, run -> run.stoppedBy(e.getProblem()));
         } catch (RuntimeException e) {
             log.error("Moon+ sync: syncing all books failed", e);
             warnings.settle(userId, MoonWarningKind.SYNC_ALL_FAILED, Optional.of(new Cause(null, null)));
+            show(startedAt, MoonSyncAllRun::brokenOff);
         } finally {
-            show(startedAt, run -> new MoonSyncAllRun(false, run.done(), run.total(), run.failed(), run.problem(), startedAt));
+            show(startedAt, MoonSyncAllRun::ended);
         }
+    }
+
+    /** By the settings as they are now: linking can take long, and {@link #start} has to know whether someone was too late. */
+    private synchronized List<Long> chooseBooks(Instant startedAt) {
+        MoonSyncSettings settings = currentSettings();
+        List<Long> bookIds = linkService.syncedFiles(settings).stream().map(SyncedFile::bookId).distinct().toList();
+        if (startedAt.equals(last.startedAt())) {
+            onlyLinks = !settings.getProgress().isEnabled();
+        }
+        show(startedAt, run -> run.of(bookIds.size()));
+        return bookIds;
     }
 
     /**
@@ -123,18 +137,18 @@ class MoonSyncAll {
             List<MoonSyncHistoryEntry> entries = List.of();
             boolean failed;
             try {
-                entries = linkService.filesToSync(bookId, settings).stream().flatMap(link -> progressService.sync(link, settings).stream()).toList();
+                entries = linkService.filesToSync(bookId, settings).stream().flatMap(link -> progressService.syncUnasked(link, settings).stream()).toList();
                 failed = entries.stream().anyMatch(entry -> entry.result().isFailure());
             } catch (RuntimeException e) {
                 log.warn("Moon+ sync: syncing book {} with all others failed: {}", bookId, e.toString());
                 unexpected = unexpected == null ? e : unexpected;
                 failed = true;
             }
-            Problem problem = entries.stream().map(MoonSyncHistoryEntry::problem).filter(Objects::nonNull).filter(Problem::affectsEveryBook)
-                    .findFirst().orElse(null);
-            int failures = failed ? 1 : 0;
-            show(startedAt, run -> new MoonSyncAllRun(true, run.done() + 1, run.total(), run.failed() + failures, problem, startedAt));
+            boolean hasFailed = failed;
+            show(startedAt, run -> run.oneMore(hasFailed));
+            Problem problem = MoonWarningService.folderProblem(entries).orElse(null);
             if (problem != null) {
+                show(startedAt, run -> run.stoppedBy(problem));
                 log.warn("Moon+ sync: ended syncing all books early, as the folder can't be used ({})", problem);
                 return false;
             }

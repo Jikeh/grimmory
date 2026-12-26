@@ -36,9 +36,12 @@ export class MoonSyncAllComponent {
   protected readonly isRunning = computed(() => this.run.data()?.running ?? false);
 
   protected readonly textKey = computed(() => {
-    const {running = false, done = 0, total = 0, failed = 0, problem = null} = this.run.data() ?? {};
+    const {running = false, done = 0, total = 0, failed = 0, problem = null, unexpected = false} = this.run.data() ?? {};
     if (running) {
       return total ? 'running' : 'linking';
+    }
+    if (unexpected) {
+      return 'brokeOff';
     }
     if (problem || done < total) {
       return 'ended';

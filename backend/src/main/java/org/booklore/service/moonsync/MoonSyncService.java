@@ -26,14 +26,13 @@ import org.booklore.model.entity.BookLoreUserEntity;
 import org.booklore.model.enums.BookFileType;
 import org.booklore.model.enums.MoonSyncDirection;
 import org.booklore.model.enums.MoonSyncResult;
-import org.booklore.model.enums.MoonWarningKind;
 import org.booklore.model.websocket.Topic;
 import org.booklore.repository.UserRepository;
 import org.booklore.service.NotificationService;
 import org.booklore.service.appsettings.AppSettingService;
 import org.booklore.service.event.BookReadEvent;
+import org.booklore.service.moonsync.MoonBookLinkService.SyncedFile;
 import org.booklore.service.moonsync.MoonProgressService.ReaderOpened;
-import org.booklore.service.moonsync.MoonWarningService.Cause;
 import org.booklore.service.moonsync.store.MoonConnection;
 import org.booklore.service.moonsync.store.MoonStoreException;
 import org.booklore.service.moonsync.store.MoonStoreFactory;
@@ -43,7 +42,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
-import java.util.Set;
 import java.util.function.BiFunction;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -162,10 +160,8 @@ public class MoonSyncService {
         }
         Map<Boolean, List<MoonSyncWarning>> byGeneral = warningService.open(settings.getConnection().getLinkedUserId()).stream()
                 .collect(Collectors.partitioningBy(warning -> warning.kind().isGeneral()));
-        Set<Long> bookIds = byGeneral.get(false).stream().map(MoonSyncWarning::bookId).collect(Collectors.toSet());
-        Map<Long, BookFileType> syncedFiles = bookIds.stream().flatMap(bookId -> linkService.filesToSync(bookId, settings).stream())
-                .filter(link -> MoonProgressService.isSynced(link.type(), settings))
-                .collect(Collectors.toMap(MoonLinkedFile::bookFileId, MoonLinkedFile::type));
+        Map<Long, BookFileType> syncedFiles = byGeneral.get(false).isEmpty() ? Map.of() : linkService.syncedFiles(settings).stream()
+                .collect(Collectors.toMap(SyncedFile::bookFileId, SyncedFile::type));
         return new MoonSyncWarnings(byGeneral.get(true), byGeneral.get(false).stream()
                 .filter(warning -> syncedFiles.containsKey(warning.bookFileId()))
                 .filter(warning -> !warning.kind().isAboutSending() || MoonProgressService.isSent(syncedFiles.get(warning.bookFileId()), settings))
@@ -314,7 +310,7 @@ public class MoonSyncService {
             log.warn("Moon+ sync: can't start '{}' in Moon+ ({}): {}", file.moonFileName(), e.getProblem(), e.getMessage());
             // It has no history yet that could say so, and no link that could have a warning.
             if (e.getProblem().affectsEveryBook()) {
-                warningService.settle(file.userId(), MoonWarningKind.FOLDER_UNAVAILABLE, Optional.of(new Cause(null, e.getProblem())));
+                warningService.folderFailed(file.userId(), e.getProblem());
             }
             usernameOf(file.userId()).ifPresent(username -> tell(username, new MoonSyncFailure(file.bookId(), file.moonFileName(),
                     MoonSyncDirection.TO_MOON, MoonSyncResult.FAILED, e.getProblem(), file.moonFileName())));

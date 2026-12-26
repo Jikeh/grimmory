@@ -5020,7 +5020,8 @@
       "running": "Syncing books: {{done}} of {{total}}…",
       "done": "Last run {{date}}: {{total}} books synced.",
       "someFailed": "Last run {{date}}: {{total}} books synced, {{failed}} of them failed.",
-      "ended": "Last run {{date}}: ended early, after {{done}} of {{total}} books."
+      "ended": "Last run {{date}}: ended early, after {{done}} of {{total}} books.",
+      "brokeOff": "Last run {{date}}: something went wrong in Grimmory. The server's log has the details."
     },
     "warnings": {
       "title": "Warnings",
@@ -5028,6 +5029,7 @@
       "loading": "Loading the warnings…",
       "loadError": "Couldn't load the warnings.",
       "empty": "Nothing is wrong right now.",
+      "stillThere": "Synced again, but this is still so.",
       "card": "Moon+ sync needs a look",
       "settings": "Open the Moon+ settings",
       "failed": "Couldn't sync {{book}} with Moon+",

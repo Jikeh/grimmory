@@ -127,7 +127,7 @@ public class MoonBookLinkService {
             // Those of another folder or user, if this run fails.
             unmatched = Map.of();
             long userId = settings.getConnection().getLinkedUserId();
-            List<MoonBookFile> moonBooks = listMoonBooks(userId, settings);
+            List<MoonBookFile> moonBooks = listMoonBooks(userId, settings, outdated);
             if (outdated.getAsBoolean()) {
                 return;
             }
@@ -145,6 +145,10 @@ public class MoonBookLinkService {
                 });
             }
             unmatched = Map.copyOf(reasons);
+            if (!matches.undone().isEmpty() || !matches.found().isEmpty()) {
+                // Those of a link go with it.
+                warnings.tell(userId);
+            }
             log.info("Moon+ sync: {} books in the folder, {} newly linked, {} without a match",
                     moonBooks.size(), matches.found().size() + matches.unmatched().size() - reasons.size(), reasons.size());
             matches.otherCopies().forEach((name, bookFileId) -> {
@@ -163,15 +167,19 @@ public class MoonBookLinkService {
         }
     }
 
-    private List<MoonBookFile> listMoonBooks(long userId, MoonSyncSettings settings) {
+    private List<MoonBookFile> listMoonBooks(long userId, MoonSyncSettings settings, BooleanSupplier outdated) {
         List<MoonFile> files;
         try {
             files = folderListing.refresh(connection(settings.getConnection()));
         } catch (MoonStoreException e) {
-            warnings.settle(userId, MoonWarningKind.FOLDER_UNAVAILABLE, Optional.of(new MoonWarningService.Cause(null, e.getProblem())));
+            if (!outdated.getAsBoolean()) {
+                warnings.folderFailed(userId, e.getProblem());
+            }
             throw e;
         }
-        warnings.settle(userId, MoonWarningKind.FOLDER_UNAVAILABLE, Optional.empty());
+        if (!outdated.getAsBoolean()) {
+            warnings.settle(userId, MoonWarningKind.FOLDER_UNAVAILABLE, Optional.empty());
+        }
         return MoonBookFile.of(files).stream().filter(book -> book.name().length() <= LONGEST_NAME).toList();
     }
 
@@ -273,6 +281,8 @@ public class MoonBookLinkService {
             match.setMoonFileName(found.moonFileName());
             match.setNumberIgnored(found.numberIgnored());
             match.setMatchedAt(Instant.now());
+            match.setOpenedPosition(null);
+            match.setOpenedPercent(null);
             match.setContentHash(BookFileContentTracker.hashOnDisk(bookFile).orElse(null));
             matchRepository.saveAndFlush(match);
         });
@@ -407,14 +417,22 @@ public class MoonBookLinkService {
                 .orElse(List.of()));
     }
 
-    /** The linked books with a file whose format is synced. Which of them can be synced now is up to {@link #filesToSync}. */
-    List<Long> booksToSync(MoonSyncSettings settings) {
+    /** Every linked file that can be synced now, by the rules of {@link #filesToSync}, whose format is synced: its ID and its book's. */
+    List<SyncedFile> syncedFiles(MoonSyncSettings settings) {
         if (!isActive(settings)) {
             return List.of();
         }
-        return transactionTemplate.execute(_ -> matchRepository.findByUserIdOrderByMoonFileName(settings.getConnection().getLinkedUserId()).stream()
-                .map(MoonBookMatchEntity::getBookFile).filter(file -> MoonProgressService.isSynced(file.getBookType(), settings))
-                .map(file -> file.getBook().getId()).distinct().toList());
+        long userId = settings.getConnection().getLinkedUserId();
+        return transactionTemplate.execute(_ -> {
+            Optional<BookLoreUser> user = findUser(userId);
+            return matchRepository.findByUserIdOrderByMoonFileName(userId).stream().map(MoonBookMatchEntity::getBookFile)
+                    .filter(file -> MoonProgressService.isSynced(file.getBookType(), settings))
+                    .filter(file -> !Boolean.TRUE.equals(file.getBook().getDeleted()) && canAccess(user, file.getBook()))
+                    .map(file -> new SyncedFile(file.getBook().getId(), file.getId(), file.getBookType())).toList();
+        });
+    }
+
+    record SyncedFile(long bookId, long bookFileId, BookFileType type) {
     }
 
     /** The book's files that aren't linked, but could be. None in a deleted book, or in one the linked user can't open. */
