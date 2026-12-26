@@ -268,7 +268,7 @@ here, or a few seconds after you close the reader. From then on it is linked and
 
 Moon+ only sees files in Google Drive that it made itself. One that Grimmory adds stays invisible to it, whoever's login makes
 it: Moon+ then doesn't ask, and makes a second file of the same name (tried on 2026-12-26). But a file that Moon+ made stays
-visible to it when Grimmory renames it and writes a position in it. So Moon+ uploads a stock of files that mean nothing yet, and Grimmory turns
+visible to it when Grimmory renames, moves and rewrites it (the same day, on Moon+ 11.0). So Moon+ uploads a stock of files that mean nothing yet, and Grimmory turns
 one into the position file of each book you start here.
 
 **How many are left** is said under **Linked books** in the settings, while *Start books in Moon+* is on. The history of a book
@@ -305,7 +305,8 @@ For the first time, and again whenever they run low. New ones just add to those 
    in **Apps > Books**, choose **Organize > Move**, and pick the folder you entered as *Drive folder* (usually **Apps > Books >
    .Moon+ > Cache**). Moon+'s own list doesn't show that folder, which is why it takes this step. If one of that name is there from
    last time, leave it: Grimmory uses both.
-6. **Check:** open the Moon+ settings in Grimmory again. **Linked books** says how many spare files are left.
+6. **Check:** open the Moon+ settings in Grimmory again. **Linked books** says how many spare files are left. Google takes a
+   minute or two after the move until Grimmory sees them all.
 7. Delete the folder from the phone.
 
 Don't upload them right into Moon+'s sync folder, without a folder of their own: Moon+ reads the list of that whole folder again and again, and Grimmory only looks in `Grimmory spares`.
@@ -418,7 +419,7 @@ that was sent, in landscape up to 118 (2026-12-26). Grimmory allows for 200 befo
 | 2e | `…*0@0#0:0.0%` while the phone is further on. | doesn't ask and stays where it is | same | same |
 | 2f | EPUB: while it asks, force-stop Moon+ and open the book again. | opens at the cloud's position without asking | same | `Sync.notifyNewCloudPosition` saves it first |
 | 2g | PDF: the same. | opens at the phone's own page and asks again | same | `ActivityTxt.pdfLoadLastPositionHandler` |
-| 2h | Make the `.po` of a book that the phone never opened from another `.po` of Moon+'s, by renaming it and writing a position in it. Open. | asks; OK goes there | same, by hand | `ActivityTxt.showHintForCloudPositionSync` |
+| 2h | Start a book here that the phone never opened, so that Grimmory makes its `.po` from a [spare file](#spare-files). Open. | asks; OK goes there | same, by `aBookStartedHere…` of `test-moon-phone` | `ActivityTxt.showHintForCloudPositionSync` |
 | 2i | The same with a file that another app added to the folder, also when it signed in as the owner. | not modelled | **doesn't ask**, and makes a second `.po` on closing, by hand | `Gdrive.getGoogleDriveService` asks for `drive.file` only |
 
 After 2f the phone may show Moon+'s shelf first: stopped with a book open, it doesn't open that book by itself the next time.
