@@ -1,5 +1,6 @@
 package org.booklore.service.moonsync.position.epub;
 
+import org.booklore.model.enums.BookFileExtension;
 import org.booklore.model.enums.BookFileType;
 import org.booklore.service.moonsync.position.mobi.SyncedMobi;
 
@@ -16,7 +17,6 @@ public final class SyncedBooks {
     }
 
     public static BookFileType typeOf(Path book) {
-        String name = book.getFileName().toString();
-        return BookFileType.fromExtension(name.substring(name.lastIndexOf('.') + 1)).orElseThrow();
+        return BookFileExtension.fromFileName(book.getFileName().toString()).orElseThrow().getType();
     }
 }

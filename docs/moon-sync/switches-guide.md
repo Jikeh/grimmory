@@ -109,7 +109,8 @@ Grimmory's reader and closing it sends nothing, also when it opens where you wer
 
 What you read on a Kobo or in KOReader isn't sent to Moon+: Grimmory only knows its percentage for certain. After KOReader,
 Grimmory's reader can open the book at the start of the chapter. Go to your place there before you press **Sync now**, which
-sends the page that Grimmory has.
+sends the page that Grimmory has. In a MOBI or AZW3 book Grimmory can't follow KOReader: your place here stays as it was, but counts
+as read just then, so on the book's first sync it can win over Moon+'s.
 
 ### When the reader opens
 
@@ -207,7 +208,8 @@ again.
   If you did go to such a place on the phone, back or by reading on, press **Use Moon+'s position** on the book's page, or turn a page on the phone. The end of the book is never old when Grimmory is within 5% of it.
 - **Each file has its own progress.** When a book has several, the one that was read last decides whether the book is read,
   and only that one goes on to KOReader and Hardcover. EPUB, MOBI and AZW3 files of one book share the place where
-  Grimmory's reader opens them: that of the one read last.
+  Grimmory's reader opens them: that of the one read last. KOReader gets the exact place only when that is the book's primary file,
+  and else the percentage. A Kobo that syncs with Grimmory can be sent to another chapter then.
 - **The percentage is Grimmory's**, for the place where Moon+ is, so it can differ a little from the one the phone shows.
   Only the end is Moon+'s: at 100% there, the book is read here, unless another file of it was read since. The day it was
   finished is that of Moon+'s file, not the day Grimmory looked.
@@ -221,7 +223,8 @@ again.
   the book, the end of that text is taken.
 - **In a few MOBI and AZW3 books no exact place is known**, in some parts or anywhere: protected ones, dictionaries, comics and
   others with fixed pages, and damaged ones ([mobi-decoding.md](mobi-decoding.md), "Known gaps"). Only the percentage comes from
-  Moon+ then, and nothing is sent to it.
+  Moon+ then, and nothing is sent to it. With *exact position in Moon+* on, the book keeps a [warning](#warnings) that your place
+  wasn't sent once you read on in it here.
 - **Moon+'s web view mode**: only going to another chapter counts, as Moon+ gives the start of the
   chapter as its place.
 

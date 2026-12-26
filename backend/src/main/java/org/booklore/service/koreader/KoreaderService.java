@@ -19,6 +19,7 @@ import org.springframework.transaction.annotation.Transactional;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.Instant;
+import java.util.List;
 import java.util.Map;
 
 @Slf4j
@@ -137,7 +138,7 @@ public class KoreaderService {
 
                         BookFileEntity primaryFile = book.getPrimaryBookFile();
                         if (primaryFile != null && primaryFile.getBookType() == BookFileType.EPUB
-                                && progress.getEpubProgress() != null) {
+                                && progress.getEpubProgress() != null && !isPlaceInAnotherFile(progress.getEpubProgress(), primaryFile, userId, bookId)) {
                             try {
                                 String xpointer = epubCfiService.convertCfiToProgressXPointer(
                                         primaryFile.getFullFilePath(), progress.getEpubProgress());
@@ -153,6 +154,13 @@ public class KoreaderService {
         } catch (Exception e) {
             log.warn("Failed to sync progress to KOReader for userId={} bookId={}", userId, bookId, e);
         }
+    }
+
+    /** A book's e-book files share the place of the one read last, but a CFI only leads to it in its own file. */
+    private boolean isPlaceInAnotherFile(String cfi, BookFileEntity file, long userId, long bookId) {
+        List<Long> filesThere = fileProgressRepository.findByUserIdAndBookFileBookId(userId, bookId).stream()
+                .filter(progress -> cfi.equals(progress.getPositionData())).map(progress -> progress.getBookFile().getId()).toList();
+        return !filesThere.isEmpty() && !filesThere.contains(file.getId());
     }
 
     private void saveToFileProgress(BookLoreUserEntity user, BookEntity book, UserBookProgressEntity progress) {

@@ -7,6 +7,7 @@ import org.booklore.model.dto.moonsync.MoonInspection.RenderMode;
 import org.booklore.model.enums.BookFileType;
 import org.booklore.model.enums.MoonSyncResult;
 import org.booklore.service.moonsync.position.epub.MoonCfiConverter.MoonPoint;
+import org.booklore.service.moonsync.position.mobi.Mobi6Half;
 import org.booklore.service.moonsync.position.epub.MoonPlaceTrace.Failure;
 import org.booklore.service.moonsync.position.format.MoonAnnotationFile;
 import org.booklore.service.moonsync.store.MoonStoreException.Problem;
@@ -227,12 +228,13 @@ class MoonInspectDatabaseTest extends MoonSyncDatabaseTest {
     @ParameterizedTest
     @EnumSource(value = BookFileType.class, names = {"AZW3", "MOBI"})
     void followsThePlaceInAMobiBook(BookFileType type) throws IOException {
-        long fileId = addFile("Alice.azw", type);
+        String name = type == BookFileType.MOBI ? "Alice.mobi" : "Alice.azw";
+        long fileId = addFile(name, type);
         try (InputStream book = getClass().getResourceAsStream("/moonsync/books/alice-azw.azw")) {
-            Files.write(directory.resolve("Alice.azw"), book.readAllBytes());
+            Files.write(directory.resolve(name), type == BookFileType.MOBI ? Mobi6Half.bytes() : book.readAllBytes());
         }
         // moonsync/device/alice-azw.json, po-chapter-i-start
-        moonIsAt("Alice.azw", "5@0#0", 2.4, NOW);
+        moonIsAt(name, "5@0#0", 2.4, NOW);
         link();
 
         MoonInspection inspection = inspectOne();

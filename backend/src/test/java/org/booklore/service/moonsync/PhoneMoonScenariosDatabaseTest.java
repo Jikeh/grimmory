@@ -40,7 +40,8 @@ class PhoneMoonScenariosDatabaseTest extends MoonScenariosDatabaseTest {
 
     @Override
     MoonReader phone() {
-        return real.reader(chapter -> converter.chapterTitle(chapter).or(() -> RealPhone.titleOfFrontMatter(bookFileName())).orElseThrow());
+        return real.reader(chapter -> converter.chapterTitle(chapter).or(() -> RealPhone.titleOfFrontMatter(bookFileName()))
+                .orElseThrow(() -> new IllegalStateException("What does Moon+ call chapter " + chapter + " of " + book + "? Add it to RealPhone")));
     }
 
     /** Google's clock and this one can be a bit apart, and Grimmory keeps the time of reading in whole seconds. */

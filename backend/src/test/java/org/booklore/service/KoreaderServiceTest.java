@@ -12,6 +12,7 @@ import org.booklore.model.entity.BookFileEntity;
 import org.booklore.model.entity.BookLoreUserEntity;
 import org.booklore.model.entity.KoreaderUserEntity;
 import org.booklore.model.entity.LibraryPathEntity;
+import org.booklore.model.entity.UserBookFileProgressEntity;
 import org.booklore.model.entity.UserBookProgressEntity;
 import org.booklore.model.enums.BookFileType;
 import org.booklore.model.enums.ReadStatus;
@@ -36,6 +37,7 @@ import org.springframework.security.core.context.*;
 import java.lang.reflect.Method;
 import java.nio.file.Path;
 import java.time.Instant;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
@@ -414,6 +416,36 @@ class KoreaderServiceTest {
         assertNotNull(progress.getKoreaderLastSyncTime());
         verify(progressRepo).save(progress);
         verify(epubCfiService).convertCfiToProgressXPointer(any(Path.class), eq("epubcfi(/6/8!/4/2/6)"));
+    }
+
+    /** All e-book files of a book share the place of the one read last, but a CFI only counts in its own file. */
+    @Test
+    void syncProgressToKoreader_whenAnotherFileWasReadLast_sendsNoXPointerButKeepsPercent() {
+        String cfi = "epubcfi(/6/8!/4/2/6)";
+        BookEntity book = epubBook(11L);
+        BookLoreUserEntity user = user(42L);
+        UserBookProgressEntity progress = new UserBookProgressEntity();
+        progress.setEpubProgress(cfi);
+        progress.setKoreaderProgress("/old/xpointer");
+        when(koreaderUserRepo.findByBookLoreUserId(42L)).thenReturn(Optional.of(koreaderUser(true)));
+        when(bookRepo.findById(11L)).thenReturn(Optional.of(book));
+        when(userRepo.findById(42L)).thenReturn(Optional.of(user));
+        when(progressRepo.findByUserIdAndBookId(42L, 11L)).thenReturn(Optional.of(progress));
+        when(epubCfiService.convertCfiToProgressXPointer(any(Path.class), eq(cfi))).thenReturn("/6/8!/4/2/6/1:15");
+        UserBookFileProgressEntity inEpub = UserBookFileProgressEntity.builder().bookFile(book.getPrimaryBookFile())
+                .positionData("epubcfi(/6/4!/4/2)").build();
+        UserBookFileProgressEntity inMobi = UserBookFileProgressEntity.builder()
+                .bookFile(BookFileEntity.builder().id(99L).bookType(BookFileType.MOBI).build()).positionData(cfi).build();
+        when(fileProgressRepo.findByUserIdAndBookFileBookId(42L, 11L)).thenReturn(List.of(inEpub, inMobi));
+
+        service.syncProgressToKoreader(11L, 75f, 42L);
+
+        assertEquals(0.75f, progress.getKoreaderProgressPercent());
+        assertNull(progress.getKoreaderProgress());
+
+        inEpub.setPositionData(cfi);
+        service.syncProgressToKoreader(11L, 75f, 42L);
+        assertEquals("/6/8!/4/2/6/1:15", progress.getKoreaderProgress());
     }
 
     @Test

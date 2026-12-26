@@ -271,13 +271,7 @@ abstract class MoonSyncDatabaseTest {
 
     /** One that isn't on the phone. */
     long addAnotherFile(BookFileType type) {
-        return transactionTemplate.execute(_ -> {
-            BookFileEntity other = BookFileEntity.builder().book(em.getReference(BookEntity.class, bookId)).fileName("Ulysses (illustrated)." + type.name().toLowerCase())
-                    .fileSubPath("").isBookFormat(true).bookType(type).fileSizeKb(0L).initialHash("other").currentHash("other")
-                    .addedOn(Instant.now()).build();
-            em.persist(other);
-            return other.getId();
-        });
+        return addFile("Ulysses (illustrated)." + type.name().toLowerCase(), type);
     }
 
     /** One that can be on the phone. */
