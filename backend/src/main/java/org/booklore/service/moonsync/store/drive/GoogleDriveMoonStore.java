@@ -142,10 +142,7 @@ public final class GoogleDriveMoonStore implements MoonStore {
             return Optional.empty();
         }
         try {
-            // It changed, but maybe by this write, whose answer got lost.
-            return replaceContent(current.get(), content, () -> lookUp(name).equals(current)).or(() -> lookUp(name)
-                    .filter(found -> found.id().equals(current.get().id()) && found.file().md5().equals(DigestUtils.md5DigestAsHex(content)))
-                    .map(DriveFile::file));
+            return replaceContent(current.get(), content, () -> lookUp(name).equals(current)).or(() -> ownWrite(name, current.get().id(), content));
         } catch (DriveNotFoundException _) {
             // Deleted since the look.
             return Optional.empty();
@@ -157,6 +154,11 @@ public final class GoogleDriveMoonStore implements MoonStore {
         return drive.patch(UPLOAD_URL + "/" + current.id(),
                         Map.of("uploadType", "media", "fields", FILE_FIELDS), null, content, sendAgain)
                 .map(json -> parse(json).orElseThrow().file());
+    }
+
+    /** The file changed before a write was sent again, but maybe by that write, whose answer got lost. Moon+ can have written into it since. */
+    private Optional<MoonFile> ownWrite(String name, String id, byte[] content) {
+        return lookUp(name).filter(found -> found.id().equals(id) && found.file().md5().equals(DigestUtils.md5DigestAsHex(content))).map(DriveFile::file);
     }
 
     /**
@@ -178,11 +180,10 @@ public final class GoogleDriveMoonStore implements MoonStore {
             String boundary = "grimmory-" + UUID.randomUUID();
             Map<String, String> parameters = Map.of("uploadType", "multipart", "fields", FILE_FIELDS,
                     "addParents", folderId, "removeParents", taken.folderId());
-            // It is there by now, but maybe by this write, whose answer got lost.
             return drive.patch(UPLOAD_URL + "/" + taken.id(), parameters, "multipart/related; boundary=" + boundary,
                             multipart(boundary, name, content), missing)
                     .map(json -> parse(json).orElseThrow().file())
-                    .or(() -> lookUp(name).filter(found -> found.id().equals(taken.id())).map(DriveFile::file));
+                    .or(() -> ownWrite(name, taken.id(), content));
         } catch (DriveNotFoundException _) {
             // The spare file was deleted since the look.
             return Optional.empty();

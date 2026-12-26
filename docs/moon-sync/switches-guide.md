@@ -101,7 +101,8 @@ settings show it.
 
 Reading in Grimmory syncs the book by itself, for the formats that are sent to Moon+: about 2 minutes after the last page, or
 a few seconds after the reader was closed, if you read for at least half a minute. If Grimmory is restarted in between, or
-Google Drive can't be reached then, nothing is sent until you read on or press **Sync now**. Only opening a book in
+Google Drive can't be reached then, nothing is sent until you read on or press **Sync now** (which a book that isn't linked yet
+doesn't have). Only opening a book in
 Grimmory's reader and closing it sends nothing, also when it opens where you were in another file of the book.
 
 What you read on a Kobo or in KOReader isn't sent to Moon+: Grimmory only knows its percentage for certain. After KOReader,
@@ -258,7 +259,10 @@ here, or a few seconds after you close the reader. From then on it is linked and
   end, too: when the phone's is `Dune_230.epub`, Grimmory takes that for another volume from then on, as Moon+'s folder now has a
   `Dune.epub`. To link the phone's after all, delete `Dune.epub.po` in Google Drive and turn sync off and on.
 - **Nothing is made when the name isn't clear,** because several books here have a file of that name.
-- If you opened the book on the phone in the meantime, Grimmory finds Moon+'s own file and links that; the newer place wins.
+- If you opened the book on the phone in the meantime, Grimmory finds Moon+'s own file and links that. Which place counts then
+  goes by [the rules](#the-rules), as in any first sync.
+- If Google Drive can't be reached, or Grimmory is restarted, before the book is linked, it stays *Not linked*, without a word in
+  the history (only in the server's log). There is no **Sync now** for it yet: it is tried again when you read on.
 - If something goes wrong after it was linked, such as no spare file being left, the history says so, the page says
   *Moon+ file missing*, and it is tried again when you read on or press **Sync now**.
 - **To undo it**, delete the book's `.po` in Google Drive. Grimmory doesn't make it again, unless the book has highlights in
@@ -343,8 +347,8 @@ Google Drive.
 - A link rests, and nothing is synced, while Moon+'s file is missing or the linked user can't open the book. In some
   cases Grimmory makes the file when you read on here, see [Books you start here](#books-you-start-here).
 
-Books are linked when sync is turned on and when the connection changes, and with *Start books in Moon+* on also when you read on
-here in a book that isn't linked. The book's page shows its link and the name of
+Books are linked when sync is turned on and when the connection changes, and also when you read on
+here in a book that isn't linked and that *Start books in Moon+* would start. The book's page shows its link and the name of
 Moon+'s file. To link a book that wasn't, give its file in Grimmory exactly the name it has on the phone, then turn sync
 off and on. Do the same after fixing a connection that didn't work when sync was turned on, for books added since, and
 for books that **Linked books** says Grimmory was changing at the time.

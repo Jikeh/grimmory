@@ -28,6 +28,8 @@ public class MoonFolderListing {
             .expireAfter(Expiry.<MoonConnection, Listing>writing((_, listing) -> listing.failure() == null ? KEEP : KEEP_FAILURE))
             .build();
 
+    private final Cache<MoonConnection, MoonStoreException> spareFailures = Caffeine.newBuilder().maximumSize(1).expireAfterWrite(KEEP_FAILURE).build();
+
     /** The files as they are now. */
     public List<MoonFile> refresh(MoonConnection connection) {
         Listing listing = load(connection);
@@ -45,9 +47,18 @@ public class MoonFolderListing {
         listings.invalidateAll();
     }
 
-    /** {@link MoonStore#spareFiles}, as they are now. */
+    /** {@link MoonStore#spareFiles}, as they are now. Only a failure is remembered, as that of {@link #recent}. */
     public int spareFiles(MoonConnection connection) {
-        return storeFactory.open(connection).spareFiles();
+        MoonStoreException failure = spareFailures.getIfPresent(connection);
+        if (failure != null) {
+            throw new MoonStoreException(failure.getProblem(), failure.getMessage(), failure);
+        }
+        try {
+            return storeFactory.open(connection).spareFiles();
+        } catch (MoonStoreException e) {
+            spareFailures.put(connection, e);
+            throw e;
+        }
     }
 
     private Listing load(MoonConnection connection) {

@@ -213,7 +213,7 @@ class GoogleDriveMoonStoreTest extends MoonStoreContract {
     }
 
     @Test
-    void saysSoToWithoutAFolderForThem() {
+    void saysSoTooWithoutAFolderForThem() {
         drive.files.clear();
 
         assertThat(store.spareFiles()).isZero();
@@ -313,6 +313,20 @@ class GoogleDriveMoonStoreTest extends MoonStoreContract {
 
         assertThat(store.writeIfUnchanged(PO, bytes("new"), Optional.empty())).isEqualTo(store.find(PO)).isPresent();
         assertThat(drive.inFolder()).containsExactly(spare);
+    }
+
+    /** Moon+ sees the new file at once, and writes into it. */
+    @Test
+    void whatMoonWroteIntoTheNewFileWhenTheAnswerWasLostIsNotTakenForItsOwn() {
+        drive.failures.addAll(BEFORE_TAKING_A_SPARE);
+        drive.failures.add((next, request) -> {
+            next.apply(request);
+            spare.content = bytes("by Moon+");
+            throw new IOException("connection reset");
+        });
+
+        assertThat(store.writeIfUnchanged(PO, bytes("new"), Optional.empty())).isEmpty();
+        assertThat(content(PO)).isEqualTo("by Moon+");
     }
 
     @Test

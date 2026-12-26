@@ -57,4 +57,16 @@ class MoonFolderListingTest {
         factory.failure = null;
         assertThat(listing.refresh(CONNECTION)).isEmpty();
     }
+
+    @Test
+    void theSpareFilesAreCountedAnewButAFailureIsNotTriedAgainEachTime() {
+        assertThat(listing.spareFiles(CONNECTION)).isEqualTo(100);
+        store.spareFiles = 99;
+        assertThat(listing.spareFiles(CONNECTION)).isEqualTo(99);
+
+        factory.failure = Problem.UNREACHABLE;
+        assertThatThrownBy(() -> listing.spareFiles(CONNECTION)).isInstanceOf(MoonStoreException.class);
+        assertThatThrownBy(() -> listing.spareFiles(CONNECTION)).extracting("problem").isEqualTo(Problem.UNREACHABLE);
+        assertThat(factory.opened).isEqualTo(3);
+    }
 }

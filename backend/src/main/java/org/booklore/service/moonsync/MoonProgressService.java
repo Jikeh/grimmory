@@ -109,8 +109,8 @@ class MoonProgressService {
         return isSynced(type, settings) && settings.getProgress().getExactToMoon().isEpub();
     }
 
-    /** Whether a book that Moon+ has nothing of gets its file there once it is read on in Grimmory, as things are now. */
-    static boolean isStarted(BookFileType type, MoonSyncSettings settings) {
+    /** Whether a book that Moon+ has nothing of may get its file there once it is read on in Grimmory, as things are now. */
+    static boolean canStart(BookFileType type, MoonSyncSettings settings) {
         return isSent(type, settings) && settings.getProgress().isStartInMoon() && !settings.getRunning().isDryRun();
     }
 
@@ -121,7 +121,7 @@ class MoonProgressService {
      */
     boolean isToBeStarted(MoonLinkedFile file, MoonSyncSettings settings, BookReadEvent firstRead) {
         Sync sync = new Sync(file, settings);
-        return isStarted(file.type(), settings) && sync.hasReadOnSince(firstRead) && sync.isNews(sync.grimmoryPlace());
+        return canStart(file.type(), settings) && sync.hasReadOnSince(firstRead) && sync.isNews(sync.grimmoryPlace());
     }
 
     /**
@@ -1058,7 +1058,7 @@ class MoonProgressService {
          * the phone has by its notes. A position that was synced before was deleted by someone, and only comes back with notes.
          */
         private boolean getsFile() {
-            boolean startedHere = state == null && isStarted(link.type(), settings);
+            boolean startedHere = state == null && canStart(link.type(), settings);
             return startedHere || store().find(MoonFile.notesName(link.moonFileName())).isPresent();
         }
 
