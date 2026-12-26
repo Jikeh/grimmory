@@ -4,7 +4,7 @@ Drives **Moon+ Reader on a real Android phone** for the Moon+ sync feature's dev
 the in-JVM Moon+ emulator can't prove on its own (does Moon+ accept a position Grimmory wrote? does a
 delete write a `*DELETED*` record?). It uses `adb` over wireless debugging and
 [uiautomator2](https://github.com/openatx/uiautomator2), and reads results straight from Moon+'s Drive
-sync folder with a read-only service account. Moon+ itself is never modified; the driver only operates
+sync folder with a service account, which the driver only reads with. Moon+ itself is never modified; the driver only operates
 its UI and app lifecycle.
 
 Recipes run from the repo root with `just device <recipe>`. Without `just`, run the same commands from
@@ -26,7 +26,7 @@ Verified with: Samsung Galaxy S25 (Android 17, 1080×2340), Moon+ Reader Pro 10.
    ```
    MOON_DEVICE_SERIAL=<phone IP:port from step 4>
    MOON_DRIVE_SA_JSON=<path to the service-account key file; never copy the key into the repo>
-   MOON_DRIVE_FOLDER_ID=<Drive id of the folder Moon+ syncs to, shared read-only with the service account>
+   MOON_DRIVE_FOLDER_ID=<Drive id of the folder Moon+ syncs to, shared with the service account: as Viewer for the driver, as Editor for the backend's tests on the phone>
    ```
 3. On the phone: **Settings → Developer options → Wireless debugging → on**, then
    **Pair device with pairing code**. It shows an `IP:port` and a 6-digit code.

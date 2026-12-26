@@ -356,6 +356,13 @@ def dismiss_popups(p: Phone) -> None:
     raise DriverError("could not get back to the plain page of Moon+'s reader")
 
 
+def turn_page(p: Phone, x: int) -> None:
+    if not p.in_reader():
+        raise DriverError("Moon+'s reader is not in front any more")
+    p.tap(x, PAGE_TURN_TAP[1])
+    time.sleep(0.8)
+
+
 def show_bars(p: Phone) -> list[Node]:
     nodes = p.nodes()
     if not p.find(rid="buttonsLay", nodes=nodes):
@@ -623,8 +630,7 @@ def cmd_read_to(p: Phone, book: str, chapter: str, pages: str = "0") -> dict:
     p.tap(*entry.center)
     time.sleep(2)
     for _ in range(int(pages)):
-        p.tap(*PAGE_TURN_TAP)
-        time.sleep(0.8)
+        turn_page(p, PAGE_TURN_TAP[0])
     p.step("read-to", 1)
     pos = status(p)
     if (pos.get("chapter") or pos.get("status")) != chapter:  # PDF: the status line is the bare title
@@ -640,8 +646,7 @@ def cmd_turn(p: Phone, book: str, pages: str = "1", direction: str = "next") -> 
     dismiss_popups(p)
     x = PAGE_TURN_TAP[0] if direction == "next" else 1080 - PAGE_TURN_TAP[0]
     for _ in range(int(pages)):
-        p.tap(x, PAGE_TURN_TAP[1])
-        time.sleep(0.8)
+        turn_page(p, x)
     p.step("turn", 1)
     return {"book": book, **status(p)}
 

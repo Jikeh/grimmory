@@ -58,6 +58,14 @@ class TestTapsStayInMoon(unittest.TestCase):
             md.cmd_turn(phone, "TEST - ULYSSES.epub")
         phone.tap.assert_not_called()
 
+    def test_stops_turning_pages_when_another_app_comes_to_the_front(self):
+        phone = mock.Mock()
+        phone.in_reader.side_effect = [True, False]
+        with mock.patch.object(md, "require_reader"), mock.patch.object(md, "dismiss_popups"), \
+                mock.patch.object(md.time, "sleep"), self.assertRaisesRegex(md.DriverError, "not in front any more"):
+            md.cmd_turn(phone, "TEST - ULYSSES.epub", "3")
+        phone.tap.assert_called_once()
+
     def test_hides_the_bars_without_leaving_the_book(self):
         phone = mock.Mock()
         phone.in_reader.return_value = True

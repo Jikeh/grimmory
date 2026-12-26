@@ -31,17 +31,17 @@ record MoonPlace(MoonPosition.Epub position, @Nullable ReaderPosition place, dou
 
     /** Whether Moon+ gives this position when it is at the point. */
     static boolean isNearby(MoonPoint point, MoonPosition.Epub position) {
-        return point.chapter() == position.chapter() && point.split() == position.split() && isNearby(point.offset(), position.offset());
+        return point.chapter() == position.chapter() && point.split() == position.split() && canBeGivenFor(point.offset(), position.offset());
     }
 
-    private static boolean isNearby(long offset, long moons) {
-        return moons >= offset - LONGEST_LINE && moons <= offset + NEARBY;
+    private static boolean canBeGivenFor(long offset, long givenByMoon) {
+        return givenByMoon >= offset - LONGEST_LINE && givenByMoon <= offset + NEARBY;
     }
 
     /** @param key as {@link #keyOf} gives it */
     static boolean isNearby(String key, MoonPosition.Epub position) {
         String chunk = chunkOf(position);
-        return key.startsWith(chunk) && isNearby(Long.parseLong(key.substring(chunk.length())), position.offset());
+        return key.startsWith(chunk) && canBeGivenFor(Long.parseLong(key.substring(chunk.length())), position.offset());
     }
 
     String key() {

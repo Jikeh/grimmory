@@ -61,12 +61,14 @@ public final class MadeUpEpub {
         StringBuilder text = new StringBuilder();
         for (int i = 0; i < count; i++) {
             sentence++;
-            text.append("Sentence ").append(sentence).append(switch (sentence % 4) {
-                case 0 -> " is said to be &#8220;the <b>best</b> of them&#8221;, though nobody asked it.\n  ";
-                case 1 -> " walks down to the harbour &amp; back, by the caf\u00E9, before it is dark. ";
-                case 2 -> " has no&#160;more to say than the one before it &#8212; so it says that again. ";
-                default -> " goes on for a while about the weather, which was fine, and then it stops. ";
-            });
+            // The number is in it often enough that any 40 characters have one.
+            String number = String.valueOf(sentence);
+            text.append((switch (sentence % 4) {
+                case 0 -> "Sentence {n} is said to be &#8220;the <b>best</b> of {n} them&#8221;, though nobody {n} asked it.\n  ";
+                case 1 -> "Sentence {n} walks down to the {n} harbour &amp; back, by the caf\u00E9 {n}, before it is {n} dark. ";
+                case 2 -> "Sentence {n} has no&#160;more to say {n} than the one before it &#8212; so {n} it says that {n} again. ";
+                default -> "Sentence {n} goes on for a while {n} about the weather, which was {n} fine, and then it {n} stops. ";
+            }).replace("{n}", number));
         }
         return text.toString().strip();
     }
