@@ -58,6 +58,17 @@ class TestTapsStayInMoon(unittest.TestCase):
             md.cmd_turn(phone, "TEST - ULYSSES.epub")
         phone.tap.assert_not_called()
 
+    def test_hides_the_bars_without_leaving_the_book(self):
+        phone = mock.Mock()
+        phone.in_reader.return_value = True
+        bars = [True, False]  # the tap hides them
+        phone.nodes.side_effect = lambda: ["bars"] if bars.pop(0) else []
+        phone.find.side_effect = lambda rid=None, nodes=None, **_: "bars" in nodes and rid == "buttonsLay"
+        with mock.patch.object(md.time, "sleep"):
+            md.dismiss_popups(phone)
+        phone.tap.assert_called_once_with(*md.MENU_TAP)
+        phone.back.assert_not_called()
+
 
 class TestOtherReaders(unittest.TestCase):
     def reader(self, token: str) -> mock.Mock:

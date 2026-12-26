@@ -340,9 +340,14 @@ def dismiss_popups(p: Phone) -> None:
         if p.in_reader() and not any(p.find(rid=r, nodes=nodes) for r in ("HighlightBar", "buttonsLay", "noteEt", "bmListView01", "chListView01")) \
                 and not p.find(rid="android:id/button1", nodes=nodes) and not p.find(text="Exit", nodes=nodes):
             return
-        p.back()
+        only_bars = p.in_reader() and p.find(rid="buttonsLay", nodes=nodes) and not any(
+            p.find(rid=r, nodes=nodes) for r in ("noteEt", "bmListView01", "chListView01", "android:id/button1"))
+        if only_bars:
+            p.tap(*MENU_TAP)  # hides them; Back can leave the book instead, right after a jump for one
+        else:
+            p.back()
         time.sleep(1)
-    # In web view mode, for one, the bars stay, and Back leaves the book. A tap would land on whatever app is behind it.
+    # In web view mode the bars stay. A tap for the plain page would hit them, or whatever app is behind Moon+ by now.
     raise DriverError("could not get back to the plain page of Moon+'s reader")
 
 
