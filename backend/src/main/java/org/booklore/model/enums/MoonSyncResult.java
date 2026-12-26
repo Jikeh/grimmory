@@ -33,4 +33,9 @@ public enum MoonSyncResult {
     public boolean isLeftAlone() {
         return this == BACKWARDS || this == STALE;
     }
+
+    /** Whether something is wrong, and it wasn't decided against. */
+    public boolean isFailure() {
+        return this == FAILED || this == UNREADABLE;
+    }
 }

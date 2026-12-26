@@ -19,11 +19,13 @@ import org.booklore.model.enums.MoonSyncDirection;
 import org.booklore.model.enums.MoonSyncKind;
 import org.booklore.model.enums.MoonSyncNote;
 import org.booklore.model.enums.MoonSyncResult;
+import org.booklore.model.enums.MoonWarningKind;
 import org.booklore.repository.MoonBookMatchRepository;
 import org.booklore.repository.MoonSyncStateRepository;
 import org.booklore.repository.UserBookFileProgressRepository;
 import org.booklore.repository.UserBookProgressRepository;
 import org.booklore.service.event.BookReadEvent;
+import org.booklore.service.moonsync.MoonWarningService.Cause;
 import org.booklore.service.moonsync.position.epub.EpubCfi;
 import org.booklore.service.moonsync.position.epub.EpubPackage;
 import org.booklore.service.moonsync.position.epub.MoonCfiConverter;
@@ -50,7 +52,9 @@ import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.EnumMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.OptionalDouble;
@@ -58,6 +62,7 @@ import java.util.concurrent.atomic.AtomicReference;
 import java.util.concurrent.locks.ReentrantLock;
 import java.util.function.Consumer;
 import java.util.function.Function;
+import java.util.function.Predicate;
 import java.util.function.Supplier;
 import java.util.stream.IntStream;
 import java.util.stream.Stream;
@@ -91,6 +96,7 @@ class MoonProgressService {
     private final ReadingProgressService readingProgressService;
     private final MoonSyncHistory history;
     private final MoonDeviceId deviceId;
+    private final MoonWarningService warnings;
     private final TransactionTemplate transactionTemplate;
 
     /** One sync at a time per book file. A lock is forgotten once nobody holds it. */
@@ -148,8 +154,8 @@ class MoonProgressService {
      *
      * @param firstRead the first place saved in the file since the last such sync
      */
-    void syncAfterReading(MoonLinkedFile link, MoonSyncSettings settings, BookReadEvent firstRead) {
-        sync(link, settings, isSent(link.type(), settings), firstRead);
+    List<MoonSyncHistoryEntry> syncAfterReading(MoonLinkedFile link, MoonSyncSettings settings, BookReadEvent firstRead) {
+        return sync(link, settings, isSent(link.type(), settings), firstRead);
     }
 
     /** What someone can decide about the file's sync. */
@@ -199,13 +205,19 @@ class MoonProgressService {
      * well away from there, or would be left alone: someone is to choose between {@link #jump} and {@link #stay}.
      *
      * @param opening the place that the reader opens, by what it knows
-     * @return empty when it can open that
      */
-    Optional<MoonReaderPlace> openReader(MoonLinkedFile link, MoonSyncSettings settings, BookReadEvent.Place opening) {
+    ReaderOpened openReader(MoonLinkedFile link, MoonSyncSettings settings, BookReadEvent.Place opening) {
         GrimmoryPlace place = opening.percent() == null ? GrimmoryPlace.UNREAD : GrimmoryPlace.of(opening);
         AtomicReference<MoonReaderPlace> found = new AtomicReference<>();
-        sync(link, settings, false, null, sync -> sync.openReader(place, found::set));
-        return Optional.ofNullable(found.get());
+        List<MoonSyncHistoryEntry> entries = sync(link, settings, false, null, sync -> sync.openReader(place, found::set));
+        return new ReaderOpened(Optional.ofNullable(found.get()), entries);
+    }
+
+    /**
+     * @param place   Moon+'s, which the reader has to know of; empty when it can open its own
+     * @param entries what was done or decided
+     */
+    record ReaderOpened(Optional<MoonReaderPlace> place, List<MoonSyncHistoryEntry> entries) {
     }
 
     /**
@@ -262,27 +274,42 @@ class MoonProgressService {
         if (!isSynced(link.type(), settings)) {
             return List.of();
         }
-        List<MoonSyncHistoryEntry> entries = new ArrayList<>();
-        MoonSyncDirection direction = MoonSyncDirection.TO_GRIMMORY;
         ReentrantLock lock = locks.get(link.bookFileId());
         lock.lock();
         try {
+            Findings findings = new Findings();
+            sync(link, settings, send, firstRead, beforeSending, findings);
+            warnings.settle(link, () -> whatIsWrong(link, settings, findings));
+            return findings.entries;
+        } finally {
+            lock.unlock();
+        }
+    }
+
+    private void sync(MoonLinkedFile link, MoonSyncSettings settings, boolean send, @Nullable BookReadEvent firstRead,
+                      Function<Sync, Optional<MoonSyncHistoryEntry>> beforeSending, Findings findings) {
+        List<MoonSyncHistoryEntry> entries = findings.entries;
+        MoonSyncDirection direction = MoonSyncDirection.TO_GRIMMORY;
+        try {
             for (int attempt = 0; attempt < ATTEMPTS; attempt++) {
                 direction = MoonSyncDirection.TO_GRIMMORY;
-                Sync sync = new Sync(link, settings);
+                Sync sync = new Sync(link, settings, findings);
                 if (firstRead != null && !sync.hasReadOnSince(firstRead)) {
-                    return entries;
+                    return;
                 }
                 Optional<MoonSyncHistoryEntry> done = attempt == 0 ? beforeSending.apply(sync) : sync.pull();
                 done.ifPresent(entries::add);
-                if (!send || sync.sendsNothing || done.filter(entry -> entry.result() == MoonSyncResult.APPLIED).isPresent()) {
-                    return entries;
+                boolean applied = done.filter(entry -> entry.result() == MoonSyncResult.APPLIED).isPresent();
+                findings.nothingLeftToSend = applied;
+                if (!send || sync.sendsNothing || applied) {
+                    return;
                 }
                 direction = MoonSyncDirection.TO_MOON;
                 Outcome pushed = sync.push();
                 pushed.entry().ifPresent(entries::add);
+                findings.nothingLeftToSend = pushed.done();
                 if (pushed.done()) {
-                    return entries;
+                    return;
                 }
             }
             log.debug("Moon+ sync: left the position of '{}' to the next sync, as Moon+'s keeps changing", link.moonFileName());
@@ -296,10 +323,35 @@ class MoonProgressService {
         } catch (RuntimeException e) {
             log.error("Moon+ sync: syncing the position of '{}' {} failed", link.moonFileName(), direction, e);
             history.add(link.bookFileId(), entry(link, settings, direction, MoonSyncResult.FAILED).build()).ifPresent(entries::add);
-        } finally {
-            lock.unlock();
         }
-        return entries;
+    }
+
+    /**
+     * What a sync says about the warnings there can be. Not what a dry run would do, only that it fails; and nothing it does
+     * settles one about sending, as nothing is sent.
+     */
+    private Map<MoonWarningKind, Optional<Cause>> whatIsWrong(MoonLinkedFile link, MoonSyncSettings settings, Findings findings) {
+        Map<MoonWarningKind, Optional<Cause>> found = new EnumMap<>(MoonWarningKind.class);
+        Optional<Cause> pullFailed = findings.cause(MoonSyncDirection.TO_GRIMMORY, MoonSyncResult::isFailure);
+        if (pullFailed.isPresent() || findings.sawFolder) {
+            found.put(MoonWarningKind.PULL_FAILED, pullFailed);
+        }
+        Optional<Cause> folder = findings.entries.stream().map(MoonSyncHistoryEntry::problem)
+                .filter(problem -> problem != null && problem.affectsEveryBook()).findFirst().map(problem -> new Cause(null, problem));
+        if (folder.isPresent() || findings.sawFolder) {
+            found.put(MoonWarningKind.FOLDER_UNAVAILABLE, folder);
+        }
+        if (!settings.getRunning().isDryRun()) {
+            Optional<Cause> pushFailed = findings.cause(MoonSyncDirection.TO_MOON, MoonSyncResult::isFailure);
+            Optional<Cause> pushSkipped = findings.cause(MoonSyncDirection.TO_MOON,
+                    result -> result == MoonSyncResult.UNRESOLVABLE || result == MoonSyncResult.NO_DEVICE_ID);
+            if (pushFailed.isPresent() || findings.nothingLeftToSend) {
+                found.put(MoonWarningKind.PUSH_FAILED, pushFailed);
+                found.put(MoonWarningKind.PUSH_SKIPPED, pushSkipped);
+            }
+        }
+        found.put(MoonWarningKind.POSITION_SKIPPED, choices(link, settings).skipped().stream().findFirst().map(Cause::of));
+        return found;
     }
 
     private static MoonSyncHistoryEntity.MoonSyncHistoryEntityBuilder entry(MoonLinkedFile link, MoonSyncSettings settings,
@@ -316,6 +368,20 @@ class MoonProgressService {
     /** The database keeps no more, so neither may what is compared with it. */
     private static Instant toMillis(Instant time) {
         return time.truncatedTo(ChronoUnit.MILLIS);
+    }
+
+    /** What a sync did and found out, in as many attempts as it took, also when it failed on the way. */
+    private static final class Findings {
+
+        private final List<MoonSyncHistoryEntry> entries = new ArrayList<>();
+        /** Moon+'s folder answered. */
+        private boolean sawFolder;
+        /** Grimmory's position was sent, or needn't be, or can't be. */
+        private boolean nothingLeftToSend;
+
+        Optional<Cause> cause(MoonSyncDirection direction, Predicate<MoonSyncResult> isOne) {
+            return entries.stream().filter(entry -> entry.direction() == direction && isOne.test(entry.result())).findFirst().map(Cause::of);
+        }
     }
 
     /** @param file as it was when {@code moon} was read from it */
@@ -341,6 +407,7 @@ class MoonProgressService {
 
         private final MoonLinkedFile link;
         private final MoonSyncSettings settings;
+        private final Findings findings;
         private final boolean dryRun;
         private final boolean exact;
         /** Opened when it is needed first: an undo works without Moon+'s folder. */
@@ -356,9 +423,15 @@ class MoonProgressService {
         /** What was chosen leaves nothing to send. */
         private boolean sendsNothing;
 
+        /** Only to look at Grimmory's side. */
         Sync(MoonLinkedFile link, MoonSyncSettings settings) {
+            this(link, settings, new Findings());
+        }
+
+        Sync(MoonLinkedFile link, MoonSyncSettings settings, Findings findings) {
             this.link = link;
             this.settings = settings;
+            this.findings = findings;
             this.dryRun = settings.getRunning().isDryRun();
             this.exact = settings.getProgress().getExactToGrimmory().isEpub();
             stateRepository.findById(link.matchId()).ifPresent(this::know);
@@ -646,6 +719,7 @@ class MoonProgressService {
 
         private void findFile() {
             file = store().find(MoonFile.positionName(link.moonFileName())).orElse(null);
+            findings.sawFolder = true;
         }
 
         private boolean isSkipped(MoonPosition.Epub position) {

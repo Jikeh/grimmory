@@ -12,10 +12,12 @@ import org.booklore.model.dto.moonsync.MoonLinkOverview;
 import org.booklore.model.dto.moonsync.MoonReaderOpening;
 import org.booklore.model.dto.moonsync.MoonReaderPlace;
 import org.booklore.model.dto.moonsync.MoonReaderSync;
+import org.booklore.model.dto.moonsync.MoonSyncAllRun;
 import org.booklore.model.dto.moonsync.MoonSyncChoices;
 import org.booklore.model.dto.moonsync.MoonSyncHistoryEntry;
 import org.booklore.model.dto.moonsync.MoonSyncHistoryPage;
 import org.booklore.model.dto.moonsync.MoonSyncSettingsResponse;
+import org.booklore.model.dto.moonsync.MoonSyncWarnings;
 import org.booklore.model.dto.settings.MoonSyncSettings;
 import org.booklore.service.moonsync.MoonSyncService;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -46,7 +48,7 @@ public class MoonSyncController {
         return moonSyncService.settings();
     }
 
-    @Operation(summary = "Save the Moon+ sync settings", description = "Turning sync on, or changing the connection, also links Moon+'s books.")
+    @Operation(summary = "Save the Moon+ sync settings", description = "Turning sync on, or changing the connection, also links Moon+'s books and syncs each once.")
     @PreAuthorize("@securityUtil.isAdmin()")
     @PutMapping("/settings")
     public MoonSyncSettingsResponse saveSettings(@RequestBody @Valid MoonSyncSettings settings) {
@@ -89,6 +91,28 @@ public class MoonSyncController {
     @PostMapping("/books/{bookId}/sync")
     public List<MoonSyncHistoryEntry> syncBook(@Parameter(description = "ID of the book") @PathVariable long bookId) {
         return moonSyncService.sync(bookId);
+    }
+
+    @Operation(summary = "Sync every linked book with Moon+ both ways",
+            description = "Links Moon+'s new books first. Goes on in the background, and isn't started twice. Does nothing while sync is off.")
+    @PreAuthorize("@securityUtil.isAdmin()")
+    @PostMapping("/sync-all")
+    public MoonSyncAllRun syncAll() {
+        return moonSyncService.syncAll();
+    }
+
+    @Operation(summary = "Get how far syncing every linked book is", description = "Or how it ended the last time, also when it was the background sync.")
+    @PreAuthorize("@securityUtil.isAdmin()")
+    @GetMapping("/sync-all")
+    public MoonSyncAllRun getSyncAll() {
+        return moonSyncService.syncAllRun();
+    }
+
+    @Operation(summary = "List what is wrong with Moon+ sync right now",
+            description = "About every book, and about single ones. Nothing while sync is off, or for users it isn't linked to.")
+    @GetMapping("/warnings")
+    public MoonSyncWarnings getWarnings() {
+        return moonSyncService.warnings();
     }
 
     @Operation(summary = "Get what can be decided about a book's sync",

@@ -72,6 +72,7 @@ class MoonBookLinkServiceTest {
     @Mock private MoonBookLinkMapper linkMapper;
     @Mock private MoonSyncStateRepository stateRepository;
     @Mock private MoonSyncHistory history;
+    @Mock private MoonWarningService warnings;
     @Mock private PlatformTransactionManager transactionManager;
 
     private final InMemoryMoonStore store = new InMemoryMoonStore(Clock.systemUTC());
@@ -91,7 +92,8 @@ class MoonBookLinkServiceTest {
         lenient().when(bookFileRepository.findAndLockWithoutWaiting(anyLong()))
                 .thenAnswer(call -> Optional.of(book(call.getArgument(0), "A book").getBookFiles().iterator().next()));
         service = new MoonBookLinkService(new MoonFolderListing(google), matchRepository, bookRepository, bookFileRepository,
-                userRepository, userTransformer, bookAccessService, new TransactionTemplate(transactionManager), linkMapper, stateRepository, history);
+                userRepository, userTransformer, bookAccessService, new TransactionTemplate(transactionManager), linkMapper, stateRepository, history,
+                warnings);
     }
 
     @Test

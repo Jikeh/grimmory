@@ -31,7 +31,16 @@ public class MoonStoreException extends RuntimeException {
         RATE_LIMITED,
         /** Google can't be reached, or keeps failing. */
         UNREACHABLE,
-        UNEXPECTED
+        UNEXPECTED;
+
+        /** Whether no book can be synced then, not only the one at hand. */
+        public boolean affectsEveryBook() {
+            return switch (this) {
+                case CREDENTIALS_NOT_SET, CREDENTIALS_NOT_FOUND, CREDENTIALS_INVALID, CREDENTIALS_REJECTED, FOLDER_NOT_SET, FOLDER_NOT_SHARED,
+                     NOT_A_FOLDER, DRIVE_API_DISABLED, RATE_LIMITED, UNREACHABLE -> true;
+                case READ_ONLY, NO_SPARE_FILES, NO_STORAGE, UNEXPECTED -> false;
+            };
+        }
     }
 
     private final Problem problem;

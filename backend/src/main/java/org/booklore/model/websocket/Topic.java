@@ -16,6 +16,8 @@ public enum Topic {
     BOOKDROP_FILE("/queue/bookdrop-file"),
     LOG("/queue/log"),
     TASK_PROGRESS("/queue/task-progress"),
+    MOON_SYNC_WARNINGS("/queue/moon-sync-warnings"),
+    MOON_SYNC_FAILED("/queue/moon-sync-failed"),
     LIBRARY_HEALTH("/topic/library-health"),
     SESSION_REVOKED("/queue/session-revoked");
 

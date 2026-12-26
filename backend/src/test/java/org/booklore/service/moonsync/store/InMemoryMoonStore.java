@@ -21,6 +21,8 @@ public final class InMemoryMoonStore implements MoonStore {
     private final Map<String, Entry> entries = new LinkedHashMap<>();
     /** As on Google Drive, only Moon+ makes files: {@link #write} does that in its name, {@link #writeIfUnchanged} uses one of these up. */
     public int spareFiles = 100;
+    /** Whether the folder is shared so that Grimmory may only look at it. */
+    public boolean readOnly;
 
     public InMemoryMoonStore(Clock clock) {
         this.clock = clock;
@@ -50,6 +52,9 @@ public final class InMemoryMoonStore implements MoonStore {
 
     @Override
     public Optional<MoonFile> writeIfUnchanged(String name, byte[] content, Optional<MoonFile> lastSeen) {
+        if (readOnly) {
+            throw new MoonStoreException(Problem.READ_ONLY, "The test asked for it");
+        }
         if (!find(name).equals(lastSeen)) {
             return Optional.empty();
         }

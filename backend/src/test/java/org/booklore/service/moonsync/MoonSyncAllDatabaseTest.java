@@ -1,0 +1,370 @@
+package org.booklore.service.moonsync;
+
+import org.booklore.model.dto.moonsync.MoonReaderOpening;
+import org.booklore.model.dto.moonsync.MoonSyncAllRun;
+import org.booklore.model.dto.moonsync.MoonSyncFailure;
+import org.booklore.model.dto.moonsync.MoonSyncHistoryEntry;
+import org.booklore.model.dto.moonsync.MoonSyncWarning;
+import org.booklore.model.dto.moonsync.MoonSyncWarnings;
+import org.booklore.model.entity.BookEntity;
+import org.booklore.model.entity.BookFileEntity;
+import org.booklore.model.entity.BookMetadataEntity;
+import org.booklore.model.entity.LibraryEntity;
+import org.booklore.model.enums.BookFileType;
+import org.booklore.model.enums.MoonSyncDirection;
+import org.booklore.model.enums.MoonSyncResult;
+import org.booklore.model.enums.MoonWarningKind;
+import org.booklore.model.websocket.Topic;
+import org.booklore.service.moonsync.store.MoonStore;
+import org.booklore.service.moonsync.store.MoonStoreException;
+import org.booklore.service.moonsync.store.MoonStoreException.Problem;
+import org.booklore.test.DatabaseTest;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.security.access.AccessDeniedException;
+import org.springframework.security.core.context.SecurityContextHolder;
+
+import java.io.IOException;
+import java.nio.file.Files;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.HashSet;
+
+import static java.nio.charset.StandardCharsets.UTF_8;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.tuple;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.spy;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+/** Syncing every linked book, because an admin asks for it, sync is turned on, or the background sync is due; and who hears of failures. */
+@DatabaseTest
+class MoonSyncAllDatabaseTest extends MoonSyncDatabaseTest {
+
+    private static final String POSITION = "Ulysses.epub.po";
+    private static final String OTHER = "Another copy.epub";
+
+    @Autowired
+    private MoonSyncAll syncAll;
+
+    private long otherBookId;
+    private long otherFileId;
+
+    @BeforeEach
+    void anotherBook() throws IOException {
+        settings.getProgress().getExactToMoon().setEpub(true);
+        saveSettings();
+        Files.copy(file, directory.resolve(OTHER));
+        transactionTemplate.executeWithoutResult(_ -> {
+            LibraryEntity library = em.find(LibraryEntity.class, libraryId);
+            BookEntity book = BookEntity.builder().library(library).libraryPath(em.find(BookEntity.class, bookId).getLibraryPath())
+                    .addedOn(Instant.now()).deleted(false).bookFiles(new HashSet<>()).build();
+            em.persist(book);
+            em.persist(BookMetadataEntity.builder().book(book).bookId(book.getId()).title("Another copy").build());
+            BookFileEntity bookFile = BookFileEntity.builder().book(book).fileName(OTHER).fileSubPath("").isBookFormat(true)
+                    .bookType(BookFileType.EPUB).fileSizeKb(0L).initialHash("copy").currentHash("copy").addedOn(Instant.now()).build();
+            em.persist(bookFile);
+            otherBookId = book.getId();
+            otherFileId = bookFile.getId();
+        });
+    }
+
+    // ---- Sync all ----
+
+    @Test
+    void linksNewBooksAndSyncsEachBothWays() {
+        synced(PLACE);
+        grimmoryIsAt(cfi(LATER), percent(LATER), SOON);
+        moonIsAt(OTHER, EVEN_LATER, 35.7, SOON);
+
+        MoonSyncAllRun run = syncAll();
+
+        assertThat(run).extracting(MoonSyncAllRun::running, MoonSyncAllRun::done, MoonSyncAllRun::total, MoonSyncAllRun::failed, MoonSyncAllRun::problem)
+                .containsExactly(false, 2, 2, 0, null);
+        assertThat(new String(store.read(POSITION).orElseThrow(), UTF_8)).contains("*" + LATER + ":");
+        assertThat(progressRepository.findByUserIdAndBookFileId(userId, otherFileId).orElseThrow().getPositionData()).isEqualTo(cfi(EVEN_LATER));
+    }
+
+    @Test
+    void onlyAdminsSyncAll() {
+        signIn(userId, false);
+
+        assertThatThrownBy(() -> controller.syncAll()).isInstanceOf(AccessDeniedException.class);
+        assertThatThrownBy(() -> controller.getSyncAll()).isInstanceOf(AccessDeniedException.class);
+    }
+
+    @Test
+    void leavesBooksAloneThatTheLinkedUserCannotOpen() {
+        moonIsAt(PLACE, 33.8, NOW);
+        moonIsAt(OTHER, LATER, 34.3, NOW);
+        link();
+        transactionTemplate.executeWithoutResult(_ -> {
+            LibraryEntity secret = LibraryEntity.builder().name("Not for everyone").icon("book").watch(false).build();
+            em.persist(secret);
+            em.find(BookEntity.class, otherBookId).setLibrary(secret);
+        });
+        try {
+            syncAll();
+
+            assertThat(progressRepository.findByUserIdAndBookFileId(userId, bookFileId)).isPresent();
+            assertThat(progressRepository.findByUserIdAndBookFileId(userId, otherFileId)).isEmpty();
+        } finally {
+            transactionTemplate.executeWithoutResult(_ -> {
+                BookEntity book = em.find(BookEntity.class, otherBookId);
+                LibraryEntity secret = book.getLibrary();
+                book.setLibrary(em.find(LibraryEntity.class, libraryId));
+                em.flush();
+                em.remove(secret);
+            });
+        }
+    }
+
+    @Test
+    void aBookThatFailsStopsNoOther() {
+        moonIsAt(OTHER, PLACE, 33.8, NOW);
+        store.write(POSITION, "half a pos".getBytes(UTF_8));
+
+        assertThat(syncAll()).extracting(MoonSyncAllRun::done, MoonSyncAllRun::total, MoonSyncAllRun::failed).containsExactly(2, 2, 1);
+
+        assertThat(progressRepository.findByUserIdAndBookFileId(userId, otherFileId)).isPresent();
+        assertThat(warnings().books()).extracting(MoonSyncWarning::bookId, MoonSyncWarning::kind)
+                .containsExactly(tuple(bookId, MoonWarningKind.PULL_FAILED));
+        verify(messaging, never()).convertAndSendToUser(any(), eq(Topic.MOON_SYNC_FAILED.getPath()), any(Object.class));
+    }
+
+    @Test
+    void whatKeepsEveryBookFromSyncingEndsItAtOnce() {
+        synced(PLACE);
+        moonIsAt(OTHER, LATER, 34.3, NOW);
+        link();
+        MoonStore failing = spy(store);
+        doThrow(new MoonStoreException(Problem.RATE_LIMITED, "The test asked for it")).when(failing).find(any());
+        factory().store = failing;
+
+        assertThat(syncAll()).extracting(MoonSyncAllRun::running, MoonSyncAllRun::done, MoonSyncAllRun::total, MoonSyncAllRun::problem)
+                .containsExactly(false, 1, 2, Problem.RATE_LIMITED);
+
+        assertThat(warnings().general()).extracting(MoonSyncWarning::kind, MoonSyncWarning::problem)
+                .containsExactly(tuple(MoonWarningKind.FOLDER_UNAVAILABLE, Problem.RATE_LIMITED));
+        assertThat(warnings().books()).as("only the one that was tried").hasSize(1);
+
+        factory().store = store;
+        syncAll();
+        assertThat(warnings()).isEqualTo(MoonSyncWarnings.NONE);
+    }
+
+    @Test
+    void saysThatTheFolderCannotBeListed() {
+        factory().failure = Problem.FOLDER_NOT_SHARED;
+
+        assertThat(syncAll()).extracting(MoonSyncAllRun::running, MoonSyncAllRun::total, MoonSyncAllRun::problem)
+                .containsExactly(false, 0, Problem.FOLDER_NOT_SHARED);
+
+        assertThat(warnings().general()).extracting(MoonSyncWarning::kind).containsExactly(MoonWarningKind.FOLDER_UNAVAILABLE);
+    }
+
+    @Test
+    void whatNobodyExpectedIsAWarningUntilItWorksAgain() {
+        synced(PLACE);
+        MoonStore broken = spy(store);
+        when(broken.list()).thenThrow(new IllegalStateException("The test asked for it"));
+        factory().store = broken;
+
+        assertThat(syncAll().running()).isFalse();
+        assertThat(warnings().general()).extracting(MoonSyncWarning::kind, MoonSyncWarning::problem)
+                .containsExactly(tuple(MoonWarningKind.SYNC_ALL_FAILED, null));
+        pull();
+        assertThat(warnings().general()).as("one book works, but not all").hasSize(1);
+
+        factory().store = store;
+        syncAll();
+        assertThat(warnings()).isEqualTo(MoonSyncWarnings.NONE);
+    }
+
+    @Test
+    void endsWhenSyncIsTurnedOff() {
+        moonIsAt(PLACE, 33.8, NOW);
+        moonIsAt(OTHER, LATER, 34.3, NOW);
+        link();
+        MoonStore turnedOffMeanwhile = spy(store);
+        when(turnedOffMeanwhile.find(any())).thenAnswer(call -> {
+            settings.getConnection().setEnabled(false);
+            saveSettings();
+            return call.callRealMethod();
+        });
+        factory().store = turnedOffMeanwhile;
+
+        assertThat(syncAll().done()).isEqualTo(1);
+    }
+
+    @Test
+    void doesNothingWhileSyncIsOff() {
+        settings.getConnection().setEnabled(false);
+        saveSettings();
+        int opened = factory().opened;
+        signIn(userId, true);
+
+        assertThat(controller.syncAll()).isEqualTo(MoonSyncAllRun.NONE);
+
+        assertThat(factory().opened).isEqualTo(opened);
+    }
+
+    // ---- In the background ----
+
+    @Test
+    void theBackgroundSyncRunsWhenItIsDueAndOnlyWhenItIsOn() {
+        Instant start = Instant.now().plus(Duration.ofDays(30));
+        moonIsAt(PLACE, 33.8, NOW);
+        syncAll.sweepIfDue(start);
+        waitUntilDone();
+        assertThat(progressRepository.findByUserIdAndBookFileId(userId, bookFileId)).as("off").isEmpty();
+
+        settings.getRunning().setSweepEnabled(true);
+        settings.getRunning().setSweepIntervalMinutes(30);
+        saveSettings();
+        SecurityContextHolder.clearContext();
+        syncAll.sweepIfDue(start);
+        waitUntilDone();
+        assertThat(progress().getPositionData()).isEqualTo(cfi(PLACE));
+
+        moonIsAt(LATER, 34.3, SOON);
+        syncAll.sweepIfDue(start.plus(Duration.ofMinutes(29)));
+        waitUntilDone();
+        assertThat(progress().getPositionData()).as("not yet").isEqualTo(cfi(PLACE));
+
+        syncAll.sweepIfDue(start.plus(Duration.ofMinutes(30)));
+        waitUntilDone();
+        assertThat(progress().getPositionData()).isEqualTo(cfi(LATER));
+    }
+
+    @Test
+    void inADryRunItOnlySaysWhatItWouldDo() {
+        settings.getRunning().setDryRun(true);
+        saveSettings();
+        moonIsAt(PLACE, 33.8, NOW);
+
+        syncAll();
+
+        assertThat(progressRepository.findByUserIdAndBookFileId(userId, bookFileId)).isEmpty();
+        assertThat(moonSync.historyOf(bookId, null).entries()).extracting(MoonSyncHistoryEntry::result, MoonSyncHistoryEntry::dryRun)
+                .containsExactly(tuple(MoonSyncResult.APPLIED, true));
+    }
+
+    @Test
+    void turningProgressOnSyncsEachBookOnce() {
+        settings.getProgress().setEnabled(false);
+        saveSettings();
+        moonIsAt(PLACE, 33.8, NOW);
+        moonIsAt(OTHER, LATER, 34.3, NOW);
+        signIn(userId, true);
+
+        settings.getProgress().setEnabled(true);
+        moonSync.saveSettings(settings);
+        waitUntilDone();
+
+        assertThat(progress().getPositionData()).isEqualTo(cfi(PLACE));
+        assertThat(progressRepository.findByUserIdAndBookFileId(userId, otherFileId)).isPresent();
+    }
+
+    // ---- Who hears of a failure at once ----
+
+    @Test
+    void whoeverStartedASyncIsToldThatItFailed() {
+        synced(PLACE);
+        factory().failure = Problem.UNREACHABLE;
+
+        pull();
+        assertThat(toldThatItFailed("pulling")).isEqualTo(
+                new MoonSyncFailure(bookId, "Ulysses", MoonSyncDirection.TO_GRIMMORY, MoonSyncResult.FAILED, Problem.UNREACHABLE, "Ulysses.epub"));
+
+        signIn(otherUserId, true);
+        sync();
+        assertThat(toldThatItFailed("not pulling").problem()).isEqualTo(Problem.UNREACHABLE);
+    }
+
+    @Test
+    void whoeverOpensTheReaderIsTold() {
+        synced(PLACE);
+        factory().failure = Problem.UNREACHABLE;
+
+        assertThat(controller.openReader(bookId, bookFileId, new MoonReaderOpening(cfi(PLACE), percent(PLACE)))).isEmpty();
+
+        assertThat(toldThatItFailed("pulling").direction()).isEqualTo(MoonSyncDirection.TO_GRIMMORY);
+    }
+
+    /** Nobody is logged in then. */
+    @Test
+    void whoeverReadIsToldThatTheirPlaceWasNotSent() {
+        synced(PLACE);
+        planSyncs();
+        readPage(userId, bookFileId, cfi(LATER), percent(LATER));
+        store.readOnly = true;
+
+        runPlanned(MoonReadingListener.AFTER_LAST_PAGE);
+
+        assertThat(toldThatItFailed("pulling")).isEqualTo(
+                new MoonSyncFailure(bookId, "Ulysses", MoonSyncDirection.TO_MOON, MoonSyncResult.FAILED, Problem.READ_ONLY, "Ulysses.epub"));
+    }
+
+    /** It isn't linked yet, so it has no history. */
+    @Test
+    void whoeverReadIsToldThatTheBookWasNotStarted() {
+        settings.getProgress().setStartInMoon(true);
+        saveSettings();
+        planSyncs();
+        readPage(userId, bookFileId, cfi(PLACE), percent(PLACE));
+        readPage(userId, bookFileId, cfi(LATER), percent(LATER));
+        factory().failure = Problem.UNREACHABLE;
+
+        runPlanned(MoonReadingListener.AFTER_LAST_PAGE);
+
+        assertThat(toldThatItFailed("pulling")).isEqualTo(
+                new MoonSyncFailure(bookId, "Ulysses.epub", MoonSyncDirection.TO_MOON, MoonSyncResult.FAILED, Problem.UNREACHABLE, "Ulysses.epub"));
+        assertThat(warnings().general()).extracting(MoonSyncWarning::problem).containsExactly(Problem.UNREACHABLE);
+    }
+
+    @Test
+    void nobodyIsToldOfWhatWasOnlyDecided() {
+        synced(PLACE);
+        moonIsAt(START, 0, SOON);
+
+        assertThat(pullOne().result()).isEqualTo(MoonSyncResult.BACKWARDS);
+
+        verify(messaging, never()).convertAndSendToUser(any(), eq(Topic.MOON_SYNC_FAILED.getPath()), any(Object.class));
+    }
+
+    // ---- Steps ----
+
+    private MoonSyncAllRun syncAll() {
+        signIn(userId, true);
+        controller.syncAll();
+        MoonSyncAllRun run = waitUntilDone();
+        signIn(userId, false);
+        return run;
+    }
+
+    private MoonSyncAllRun waitUntilDone() {
+        Instant giveUp = Instant.now().plusSeconds(60);
+        while (syncAll.last().running() && Instant.now().isBefore(giveUp)) {
+            Thread.onSpinWait();
+        }
+        return syncAll.last();
+    }
+
+    private MoonSyncWarnings warnings() {
+        return controller.getWarnings();
+    }
+
+    private MoonSyncFailure toldThatItFailed(String username) {
+        ArgumentCaptor<Object> message = ArgumentCaptor.forClass(Object.class);
+        verify(messaging).convertAndSendToUser(eq(username), eq(Topic.MOON_SYNC_FAILED.getPath()), message.capture());
+        return (MoonSyncFailure) message.getValue();
+    }
+}

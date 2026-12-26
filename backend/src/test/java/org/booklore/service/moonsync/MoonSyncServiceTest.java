@@ -8,6 +8,7 @@ import org.booklore.model.dto.settings.AppSettingKey;
 import org.booklore.model.dto.settings.AppSettings;
 import org.booklore.model.dto.settings.MoonSyncSettings;
 import org.booklore.repository.UserRepository;
+import org.booklore.service.NotificationService;
 import org.booklore.service.appsettings.AppSettingService;
 import org.booklore.service.moonsync.store.FakeMoonStoreFactory;
 import org.booklore.service.moonsync.store.InMemoryMoonStore;
@@ -30,6 +31,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -49,6 +51,12 @@ class MoonSyncServiceTest {
     private MoonProgressService progressService;
     @Mock
     private MoonSyncHistory history;
+    @Mock
+    private MoonWarningService warnings;
+    @Mock
+    private MoonSyncAll syncAll;
+    @Mock
+    private NotificationService notificationService;
 
     private final AppProperties appProperties = new AppProperties();
     private final FakeMoonStoreFactory storeFactory = new FakeMoonStoreFactory(new InMemoryMoonStore(Clock.systemUTC()));
@@ -61,7 +69,7 @@ class MoonSyncServiceTest {
         doAnswer(call -> stored = call.getArgument(1)).when(appSettingService).updateSetting(eq(AppSettingKey.MOON_SYNC_SETTINGS), any());
         when(userRepository.existsById(7L)).thenReturn(true);
         service = new MoonSyncService(appSettingService, appProperties, userRepository, authenticationService, storeFactory, linkService,
-                progressService, history);
+                progressService, history, warnings, syncAll, notificationService);
     }
 
     @Test
@@ -95,6 +103,31 @@ class MoonSyncServiceTest {
 
         assertThat(stored.getProgress().isEnabled()).isTrue();
         verify(linkService, never()).linkNewBooksInBackground(any());
+    }
+
+    @Test
+    void syncsEachBookOnceWhenThatIsTurnedOn() {
+        stored = connected();
+        stored.getConnection().setEnabled(false);
+        service.saveSettings(connected());
+        verify(syncAll, never()).start();
+
+        MoonSyncSettings withProgress = connected();
+        withProgress.getProgress().setEnabled(true);
+        service.saveSettings(withProgress);
+        verify(syncAll).start();
+
+        MoonSyncSettings otherSwitch = connected();
+        otherSwitch.getProgress().setEnabled(true);
+        otherSwitch.getProgress().getExactToMoon().setEpub(true);
+        service.saveSettings(otherSwitch);
+        verify(syncAll).start();
+
+        MoonSyncSettings otherFolder = connected();
+        otherFolder.getProgress().setEnabled(true);
+        otherFolder.getConnection().setDriveFolderId("another");
+        service.saveSettings(otherFolder);
+        verify(syncAll, times(2)).start();
     }
 
     @ParameterizedTest

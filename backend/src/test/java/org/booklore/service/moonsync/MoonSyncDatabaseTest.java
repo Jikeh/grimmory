@@ -49,6 +49,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.context.annotation.Import;
+import org.springframework.messaging.simp.SimpMessagingTemplate;
 import org.springframework.scheduling.TaskScheduler;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.Authentication;
@@ -154,6 +155,9 @@ abstract class MoonSyncDatabaseTest {
     /** What is planned for later doesn't run by itself. */
     @MockitoBean(name = "taskScheduler")
     TaskScheduler taskScheduler;
+    /** To the browsers of whoever is logged in. */
+    @MockitoBean
+    SimpMessagingTemplate messaging;
     @PersistenceContext
     EntityManager em;
 

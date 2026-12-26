@@ -12,15 +12,28 @@ import org.booklore.model.dto.moonsync.MoonLinkOverview;
 import org.booklore.model.dto.moonsync.MoonReaderOpening;
 import org.booklore.model.dto.moonsync.MoonReaderPlace;
 import org.booklore.model.dto.moonsync.MoonReaderSync;
+import org.booklore.model.dto.moonsync.MoonSyncAllRun;
 import org.booklore.model.dto.moonsync.MoonSyncChoices;
+import org.booklore.model.dto.moonsync.MoonSyncFailure;
 import org.booklore.model.dto.moonsync.MoonSyncHistoryEntry;
 import org.booklore.model.dto.moonsync.MoonSyncHistoryPage;
 import org.booklore.model.dto.moonsync.MoonSyncSettingsResponse;
+import org.booklore.model.dto.moonsync.MoonSyncWarning;
+import org.booklore.model.dto.moonsync.MoonSyncWarnings;
 import org.booklore.model.dto.settings.AppSettingKey;
 import org.booklore.model.dto.settings.MoonSyncSettings;
+import org.booklore.model.entity.BookLoreUserEntity;
+import org.booklore.model.enums.BookFileType;
+import org.booklore.model.enums.MoonSyncDirection;
+import org.booklore.model.enums.MoonSyncResult;
+import org.booklore.model.enums.MoonWarningKind;
+import org.booklore.model.websocket.Topic;
 import org.booklore.repository.UserRepository;
+import org.booklore.service.NotificationService;
 import org.booklore.service.appsettings.AppSettingService;
 import org.booklore.service.event.BookReadEvent;
+import org.booklore.service.moonsync.MoonProgressService.ReaderOpened;
+import org.booklore.service.moonsync.MoonWarningService.Cause;
 import org.booklore.service.moonsync.store.MoonConnection;
 import org.booklore.service.moonsync.store.MoonStoreException;
 import org.booklore.service.moonsync.store.MoonStoreFactory;
@@ -30,9 +43,11 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.function.BiFunction;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import java.util.stream.Collectors;
 
 /** Moon+ Reader sync, as the rest of Grimmory sees it. */
 @Slf4j
@@ -52,6 +67,9 @@ public class MoonSyncService {
     private final MoonBookLinkService linkService;
     private final MoonProgressService progressService;
     private final MoonSyncHistory history;
+    private final MoonWarningService warningService;
+    private final MoonSyncAll syncAll;
+    private final NotificationService notificationService;
 
     public MoonSyncSettingsResponse settings() {
         return new MoonSyncSettingsResponse(currentSettings(), trimToNull(appProperties.getMoonSync().getServiceAccountFile()));
@@ -59,17 +77,36 @@ public class MoonSyncService {
 
     /**
      * Stores the settings. When that turns Moon+ sync on, or points it elsewhere, Moon+'s books are linked in the
-     * background; {@link #links()} says whether that is still going on, and what is wrong if the folder can't be read.
+     * background; {@link #links()} says whether that is still going on, and what is wrong if the folder can't be read. Each
+     * linked book is synced then, too, as well as when that is what is turned on.
      */
     public synchronized MoonSyncSettingsResponse saveSettings(MoonSyncSettings settings) {
         MoonSyncSettings before = currentSettings();
         normalize(settings.getConnection());
         validate(settings.getConnection(), before.getConnection());
         appSettingService.updateSetting(AppSettingKey.MOON_SYNC_SETTINGS, settings);
-        if (!settings.getConnection().equals(before.getConnection())) {
+        boolean connectedElsewhere = !settings.getConnection().equals(before.getConnection());
+        if (connectedElsewhere) {
             linkService.linkNewBooksInBackground(settings);
         }
+        if (syncsBooks(settings) && (connectedElsewhere || !syncsBooks(before))) {
+            syncAll.start();
+        }
         return settings();
+    }
+
+    private static boolean syncsBooks(MoonSyncSettings settings) {
+        return MoonBookLinkService.isActive(settings) && settings.getProgress().isEnabled();
+    }
+
+    /** Links Moon+'s new books and syncs every linked one, in the background. Not while that is going on already, or sync is off. */
+    public MoonSyncAllRun syncAll() {
+        return syncAll.start();
+    }
+
+    /** How far {@link #syncAll} is, or how it ended the last time, whoever or whatever started it. */
+    public MoonSyncAllRun syncAllRun() {
+        return syncAll.last();
     }
 
     /** Tries a connection that needn't be saved yet. */
@@ -102,7 +139,7 @@ public class MoonSyncService {
      * @return what was done or decided; empty when Moon+ has nothing new
      */
     public List<MoonSyncHistoryEntry> pull(long bookId) {
-        return forEachFile(bookId, progressService::pull);
+        return orTell(forEachFile(bookId, progressService::pull));
     }
 
     /**
@@ -111,7 +148,28 @@ public class MoonSyncService {
      * @return what was done or decided; empty when neither side has anything new
      */
     public List<MoonSyncHistoryEntry> sync(long bookId) {
-        return forEachFile(bookId, progressService::sync);
+        return orTell(forEachFile(bookId, progressService::sync));
+    }
+
+    /**
+     * What is wrong with sync right now, for the linked user and admins; nothing for anyone else. Not about books that aren't
+     * synced any more, by the settings or because the linked user can't open them.
+     */
+    public MoonSyncWarnings warnings() {
+        MoonSyncSettings settings = currentSettings();
+        if (!MoonBookLinkService.isActive(settings) || !MoonBookLinkService.concerns(authenticationService.getAuthenticatedUser(), settings)) {
+            return MoonSyncWarnings.NONE;
+        }
+        Map<Boolean, List<MoonSyncWarning>> byGeneral = warningService.open(settings.getConnection().getLinkedUserId()).stream()
+                .collect(Collectors.partitioningBy(warning -> warning.kind().isGeneral()));
+        Set<Long> bookIds = byGeneral.get(false).stream().map(MoonSyncWarning::bookId).collect(Collectors.toSet());
+        Map<Long, BookFileType> syncedFiles = bookIds.stream().flatMap(bookId -> linkService.filesToSync(bookId, settings).stream())
+                .filter(link -> MoonProgressService.isSynced(link.type(), settings))
+                .collect(Collectors.toMap(MoonLinkedFile::bookFileId, MoonLinkedFile::type));
+        return new MoonSyncWarnings(byGeneral.get(true), byGeneral.get(false).stream()
+                .filter(warning -> syncedFiles.containsKey(warning.bookFileId()))
+                .filter(warning -> !warning.kind().isAboutSending() || MoonProgressService.isSent(syncedFiles.get(warning.bookFileId()), settings))
+                .toList());
     }
 
     /** What can be decided about a book's sync; nothing for anyone but the linked user and admins. */
@@ -163,8 +221,11 @@ public class MoonSyncService {
      */
     public Optional<MoonReaderPlace> openReader(long bookId, long bookFileId, MoonReaderOpening opening) {
         MoonSyncSettings settings = currentSettings();
-        return fileInReader(bookId, bookFileId, settings)
-                .flatMap(link -> progressService.openReader(link, settings, new BookReadEvent.Place(opening.cfi(), opening.percentage())));
+        return fileInReader(bookId, bookFileId, settings).flatMap(link -> {
+            ReaderOpened opened = progressService.openReader(link, settings, new BookReadEvent.Place(opening.cfi(), opening.percentage()));
+            orTell(opened.entries());
+            return opened.place();
+        });
     }
 
     /**
@@ -174,7 +235,7 @@ public class MoonSyncService {
      */
     public List<MoonSyncHistoryEntry> jump(long bookId, long bookFileId, String moonPlace) {
         MoonSyncSettings settings = currentSettings();
-        return fileInReader(bookId, bookFileId, settings).map(link -> progressService.jump(link, settings, moonPlace)).orElse(List.of());
+        return orTell(fileInReader(bookId, bookFileId, settings).map(link -> progressService.jump(link, settings, moonPlace)).orElse(List.of()));
     }
 
     /**
@@ -185,6 +246,20 @@ public class MoonSyncService {
     public List<MoonSyncHistoryEntry> stay(long bookId, long bookFileId, String moonPlace) {
         MoonSyncSettings settings = currentSettings();
         return fileInReader(bookId, bookFileId, settings).map(link -> progressService.stay(link, settings, moonPlace)).orElse(List.of());
+    }
+
+    /** Tells whoever asks, wherever they are by then, if a sync they started failed. */
+    private List<MoonSyncHistoryEntry> orTell(List<MoonSyncHistoryEntry> entries) {
+        tellOfFailure(authenticationService.getAuthenticatedUser().getUsername(), entries);
+        return entries;
+    }
+
+    private void tellOfFailure(String username, List<MoonSyncHistoryEntry> entries) {
+        entries.stream().filter(entry -> entry.result().isFailure()).findFirst().map(MoonSyncFailure::of).ifPresent(failure -> tell(username, failure));
+    }
+
+    private void tell(String username, MoonSyncFailure failure) {
+        notificationService.sendMessageToUser(username, Topic.MOON_SYNC_FAILED, failure);
     }
 
     /** Only for the linked user: an admin who opens a book reads it at a place of their own. */
@@ -219,9 +294,14 @@ public class MoonSyncService {
             linkService.filesToStart(bookId, settings).stream().filter(file -> firstRead.containsKey(file.bookFileId()))
                     .forEach(file -> linkToStart(file, settings, firstRead.get(file.bookFileId())));
         }
-        linkService.filesToSync(bookId, settings).stream()
+        List<MoonSyncHistoryEntry> entries = linkService.filesToSync(bookId, settings).stream()
                 .filter(link -> firstRead.containsKey(link.bookFileId()) && MoonProgressService.isSent(link.type(), settings))
-                .forEach(link -> progressService.syncAfterReading(link, settings, firstRead.get(link.bookFileId())));
+                .flatMap(link -> progressService.syncAfterReading(link, settings, firstRead.get(link.bookFileId())).stream()).toList();
+        usernameOf(userId).ifPresent(username -> tellOfFailure(username, entries));
+    }
+
+    private Optional<String> usernameOf(long userId) {
+        return userRepository.findById(userId).map(BookLoreUserEntity::getUsername);
     }
 
     /** Once it is linked, syncing it makes Moon+'s file. */
@@ -232,6 +312,12 @@ public class MoonSyncService {
             }
         } catch (MoonStoreException e) {
             log.warn("Moon+ sync: can't start '{}' in Moon+ ({}): {}", file.moonFileName(), e.getProblem(), e.getMessage());
+            // It has no history yet that could say so, and no link that could have a warning.
+            if (e.getProblem().affectsEveryBook()) {
+                warningService.settle(file.userId(), MoonWarningKind.FOLDER_UNAVAILABLE, Optional.of(new Cause(null, e.getProblem())));
+            }
+            usernameOf(file.userId()).ifPresent(username -> tell(username, new MoonSyncFailure(file.bookId(), file.moonFileName(),
+                    MoonSyncDirection.TO_MOON, MoonSyncResult.FAILED, e.getProblem(), file.moonFileName())));
         }
     }
 
