@@ -309,7 +309,7 @@ For the first time, and again whenever they run low. New ones just add to those 
    in **Apps > Books**, choose **Organize > Move**, and pick the folder you entered as *Drive folder* (usually **Apps > Books >
    .Moon+ > Cache**). Moon+'s own list doesn't show that folder, which is why it takes this step. If one of that name is there from
    last time, leave it: Grimmory uses both.
-6. **Check:** open the Moon+ settings in Grimmory again. **Linked books** says how many spare files are left. Google takes a
+6. **Check:** open the Moon+ settings in Grimmory again. With *Start books in Moon+* on, **Linked books** says how many spare files are left. Google takes a
    minute or two after the move until Grimmory sees them all.
 7. Delete the folder from the phone.
 
@@ -325,7 +325,7 @@ One thing is ignored: a number at the end of the name on the phone, as in `Dune_
 only while nothing says that it is another volume: not when Grimmory has a `Dune_230.epub` itself (also if the linked user
 can't open it, or its file is missing just now), and not when Moon+'s folder has a `Dune.epub` too, whichever was read last.
 
-Grimmory sees Moon+'s Drive folder, not the phone: a book is there once it was opened and closed in Moon+, and its `.po` or
+Grimmory sees Moon+'s Drive folder, not the phone: a book is there once it was opened and closed in Moon+, or started here, and its `.po` or
 `.an` can stay after the book was taken off the phone. If such a leftover keeps a book from being linked, delete it in
 Google Drive.
 

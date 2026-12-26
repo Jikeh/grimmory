@@ -176,6 +176,10 @@ public class MoonBookLinkService {
             if (matchRepository.findByUserIdAndBookFileId(file.userId(), file.bookFileId()).isPresent()) {
                 return;
             }
+            if (unmatched.containsValue(MoonMatches.Reason.BUSY)) {
+                // It can be one of those, by a name with a number. The next page read tries again.
+                return;
+            }
             String name = file.moonFileName();
             List<MoonBookFile> moonBooks = MoonBookFile.of(folderListing.recent(connection(settings.getConnection())));
             if (name.length() > LONGEST_NAME || moonBooks.stream().anyMatch(book -> book.name().equals(name))) {

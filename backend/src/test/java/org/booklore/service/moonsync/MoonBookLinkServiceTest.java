@@ -216,6 +216,20 @@ class MoonBookLinkServiceTest {
         assertThat(overviewWhenLinked().problem()).isEqualTo(Problem.UNREACHABLE);
     }
 
+    /** Else it would be linked to the name without the number, and the phone's copy count as another volume from then on. */
+    @Test
+    void aBookToStartThatThePhoneHasUnderAnotherNameWaitsWhileItsFileIsLocked() {
+        BookEntity dune = book(1, "Dune");
+        BookFileEntity bookFile = dune.getBookFiles().iterator().next();
+        lenient().when(bookRepository.findAllWithMetadata()).thenReturn(List.of(dune));
+        lenient().when(bookFileRepository.findAndLockWithoutWaiting(1L)).thenThrow(new CannotAcquireLockException("locked")).thenReturn(Optional.of(bookFile));
+        store.write("Dune_230.epub.po", "1".getBytes(UTF_8));
+
+        service.link(MoonLinkedFile.notLinkedYet(USER, bookFile), settings);
+
+        verify(matchRepository, never()).saveAndFlush(any());
+    }
+
     private MoonLinkOverview overviewWhenLinked() {
         return await().atMost(10, TimeUnit.SECONDS).until(() -> service.overview(settings), overview -> !overview.linking());
     }
