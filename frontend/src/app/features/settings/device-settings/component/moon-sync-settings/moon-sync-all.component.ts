@@ -1,0 +1,63 @@
+import {DatePipe} from '@angular/common';
+import {ChangeDetectionStrategy, Component, computed, effect, inject} from '@angular/core';
+import {TranslocoDirective} from '@jsverse/transloco';
+import {injectMutation, injectQuery, QueryClient} from '@tanstack/angular-query';
+
+import {AppButtonComponent} from '../../../../../shared/ui/button/app-button.component';
+import {invalidateAllBookCaches} from '../../../../book/service/legacy-book-cache';
+import {MoonSyncCommandService} from '../../../../moon-sync/data/moon-sync-command.service';
+import {moonSyncQueryKeys} from '../../../../moon-sync/data/moon-sync-query-keys';
+import {MoonSyncQueryService} from '../../../../moon-sync/data/moon-sync-query.service';
+
+/** Syncs every linked book, and says how far that is, whoever or whatever started it. */
+@Component({
+  selector: 'app-moon-sync-all',
+  imports: [DatePipe, TranslocoDirective, AppButtonComponent],
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  template: `
+    <div class="flex flex-wrap items-center gap-x-3 gap-y-1" *transloco="let t; prefix: 'moonSync.syncAll'">
+      <app-button [label]="t('action')" [loading]="start.isPending() || isRunning()" (clicked)="start.mutate()" />
+      <p class="m-0 min-w-0 text-sm text-text-secondary" role="status">
+        @if (run.data(); as run) {
+          @if (run.startedAt) {
+            {{ t(textKey(), {done: run.done, total: run.total, failed: run.failed, date: run.startedAt | date: 'short'}) }}
+          }
+        }
+      </p>
+    </div>
+  `,
+})
+export class MoonSyncAllComponent {
+  private readonly queries = inject(MoonSyncQueryService);
+  private readonly commands = inject(MoonSyncCommandService);
+  private readonly queryClient = inject(QueryClient);
+  protected readonly run = injectQuery(() => this.queries.syncAll());
+  protected readonly start = injectMutation(() => this.commands.syncAll());
+  protected readonly isRunning = computed(() => this.run.data()?.running ?? false);
+
+  protected readonly textKey = computed(() => {
+    const {running = false, done = 0, total = 0, failed = 0, problem = null} = this.run.data() ?? {};
+    if (running) {
+      return total ? 'running' : 'linking';
+    }
+    if (problem || done < total) {
+      return 'ended';
+    }
+    return failed ? 'someFailed' : 'done';
+  });
+
+  constructor() {
+    let wasRunning = false;
+    effect(() => {
+      const running = this.isRunning();
+      if (wasRunning && !running) {
+        void this.queryClient.invalidateQueries({queryKey: moonSyncQueryKeys.links()});
+        void this.queryClient.invalidateQueries({queryKey: moonSyncQueryKeys.histories()});
+        void this.queryClient.invalidateQueries({queryKey: moonSyncQueryKeys.warnings()});
+        // Any of them can be somewhere else now.
+        void invalidateAllBookCaches(this.queryClient);
+      }
+      wasRunning = running;
+    });
+  }
+}

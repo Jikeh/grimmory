@@ -3,6 +3,7 @@ import {TranslocoDirective} from '@jsverse/transloco';
 
 import {AppTagComponent} from '../../../shared/ui/tag/app-tag.component';
 import type {MoonSyncHistoryEntry} from '../data/moon-sync.models';
+import {failureTextKey} from '../failure-text';
 import {MoonPercentPipe} from '../moon-percent.pipe';
 import {skippedAs} from '../skipped-as';
 
@@ -45,6 +46,6 @@ export class MoonHistoryEntryComponent {
     if (result === 'BACKWARDS') {
       return texts + skippedAs(this.entry());
     }
-    return texts + (result === 'FAILED' && !problem ? 'FAILED_IN_GRIMMORY' : result);
+    return result === 'FAILED' || result === 'UNREADABLE' ? failureTextKey({direction, result, problem}) : texts + result;
   });
 }

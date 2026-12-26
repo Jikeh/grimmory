@@ -15,6 +15,7 @@ import {BookdropFileNotification, BookdropFileService} from './features/bookdrop
 import {Subscription} from 'rxjs';
 import {TaskProgressPayload, TaskService} from './features/settings/task-management/task.service';
 import {LibraryHealthService} from './features/book/service/library-health.service';
+import {MoonSyncLiveService} from './features/moon-sync/data/moon-sync-live.service';
 import {AuthService} from './shared/service/auth.service';
 import {CommandPaletteComponent} from './features/command-palette/command-palette.component';
 import {CommandPaletteService} from './features/command-palette/command-palette.service';
@@ -39,6 +40,7 @@ export class AppComponent implements OnInit, OnDestroy {
   private readonly taskService = inject(TaskService);
   private readonly metadataSourceCommandService = inject(MetadataSourceCommandService);
   private readonly libraryHealthService = inject(LibraryHealthService);
+  private readonly moonSyncLiveService = inject(MoonSyncLiveService);
   private readonly authService = inject(AuthService);
   private readonly commandPaletteService = inject(CommandPaletteService);
   private readonly libraryImportProgressService = inject(LibraryImportProgressService);
@@ -60,6 +62,7 @@ export class AppComponent implements OnInit, OnDestroy {
       if (ready && !this.subscriptionsInitialized) {
         this.setupWebSocketSubscriptions();
         this.libraryHealthService.initWebsocket();
+        this.moonSyncLiveService.listen();
         this.subscriptionsInitialized = true;
       }
     });
@@ -118,6 +121,7 @@ export class AppComponent implements OnInit, OnDestroy {
         }
         if (hasConnected) {
           this.bookService.handleReconnect();
+          this.moonSyncLiveService.refresh();
           return;
         }
         hasConnected = true;

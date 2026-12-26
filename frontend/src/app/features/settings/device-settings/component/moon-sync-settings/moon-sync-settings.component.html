@@ -215,10 +215,21 @@
       @if (settings.connection.enabled) {
         <section>
           <div class="section-header">
+            <h3 class="section-title">{{ t('warnings.title') }}</h3>
+            <p class="section-description">{{ t('warnings.description') }}</p>
+          </div>
+          <div class="settings-card">
+            <app-moon-warning-overview />
+          </div>
+        </section>
+
+        <section>
+          <div class="section-header">
             <h3 class="section-title">{{ t('links.title') }}</h3>
             <p class="section-description">{{ t('links.description') }}</p>
           </div>
           <div class="settings-card">
+            <app-moon-sync-all />
             <app-moon-links />
           </div>
         </section>

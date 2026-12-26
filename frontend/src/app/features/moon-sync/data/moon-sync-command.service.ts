@@ -9,7 +9,7 @@ import {reconcileBookCacheChangeSet} from '../../book/service/legacy-book-cache'
 import {moonSyncCommandKeys, moonSyncCommandScopes} from './moon-sync-command-keys';
 import {moonSyncQueryKeys} from './moon-sync-query-keys';
 import type {
-  MoonBookSync, MoonConnection, MoonConnectionTestResult, MoonReaderFile, MoonReaderOpening, MoonReaderPlace, MoonSyncDecision,
+  MoonBookSync, MoonConnection, MoonConnectionTestResult, MoonReaderFile, MoonReaderOpening, MoonReaderPlace, MoonSyncAllRun, MoonSyncDecision,
   MoonSyncHistoryEntry, MoonSyncSettings, MoonSyncSettingsResponse,
 } from './moon-sync.models';
 
@@ -41,8 +41,11 @@ export class MoonSyncCommandService {
         }
         await client.invalidateQueries({queryKey: moonSyncQueryKeys.settings()});
         await client.invalidateQueries({queryKey: moonSyncQueryKeys.links()});
-        // It is the linked user's.
+        // Both are the linked user's.
         await client.invalidateQueries({queryKey: moonSyncQueryKeys.histories()});
+        await client.invalidateQueries({queryKey: moonSyncQueryKeys.warnings()});
+        // Turning sync on starts it.
+        await client.invalidateQueries({queryKey: moonSyncQueryKeys.syncAll()});
       },
     });
   }
@@ -52,6 +55,17 @@ export class MoonSyncCommandService {
       mutationKey: moonSyncCommandKeys.testConnection(),
       mutationFn: (connection: MoonConnection) =>
         lastValueFrom(this.http.post<MoonConnectionTestResult>(`${this.url}/connection-test`, connection)),
+    });
+  }
+
+  /** Links Moon+'s new books and syncs every linked one, which goes on in the background. */
+  syncAll() {
+    return mutationOptions({
+      mutationKey: moonSyncCommandKeys.syncAll(),
+      mutationFn: () => lastValueFrom(this.http.post<MoonSyncAllRun>(`${this.url}/sync-all`, null)),
+      onSuccess: (run, _variables, _onMutateResult, {client}) => {
+        client.setQueryData(moonSyncQueryKeys.syncAll(), run);
+      },
     });
   }
 
@@ -93,6 +107,7 @@ export class MoonSyncCommandService {
       // The reader waits for the answer, but not for this.
       onSuccess: (place, {bookId}, _onMutateResult, {client}) => {
         void client.invalidateQueries({queryKey: moonSyncQueryKeys.histories()});
+        void client.invalidateQueries({queryKey: moonSyncQueryKeys.warnings()});
         if (place && !place.ask) {
           void this.refetchBook(client, bookId);
         }
@@ -127,6 +142,7 @@ export class MoonSyncCommandService {
       },
       onSettled: (_data, _error, {bookId}, _onMutateResult, {client}) => {
         void client.invalidateQueries({queryKey: moonSyncQueryKeys.histories()});
+        void client.invalidateQueries({queryKey: moonSyncQueryKeys.warnings()});
         void this.refetchBook(client, bookId);
       },
     });
@@ -137,8 +153,11 @@ export class MoonSyncCommandService {
   }
 
   private async refresh(client: QueryClient, bookId: number, entries: readonly MoonSyncHistoryEntry[]): Promise<void> {
-    // A sync can settle a choice without having anything to say.
-    await client.invalidateQueries({queryKey: entries.length ? moonSyncQueryKeys.histories() : moonSyncQueryKeys.choices(bookId)});
+    // A sync can settle a choice or a warning without having anything to say.
+    await Promise.all([
+      client.invalidateQueries({queryKey: entries.length ? moonSyncQueryKeys.histories() : moonSyncQueryKeys.choices(bookId)}),
+      client.invalidateQueries({queryKey: moonSyncQueryKeys.warnings()}),
+    ]);
     if (entries.some(entry => entry.direction === 'TO_MOON' && entry.result === 'APPLIED' && !entry.dryRun)) {
       // Moon+ can have had no file of the book until now.
       void client.invalidateQueries({queryKey: moonSyncQueryKeys.bookLinks(bookId)});

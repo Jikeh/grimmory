@@ -20,15 +20,15 @@ export function injectLatestMoonAction(bookId: Signal<number>): Signal<number> {
     .map(action => action.submittedAt)));
 }
 
-/** The part of a mutation that says what was decided last with it. */
-interface Decision {
-  readonly variables: Signal<MoonSyncDecision | undefined>;
+/** The part of a mutation that says which book was last synced or decided about with it. */
+interface Action {
+  readonly variables: Signal<{readonly bookId: number} | undefined>;
   readonly isPending: Signal<boolean>;
   readonly submittedAt: Signal<number>;
 }
 
-/** Whether what came of a decision is still to be said on a book's page. */
-export function injectIsLatestMoonAction(decision: Decision, bookId: Signal<number>): Signal<boolean> {
+/** Whether what came of an action is still to be said on a book's page. */
+export function injectIsLatestMoonAction(action: Action, bookId: Signal<number>): Signal<boolean> {
   const latest = injectLatestMoonAction(bookId);
-  return computed(() => decision.variables()?.bookId === bookId() && !decision.isPending() && decision.submittedAt() >= latest());
+  return computed(() => action.variables()?.bookId === bookId() && !action.isPending() && action.submittedAt() >= latest());
 }

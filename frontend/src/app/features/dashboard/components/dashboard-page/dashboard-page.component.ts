@@ -5,6 +5,7 @@ import {LucideEllipsis, LucidePlus} from '@lucide/angular';
 
 import {BookMenuComponent} from '../../../book/components/book-menu/book-menu.component';
 import {LibraryService} from '../../../book/service/library.service';
+import {MoonSyncBannerComponent} from '../../../moon-sync/warnings/moon-sync-banner.component';
 import {UserService} from '../../../settings/user-management/user.service';
 import {BrowseCardSizeMenuItemsComponent} from '../../../../shared/browse/card-size-menu-items.component';
 import {ArtworkRevealGroupDirective} from '../../../../shared/components/cover/artwork-reveal-group.directive';
@@ -41,6 +42,7 @@ import {DashboardRowListComponent} from '../dashboard-row-list/dashboard-row-lis
     BookMenuComponent,
     BrowseCardSizeMenuItemsComponent,
     DashboardRowListComponent,
+    MoonSyncBannerComponent,
     LucideEllipsis,
     LucidePlus,
     TranslocoPipe,
@@ -73,6 +75,8 @@ import {DashboardRowListComponent} from '../dashboard-row-list/dashboard-row-lis
           </ng-container>
         }
       </app-page-header>
+
+      <app-moon-sync-banner />
 
       <app-book-menu #bookMenu openInNewTab />
 

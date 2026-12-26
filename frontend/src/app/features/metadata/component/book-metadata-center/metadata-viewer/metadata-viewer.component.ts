@@ -54,6 +54,7 @@ import {METADATA_PROVIDER_SCORE_FIELDS} from '../../../../../shared/metadata/met
 import type {MetadataProviderId} from '../../../../../shared/metadata/metadata-providers';
 import {MoonBookLinksComponent} from '../../../../moon-sync/book-links/moon-book-links.component';
 import {MoonSkippedNoticeComponent} from '../../../../moon-sync/choices/moon-skipped-notice.component';
+import {MoonBookWarningsComponent} from '../../../../moon-sync/warnings/moon-book-warnings.component';
 
 interface ProviderBadge {
   id: MetadataProviderId;
@@ -77,7 +78,7 @@ const PAGE_COUNT_RANGES = [
   standalone: true,
   templateUrl: './metadata-viewer.component.html',
   styleUrl: './metadata-viewer.component.scss',
-  imports: [Button, AppRatingComponent, FormsModule, SplitButton, Tooltip, DecimalPipe, ProgressBar, Menu, DatePicker, ProgressSpinner, TieredMenu, TagComponent, MetadataTabsComponent, TranslocoDirective, TranslocoPipe, Dialog, Checkbox, CoverComponent, AppButtonComponent, OptimusBookStepperComponent, MoonBookLinksComponent, MoonSkippedNoticeComponent]
+  imports: [Button, AppRatingComponent, FormsModule, SplitButton, Tooltip, DecimalPipe, ProgressBar, Menu, DatePicker, ProgressSpinner, TieredMenu, TagComponent, MetadataTabsComponent, TranslocoDirective, TranslocoPipe, Dialog, Checkbox, CoverComponent, AppButtonComponent, OptimusBookStepperComponent, MoonBookLinksComponent, MoonBookWarningsComponent, MoonSkippedNoticeComponent]
 })
 export class MetadataViewerComponent {
   private readonly bookService = inject(BookService);

@@ -1,9 +1,14 @@
 import {ComponentFixture, TestBed} from '@angular/core/testing';
 import {provideRouter, Router} from '@angular/router';
+import {QueryClient} from '@tanstack/angular-query';
 import {beforeEach, describe, expect, it, vi} from 'vitest';
 
+import {createAuthServiceStub, createQueryClientHarness, flushQueryAsync} from '../../../../core/testing/query-testing';
 import {getTranslocoModule} from '../../../../core/testing/transloco-testing';
+import {AuthService} from '../../../../shared/service/auth.service';
 import {UrlHelperService} from '../../../../shared/service/url-helper.service';
+import {moonSyncQueryKeys} from '../../../moon-sync/data/moon-sync-query-keys';
+import {UserService} from '../../../settings/user-management/user.service';
 import {BookSummary} from '../../data/book-response.models';
 import {BookCardComponent, bookCardCoverSrc} from './book-card.component';
 
@@ -36,7 +41,10 @@ describe('BookCardComponent', () => {
     TestBed.configureTestingModule({
       imports: [BookCardComponent, getTranslocoModule()],
       providers: [
+        ...createQueryClientHarness().providers,
         provideRouter([{path: '**', children: []}]),
+        {provide: AuthService, useValue: createAuthServiceStub()},
+        {provide: UserService, useValue: {}},
         {
           provide: UrlHelperService,
           useValue: {
@@ -72,6 +80,20 @@ describe('BookCardComponent', () => {
     expect(progressWidth(makeBook({primaryFile: audiobookFile(), koreaderProgress: {percentage: 42}})))
       .toBeUndefined();
     expect(progressWidth(makeBook())).toBeUndefined();
+  });
+
+  it('shows an icon when syncing the book, or one of the series, with Moon+ has a warning', async () => {
+    const isMarked = async (book: BookSummary) => {
+      fixture.componentRef.setInput('book', book);
+      await flushQueryAsync(2);
+      return host.querySelector('[role=img][aria-label^="Moon+"]') !== null;
+    };
+    TestBed.inject(QueryClient).setQueryData(moonSyncQueryKeys.warnings(), {general: [], books: [{id: 1, kind: 'PULL_FAILED', bookId: 2}]});
+
+    expect(await isMarked(makeBook())).toBe(false);
+    expect(await isMarked(makeBook({id: 2}))).toBe(true);
+    expect(await isMarked(makeBook({seriesBookIds: [1, 2]}))).toBe(true);
+    expect(await isMarked(makeBook({seriesBookIds: [1, 3]}))).toBe(false);
   });
 
   it('uses client-side navigation for an ordinary link click', () => {

@@ -8,7 +8,8 @@ import {AuthService} from '../../../shared/service/auth.service';
 import {UserService} from '../../settings/user-management/user.service';
 import {moonSyncQueryKeys} from './moon-sync-query-keys';
 import type {
-  MoonBookLink, MoonLinkOverview, MoonReaderFile, MoonReaderSync, MoonSyncChoices, MoonSyncHistoryPage, MoonSyncSettingsResponse,
+  MoonBookLink, MoonLinkOverview, MoonReaderFile, MoonReaderSync, MoonSyncAllRun, MoonSyncChoices, MoonSyncHistoryPage, MoonSyncSettingsResponse,
+  MoonSyncWarnings,
 } from './moon-sync.models';
 
 @Service()
@@ -50,6 +51,29 @@ export class MoonSyncQueryService {
       queryFn: ({signal}) => httpGet<MoonLinkOverview>(this.http, `${this.url}/links`, signal),
       ...QUERY_DEFAULTS,
       refetchInterval: query => query.state.data?.linking ? 1000 : false,
+    });
+  }
+
+  /**
+   * What is wrong with sync right now; nothing for users it isn't linked to. Every book's card asks for it, and the server says
+   * when it changes, so it is seldom read again without that.
+   */
+  warnings() {
+    return queryOptions({
+      queryKey: moonSyncQueryKeys.warnings(),
+      queryFn: ({signal}) => httpGet<MoonSyncWarnings>(this.http, `${this.url}/warnings`, signal),
+      ...QUERY_DEFAULTS,
+      staleTime: 5 * 60_000,
+    });
+  }
+
+  /** How far syncing every linked book is. */
+  syncAll() {
+    return queryOptions({
+      queryKey: moonSyncQueryKeys.syncAll(),
+      queryFn: ({signal}) => httpGet<MoonSyncAllRun>(this.http, `${this.url}/sync-all`, signal),
+      ...QUERY_DEFAULTS,
+      refetchInterval: query => query.state.data?.running ? 1000 : false,
     });
   }
 

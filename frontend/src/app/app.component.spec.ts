@@ -16,6 +16,7 @@ import { MetadataProgressService } from "./shared/service/metadata-progress.serv
 import { BookdropFileService } from "./features/bookdrop/service/bookdrop-file.service";
 import { TaskService } from "./features/settings/task-management/task.service";
 import { LibraryHealthService } from "./features/book/service/library-health.service";
+import { MoonSyncLiveService } from "./features/moon-sync/data/moon-sync-live.service";
 import { AuthService } from "./shared/service/auth.service";
 import { ConfirmationService } from "@openng/optimus-ui/api";
 import { MessageService } from "@openng/optimus-ui/api";
@@ -55,6 +56,7 @@ describe("AppComponent", () => {
   let taskService: { handleTaskProgress: ReturnType<typeof vi.fn> };
   let metadataSourceCommandService: { handleBatchProgress: ReturnType<typeof vi.fn> };
   let libraryHealthService: { initWebsocket: ReturnType<typeof vi.fn>, fetchHealth: ReturnType<typeof vi.fn> };
+  let moonSyncLiveService: { listen: ReturnType<typeof vi.fn>, refresh: ReturnType<typeof vi.fn> };
   let authService: { forceLogout: ReturnType<typeof vi.fn>, isAuthenticated: ReturnType<typeof signal> };
   let libraryImportProgressService: { recordBookAdded: ReturnType<typeof vi.fn> };
   let commandPaletteService: {
@@ -99,6 +101,7 @@ describe("AppComponent", () => {
     taskService = { handleTaskProgress: vi.fn() };
     metadataSourceCommandService = { handleBatchProgress: vi.fn() };
     libraryHealthService = { initWebsocket: vi.fn(), fetchHealth: vi.fn() };
+    moonSyncLiveService = { listen: vi.fn(), refresh: vi.fn() };
     authService = { forceLogout: vi.fn(), isAuthenticated: signal(auth.authenticated) };
     libraryImportProgressService = { recordBookAdded: vi.fn() };
     commandPaletteService = {
@@ -131,6 +134,7 @@ describe("AppComponent", () => {
         { provide: TaskService, useValue: taskService },
         { provide: MetadataSourceCommandService, useValue: metadataSourceCommandService },
         { provide: LibraryHealthService, useValue: libraryHealthService },
+        { provide: MoonSyncLiveService, useValue: moonSyncLiveService },
         { provide: AuthService, useValue: authService },
         { provide: LibraryImportProgressService, useValue: libraryImportProgressService },
         { provide: CommandPaletteService, useValue: commandPaletteService },
@@ -159,6 +163,7 @@ describe("AppComponent", () => {
     expect(component.loading()).toBe(false);
     expect(libraryHealthService.initWebsocket).toHaveBeenCalledOnce();
     expect(libraryHealthService.fetchHealth).toHaveBeenCalledOnce();
+    expect(moonSyncLiveService.listen).toHaveBeenCalledOnce();
     expect(rxStompService.watch).toHaveBeenCalledWith("/user/queue/book-add");
     expect(rxStompService.watch).toHaveBeenCalledWith(
       "/user/queue/session-revoked",
@@ -250,11 +255,13 @@ describe("AppComponent", () => {
 
     connectionState.next(RxStompState.OPEN);
     expect(bookService.handleReconnect).not.toHaveBeenCalled();
+    expect(moonSyncLiveService.refresh).not.toHaveBeenCalled();
 
     connectionState.next(RxStompState.CLOSED);
     connectionState.next(RxStompState.OPEN);
 
     expect(bookService.handleReconnect).toHaveBeenCalledOnce();
+    expect(moonSyncLiveService.refresh).toHaveBeenCalledOnce();
   });
 
   it("forces logout when the session is revoked", () => {

@@ -231,6 +231,11 @@ export async function installLoginAndBooksRoutes(
       return;
     }
 
+    if (pathname === '/api/v1/moon-sync/warnings' && method === 'GET') {
+      await asJson(route, {general: [], books: []});
+      return;
+    }
+
     if (isThumbnailRequest(pathname) && method === 'GET') {
       await route.fulfill({
         status: 200,

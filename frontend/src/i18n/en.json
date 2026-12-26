@@ -4896,7 +4896,7 @@
         "description": "Where you are in a book. So far only for EPUB: the switches for MOBI, AZW3 and PDF are remembered, but do nothing yet. Opening a book's page takes over Moon+'s position, and the reader asks first when that is well away from Grimmory's. With Exact position in Moon+ on, Grimmory's goes there about 2 minutes after the last page you read here, sooner when you close the book, or at once with Sync now.",
         "enabled": {
           "label": "Sync progress",
-          "description": "Bring Moon+'s progress to Grimmory, and Grimmory's back for the formats chosen below."
+          "description": "Bring Moon+'s progress to Grimmory, and Grimmory's back for the formats chosen below. Turning it on syncs every linked book right away. Turn on Dry run first to only see what that would do."
         },
         "exactToGrimmory": {
           "label": "Exact position in Grimmory",
@@ -4942,14 +4942,14 @@
       },
       "running": {
         "title": "Running",
-        "description": "When and how sync runs. The background sync isn't built yet: its settings are remembered, but do nothing.",
+        "description": "When and how sync runs.",
         "dryRun": {
           "label": "Dry run",
           "description": "Work everything out and record it, but change nothing in Grimmory or on Google Drive. Books are still linked."
         },
         "sweepEnabled": {
           "label": "Background sync",
-          "description": "Also sync every linked book at an interval, not only when a book is opened or closed."
+          "description": "Also link Moon+'s new books and sync every linked one at an interval, not only when a book is opened or closed."
         },
         "sweepIntervalMinutes": {
           "label": "Background sync interval",
@@ -4988,7 +4988,7 @@
     },
     "links": {
       "title": "Linked books",
-      "description": "Books are linked when sync is turned on or the connection changes, and with Start books in Moon+ on also when you read on in one here. A link stays until its file is deleted or replaced. One that ignored a number at the end of the phone's file name can also give way to another file.",
+      "description": "Books are linked when sync is turned on or the connection changes, by Sync all and the background sync, and with Start books in Moon+ on also when you read on in one here. A link stays until its file is deleted or replaced. One that ignored a number at the end of the phone's file name can also give way to another file.",
       "loading": "Loading linked books…",
       "linking": "Linking Moon+'s books…",
       "loadError": "Couldn't load the linked books.",
@@ -5010,8 +5010,35 @@
         "AMBIGUOUS": "Several books have a file with this name.",
         "OTHER_COPY": "Another file on the phone comes first: the one without the number, the one already linked, or the copy read last.",
         "NO_ACCESS": "The linked user can't open the book with this file name, or its file is missing.",
-        "BUSY": "Grimmory was changing its book. To try again, turn Moon+ sync off and on.",
-        "NOT_CHECKED": "Not checked. To check it, turn Moon+ sync off and on. If that doesn't help, the server's log says why."
+        "BUSY": "Grimmory was changing its book. To try again, press Sync all.",
+        "NOT_CHECKED": "Not checked. To check it, press Sync all. If that doesn't help, the server's log says why."
+      }
+    },
+    "syncAll": {
+      "action": "Sync all",
+      "linking": "Linking Moon+'s new books…",
+      "running": "Syncing books: {{done}} of {{total}}…",
+      "done": "Last run {{date}}: {{total}} books synced.",
+      "someFailed": "Last run {{date}}: {{total}} books synced, {{failed}} of them failed.",
+      "ended": "Last run {{date}}: ended early, after {{done}} of {{total}} books."
+    },
+    "warnings": {
+      "title": "Warnings",
+      "description": "What is wrong with sync right now, and positions that wait for someone to choose. A warning goes away by itself once a sync works.",
+      "loading": "Loading the warnings…",
+      "loadError": "Couldn't load the warnings.",
+      "empty": "Nothing is wrong right now.",
+      "card": "Moon+ sync needs a look",
+      "settings": "Open the Moon+ settings",
+      "failed": "Couldn't sync {{book}} with Moon+",
+      "kind": {
+        "FOLDER_UNAVAILABLE": "Moon+ sync doesn't work right now.",
+        "SYNC_ALL_FAILED": "Syncing all books with Moon+ failed. The server's log has the details.",
+        "POSITION_SKIPPED": "Moon+'s position wasn't taken over. The book's page asks which one to keep.",
+        "PUSH_SKIPPED": {
+          "UNRESOLVABLE": "Grimmory's position wasn't sent to Moon+: its exact place there isn't known. Turn a page in Grimmory's reader and sync again.",
+          "NO_DEVICE_ID": "Grimmory's position wasn't sent to Moon+: Moon+ has written no position yet to borrow a device ID from."
+        }
       }
     },
     "sync": {

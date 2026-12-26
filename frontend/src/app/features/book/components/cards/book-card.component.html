@@ -30,6 +30,10 @@
         <span [class]="formatPillClass()" data-testid="format-pill">{{ format }}</span>
       }
 
+      @if (overlays()) {
+        <app-moon-card-warning [bookIds]="shownBookIds()" />
+      }
+
       @if (selectable()) {
         <app-card-selection
           [selected]="selected()"

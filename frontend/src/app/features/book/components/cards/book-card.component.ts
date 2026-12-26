@@ -41,6 +41,7 @@ import {
   CARD_OVERLAY_BUTTON_CLASS,
   CARD_OVERLAY_REVEAL_CLASS,
 } from '../../../../shared/components/cards/card.layout';
+import {MoonCardWarningComponent} from '../../../moon-sync/warnings/moon-card-warning.component';
 import {bookCardAspectClass, BOOK_CARD_RADIUS_CLASS} from './book-card.layout';
 
 const BOOK_CARD_READ_ACTION_LABEL_KEYS = {
@@ -69,6 +70,7 @@ export function bookCardCoverSrc(
     AppTooltipDirective,
     CardMenuDirective,
     CardSelectionComponent,
+    MoonCardWarningComponent,
     LucideDynamicIcon,
     LucideEllipsisVertical,
   ],
@@ -106,6 +108,8 @@ export class BookCardComponent {
 
   protected readonly seriesBookCount = computed(() => this.book().seriesBookIds?.length ?? null);
   protected readonly isSeries = computed(() => this.seriesBookCount() !== null);
+  /** More than one for a series. */
+  protected readonly shownBookIds = computed(() => this.book().seriesBookIds ?? [this.book().id]);
   protected readonly title = computed(() => {
     const metadata = this.book().metadata;
     const title = (this.isSeries() ? metadata?.seriesName : metadata?.title)?.trim();

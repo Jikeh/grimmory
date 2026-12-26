@@ -102,6 +102,64 @@ export type MoonSyncResult =
   | 'UNREADABLE'
   | 'FAILED';
 
+/** What is wrong with sync, by what puts it right: the first two with every book, the others with one. */
+export type MoonWarningKind =
+  | 'FOLDER_UNAVAILABLE'
+  | 'SYNC_ALL_FAILED'
+  | 'PULL_FAILED'
+  | 'POSITION_SKIPPED'
+  | 'PUSH_FAILED'
+  | 'PUSH_SKIPPED';
+
+/** Something that is wrong with sync right now. What says which book it is about is null when that is every book. */
+export interface MoonSyncWarning {
+  readonly id: number;
+  readonly kind: MoonWarningKind;
+  readonly bookId: number | null;
+  readonly bookTitle: string | null;
+  readonly bookFileId: number | null;
+  readonly fileName: string | null;
+  /** What came of the book's sync. */
+  readonly result: MoonSyncResult | null;
+  /** What is wrong with Moon+'s folder. */
+  readonly problem: MoonStoreProblem | null;
+  /** Since when. */
+  readonly createdAt: string;
+}
+
+/** Newest first. */
+export interface MoonSyncWarnings {
+  /** About every book. */
+  readonly general: readonly MoonSyncWarning[];
+  /** About one book file each. */
+  readonly books: readonly MoonSyncWarning[];
+}
+
+/** How far syncing every linked book is, or how it ended. */
+export interface MoonSyncAllRun {
+  readonly running: boolean;
+  /** Books that were looked at; fewer than the total when it ended early. */
+  readonly done: number;
+  /** 0 until new books are linked. */
+  readonly total: number;
+  readonly failed: number;
+  /** Why Moon+'s folder couldn't be used, which ended it. */
+  readonly problem: MoonStoreProblem | null;
+  /** Null when there was none since the server started. */
+  readonly startedAt: string | null;
+}
+
+/** That a sync just failed which this user started. */
+export interface MoonSyncFailure {
+  readonly bookId: number;
+  /** Its title, or the name of its file. */
+  readonly book: string;
+  readonly direction: 'TO_GRIMMORY' | 'TO_MOON';
+  readonly result: MoonSyncResult;
+  readonly problem: MoonStoreProblem | null;
+  readonly moonFileName: string;
+}
+
 /** @property pullOnly takes over what is new in Moon+, but sends nothing there */
 export interface MoonBookSync {
   readonly bookId: number;

@@ -9,8 +9,11 @@ import {API_CONFIG} from '../../../../../core/config/api-config';
 import {createAuthServiceStub, createQueryClientHarness, flushQueryAsync} from '../../../../../core/testing/query-testing';
 import {getTranslocoModule} from '../../../../../core/testing/transloco-testing';
 import {AuthService} from '../../../../../shared/service/auth.service';
+import {bookQueryKeys} from '../../../../book/data/book-query-keys';
 import {moonSyncQueryKeys} from '../../../../moon-sync/data/moon-sync-query-keys';
-import type {MoonConnectionTestResult, MoonLinkOverview, MoonSyncHistoryEntry, MoonSyncSettings, MoonSyncSettingsResponse} from '../../../../moon-sync/data/moon-sync.models';
+import type {
+  MoonConnectionTestResult, MoonLinkOverview, MoonSyncAllRun, MoonSyncHistoryEntry, MoonSyncSettings, MoonSyncSettingsResponse,
+} from '../../../../moon-sync/data/moon-sync.models';
 import {UserService} from '../../../user-management/user.service';
 import {MoonSyncSettingsComponent} from './moon-sync-settings.component';
 
@@ -37,8 +40,10 @@ describe('MoonSyncSettingsComponent', () => {
   let fixture: ComponentFixture<MoonSyncSettingsComponent>;
   let http: HttpTestingController;
   let stored: MoonSyncSettings;
+  let run: MoonSyncAllRun;
 
   beforeEach(() => {
+    run = {running: false, done: 0, total: 0, failed: 0, problem: null, startedAt: null};
     const harness = createQueryClientHarness();
     TestBed.configureTestingModule({
       imports: [MoonSyncSettingsComponent, getTranslocoModule()],
@@ -71,6 +76,8 @@ describe('MoonSyncSettingsComponent', () => {
       http.match({method: 'GET', url: `${URL}/settings`}).filter(open).forEach(request => request.flush(response));
       http.match({method: 'GET', url: `${URL}/history`}).filter(open).forEach(request => request.flush({entries: history, next: null}));
       http.match({method: 'GET', url: `${URL}/links`}).filter(open).forEach(request => request.flush(links));
+      http.match({method: 'GET', url: `${URL}/warnings`}).filter(open).forEach(request => request.flush({general: [], books: []}));
+      http.match({method: 'GET', url: `${URL}/sync-all`}).filter(open).forEach(request => request.flush(run));
     }
     await flushQueryAsync(2);
   }
@@ -225,6 +232,39 @@ describe('MoonSyncSettingsComponent', () => {
     expect(text()).not.toContain('pare files');
   });
 
+  it('syncs all books when asked, and shows how far that is', async () => {
+    await show({...CONNECTED, connection: {...CONNECTED.connection, enabled: true}});
+    const client = TestBed.inject(QueryClient);
+    client.setQueryData(bookQueryKeys.detail(3, true), {});
+    expect(text()).not.toContain('Last run');
+
+    button('Sync all').click();
+    await flushQueryAsync(2);
+    run = {...run, running: true, startedAt: '2026-12-26T10:00:00Z'};
+    http.expectOne({method: 'POST', url: `${URL}/sync-all`}).flush(run);
+    await flushQueryAsync(2);
+    expect(text()).toContain('Linking Moon+\'s new books');
+
+    run = {...run, done: 3, total: 42};
+    client.setQueryData(moonSyncQueryKeys.syncAll(), run);
+    await flushQueryAsync(2);
+    expect(text()).toContain('Syncing books: 3 of 42');
+
+    run = {...run, running: false, done: 42, failed: 1};
+    client.setQueryData(moonSyncQueryKeys.syncAll(), run);
+    await answer();
+    expect(text()).toMatch(/Last run .*: 42 books synced, 1 of them failed\./);
+    expect(client.getQueryState(bookQueryKeys.detail(3, true))?.isInvalidated).toBe(true);
+  });
+
+  it('says when syncing all books ended early', async () => {
+    run = {...run, done: 1, total: 42, failed: 1, problem: 'UNREACHABLE', startedAt: '2026-12-26T10:00:00Z'};
+
+    await show({...CONNECTED, connection: {...CONNECTED.connection, enabled: true}});
+
+    expect(text()).toMatch(/Last run .*: ended early, after 1 of 42 books\./);
+  });
+
   it('saves a number once the field is left, and only one in range', async () => {
     await show(CONNECTED);
 
@@ -352,7 +392,7 @@ describe('MoonSyncSettingsComponent', () => {
     expect(element().querySelector('a[href="/book/3"]')?.textContent).toBe('Dune');
     expect(text()).toContain('Dune_1.epub');
     expect(text()).toContain('Several books have a file with this name.');
-    expect(text()).toContain('Not checked. To check it, turn Moon+ sync off and on.');
+    expect(text()).toContain('Not checked. To check it, press Sync all.');
   });
 
   it('asks again while books are still being linked', async () => {

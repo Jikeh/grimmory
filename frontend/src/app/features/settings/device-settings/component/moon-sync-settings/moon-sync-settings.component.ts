@@ -15,7 +15,9 @@ import type {MoonConnection, MoonDeviceId, MoonFormats, MoonSyncSettings} from '
 import {MoonSyncCommandService} from '../../../../moon-sync/data/moon-sync-command.service';
 import {MoonSyncQueryService} from '../../../../moon-sync/data/moon-sync-query.service';
 import {MoonHistoryComponent} from '../../../../moon-sync/history/moon-history.component';
+import {MoonWarningOverviewComponent} from '../../../../moon-sync/warnings/moon-warning-overview.component';
 import {MoonLinksComponent} from './moon-links.component';
+import {MoonSyncAllComponent} from './moon-sync-all.component';
 
 type Group = 'progress' | 'highlights' | 'running';
 interface ConnectionFields {
@@ -44,6 +46,8 @@ const FORMATS: readonly (keyof MoonFormats)[] = ['epub', 'mobi', 'pdf'];
     AppSwitchComponent,
     MoonHistoryComponent,
     MoonLinksComponent,
+    MoonSyncAllComponent,
+    MoonWarningOverviewComponent,
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './moon-sync-settings.component.html',
