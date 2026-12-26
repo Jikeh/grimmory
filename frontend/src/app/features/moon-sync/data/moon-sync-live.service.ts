@@ -6,7 +6,7 @@ import {QueryClient} from '@tanstack/angular-query';
 
 import {RxStompService} from '../../../shared/websocket/rx-stomp.service';
 import {failureTextKey} from '../failure-text';
-import {moonSyncQueryKeys} from './moon-sync-query-keys';
+import {invalidateMoonSyncResults} from './invalidate-moon-sync-results';
 import type {MoonSyncFailure} from './moon-sync.models';
 
 /** What the server says about sync by itself: only to the linked user and admins. */
@@ -33,8 +33,7 @@ export class MoonSyncLiveService {
 
   /** Warnings can have changed, also while the connection was lost. What can be chosen about a book then has, too. */
   refresh(): void {
-    void this.queryClient.invalidateQueries({queryKey: moonSyncQueryKeys.warnings()});
-    void this.queryClient.invalidateQueries({queryKey: moonSyncQueryKeys.histories()});
+    void invalidateMoonSyncResults(this.queryClient);
   }
 
   /** That a sync failed which this user started, also by closing a book, when no page waits for the answer. */

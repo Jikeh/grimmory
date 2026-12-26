@@ -1,4 +1,4 @@
-import {ChangeDetectionStrategy, Component, computed, inject, input} from '@angular/core';
+import {ChangeDetectionStrategy, Component, computed, inject, input, signal} from '@angular/core';
 import {TranslocoDirective} from '@jsverse/transloco';
 import {injectMutation, injectQuery} from '@tanstack/angular-query';
 
@@ -33,11 +33,11 @@ import {MoonWarningTextComponent} from './moon-warning-text.component';
           }
           <div class="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1">
             <app-button size="sm" [label]="t('sync.action')" [loading]="sync.isPending()" (clicked)="syncNow()" />
-            <span class="text-text-secondary" role="status">{{ syncedHere() ? t('warnings.stillThere') : '' }}</span>
+            <span class="text-text-secondary" role="status">{{ stillThere() ? t('warnings.stillThere') : '' }}</span>
           </div>
         </app-message>
       } @else if (syncedHere()) {
-        <app-moon-choice-result [entries]="sync.data()" [failed]="sync.isError()" nothingDone="sync.nothingNew" />
+        <app-moon-choice-result [entries]="sync.data()" [failed]="sync.isError()" nothingDoneKey="sync.nothingNew" />
       }
     </ng-container>
   `,
@@ -54,7 +54,13 @@ export class MoonBookWarningsComponent {
   protected readonly severalFiles = computed(() => new Set(this.warnings().map(({bookFileId}) => bookFileId)).size > 1);
   protected readonly syncedHere = injectIsLatestMoonAction(this.sync, this.bookId);
 
+  /** What the button was pressed for. Another warning can come later. */
+  private readonly triedFor = signal<readonly number[]>([]);
+  protected readonly stillThere = computed(() =>
+    this.syncedHere() && this.sync.isSuccess() && this.warnings().some(({id}) => this.triedFor().includes(id)));
+
   protected syncNow(): void {
+    this.triedFor.set(this.warnings().map(({id}) => id));
     this.sync.mutate({bookId: this.bookId(), pullOnly: false});
   }
 }

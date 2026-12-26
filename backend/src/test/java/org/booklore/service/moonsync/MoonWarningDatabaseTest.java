@@ -175,6 +175,50 @@ class MoonWarningDatabaseTest extends MoonSyncDatabaseTest {
         assertThat(warnings()).isEqualTo(MoonSyncWarnings.NONE);
     }
 
+    /** Reviewed: looking at Moon+'s position fails first then, and once that worked again nothing said that Grimmory's wasn't sent. */
+    @Test
+    void aPositionThatCouldNotBeSentInAnOutageStaysAWarningAfterIt() {
+        synced(PLACE);
+        grimmoryIsAt(cfi(LATER), percent(LATER), SOON);
+        factory().failure = Problem.UNREACHABLE;
+        sync();
+        assertThat(warnings().books()).extracting(MoonSyncWarning::kind, MoonSyncWarning::problem).containsExactlyInAnyOrder(
+                tuple(MoonWarningKind.PULL_FAILED, Problem.UNREACHABLE), tuple(MoonWarningKind.PUSH_FAILED, Problem.UNREACHABLE));
+
+        factory().failure = null;
+        pull();
+        assertThat(warnings().general()).isEmpty();
+        assertThat(warnings().books()).extracting(MoonSyncWarning::kind).containsExactly(MoonWarningKind.PUSH_FAILED);
+
+        sync();
+        assertThat(placeInMoon()).isEqualTo(LATER);
+        assertThat(warnings()).isEqualTo(MoonSyncWarnings.NONE);
+    }
+
+    @Test
+    void whatWasReadInAnOutageIsStillToBeSentAfterIt() {
+        synced(PLACE);
+        planSyncs();
+        readPage(userId, bookFileId, cfi(PLACE), percent(PLACE));
+        factory().failure = Problem.UNREACHABLE;
+        runPlanned(MoonReadingListener.AFTER_LAST_PAGE);
+        assertThat(warnings().books()).as("only opened").extracting(MoonSyncWarning::kind).doesNotContain(MoonWarningKind.PUSH_FAILED);
+
+        readPage(userId, bookFileId, cfi(LATER), percent(LATER));
+        runPlanned(MoonReadingListener.AFTER_LAST_PAGE);
+        assertThat(warnings().books()).extracting(MoonSyncWarning::kind).contains(MoonWarningKind.PUSH_FAILED);
+    }
+
+    @Test
+    void anOutageWithNothingToSendOnlyKeepsMoonsPositionFromBeingRead() {
+        synced(PLACE);
+        factory().failure = Problem.UNREACHABLE;
+
+        sync();
+
+        assertThat(warnings().books()).extracting(MoonSyncWarning::kind).containsExactly(MoonWarningKind.PULL_FAILED);
+    }
+
     @Test
     void takingOverMoonsPositionLeavesNothingToSend() {
         synced(PLACE);

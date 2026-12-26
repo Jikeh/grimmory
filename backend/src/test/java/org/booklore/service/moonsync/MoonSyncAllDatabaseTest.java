@@ -206,6 +206,23 @@ class MoonSyncAllDatabaseTest extends MoonSyncDatabaseTest {
         assertThat(syncAll().done()).isEqualTo(1);
     }
 
+    /** Reviewed: it went on without syncing anything, and called that done. */
+    @Test
+    void endsWhenProgressIsTurnedOff() {
+        moonIsAt(PLACE, 33.8, NOW);
+        moonIsAt(OTHER, LATER, 34.3, NOW);
+        link();
+        MoonStore turnedOffMeanwhile = spy(store);
+        when(turnedOffMeanwhile.find(any())).thenAnswer(call -> {
+            settings.getProgress().setEnabled(false);
+            saveSettings();
+            return call.callRealMethod();
+        });
+        factory().store = turnedOffMeanwhile;
+
+        assertThat(syncAll()).extracting(MoonSyncAllRun::done, MoonSyncAllRun::total).containsExactly(1, 2);
+    }
+
     @Test
     void doesNothingWhileSyncIsOff() {
         settings.getConnection().setEnabled(false);
@@ -289,6 +306,47 @@ class MoonSyncAllDatabaseTest extends MoonSyncDatabaseTest {
 
         assertThat(placeInMoon()).isEqualTo(LATER);
         assertThat(warnings()).isEqualTo(MoonSyncWarnings.NONE);
+    }
+
+    /** Reviewed: it was taken for a place that was only opened, whatever someone chose since. */
+    @Test
+    void aPlaceThatSomeoneWentBackToIsSentAlthoughItWasOnlyOpenedOnce() {
+        synced(PLACE);
+        open(bookFileId, PLACE);
+        moonIsAt(LATER, 34.3, SOON);
+        pullOne();
+        factory().failure = Problem.UNREACHABLE;
+        controller.undo(bookId, controller.getBookChoices(bookId).undoable().getFirst().id());
+        factory().failure = null;
+        savedLongAgo();
+        assertThat(warnings().books()).extracting(MoonSyncWarning::kind).contains(MoonWarningKind.PUSH_FAILED);
+
+        syncAll();
+
+        assertThat(placeInMoon()).isEqualTo(PLACE);
+        assertThat(warnings()).isEqualTo(MoonSyncWarnings.NONE);
+    }
+
+    /** Reviewed: without sending, nothing was known about opening. */
+    @Test
+    void aPlaceThatWasOnlyOpenedDoesNotWinEitherWhenNothingIsSent() {
+        settings.getProgress().getExactToMoon().setEpub(false);
+        saveSettings();
+        synced(PLACE);
+        open(addAnotherFile(BookFileType.MOBI), EVEN_LATER);
+        moonIsAt(LATER, 34.3, YESTERDAY);
+        int opened = factory().opened;
+        open(bookFileId, EVEN_LATER);
+        assertThat(factory().opened).as("Drive is left alone").isEqualTo(opened);
+        long entries = historyRepository.count();
+
+        syncAll();
+        settings.getProgress().getExactToMoon().setEpub(true);
+        saveSettings();
+        syncAll();
+
+        assertThat(placeInMoon()).isEqualTo(LATER);
+        assertThat(historyRepository.count()).as("nothing decided").isEqualTo(entries);
     }
 
     // ---- In the background ----

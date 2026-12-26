@@ -179,6 +179,19 @@ describe('Moon+ sync warnings', () => {
       expect(button('Sync now')!.disabled).toBe(false);
     });
 
+    it('doesn\'t say so of a warning that came later', async () => {
+      await show(MoonBookWarningsComponent, {books: [NOT_SENT]}, {bookId: 3});
+      button('Sync now')!.click();
+      await flushQueryAsync(2);
+      http.expectOne({method: 'POST', url: `${URL}/books/3/sync`}).flush([SENT]);
+      await answer({});
+
+      await change({books: [NOT_READ]});
+
+      expect(text()).toContain('Couldn\'t read Moon+\'s position.');
+      expect(text()).not.toContain('Synced again');
+    });
+
     it('names the files when several have a warning', async () => {
       await show(MoonBookWarningsComponent, {books: [NOT_READ, {...NOT_READ, id: 8, bookFileId: 31, fileName: 'Dune (illustrated).epub'}]}, {bookId: 3});
 

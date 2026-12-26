@@ -137,7 +137,7 @@ public class MoonSyncService {
      * @return what was done or decided; empty when Moon+ has nothing new
      */
     public List<MoonSyncHistoryEntry> pull(long bookId) {
-        return orTell(forEachFile(bookId, progressService::pull));
+        return tellingOfFailure(forEachFile(bookId, progressService::pull));
     }
 
     /**
@@ -146,7 +146,7 @@ public class MoonSyncService {
      * @return what was done or decided; empty when neither side has anything new
      */
     public List<MoonSyncHistoryEntry> sync(long bookId) {
-        return orTell(forEachFile(bookId, progressService::sync));
+        return tellingOfFailure(forEachFile(bookId, progressService::sync));
     }
 
     /**
@@ -219,7 +219,7 @@ public class MoonSyncService {
         MoonSyncSettings settings = currentSettings();
         return fileInReader(bookId, bookFileId, settings).flatMap(link -> {
             ReaderOpened opened = progressService.openReader(link, settings, new BookReadEvent.Place(opening.cfi(), opening.percentage()));
-            orTell(opened.entries());
+            tellingOfFailure(opened.entries());
             return opened.place();
         });
     }
@@ -231,7 +231,7 @@ public class MoonSyncService {
      */
     public List<MoonSyncHistoryEntry> jump(long bookId, long bookFileId, String moonPlace) {
         MoonSyncSettings settings = currentSettings();
-        return orTell(fileInReader(bookId, bookFileId, settings).map(link -> progressService.jump(link, settings, moonPlace)).orElse(List.of()));
+        return tellingOfFailure(fileInReader(bookId, bookFileId, settings).map(link -> progressService.jump(link, settings, moonPlace)).orElse(List.of()));
     }
 
     /**
@@ -244,8 +244,8 @@ public class MoonSyncService {
         return fileInReader(bookId, bookFileId, settings).map(link -> progressService.stay(link, settings, moonPlace)).orElse(List.of());
     }
 
-    /** Tells whoever asks, wherever they are by then, if a sync they started failed. */
-    private List<MoonSyncHistoryEntry> orTell(List<MoonSyncHistoryEntry> entries) {
+    /** Tells whoever asks, wherever they are by then, if a sync they started failed. Gives back what came of it. */
+    private List<MoonSyncHistoryEntry> tellingOfFailure(List<MoonSyncHistoryEntry> entries) {
         tellOfFailure(authenticationService.getAuthenticatedUser().getUsername(), entries);
         return entries;
     }
@@ -290,8 +290,11 @@ public class MoonSyncService {
             linkService.filesToStart(bookId, settings).stream().filter(file -> firstRead.containsKey(file.bookFileId()))
                     .forEach(file -> linkToStart(file, settings, firstRead.get(file.bookFileId())));
         }
-        List<MoonSyncHistoryEntry> entries = linkService.filesToSync(bookId, settings).stream()
-                .filter(link -> firstRead.containsKey(link.bookFileId()) && MoonProgressService.isSent(link.type(), settings))
+        Map<Boolean, List<MoonLinkedFile>> bySent = linkService.filesToSync(bookId, settings).stream()
+                .filter(link -> firstRead.containsKey(link.bookFileId()) && MoonProgressService.isSynced(link.type(), settings))
+                .collect(Collectors.partitioningBy(link -> MoonProgressService.isSent(link.type(), settings)));
+        bySent.get(false).forEach(link -> progressService.noteReading(link, settings, firstRead.get(link.bookFileId())));
+        List<MoonSyncHistoryEntry> entries = bySent.get(true).stream()
                 .flatMap(link -> progressService.syncAfterReading(link, settings, firstRead.get(link.bookFileId())).stream()).toList();
         usernameOf(userId).ifPresent(username -> tellOfFailure(username, entries));
     }

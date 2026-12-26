@@ -6,6 +6,7 @@ import {lastValueFrom} from 'rxjs';
 
 import {API_CONFIG} from '../../../core/config/api-config';
 import {reconcileBookCacheChangeSet} from '../../book/service/legacy-book-cache';
+import {invalidateMoonSyncResults} from './invalidate-moon-sync-results';
 import {moonSyncCommandKeys, moonSyncCommandScopes} from './moon-sync-command-keys';
 import {moonSyncQueryKeys} from './moon-sync-query-keys';
 import type {
@@ -42,8 +43,7 @@ export class MoonSyncCommandService {
         await client.invalidateQueries({queryKey: moonSyncQueryKeys.settings()});
         await client.invalidateQueries({queryKey: moonSyncQueryKeys.links()});
         // Both are the linked user's.
-        await client.invalidateQueries({queryKey: moonSyncQueryKeys.histories()});
-        await client.invalidateQueries({queryKey: moonSyncQueryKeys.warnings()});
+        await invalidateMoonSyncResults(client);
         // Turning sync on starts it.
         await client.invalidateQueries({queryKey: moonSyncQueryKeys.syncAll()});
       },
@@ -106,8 +106,7 @@ export class MoonSyncCommandService {
         lastValueFrom(this.http.post<MoonReaderPlace | null>(`${this.readerUrl(file)}/open`, opening)),
       // The reader waits for the answer, but not for this.
       onSuccess: (place, {bookId}, _onMutateResult, {client}) => {
-        void client.invalidateQueries({queryKey: moonSyncQueryKeys.histories()});
-        void client.invalidateQueries({queryKey: moonSyncQueryKeys.warnings()});
+        void invalidateMoonSyncResults(client);
         if (place && !place.ask) {
           void this.refetchBook(client, bookId);
         }
@@ -141,8 +140,7 @@ export class MoonSyncCommandService {
         }
       },
       onSettled: (_data, _error, {bookId}, _onMutateResult, {client}) => {
-        void client.invalidateQueries({queryKey: moonSyncQueryKeys.histories()});
-        void client.invalidateQueries({queryKey: moonSyncQueryKeys.warnings()});
+        void invalidateMoonSyncResults(client);
         void this.refetchBook(client, bookId);
       },
     });

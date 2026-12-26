@@ -20,7 +20,7 @@ import {MoonHistoryEntryComponent} from '../history/moon-history-entry.component
           @for (entry of entries; track entry.id) {
             <app-moon-history-entry [entry]="entry" />
           } @empty {
-            {{ t(nothingDone()) }}
+            {{ t(nothingDoneKey()) }}
           }
         </app-message>
       }
@@ -32,7 +32,7 @@ export class MoonChoiceResultComponent {
   readonly entries = input.required<readonly MoonSyncHistoryEntry[] | undefined>();
   readonly failed = input.required<boolean>();
   /** The text for no entries. */
-  readonly nothingDone = input('choice.outdated');
+  readonly nothingDoneKey = input('choice.outdated');
 
   constructor() {
     const element = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;

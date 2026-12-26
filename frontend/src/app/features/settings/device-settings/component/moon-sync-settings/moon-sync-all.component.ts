@@ -5,6 +5,7 @@ import {injectMutation, injectQuery, QueryClient} from '@tanstack/angular-query'
 
 import {AppButtonComponent} from '../../../../../shared/ui/button/app-button.component';
 import {invalidateAllBookCaches} from '../../../../book/service/legacy-book-cache';
+import {invalidateMoonSyncResults} from '../../../../moon-sync/data/invalidate-moon-sync-results';
 import {MoonSyncCommandService} from '../../../../moon-sync/data/moon-sync-command.service';
 import {moonSyncQueryKeys} from '../../../../moon-sync/data/moon-sync-query-keys';
 import {MoonSyncQueryService} from '../../../../moon-sync/data/moon-sync-query.service';
@@ -55,8 +56,7 @@ export class MoonSyncAllComponent {
       const running = this.isRunning();
       if (wasRunning && !running) {
         void this.queryClient.invalidateQueries({queryKey: moonSyncQueryKeys.links()});
-        void this.queryClient.invalidateQueries({queryKey: moonSyncQueryKeys.histories()});
-        void this.queryClient.invalidateQueries({queryKey: moonSyncQueryKeys.warnings()});
+        void invalidateMoonSyncResults(this.queryClient);
         // Any of them can be somewhere else now.
         void invalidateAllBookCaches(this.queryClient);
       }

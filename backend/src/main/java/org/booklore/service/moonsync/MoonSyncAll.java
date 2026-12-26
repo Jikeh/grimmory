@@ -43,8 +43,8 @@ class MoonSyncAll {
     private volatile MoonSyncAllRun last = MoonSyncAllRun.NONE;
     /** Whose books {@link #last} is about. */
     private MoonSyncSettings.@Nullable Connection connection;
-    /** Whether {@link #last} has chosen its books while none was synced, so that it won't sync any. */
-    private boolean onlyLinks;
+    /** Whether {@link #last} found progress sync off, and so leaves out books that are to be synced once it is on. */
+    private boolean leavesBooksOut;
 
     /** The run that is under way, or else the last one. */
     MoonSyncAllRun last() {
@@ -62,10 +62,10 @@ class MoonSyncAll {
             return MoonSyncAllRun.NONE;
         }
         // One for another folder or user, or that came too early to sync anything, ends by itself, and this one waits for it.
-        if (!last.running() || !settings.getConnection().equals(connection) || onlyLinks && settings.getProgress().isEnabled()) {
+        if (!last.running() || !settings.getConnection().equals(connection) || leavesBooksOut && settings.getProgress().isEnabled()) {
             MoonSyncSettings.Connection connected = settings.getConnection();
             connection = connected;
-            onlyLinks = false;
+            leavesBooksOut = false;
             last = MoonSyncAllRun.started(now);
             inOrder.execute(() -> run(connected, now));
         }
@@ -114,12 +114,23 @@ class MoonSyncAll {
     /** By the settings as they are now: linking can take long, and {@link #start} has to know whether someone was too late. */
     private synchronized List<Long> chooseBooks(Instant startedAt) {
         MoonSyncSettings settings = currentSettings();
+        noteWhetherItSyncs(settings, startedAt);
         List<Long> bookIds = linkService.syncedFiles(settings).stream().map(SyncedFile::bookId).distinct().toList();
-        if (startedAt.equals(last.startedAt())) {
-            onlyLinks = !settings.getProgress().isEnabled();
-        }
         show(startedAt, run -> run.of(bookIds.size()));
         return bookIds;
+    }
+
+    /** The settings to sync the next book with; empty when sync was turned off or connected elsewhere, which ends the run. */
+    private synchronized Optional<MoonSyncSettings> settingsToGoOn(MoonSyncSettings.Connection connected, Instant startedAt) {
+        MoonSyncSettings settings = currentSettings();
+        noteWhetherItSyncs(settings, startedAt);
+        return Optional.of(settings).filter(now -> now.getConnection().equals(connected) && now.getProgress().isEnabled());
+    }
+
+    private void noteWhetherItSyncs(MoonSyncSettings settings, Instant startedAt) {
+        if (startedAt.equals(last.startedAt()) && !settings.getProgress().isEnabled()) {
+            leavesBooksOut = true;
+        }
     }
 
     /**
@@ -130,8 +141,8 @@ class MoonSyncAll {
     private boolean syncEach(List<Long> bookIds, MoonSyncSettings.Connection connected, Instant startedAt) {
         RuntimeException unexpected = null;
         for (long bookId : bookIds) {
-            MoonSyncSettings settings = currentSettings();
-            if (!settings.getConnection().equals(connected)) {
+            MoonSyncSettings settings = settingsToGoOn(connected, startedAt).orElse(null);
+            if (settings == null) {
                 return false;
             }
             List<MoonSyncHistoryEntry> entries = List.of();
