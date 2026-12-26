@@ -93,6 +93,7 @@ class MoonProgressService {
     private final MoonSyncStateRepository stateRepository;
     private final UserBookFileProgressRepository progressRepository;
     private final UserBookProgressRepository bookProgressRepository;
+    private final GrimmoryPlaces grimmoryPlaces;
     private final ReadingProgressService readingProgressService;
     private final MoonSyncHistory history;
     private final MoonDeviceId deviceId;
@@ -1084,17 +1085,7 @@ class MoonProgressService {
         }
 
         private GrimmoryPlace grimmoryPlace() {
-            return progressRepository.findByUserIdAndBookFileId(link.userId(), link.bookFileId()).map(GrimmoryPlace::of)
-                    .orElseGet(this::placeFromBeforeFiles);
-        }
-
-        /** Before V100 progress was kept per book, for its primary file. It is still what the book's page shows. */
-        private GrimmoryPlace placeFromBeforeFiles() {
-            return transactionTemplate.execute(_ -> bookProgressRepository.findByUserIdAndBookId(link.userId(), link.bookId())
-                    .filter(_ -> progressRepository.findByUserIdAndBookFileBookId(link.userId(), link.bookId()).isEmpty())
-                    .filter(progress -> progress.getBook().getPrimaryBookFile() != null && progress.getBook().getPrimaryBookFile().getId() == link.bookFileId())
-                    .map(progress -> GrimmoryPlace.of(BookReadEvent.Place.shared(progress), progress.getLastReadTime()))
-                    .orElse(GrimmoryPlace.NONE));
+            return grimmoryPlaces.in(link);
         }
 
         /**

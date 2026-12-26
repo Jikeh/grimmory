@@ -5146,7 +5146,7 @@
       "moonPlace": "Chapter {{chapter}}, part {{chunk}}, character {{offset}}, each counted from 0",
       "moonPage": "Page {{page}}, counted from 0",
       "onlyPercent": "Only the percentage is known",
-      "noCertainPlace": "It leads to no certain place in the book, so only the percentage counts.",
+      "noCertainPlace": "It leads to no certain place in the book.",
       "notInMoon": "Not known. Nothing can be sent to Moon+ from here.",
       "notReadHere": "This file wasn't read in Grimmory.",
       "shared": "Where the reader opens it: another file of the book was read last",
@@ -5192,6 +5192,8 @@
       "offsetOf": "Character {{offset}} of {{length}}",
       "plainOffset": "In the text of the HTML",
       "sectionOffset": "In the text of the file",
+      "notSynced": "Nothing is synced for this file right now: Sync progress is off in the settings, or Grimmory doesn't sync this format yet.",
+      "percentAlone": "Without an exact place, a sync takes over the percentage alone, and the reader can open some pages off.",
       "exactIsOff": "Exact position in Grimmory is off for this format, so a sync takes over the percentage alone, and the reader can open some pages off.",
       "pastTheEnd": "Moon+'s position is past the end of the text, as in another edition of the book. The end is taken instead.",
       "inexactFrom": "Moon+'s text is only certain up to character {{from}}:",
@@ -5200,14 +5202,14 @@
       "isInexact": "It can be off by a few words",
       "page": "Page",
       "failure": {
-        "BOOK_UNSUPPORTED": "It isn't known how Moon+ numbers this book's chapters, so only the percentage is used.",
-        "NO_CHAPTER": "The book has no such chapter, so only the percentage is used.",
-        "NUMBER_UNCERTAIN": "Moon+ has such a chapter, but the book's table of contents doesn't say for certain which one it is. Only the percentage is used.",
-        "OUTSIDE_BOOK": "The chapter is in a file that Grimmory's reader never shows, so only the percentage is used.",
-        "CHAPTER_UNREADABLE": "The chapter can't be split as Moon+ does it, or one of its files can't be read, so only the percentage is used.",
-        "NO_CHUNK": "The chapter has no such part, so only the percentage is used.",
-        "NOT_IN_BOOK": "This text isn't in the book's file: Moon+ added it, or reads the file in another way. Only the percentage is used.",
-        "NO_CFI": "Grimmory's reader can't be sent to a place in this file, so only the percentage is used."
+        "BOOK_UNSUPPORTED": "It isn't known how Moon+ numbers this book's chapters.",
+        "NO_CHAPTER": "The book has no such chapter.",
+        "NUMBER_UNCERTAIN": "Moon+ has such a chapter, but the book's table of contents doesn't say for certain which one it is.",
+        "OUTSIDE_BOOK": "The chapter is in a file that Grimmory's reader never shows.",
+        "CHAPTER_UNREADABLE": "The chapter can't be split as Moon+ does it, or one of its files can't be read.",
+        "NO_CHUNK": "The chapter has no such part.",
+        "NOT_IN_BOOK": "This text isn't in the book's file: Moon+ added it, or reads the file in another way.",
+        "NO_CFI": "Grimmory's reader can't be sent to a place in this file."
       }
     }
   }

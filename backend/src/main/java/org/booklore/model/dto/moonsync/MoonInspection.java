@@ -19,6 +19,7 @@ import java.time.Instant;
  * @param renderMode   how Moon+ is taken to show the book, which its positions depend on; null for a PDF, and with {@code bookError}
  * @param bookError    why the book's file can't be read or converted in, or null
  * @param conversion   null without a position in the book's format
+ * @param synced       whether progress is synced for the format, with the switches as they are
  * @param exact        whether exact positions are to be taken over into this format; otherwise a sync only takes the percentage
  * @param state        what both sides were at the last sync; null when there was none
  * @param opened       Grimmory's place when the file was last opened there without anyone reading on; null when it wasn't, or was read since
@@ -35,6 +36,7 @@ public record MoonInspection(
         RenderMode renderMode,
         String bookError,
         Conversion conversion,
+        boolean synced,
         boolean exact,
         SyncState state,
         OpenedPlace opened,

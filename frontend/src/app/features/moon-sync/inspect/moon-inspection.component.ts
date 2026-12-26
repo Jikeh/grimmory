@@ -117,8 +117,12 @@ import {MoonPlaceStepsComponent} from './moon-place-steps.component';
           <h3 [class]="cardTitle">{{ t('inspect.grimmoryThen') }}</h3>
           @if (it.state; as state) {
             <dl class="m-0">
-              <div appMoonFact [label]="t('inspect.place')"><code class="break-all">{{ state.grimmoryPosition ?? t('inspect.onlyPercent') }}</code></div>
-              <div appMoonFact [label]="t('inspect.percent')">{{ state.grimmoryPercent | moonPercent }}</div>
+              @if (state.grimmoryPercent === null) {
+                <div appMoonFact [label]="t('inspect.place')">{{ t('inspect.notReadHere') }}</div>
+              } @else {
+                <div appMoonFact [label]="t('inspect.place')"><code class="break-all">{{ state.grimmoryPosition ?? t('inspect.onlyPercent') }}</code></div>
+                <div appMoonFact [label]="t('inspect.percent')">{{ state.grimmoryPercent | moonPercent }}</div>
+              }
               <div appMoonFact [label]="t('inspect.inStep')">{{ yesOrNo(state.inStep) | transloco }}</div>
               <div appMoonFact [label]="t('inspect.overwriteMoon')">{{ yesOrNo(state.overwriteMoon) | transloco }}</div>
             </dl>

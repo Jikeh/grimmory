@@ -32,4 +32,11 @@ public interface MoonInspectionMapper {
     @Mapping(source = "epubProgressPercent", target = "percent")
     @Mapping(source = "lastReadTime", target = "readAt")
     StoredPlace toSharedPlace(UserBookProgressEntity progress);
+
+    /** Of a book that was read before each file had a place of its own. */
+    @Mapping(source = "pdfProgress", target = "position")
+    @Mapping(target = "href", ignore = true)
+    @Mapping(source = "pdfProgressPercent", target = "percent")
+    @Mapping(source = "lastReadTime", target = "readAt")
+    StoredPlace toPdfPlace(UserBookProgressEntity progress);
 }

@@ -13,7 +13,6 @@ import org.booklore.model.dto.moonsync.MoonInspection.RenderMode;
 import org.booklore.model.dto.moonsync.MoonInspection.StoredPlace;
 import org.booklore.model.dto.settings.MoonSyncSettings;
 import org.booklore.model.entity.MoonSyncStateEntity;
-import org.booklore.model.entity.UserBookFileProgressEntity;
 import org.booklore.model.enums.BookFileType;
 import org.booklore.repository.MoonBookMatchRepository;
 import org.booklore.repository.MoonSyncStateRepository;
@@ -53,6 +52,7 @@ class MoonInspector {
     private final MoonSyncStateRepository stateRepository;
     private final UserBookFileProgressRepository progressRepository;
     private final UserBookProgressRepository bookProgressRepository;
+    private final GrimmoryPlaces grimmoryPlaces;
     private final MoonInspectionMapper mapper;
 
     MoonInspection inspect(MoonLinkedFile link, MoonSyncSettings settings) {
@@ -88,7 +88,7 @@ class MoonInspector {
             GrimmoryProgress grimmory = grimmory(state);
             return new MoonInspection(link.bookFileId(), link.path().getFileName().toString(), link.type(), link.moonFileName(), problem,
                     positionFile, notesFile, toDto(position), renderMode(), bookError, conversion,
-                    isTakenOverExactly(settings.getProgress().getExactToGrimmory()), mapper.toDto(state), opened(), grimmory);
+                    MoonProgressService.isSynced(link.type(), settings), isTakenOverExactly(settings.getProgress().getExactToGrimmory()), mapper.toDto(state), opened(), grimmory);
         }
 
         private boolean isTakenOverExactly(MoonSyncSettings.Formats exact) {
@@ -203,12 +203,14 @@ class MoonInspector {
         }
 
         private GrimmoryProgress grimmory(@Nullable MoonSyncStateEntity state) {
-            UserBookFileProgressEntity inFile = progressRepository.findByUserIdAndBookFileId(link.userId(), link.bookFileId()).orElse(null);
+            StoredPlace inFile = progressRepository.findByUserIdAndBookFileId(link.userId(), link.bookFileId()).map(mapper::toPlace)
+                    .or(() -> grimmoryPlaces.fromBeforeFiles(link).map(isPdf ? mapper::toPdfPlace : mapper::toSharedPlace))
+                    .filter(place -> place.percent() != null).orElse(null);
             StoredPlace shared = isPdf ? null : bookProgressRepository.findByUserIdAndBookId(link.userId(), link.bookId())
                     .filter(progress -> progress.getEpubProgressPercent() != null).map(mapper::toSharedPlace).orElse(null);
             // As a sync takes it: not a place from KOReader, which can be far off.
-            String cfi = inFile == null ? null : GrimmoryPlace.of(inFile).cfi();
-            return new GrimmoryProgress(mapper.toPlace(inFile), shared,
+            String cfi = grimmoryPlaces.in(link).cfi();
+            return new GrimmoryProgress(inFile, shared,
                     cfi == null ? null : inBook(book -> book.textAt(cfi).orElse(null)),
                     cfi == null ? null : inBook(book -> book.startInMoon(cfi, lastChapter(state)).orElse(null)));
         }

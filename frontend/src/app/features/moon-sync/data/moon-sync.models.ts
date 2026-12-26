@@ -377,6 +377,8 @@ export interface MoonInspection {
     /** What a sync takes for the place. */
     readonly percent: number;
   } | null;
+  /** Whether progress is synced for the format, with the switches as they are. */
+  readonly synced: boolean;
   /** Whether a sync takes over exact places in this format, or only the percentage. */
   readonly exact: boolean;
   /** Both sides at the last sync; null when there was none. */

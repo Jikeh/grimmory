@@ -93,6 +93,21 @@ class MoonInspectDatabaseTest extends MoonSyncDatabaseTest {
         assertThat(inspection.grimmory().text()).isEqualTo(inspection.conversion().steps().section().text());
     }
 
+    /** As a sync does, see {@code MoonSyncChoicesDatabaseTest.aPlaceFromBeforeFilesHadTheirOwnCounts}. */
+    @Test
+    void aPlaceFromBeforeFilesHadTheirOwnIsThatOfTheBooksOnlyFile() {
+        grimmoryIsAt(cfi(PLACE), percent(PLACE), YESTERDAY);
+        transactionTemplate.executeWithoutResult(_ -> progressRepository.delete(progress()));
+        moonIsAt(LATER, 34.3, NOW);
+
+        MoonInspection inspection = inspectNow();
+
+        assertThat(inspection.grimmory().file()).isNotNull().isEqualTo(inspection.grimmory().book());
+        assertThat(inspection.grimmory().file().position()).isEqualTo(cfi(PLACE));
+        assertThat(inspection.grimmory().inMoon()).isEqualTo(new MoonPoint(15, 0, 24956, true));
+        assertThat(inspection.grimmory().text()).isNotNull();
+    }
+
     @Test
     void readsMoonsHighlightsForItsRenderMode() {
         moonIsAt(PLACE, 33.8, NOW);
@@ -112,6 +127,7 @@ class MoonInspectDatabaseTest extends MoonSyncDatabaseTest {
     void saysWhetherASyncTakesOverTheExactPlace() {
         moonIsAt(PLACE, 33.8, NOW);
         assertThat(inspectNow().exact()).isTrue();
+        assertThat(inspectOne().synced()).isTrue();
 
         settings.getProgress().getExactToGrimmory().setEpub(false);
         saveSettings();
@@ -227,6 +243,7 @@ class MoonInspectDatabaseTest extends MoonSyncDatabaseTest {
         assertThat(inspection.bookError()).isNull();
         assertThat(inspection.grimmory().file().position()).isEqualTo("23");
         assertThat(inspection.grimmory().book()).as("PDFs don't share their place").isNull();
+        assertThat(inspection.synced()).as("not built yet").isFalse();
     }
 
     // ---- Changes nothing ----
@@ -283,7 +300,7 @@ class MoonInspectDatabaseTest extends MoonSyncDatabaseTest {
         link();
         settings.getProgress().setEnabled(false);
         saveSettings();
-        assertThat(inspect()).as("progress needn't be synced yet").hasSize(1);
+        assertThat(inspectOne().synced()).as("shown also while progress isn't synced").isFalse();
 
         settings.getConnection().setEnabled(false);
         saveSettings();

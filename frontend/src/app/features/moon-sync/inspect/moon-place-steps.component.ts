@@ -101,8 +101,8 @@ import {MoonFactComponent} from './moon-fact.component';
               }
               <div appMoonFact [label]="t('percent')">{{ conversion.percent | moonPercent }}</div>
             </dl>
-            @if (!inspection().exact) {
-              <app-message class="mt-2" color="amber">{{ t('exactIsOff') }}</app-message>
+            @if (caveat(); as key) {
+              <app-message class="mt-2" color="amber">{{ t(key) }}</app-message>
             }
           </li>
         </ol>
@@ -115,6 +115,18 @@ import {MoonFactComponent} from './moon-fact.component';
 export class MoonPlaceStepsComponent {
   readonly inspection = input.required<MoonInspection>();
   protected readonly steps = computed(() => this.inspection().conversion?.steps ?? null);
+
+  /** Why a sync doesn't bring Grimmory to that place. */
+  protected readonly caveat = computed(() => {
+    const {synced, exact, conversion} = this.inspection();
+    if (!synced) {
+      return 'notSynced';
+    }
+    if (!exact) {
+      return 'exactIsOff';
+    }
+    return conversion?.steps?.place || conversion?.page ? null : 'percentAlone';
+  });
 
   /** A MOBI book's sections have no names. */
   protected fileName({index, href}: {readonly index: number; readonly href: string}): string {

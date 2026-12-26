@@ -34,7 +34,7 @@ const INSPECTION: MoonInspection = {
   renderMode: {trimBlankSpace: true, indentParagraph: false, calibrated: true},
   bookError: null,
   conversion: {steps: STEPS, page: null, percent: 34.1},
-  exact: true,
+  synced: true, exact: true,
   state: {
     moonModifiedAt: '2026-12-24T10:00:00Z', moonMd5: 'old789', moonPosition: '17386*15@0#0:32.6%', positionUnresolvable: false,
     grimmoryPosition: 'epubcfi(/6/30!/4/2/1:0)', grimmoryPercent: 32.6, inStep: true, overwriteMoon: false, skippedPlace: null,
@@ -124,8 +124,8 @@ describe('MoonInspectPageComponent', () => {
     expect(steps()).toEqual([
       expect.stringContaining('How Moon+ shows the book'),
       expect.stringContaining('Moon+\'s chapter 15'),
-      'The chapter has no such part, so only the percentage is used. more about it',
-      expect.stringContaining('33.8%'),
+      'The chapter has no such part. more about it',
+      expect.stringMatching(/33\.8%.*a sync takes over the percentage alone/),
     ]);
   });
 
@@ -136,6 +136,17 @@ describe('MoonInspectPageComponent', () => {
     await flushQueryAsync(2);
 
     expect(steps().at(-1)).toContain('Exact position in Grimmory is off for this format');
+    TestBed.inject(QueryClient).setQueryData(moonSyncQueryKeys.inspection(3), [{...INSPECTION, synced: false, exact: false}]);
+    await flushQueryAsync(2);
+    expect(steps().at(-1)).toContain('Nothing is synced for this file right now');
+    expect(steps().at(-1)).not.toContain('is off for this format');
+  });
+
+  it('says that the file wasn\'t read here at the last sync', async () => {
+    await show({...INSPECTION, state: {...INSPECTION.state!, grimmoryPosition: null, grimmoryPercent: null}});
+
+    expect(card('Grimmory at the last sync')).toContain('This file wasn\'t read in Grimmory.');
+    expect(card('Grimmory at the last sync')).not.toContain('0%');
   });
 
   it('shows another place that the reader opens only when it goes there', async () => {
@@ -157,7 +168,7 @@ describe('MoonInspectPageComponent', () => {
     });
 
     expect(card('Moon+ now')).toContain('Page 22, counted from 0');
-    expect(steps()).toEqual([expect.stringMatching(/Page ?23.*6\.8%/)]);
+    expect(steps()).toEqual([expect.stringMatching(/Page ?23.*6\.8%$/)]);
   });
 
   it('shows Grimmory\'s side when Moon+\'s folder can\'t be read', async () => {
