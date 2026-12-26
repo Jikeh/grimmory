@@ -48,6 +48,44 @@ class TestBookGuard(unittest.TestCase):
             self.assertTrue(book.startswith("TEST - "), book)
 
 
+class TestTapsStayInMoon(unittest.TestCase):
+    def test_does_not_tap_when_back_left_the_reader(self):
+        phone = mock.Mock()
+        phone.nodes.return_value = []
+        phone.in_reader.return_value = False  # another app is in front
+        with mock.patch.object(md, "require_reader"), mock.patch.object(md.time, "sleep"), \
+                self.assertRaisesRegex(md.DriverError, "plain page"):
+            md.cmd_turn(phone, "TEST - ULYSSES.epub")
+        phone.tap.assert_not_called()
+
+
+class TestOtherReaders(unittest.TestCase):
+    def reader(self, token: str) -> mock.Mock:
+        phone = mock.Mock()
+        phone.in_reader.return_value = True
+        phone.reader_token.return_value = token
+        return phone
+
+    def setUp(self):
+        state = mock.Mock()
+        state.read_text.return_value = json.dumps({"book": "TEST - ULYSSES.epub", "token": "ours"})
+        patch = mock.patch.object(md, "STATE_FILE", state)
+        patch.start()
+        self.addCleanup(patch.stop)
+
+    def test_does_not_stop_moon_while_the_user_has_a_book_open(self):
+        phone = self.reader("someone else's")
+        for command in (md.cmd_force_stop, lambda p: md.cmd_restart(p, "TEST - ULYSSES.epub")):
+            with self.assertRaisesRegex(md.DriverError, "another book is open"):
+                command(phone)
+        phone.sh.assert_not_called()
+
+    def test_stops_moon_in_a_test_book(self):
+        phone = self.reader("ours")
+        md.cmd_force_stop(phone)
+        phone.sh.assert_called_once()
+
+
 class TestServe(unittest.TestCase):
     def setUp(self):
         self.server = md.serve("secret")

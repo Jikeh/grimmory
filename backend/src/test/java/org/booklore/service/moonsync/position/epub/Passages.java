@@ -1,7 +1,5 @@
 package org.booklore.service.moonsync.position.epub;
 
-import org.booklore.service.moonsync.position.epub.MoonChapterText.SpinePosition;
-
 import java.nio.file.Path;
 import java.util.HashMap;
 import java.util.List;
@@ -54,9 +52,9 @@ public final class Passages {
         return book.moonFiles().navPoints().map(List::size).orElse(0) + 1;
     }
 
-    /** Where in the reader's files a place of Moon+'s is. */
-    public Optional<SpinePosition> inFiles(int chapter, int split, int offset) {
-        return chapter(chapter).flatMap(text -> text.toSpine(split, offset));
+    /** Whether Moon+'s text of the book starts with a line break. It does with a cover in a line of its own. */
+    public boolean startsWithLineBreak() {
+        return chapter(0).orElseThrow().rendered(0).text().startsWith("\n");
     }
 
     public String onPhone(int chapter, int split, long offset) {

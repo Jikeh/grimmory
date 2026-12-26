@@ -22,10 +22,10 @@ import static org.assertj.core.api.Assertions.assertThat;
 @DatabaseTest
 @EnabledIfEnvironmentVariable(named = "MOON_SANDBOX_FOLDER_ID", matches = ".+")
 @ParameterizedClass(name = "{0}")
-@MethodSource("oneBook")
-class SandboxMoonScenariosDatabaseTest extends EmulatedMoonScenariosDatabaseTest {
+@MethodSource("books")
+class SandboxMoonScenariosDatabaseTest extends EmulatedPhoneScenariosDatabaseTest {
 
-    static Stream<ScenarioBook> oneBook() throws IOException {
+    static Stream<ScenarioBook> books() throws IOException {
         return Stream.of(ScenarioBook.madeUp(Files.createTempDirectory("moon-sandbox")));
     }
 

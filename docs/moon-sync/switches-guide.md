@@ -215,14 +215,14 @@ again.
 - When the exact place can't be found in Grimmory's file, Moon+'s percentage is used. With *exact position in Grimmory*
   on, the history says so, and also when the place can be off: past the end of a chapter's text, as in another edition of
   the book, the end of that text is taken.
-- **Moon+'s web view mode** (not checked on a phone): only going to another chapter counts, as Moon+ gives the start of the
+- **Moon+'s web view mode**: only going to another chapter counts, as Moon+ gives the start of the
   chapter as its place.
 
 What goes to Moon+:
 
 - **The first line of the page** in Grimmory's reader, as Moon+ gives its own place. Moon+ asks when you open the book, and
   only when that line is more than a line or two away from its own place. Answering *Cancel* keeps the
-  phone where it is; once you read on there, that counts as reading in Moon+. For the very start of a book it never asks, unless the book starts with a picture.
+  phone where it is; once you read on there, that counts as reading in Moon+. For the very start of a book it never asks, unless the book starts with a picture in a line of its own, as most covers are.
 - **Only when you read on here.** Moon+'s position is looked at first, and it is left alone if it is the newer one. If it
   changes while Grimmory is sending, it is looked at again. A position that was left alone isn't
   written over either, until you choose **Keep Grimmory's** or read on in Grimmory.
@@ -300,7 +300,7 @@ The sync tests run against an emulated Moon+ (`EmulatedMoonReader` in the backen
 Moon+ 10.8 (11.0 is the same) and from device runs; `EmulatedMoonReaderTest` names the source of each. This list holds what the
 emulator says and what a phone did, the device ID first. *Not checked* means that only Moon+'s code says so.
 
-All runs were on Moon+ 11.0 on a Galaxy S25, those of 2026-12-23 by hand and those of 2026-12-26 by the tests:
+The runs were on Moon+ 11.0 on a Galaxy S25, unless it says otherwise: those of 2026-12-23 by hand, those of 2026-12-26 by the tests.
 
 - `just api test-moon-phone-checks` repeats the checks marked **[test]**. The same tests run with the emulator in every build.
 - `just api test-moon-phone` plays the progress scenarios with the phone: someone reads by turns there and in Grimmory, and after each
@@ -319,14 +319,14 @@ for 10 minutes (`Gdrive.getGdriveFile`).
 
 | Positions sent with | Opening the book | Coming back to Moon+ with the book open | "Sync from cloud" |
 |---|---|---|---|
-| **Grimmory's own** ID | asks; OK goes there | asks; OK goes there | asks (not tried) |
+| **Grimmory's own** ID | asks; OK goes there | asks; OK goes there | asks; OK goes there |
 | the phone's ID (***borrowed***) | nothing happens | nothing happens | asks; OK goes there |
 
 The phone did the same as the emulator, on 2026-12-23 with files made by hand and on 2026-12-26 with positions that Grimmory's own
 code sent. `just api test-moon-phone '' '*DeviceId*'` repeats it.
 
-After OK, Moon+ uploads the place as its own. That was within the same line of text as the place that was sent, so Grimmory
-doesn't take it for reading on.
+After OK, Moon+ uploads the start of the line that holds the place, as its own. Upright that was up to 34 characters before the place
+that was sent, in landscape up to 118 (2026-12-26). Grimmory allows for 200 before it and 80 after, and doesn't take that for reading.
 
 - **What it does then:** a position that Moon+ ignored stays in Drive until the phone uploads its own again. Grimmory takes that for an old
   place and asks on the book's page.
@@ -342,7 +342,7 @@ All **[test]**, on 2026-12-26, with positions that another device wrote.
 |---|---|---|---|---|
 | 2a | Write a position 80 characters further on in the same chapter. Open. | doesn't ask | same | `ActivityTxt.showHintForCloudPositionSync` |
 | 2b | 81 characters further on. | asks | same | same |
-| 2c | The same offset in the next chapter. | asks | same | same |
+| 2c | The same offset in the next chapter. Another part of the same long chapter counts the same (that not checked). | asks | same | same |
 | 2d | PDF: the next page. | asks; OK goes there | same | same |
 | 2e | `…*0@0#0:0.0%` while the phone is further on. | doesn't ask and stays where it is | same | same |
 | 2f | EPUB: while it asks, force-stop Moon+ and open the book again. | opens at the cloud's position without asking | same | `Sync.notifyNewCloudPosition` saves it first |
@@ -376,9 +376,9 @@ None checked yet.
 
 | # | Do | The emulator says | On the phone | Source |
 |---|---|---|---|---|
-| 5a | EPUB, with page numbers for the whole book off: close on some page and look at the percent. (With them on, Moon+ writes whole, rounded percents, which the emulator doesn't do.) | cut to one decimal, not rounded | same at the starts of chapters, where the exact value is known: 32.65% is `32.6%`, 0.186% is `0.1%`. For any other page Moon+ uses the same function, which is also a PDF's | `T.getPercentStr` |
-| 5b | WebView mode: read on within a chapter, close. | the `.po` ends in `\|` and the scroll offset, and its text offset is the chapter's start | not checked | `ActivityTxt.saveLastPostion` |
-| 5c | WebView mode: write a position in another chapter ending in `\|3000` (another ID). Open, answer OK, close. | the chapter shows from its top, and the `.po` ends in `\|0` | not checked | `ActivityTxt.showInWebView` |
+| 5a | EPUB, with page numbers for the whole book off: close on some page and look at the percent. (With them on, Moon+ writes whole, rounded percents, which the emulator doesn't do.) | cut to one decimal, not rounded | same at the starts of chapters, where the exact value is known: 32.65% is `32.6%`, 0.18% is `0.1%` (Moon+ 10.8). For any other page Moon+ uses the same function, which is also a PDF's | `T.getPercentStr` |
+| 5b | WebView mode: read on within a chapter, close. | the `.po` ends in `\|` and the scroll offset, and its text offset is where the chapter was opened, mostly its start | same, 2026-12-26: `7@0#0:5.7%\|3016` | `ActivityTxt.saveLastPostion` |
+| 5c | WebView mode: write a position in another chapter ending in `\|3000` (another ID). Open, answer OK, close. | the chapter shows from its top, and the `.po` ends in `\|0` | same, 2026-12-26 | `ActivityTxt.showInWebView` |
 
 ### 6. MOBI books
 

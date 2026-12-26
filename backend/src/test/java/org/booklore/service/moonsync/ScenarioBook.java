@@ -37,6 +37,7 @@ final class ScenarioBook {
     /** Percentages that scenarios go between, and how far apart the places nearest to them have to be, in percentage points. */
     private static final int[][] APART = {{20, 60}, {20, 70}, {30, 80}};
     private static final double FAR_ENOUGH = 20;
+    private static final int SPREAD = 17;
 
     /** @param percent how much of the book is before it, as Grimmory's reader counts */
     private record Place(String key, double percent) {
@@ -45,11 +46,30 @@ final class ScenarioBook {
     private final Path path;
     private final Passages passages;
     private final List<Place> places;
+    private final @Nullable String unsuitable;
 
     private ScenarioBook(Path path, Passages passages, List<Place> places) {
         this.path = path;
         this.passages = passages;
         this.places = places;
+        this.unsuitable = findProblem();
+    }
+
+    /** One that can't even be read. */
+    private ScenarioBook(Path path, RuntimeException problem) {
+        this.path = path;
+        this.passages = null;
+        this.places = List.of();
+        this.unsuitable = problem.toString();
+    }
+
+    /** One that someone chose: whatever is wrong with it, the other books are still used. */
+    static ScenarioBook ofChosen(Path path) {
+        try {
+            return of(path);
+        } catch (RuntimeException e) {
+            return new ScenarioBook(path, e);
+        }
     }
 
     static ScenarioBook of(Path path) {
@@ -133,19 +153,23 @@ final class ScenarioBook {
 
     /** For a book that the scenarios always use: one that isn't suitable any more mustn't only be skipped. */
     ScenarioBook verified() {
-        if (unsuitable() != null) {
-            throw new IllegalStateException(this + ": " + unsuitable());
+        if (unsuitable != null) {
+            throw new IllegalStateException(this + ": " + unsuitable);
         }
         return this;
     }
 
     /** Why the scenarios can't be played with this book; null when they can. */
     @Nullable String unsuitable() {
+        return unsuitable;
+    }
+
+    private @Nullable String findProblem() {
         if (passages.unsupportedReason().isPresent()) {
             return passages.unsupportedReason().get();
         }
-        if (places.isEmpty()) {
-            return "no page with enough text";
+        if (afterFirstPages().size() < SPREAD) {
+            return "too few pages with enough text";
         }
         for (int[] apart : APART) {
             double distance = nearest(apart[1]).percent() - nearest(apart[0]).percent();
@@ -161,10 +185,14 @@ final class ScenarioBook {
         return nearest(percent).key();
     }
 
-    /** Different places from all over the book, but not from its first pages. */
-    List<String> spread(int count) {
-        List<String> sorted = places.stream().filter(place -> place.percent() > 2).sorted(Comparator.comparingDouble(Place::percent)).map(Place::key).toList();
-        return IntStream.range(0, count).mapToObj(i -> sorted.get(i * (sorted.size() - 1) / (count - 1))).distinct().toList();
+    /** {@value #SPREAD} places from all over the book, but not from its first pages. */
+    List<String> spread() {
+        List<String> all = afterFirstPages();
+        return IntStream.range(0, SPREAD).mapToObj(i -> all.get(i * (all.size() - 1) / (SPREAD - 1))).toList();
+    }
+
+    private List<String> afterFirstPages() {
+        return places.stream().filter(place -> place.percent() > 2).sorted(Comparator.comparingDouble(Place::percent)).map(Place::key).toList();
     }
 
     private Place nearest(double percent) {

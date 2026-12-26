@@ -4,6 +4,7 @@ import org.booklore.model.dto.moonsync.MoonReaderOpening;
 import org.booklore.model.dto.moonsync.MoonReaderPlace;
 import org.booklore.model.dto.moonsync.MoonSyncHistoryEntry;
 import org.booklore.model.dto.settings.MoonSyncSettings.DeviceId;
+import org.booklore.model.entity.AppSettingEntity;
 import org.booklore.model.entity.UserBookFileProgressEntity;
 import org.booklore.model.enums.MoonSyncDirection;
 import org.booklore.model.enums.MoonSyncResult;
@@ -15,6 +16,7 @@ import org.booklore.service.moonsync.emulator.MoonReader.SyncDownMode;
 import org.booklore.service.moonsync.position.format.MoonPosition;
 import org.booklore.service.moonsync.store.MoonFile;
 import org.booklore.service.moonsync.store.MoonStore;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.Parameter;
@@ -49,6 +51,8 @@ abstract class MoonScenariosDatabaseTest extends MoonSyncDatabaseTest {
     MoonReader phone;
     MoonStore folder;
     MoonBook onPhone;
+    /** The device ID that Moon+ writes, once it was read on. */
+    String phonesId;
 
     /** The folder that Moon+ syncs to. */
     abstract MoonStore folder() throws IOException;
@@ -69,8 +73,10 @@ abstract class MoonScenariosDatabaseTest extends MoonSyncDatabaseTest {
     }
 
     @BeforeEach
-    void takeThePhone() throws IOException {
-        assumeThat(book.unsuitable()).as("why %s can't be read here", book).isNull();
+    @Override
+    void setUp() throws IOException {
+        assumeThat(book.unsuitable()).as("Not used: %s, %s", book, book.unsuitable()).isNull();
+        super.setUp();
         folder = folder();
         factory().store = folder;
         settings.getProgress().getExactToMoon().setEpub(true);
@@ -78,6 +84,14 @@ abstract class MoonScenariosDatabaseTest extends MoonSyncDatabaseTest {
         planSyncs();
         onPhone = RealPhone.onPhone(bookFileName());
         phone = phone();
+    }
+
+    @AfterEach
+    @Override
+    void cleanUp() {
+        if (book.unsuitable() == null) {
+            super.cleanUp();
+        }
     }
 
     // ---- Read on the phone ----
@@ -205,7 +219,6 @@ abstract class MoonScenariosDatabaseTest extends MoonSyncDatabaseTest {
         settings.getProgress().setDeviceId(mode);
         saveSettings();
         bothAt(book.at(20));
-        String phonesId = inMoon().deviceId();
         readHere(book.at(60));
         stopReadingHere();
         assertThat(inMoon().deviceId().equals(phonesId)).isEqualTo(mode == DeviceId.BORROWED);
@@ -222,8 +235,7 @@ abstract class MoonScenariosDatabaseTest extends MoonSyncDatabaseTest {
             phone.syncDown(SyncDownMode.FORCED);
             assertThat(phone.isPromptShown()).as("on \"Sync from cloud\"").isTrue();
         }
-        phone.answerPrompt(PromptAnswer.OK);
-        phone.close();
+        answerOkAndClose();
 
         assertSamePassage();
         assertThat(sync()).isEmpty();
@@ -344,6 +356,9 @@ abstract class MoonScenariosDatabaseTest extends MoonSyncDatabaseTest {
         }
         phone.readTo(pageOnPhone(place));
         phone.close();
+        phonesId = inMoon().deviceId();
+        assertThat(Optional.ofNullable(appSettingsRepository.findByName(MoonDeviceId.NAME)).map(AppSettingEntity::getVal))
+                .as("Grimmory's own, so nothing came from the phone").isNotEqualTo(Optional.of(phonesId));
     }
 
     static void sleep(Duration time) {
@@ -382,12 +397,20 @@ abstract class MoonScenariosDatabaseTest extends MoonSyncDatabaseTest {
         timePasses();
         phone.open(onPhone);
         assertThat(phone.isPromptShown()).as("Moon+ asks whether to go to %s", placeInMoon()).isTrue();
-        phone.answerPrompt(PromptAnswer.OK);
-        phone.close();
+        answerOkAndClose();
 
         assertSamePassage();
         assertThat(sync()).isEmpty();
         assertThat(progress().getPositionData()).isEqualTo(read);
+    }
+
+    /** Until Moon+ says where it is, the folder has the position it was sent, which says nothing about the phone. */
+    void answerOkAndClose() {
+        MoonFile sent = folder.find(positionName()).orElseThrow();
+        phone.answerPrompt(PromptAnswer.OK);
+        phone.close();
+        assertThat(folder.find(positionName()).orElseThrow()).as("Moon+'s own upload").isNotEqualTo(sent);
+        assertThat(inMoon().deviceId()).isEqualTo(phonesId);
     }
 
     static void assertTakenOver(List<MoonSyncHistoryEntry> entries) {

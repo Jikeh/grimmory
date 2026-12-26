@@ -12,11 +12,13 @@ import org.jspecify.annotations.Nullable;
  */
 record MoonPlace(MoonPosition.Epub position, @Nullable ReaderPosition place, double percent) {
 
-    /**
-     * In characters. Sent to a place, Moon+ goes to the line that holds it and then uploads the start of that line; closer
-     * than this it doesn't even ask ({@code ActivityTxt.showHintForCloudPositionSync}).
-     */
+    /** In characters. Closer than this, Moon+ doesn't even ask whether to go to a place ({@code ActivityTxt.showHintForCloudPositionSync}). */
     private static final int NEARBY = 80;
+    /**
+     * In characters. Sent to a place, Moon+ goes to the line that holds it and then uploads the start of that line. On a phone
+     * in landscape that was up to 118 characters before it. A small font or a tablet makes lines longer, but a page is longer still.
+     */
+    private static final int LONGEST_LINE = 200;
 
     /** Without its percentage, which Moon+ gives differently for the same place. */
     static String keyOf(MoonPosition.Epub position) {
@@ -27,14 +29,19 @@ record MoonPlace(MoonPosition.Epub position, @Nullable ReaderPosition place, dou
         return position.chapter() + "@" + position.split() + "#";
     }
 
+    /** Whether Moon+ gives this position when it is at the point. */
     static boolean isNearby(MoonPoint point, MoonPosition.Epub position) {
-        return point.chapter() == position.chapter() && point.split() == position.split() && Math.abs(point.offset() - position.offset()) <= NEARBY;
+        return point.chapter() == position.chapter() && point.split() == position.split() && isNearby(point.offset(), position.offset());
+    }
+
+    private static boolean isNearby(long offset, long moons) {
+        return moons >= offset - LONGEST_LINE && moons <= offset + NEARBY;
     }
 
     /** @param key as {@link #keyOf} gives it */
     static boolean isNearby(String key, MoonPosition.Epub position) {
         String chunk = chunkOf(position);
-        return key.startsWith(chunk) && Math.abs(Long.parseLong(key.substring(chunk.length())) - position.offset()) <= NEARBY;
+        return key.startsWith(chunk) && isNearby(Long.parseLong(key.substring(chunk.length())), position.offset());
     }
 
     String key() {

@@ -64,12 +64,12 @@ test-moon-database filter='org.booklore.service.moonsync.*':
     MSYS_NO_PATHCONV=1 docker compose -f ../dev.docker-compose.yml run --rm --no-deps -T -v /var/run/docker.sock:/var/run/docker.sock backend \
       sh -c '{{ on_hosts_docker }} ./gradlew databaseTest --no-daemon --build-cache --tests "{{ filter }}"'
 
-# Read EPUBs by turns on the emulated Moon+ and in Grimmory, in Docker, and check that both stay at the same passage. MOON_SCENARIO_BOOKS adds every EPUB of a folder to the two books it uses anyway; one it can't use is reported as skipped, with the reason.
+# Read EPUBs by turns on the emulated Moon+ and in Grimmory, in Docker, and check that both stay at the same passage. MOON_SCENARIO_BOOKS adds every EPUB of a folder to the two books it uses anyway; one it can't use is skipped, and named at the end with the reason.
 test-moon-scenarios:
     args=(); \
     if [[ -n "${MOON_SCENARIO_BOOKS:-}" ]]; then args+=(-v "$(cd "$MOON_SCENARIO_BOOKS" && (pwd -W 2>/dev/null || pwd)):/moon-scenario-books:ro" -e MOON_SCENARIO_BOOKS=/moon-scenario-books); fi; \
     MSYS_NO_PATHCONV=1 docker compose -f ../dev.docker-compose.yml run --rm --no-deps -T -v /var/run/docker.sock:/var/run/docker.sock ${args[@]+"${args[@]}"} backend \
-      sh -c '{{ on_hosts_docker }} ./gradlew databaseTest --no-daemon --build-cache --rerun --tests "org.booklore.service.moonsync.EmulatedMoonScenariosDatabaseTest"'
+      sh -c '{{ on_hosts_docker }} ./gradlew databaseTest --no-daemon --build-cache --rerun --tests "org.booklore.service.moonsync.EmulatedMoonScenariosDatabaseTest"; result=$?; sed -n "s/.*\[\(Not used: .*\)\].*/\1/p" build/test-results/databaseTest/*EmulatedMoonScenarios*.xml | sort -u; exit $result'
 
 # Run the Google Drive store against a real Drive folder made for it, never Moon+'s own. Needs MOON_SANDBOX_KEY_FILE (the service account's key file) and MOON_SANDBOX_FOLDER_ID; docs/moon-sync/switches-guide.md, "Drive sandbox", has the set-up.
 test-moon-drive-sandbox:

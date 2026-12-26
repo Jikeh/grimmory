@@ -310,6 +310,14 @@ def require_reader(p: Phone, book: str) -> None:
         raise DriverError(f"the reader in front was not opened by `open {book!r}`; run `open` first")
 
 
+def require_no_other_reader(p: Phone) -> None:
+    """Never leave a reader that someone else opened, be it to open a test book or by stopping Moon+: the book in it is
+    the user's, and Moon+ would upload its files, or lose note changes that it hasn't uploaded yet."""
+    state = json.loads(STATE_FILE.read_text(encoding="utf-8")) if STATE_FILE.exists() else {}
+    if p.in_reader() and (state.get("token") != p.reader_token() or state.get("book") not in test_books()):
+        raise DriverError("another book is open in Moon+'s reader; close it on the phone first")
+
+
 # --- reader UI helpers ---------------------------------------------------------------------------
 
 
@@ -334,6 +342,8 @@ def dismiss_popups(p: Phone) -> None:
             return
         p.back()
         time.sleep(1)
+    # In web view mode, for one, the bars stay, and Back leaves the book. A tap would land on whatever app is behind it.
+    raise DriverError("could not get back to the plain page of Moon+'s reader")
 
 
 def show_bars(p: Phone) -> list[Node]:
@@ -510,10 +520,7 @@ def cmd_open(p: Phone, book: str) -> dict:
     if p.d.shell(["ls", path]).exit_code != 0:
         raise DriverError(f"not on the phone: {path}")
     if p.in_reader():
-        # Only leave a reader this driver opened: closing makes Moon+ upload that book's files.
-        state = json.loads(STATE_FILE.read_text(encoding="utf-8")) if STATE_FILE.exists() else {}
-        if state.get("token") != p.reader_token() or state.get("book") not in test_books():
-            raise DriverError("another book is open in Moon+'s reader; close it on the phone first")
+        require_no_other_reader(p)  # closing makes Moon+ upload that book's files
         cmd_close(p)
     mime = MIME_TYPES.get(Path(book).suffix.lower(), "*/*")
     # The reader activity isn't exported; Moon+'s exported "open file" entry point is ActivityMain
@@ -556,6 +563,7 @@ def cmd_close(p: Phone) -> dict:
 
 def cmd_force_stop(p: Phone) -> dict:
     """Force-stop Moon+ (clears its in-memory state, e.g. the deleted-notes list)."""
+    require_no_other_reader(p)
     p.sh("am", "force-stop", MOON_PACKAGE)
     return {"stopped": MOON_PACKAGE}
 

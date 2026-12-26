@@ -34,6 +34,7 @@ import org.assertj.core.data.Offset;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
@@ -136,6 +137,19 @@ class MoonPushDatabaseTest extends MoonSyncDatabaseTest {
         assertThat(syncOne()).extracting(MoonSyncHistoryEntry::direction, MoonSyncHistoryEntry::result)
                 .containsExactly(MoonSyncDirection.TO_GRIMMORY, MoonSyncResult.APPLIED);
         assertThat(progress().getPositionData()).isEqualTo(cfi("15@1#0"));
+    }
+
+    /** With Moon+ in landscape, a phone was seen to go back 118 characters, to the start of the line. After a place, it never goes on. */
+    @ParameterizedTest
+    @CsvSource({"-118, true", "80, true", "81, false", "-500, false"})
+    void theStartOfALongLineIsWhereItWasSent(int characters, boolean there) {
+        synced(PLACE);
+        grimmoryIsAt(cfi(LATER), percent(LATER), SOON);
+        syncOne();
+        moonIsAt("15@0#" + (35533 + characters), 34.2, LATER_ON);
+
+        assertThat(sync().isEmpty()).isEqualTo(there);
+        assertThat(progress().getPositionData().equals(cfi(LATER))).isEqualTo(there);
     }
 
     /** The phone went there after someone had read on in Grimmory, but nobody has read on in Moon+. */

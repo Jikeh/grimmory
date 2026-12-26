@@ -67,7 +67,7 @@ public final class DeviceMoonReader implements MoonReader {
         this.uploadWait = uploadWait;
     }
 
-    /** The phone behind {@code moon_device.py serve}. */
+    /** The phone behind {@code moon_device.py serve-for}. */
     public static DeviceMoonReader at(URI driver, String token, MoonStore folder, Set<String> testBooks, IntFunction<String> chapterTitles) {
         return new DeviceMoonReader(MoonDriver.at(driver, token), folder, testBooks, chapterTitles, CALIBRATED, UPLOAD);
     }

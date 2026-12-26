@@ -28,7 +28,7 @@ interface MoonDriver {
     JsonNode run(String command, List<String> arguments);
 
     /**
-     * Through {@code moon_device.py serve}: the driver runs on the computer that the phone is connected to, not in the tests'
+     * Through {@code moon_device.py serve-for}: the driver runs on the computer that the phone is connected to, not in the tests'
      * container.
      */
     static MoonDriver at(URI server, String token) {
