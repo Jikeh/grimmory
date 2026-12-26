@@ -13,7 +13,7 @@ import {moonSyncQueryKeys} from './moon-sync-query-keys';
 import type {MoonSyncFailure} from './moon-sync.models';
 
 const FAILURE: MoonSyncFailure = {
-  bookId: 3, book: 'Dune', direction: 'TO_MOON', result: 'FAILED', problem: 'UNREACHABLE', moonFileName: 'Dune_12.epub',
+  book: 'Dune', direction: 'TO_MOON', result: 'FAILED', problem: 'UNREACHABLE', moonFileName: 'Dune_12.epub',
 };
 
 describe('MoonSyncLiveService', () => {

@@ -496,6 +496,8 @@ class MoonProgressService {
         /** Null when the book can't be read. */
         private @Nullable MoonCfiConverter converter;
         private PlaceComparison places = PlaceComparison.BY_PERCENT;
+        /** Grimmory's position may have been saved by opening the file, so its time says nothing. */
+        private boolean onlyOpened;
         /** What was chosen leaves nothing to send, or it is left open which side is to be kept. */
         private boolean sendsNothing;
 
@@ -537,6 +539,7 @@ class MoonProgressService {
 
         /** As {@link #pull}, but decides nothing when Grimmory's position is the newer one, and then sends nothing either. */
         Optional<MoonSyncHistoryEntry> pullUnlessOlder() {
+            onlyOpened = true;
             return pull((moon, grimmory) -> {
                 MoonSyncResult result = decide(moon, grimmory);
                 sendsNothing = result == MoonSyncResult.GRIMMORY_NEWER;
@@ -1162,8 +1165,8 @@ class MoonProgressService {
 
         private void saveState(MoonPlace moon, MoonSyncResult result, GrimmoryPlace grimmory, GrimmoryPlace incoming) {
             if (result == MoonSyncResult.STALE) {
-                // Someone who read on here since has nothing to decide.
-                boolean decided = isGrimmoryNewer(moon, grimmory);
+                // Someone who read on here since has nothing to decide. Opening the file isn't that, however late it was.
+                boolean decided = !onlyOpened && isGrimmoryNewer(moon, grimmory);
                 changeState(known -> {
                     seen(known);
                     known.setOverwriteMoon(known.isOverwriteMoon() || decided);

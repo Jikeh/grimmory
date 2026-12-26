@@ -327,6 +327,28 @@ class MoonSyncAllDatabaseTest extends MoonSyncDatabaseTest {
         assertThat(sync()).as("unless asked").extracting(MoonSyncHistoryEntry::direction).contains(MoonSyncDirection.TO_MOON);
     }
 
+    /** Reviewed: the same with a place where the phone was before, which is asked about otherwise. */
+    @Test
+    void norWhenThePhoneWentBackToWhereItWasBefore() {
+        synced(PLACE);
+        moonIsAt(EVEN_LATER, 35.7, YESTERDAY.minusSeconds(60));
+        pullOne();
+        savedLongAgo();
+        store.readOnly = true;
+        open(bookFileId, LATER);
+        moonIsAt(PLACE, 33.8, YESTERDAY);
+        open(bookFileId, LATER);
+        store.readOnly = false;
+
+        syncAll();
+        syncAll();
+
+        assertThat(placeInMoon()).isEqualTo(PLACE);
+        assertThat(progress().getPositionData()).isEqualTo(cfi(LATER));
+        assertThat(warnings().books()).extracting(MoonSyncWarning::kind, MoonSyncWarning::result)
+                .contains(tuple(MoonWarningKind.POSITION_SKIPPED, MoonSyncResult.STALE));
+    }
+
     @Test
     void thePlaceOfAnotherFileIsNotSentInsteadOfOneThatCouldNotBeSent() {
         synced(PLACE);
@@ -487,7 +509,7 @@ class MoonSyncAllDatabaseTest extends MoonSyncDatabaseTest {
 
         pull();
         assertThat(toldThatItFailed("pulling")).isEqualTo(
-                new MoonSyncFailure(bookId, "Ulysses", MoonSyncDirection.TO_GRIMMORY, MoonSyncResult.FAILED, Problem.UNREACHABLE, "Ulysses.epub"));
+                new MoonSyncFailure("Ulysses", MoonSyncDirection.TO_GRIMMORY, MoonSyncResult.FAILED, Problem.UNREACHABLE, "Ulysses.epub"));
 
         signIn(otherUserId, true);
         sync();
@@ -515,7 +537,7 @@ class MoonSyncAllDatabaseTest extends MoonSyncDatabaseTest {
         runPlanned(MoonReadingListener.AFTER_LAST_PAGE);
 
         assertThat(toldThatItFailed("pulling")).isEqualTo(
-                new MoonSyncFailure(bookId, "Ulysses", MoonSyncDirection.TO_MOON, MoonSyncResult.FAILED, Problem.READ_ONLY, "Ulysses.epub"));
+                new MoonSyncFailure("Ulysses", MoonSyncDirection.TO_MOON, MoonSyncResult.FAILED, Problem.READ_ONLY, "Ulysses.epub"));
     }
 
     /** It isn't linked yet, so it has no history. */
@@ -531,7 +553,7 @@ class MoonSyncAllDatabaseTest extends MoonSyncDatabaseTest {
         runPlanned(MoonReadingListener.AFTER_LAST_PAGE);
 
         assertThat(toldThatItFailed("pulling")).isEqualTo(
-                new MoonSyncFailure(bookId, "Ulysses.epub", MoonSyncDirection.TO_MOON, MoonSyncResult.FAILED, Problem.UNREACHABLE, "Ulysses.epub"));
+                new MoonSyncFailure("Ulysses.epub", MoonSyncDirection.TO_MOON, MoonSyncResult.FAILED, Problem.UNREACHABLE, "Ulysses.epub"));
         assertThat(warnings().general()).extracting(MoonSyncWarning::problem).containsExactly(Problem.UNREACHABLE);
     }
 

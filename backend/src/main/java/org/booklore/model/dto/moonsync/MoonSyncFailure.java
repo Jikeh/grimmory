@@ -12,7 +12,6 @@ import org.booklore.service.moonsync.store.MoonStoreException;
  * @param moonFileName the name of the book's file on the phone
  */
 public record MoonSyncFailure(
-        long bookId,
         String book,
         MoonSyncDirection direction,
         MoonSyncResult result,
@@ -22,7 +21,7 @@ public record MoonSyncFailure(
 
     public static MoonSyncFailure of(MoonSyncHistoryEntry entry) {
         String title = entry.bookTitle();
-        return new MoonSyncFailure(entry.bookId(), title == null || title.isBlank() ? entry.fileName() : title, entry.direction(), entry.result(),
+        return new MoonSyncFailure(title == null || title.isBlank() ? entry.fileName() : title, entry.direction(), entry.result(),
                 entry.problem(), entry.moonFileName());
     }
 }

@@ -15,7 +15,7 @@ import {MoonSyncQueryService} from '../data/moon-sync-query.service';
   template: `
     @if (query.data()) {
       <span
-        class="pointer-events-none absolute bottom-2 right-2 z-10 flex size-6 items-center justify-center rounded-md bg-black/55 text-amber-400"
+        class="pointer-events-none absolute bottom-2 right-2 z-10 flex size-6 items-center justify-center rounded-md bg-black/70 text-amber-400"
         role="img"
         [attr.aria-label]="'moonSync.warnings.card' | transloco">
         <svg lucideTriangleExclamationPoint class="size-3.5" aria-hidden="true"></svg>

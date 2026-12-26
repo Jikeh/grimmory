@@ -330,7 +330,9 @@ while Google Drive couldn't be reached or Grimmory was restarted.
   later. That goes for a book that was opened at the place of a Kobo, of KOReader or of another of its files. If Moon+'s isn't newer
   than that, nothing is done until you read on, or press **Sync now**. A place that you had read here before, and that couldn't be
   sent yet, is sent also when you opened the book there again, but only if Moon+'s hasn't changed since. Neither is a page sent that you turned in the last three
-  minutes: that is on its way anyway. If Grimmory is restarted in those minutes, it can't tell opening from reading any more.
+  minutes: that is on its way anyway. Grimmory can't tell opening from reading when it was
+  restarted in those minutes, or when the book wasn't linked yet or *Sync progress* was off then. So when you turn sync on, a book that
+  you only opened here lately can count as read later than on the phone, see [the rules](#the-rules): a **dry run** first shows it.
 - It never starts books in Moon+ that aren't linked yet: that takes reading on in them here. One that is linked but has no position
   file yet, because there was no spare file, gets it.
 - A position that would be left alone is left alone here, too, and becomes a [warning](#warnings).
@@ -343,7 +345,7 @@ The linked user and admins are told what is wrong with sync, without reloading t
 | Where | What | It goes away |
 |---|---|---|
 | **Home page**, a red banner | Something keeps every book from syncing: the key file is missing or refused, the folder can't be reached or isn't shared, or Google gave no answer after several tries. Or syncing all books broke off for another reason. For admins it links to the settings. | With the next sync that reaches the folder, of any book. The other kind once all books were synced again. |
-| **A book's card**, a triangle, also where the books of a series share one card | The book has one of the warnings below. | With them. |
+| **A book's card**, a triangle, also where the books of a series share one card in a list of books. Not on the cards of the *Series* page | The book has one of the warnings below. | With them. |
 | **The book's page**, at the top | Its last sync failed, or Grimmory's position wasn't sent because its place in Moon+ isn't known, or no device ID could be borrowed. Not when Grimmory only has a percentage, as after a Kobo or KOReader. **Sync now** tries again. | With the next sync that works. One about sending stays when you only open the page, as that sends nothing. After an outage there can be both: Moon+'s position couldn't be read, and yours not sent. |
 | **The book's page**, at the top | Moon+'s position wasn't taken over. The two buttons choose a side, see [the rules](#the-rules). | When you choose, or read on in either. |
 | **Settings, Warnings** | All of these in one list. | With them. |

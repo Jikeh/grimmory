@@ -46,6 +46,7 @@ import java.util.function.BiFunction;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 /** Moon+ Reader sync, as the rest of Grimmory sees it. */
 @Slf4j
@@ -89,6 +90,10 @@ public class MoonSyncService {
         }
         if (syncsBooks(settings) && (connectedElsewhere || !syncsBooks(before))) {
             syncAll.start();
+        }
+        if (connectedElsewhere || syncsBooks(settings) != syncsBooks(before)) {
+            // Their open pages can show warnings that don't count any more.
+            Stream.of(before, settings).map(each -> each.getConnection().getLinkedUserId()).filter(Objects::nonNull).distinct().forEach(warningService::tell);
         }
         return settings();
     }
@@ -251,10 +256,10 @@ public class MoonSyncService {
     }
 
     private void tellOfFailure(String username, List<MoonSyncHistoryEntry> entries) {
-        entries.stream().filter(entry -> entry.result().isFailure()).findFirst().map(MoonSyncFailure::of).ifPresent(failure -> tell(username, failure));
+        entries.stream().filter(entry -> entry.result().isFailure()).findFirst().map(MoonSyncFailure::of).ifPresent(failure -> sendFailure(username, failure));
     }
 
-    private void tell(String username, MoonSyncFailure failure) {
+    private void sendFailure(String username, MoonSyncFailure failure) {
         notificationService.sendMessageToUser(username, Topic.MOON_SYNC_FAILED, failure);
     }
 
@@ -315,7 +320,7 @@ public class MoonSyncService {
             if (e.getProblem().affectsEveryBook()) {
                 warningService.folderFailed(file.userId(), e.getProblem());
             }
-            usernameOf(file.userId()).ifPresent(username -> tell(username, new MoonSyncFailure(file.bookId(), file.moonFileName(),
+            usernameOf(file.userId()).ifPresent(username -> sendFailure(username, new MoonSyncFailure(file.moonFileName(),
                     MoonSyncDirection.TO_MOON, MoonSyncResult.FAILED, e.getProblem(), file.moonFileName())));
         }
     }

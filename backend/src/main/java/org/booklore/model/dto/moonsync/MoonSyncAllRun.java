@@ -22,7 +22,7 @@ public record MoonSyncAllRun(boolean running, int done, int total, int failed, M
         return new MoonSyncAllRun(true, 0, 0, 0, null, false, now);
     }
 
-    public MoonSyncAllRun of(int books) {
+    public MoonSyncAllRun withTotal(int books) {
         return new MoonSyncAllRun(running, done, books, failed, problem, unexpected, startedAt);
     }
 

@@ -18,7 +18,8 @@ import {MoonSyncQueryService} from '../../../../moon-sync/data/moon-sync-query.s
   template: `
     <div class="flex flex-wrap items-center gap-x-3 gap-y-1" *transloco="let t; prefix: 'moonSync.syncAll'">
       <app-button [label]="t('action')" [loading]="start.isPending() || isRunning()" (clicked)="start.mutate()" />
-      <p class="m-0 min-w-0 text-sm text-text-secondary" role="status">
+      <!-- Not read out with every book. -->
+      <p class="m-0 min-w-0 text-sm text-text-secondary" role="status" [attr.aria-live]="textKey() === 'running' ? 'off' : 'polite'">
         @if (run.data(); as run) {
           @if (run.startedAt) {
             {{ t(textKey(), {done: run.done, total: run.total, failed: run.failed, date: run.startedAt | date: 'short'}) }}

@@ -154,7 +154,6 @@ export interface MoonSyncAllRun {
 
 /** That a sync just failed which this user started. */
 export interface MoonSyncFailure {
-  readonly bookId: number;
   /** Its title, or the name of its file. */
   readonly book: string;
   readonly direction: 'TO_GRIMMORY' | 'TO_MOON';

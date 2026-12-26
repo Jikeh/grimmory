@@ -106,6 +106,21 @@ class MoonSyncServiceTest {
     }
 
     @Test
+    void tellsOpenPagesWhenWarningsMayNotCountAnyMore() {
+        stored = connected();
+        stored.getProgress().setEnabled(true);
+        MoonSyncSettings dryRun = connected();
+        dryRun.getProgress().setEnabled(true);
+        dryRun.getRunning().setDryRun(true);
+        service.saveSettings(dryRun);
+        verify(warnings, never()).tell(7L);
+
+        service.saveSettings(connected());
+
+        verify(warnings).tell(7L);
+    }
+
+    @Test
     void syncsEachBookOnceWhenThatIsTurnedOn() {
         stored = connected();
         stored.getConnection().setEnabled(false);

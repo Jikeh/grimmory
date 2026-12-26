@@ -116,7 +116,7 @@ class MoonSyncAll {
         MoonSyncSettings settings = currentSettings();
         noteWhetherItSyncs(settings, startedAt);
         List<Long> bookIds = linkService.syncedFiles(settings).stream().map(SyncedFile::bookId).distinct().toList();
-        show(startedAt, run -> run.of(bookIds.size()));
+        show(startedAt, run -> run.withTotal(bookIds.size()));
         return bookIds;
     }
 

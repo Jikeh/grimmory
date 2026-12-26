@@ -108,7 +108,7 @@ public class MoonWarningService {
                     changed = true;
                 }
             } else if (warning == null) {
-                changed |= open(userId, kind.isGeneral() ? null : link, kind, cause);
+                changed |= raise(userId, kind.isGeneral() ? null : link, kind, cause);
             } else if (!cause.equals(new Cause(warning.getResult(), warning.getProblem()))) {
                 warning.setResult(cause.result());
                 warning.setProblem(cause.problem());
@@ -119,7 +119,7 @@ public class MoonWarningService {
     }
 
     /** @return false when the user or the link is gone, or the link is to another file in Moon+ by now, and the warning with it */
-    private boolean open(long userId, @Nullable MoonLinkedFile link, MoonWarningKind kind, Cause cause) {
+    private boolean raise(long userId, @Nullable MoonLinkedFile link, MoonWarningKind kind, Cause cause) {
         MoonBookMatchEntity match = link == null ? null
                 : matchRepository.findById(link.matchId()).filter(now -> now.getMoonFileName().equals(link.moonFileName())).orElse(null);
         if (link == null ? !userRepository.existsById(userId) : match == null) {
