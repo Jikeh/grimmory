@@ -143,7 +143,7 @@ read and write Moon+'s Drive folder themselves, with the key of `.env`, but only
 ```
 export MOON_PHONE_BOOKS=<folder with the test books>
 just api test-moon-phone-checks                    # does Moon+ ask as the emulator does? about 15 minutes
-just api test-moon-phone-highlights                # highlighting on the phone, and what a test Grimmory gets of it, about 15 minutes
+just api test-moon-phone-highlights                # highlighting on the phone, and what a test Grimmory gets of it, about 20 minutes
 just api test-moon-phone                           # reading by turns on the phone and in a test Grimmory, about 30 minutes
 just api test-moon-phone '' theReaderAsksAndJumps      # one of them
 just api test-moon-phone 'TEST - Alices Adventures in Wonderland MOBI.mobi|TEST - Alices Adventures in Wonderland AZW.azw'   # with MOBI6 and AZW3

@@ -96,7 +96,7 @@ test-moon-phone books='' scenario='*': (_with-phone 'databaseTest' 'org.booklore
 # Check on the phone that Moon+ asks about a position as the emulator does (docs/moon-sync/switches-guide.md, "Checks on a real phone"). Needs the same as test-moon-phone. About a quarter of an hour.
 test-moon-phone-checks check='*': (_with-phone 'test' 'org.booklore.service.moonsync.PhoneMoonFidelityTest.' + check '')
 
-# Highlight on the phone, and check that a Grimmory of its own gets the same passages, notes and colors, also after changes. Needs the same as test-moon-phone; `scenario` narrows it down. About a quarter of an hour.
+# Highlight on the phone, and check that a Grimmory of its own gets the same passages, notes and colors, also after changes. Needs the same as test-moon-phone; `scenario` narrows it down. About 20 minutes.
 test-moon-phone-highlights scenario='*': (_with-phone 'databaseTest' 'org.booklore.service.moonsync.PhoneMoonHighlightScenariosDatabaseTest.' + scenario '')
 
 _with-phone task filter books:
