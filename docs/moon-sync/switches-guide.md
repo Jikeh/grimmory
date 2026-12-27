@@ -350,14 +350,15 @@ Don't upload them right into Moon+'s sync folder, without a folder of their own:
 ## How highlights are synced
 
 With *Moon+ to Grimmory* on, highlights that you make in Moon+ come to Grimmory: with their text, note, color and style (highlight,
-underline, strikethrough or squiggly). That happens whenever Moon+'s position is looked at: when a book is opened in Grimmory's
-reader or its page is opened, by **Sync now**, and by **Sync all** and the background sync. The reader doesn't wait for them. They
+underline, strikethrough or squiggly). That happens when a book is opened in Grimmory's
+reader or its page is opened, by **Sync now**, and by **Sync all** and the background sync, but not after reading here. The reader doesn't wait for them. They
 show up a moment after the book is open. Only the linked user gets them.
 
 - **Moon+ uploads them when you close the book**, and only after you changed something about them.
 - **Changes follow**: another color, style or note in Moon+ changes the same highlight here. The note is one thing, and color and style are
   another: a new color on the phone leaves the note you wrote here alone. When both sides changed the same one since the last sync, the
-  newer change wins, by the phone's clock and Grimmory's.
+  newer change wins, by the phone's clock and Grimmory's. There is only one time for the whole highlight on each side, and in Grimmory
+  a sync that changes it counts, too. In rare cases an older note stays then; the other one is still on the phone.
 - **What Grimmory has already isn't added again**, whether you made it by hand or readsync brought it: one at the same place with the
   same text is taken for the same highlight. The newer one's color, style and note count then, but a note is never lost to a highlight without
   one. When several could be meant, none is touched and the history says so.
@@ -490,7 +491,7 @@ where a place is. Percentages are counted in different ways.
 | The text under *Part … of the chapter* isn't what the phone shows | In Moon+'s web view mode that is always so, as it gives the start of the chapter. Otherwise the file on the phone is another edition, or Moon+ shows it in a way that Grimmory doesn't know. *How Moon+ shows the book* is only assumed until a highlight in Moon+ confirms it: make one in that book, close it, and press **Look again**. |
 | That text is right, but *The same text in Grimmory's file* is another one | A mistake in Grimmory. |
 | A message instead of the next step | Moon+'s position leads to no exact place, for the reason given. A sync takes over the percentage alone. |
-| It says that nothing is synced for the file | *Sync progress* is off. The steps then only show where Moon+ is; Grimmory stays where it was read here. |
+| It says that the file's progress isn't synced | *Sync progress* is off. The steps then only show where Moon+ is; Grimmory stays where it was read here. |
 | It says that it is a dry run | A sync writes into the history what it would do, and nothing else. *At the last sync* then has nothing newer than the last real one. |
 | It says that *Exact position in Grimmory* is off | A sync only takes over the percentage, and the reader can open some pages off. Turn the switch on for the format, see [Progress](#progress). |
 | All steps are right, but *Grimmory now* is somewhere else | The position wasn't taken over, or someone read on here since. The history of the book says which. Under *at the last sync* is what Grimmory remembers to tell what is new on either side. *Last known position* can be one that Grimmory sent. It can also differ from what the file looked at last had, when Moon+ had uploaded an old position again and that was left alone. |

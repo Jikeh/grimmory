@@ -139,7 +139,7 @@ describe('MoonInspectPageComponent', () => {
     expect(steps().at(-1)).toContain('Exact position in Grimmory is off for this format');
     TestBed.inject(QueryClient).setQueryData(moonSyncQueryKeys.inspection(3), [{...INSPECTION, synced: false, exact: false}]);
     await flushQueryAsync(2);
-    expect(steps().at(-1)).toContain('Nothing is synced for this file right now');
+    expect(steps().at(-1)).toContain('The progress of this file isn\'t synced right now');
     expect(steps().at(-1)).not.toContain('is off for this format');
   });
 

@@ -21,6 +21,7 @@ import org.booklore.model.enums.MoonSyncResult;
 import org.booklore.model.enums.MoonWarningKind;
 import org.booklore.model.websocket.Topic;
 import org.booklore.repository.AnnotationRepository;
+import org.booklore.repository.MoonBookMatchRepository;
 import org.booklore.repository.MoonHighlightRepository;
 import org.booklore.service.book.AnnotationService;
 import org.booklore.service.book.BookFileAttachmentService;
@@ -49,12 +50,18 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Comparator;
 import java.util.List;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
 
 import static java.nio.charset.StandardCharsets.UTF_8;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.tuple;
+import static org.mockito.AdditionalAnswers.delegatesTo;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 
@@ -76,6 +83,10 @@ class MoonHighlightDatabaseTest extends MoonSyncDatabaseTest {
     private AnnotationService annotationService;
     @Autowired
     private MoonHighlightRepository highlightRepository;
+    @Autowired
+    private MoonBookMatchRepository matchRepository;
+    @Autowired
+    private MoonWarningService warningService;
     @Autowired
     private MoonSyncAll syncAll;
     @Autowired
@@ -709,7 +720,48 @@ class MoonHighlightDatabaseTest extends MoonSyncDatabaseTest {
         assertThat(warnings()).isEmpty();
     }
 
+    /** While the book is read, which takes a moment. */
+    @Test
+    void aChangeInGrimmoryDuringTheSyncIsNotWrittenOver() {
+        synced(highlight(NAVY));
+        moonHas(SOON, at(SOON, highlight(NAVY).withNoteText("the phone's")), highlight(CITIZEN));
+        AtomicInteger looks = new AtomicInteger();
+
+        assertThat(pullWhile(() -> {
+            if (looks.getAndIncrement() == 0) {
+                changeHere("mine", LATER_ON);
+            }
+        })).singleElement().extracting(MoonSyncHistoryEntry::highlights).isEqualTo(new MoonHighlightChanges(1, 0, 0, 1, 0, 0, List.of()));
+
+        assertThat(annotations()).extracting(AnnotationEntity::getText).containsExactly(NAVY, CITIZEN);
+        assertThat(annotations().getFirst().getNote()).isEqualTo("mine");
+    }
+
+    @Test
+    void highlightsThatKeepChangingAreLeftToTheNextSync() {
+        synced(highlight(NAVY));
+        moonHas(SOON, highlight(NAVY), highlight(CITIZEN));
+        AtomicInteger looks = new AtomicInteger();
+
+        assertThat(pullWhile(() -> changeHere("mine " + looks.incrementAndGet(), LATER_ON))).isEmpty();
+        assertThat(annotations()).hasSize(1);
+
+        assertThat(pullOne().highlights().added()).isEqualTo(1);
+    }
+
     // ---- Steps ----
+
+    /** @param meanwhile happens after each time that the sync has looked at Grimmory's highlights */
+    private List<MoonSyncHistoryEntry> pullWhile(Runnable meanwhile) {
+        MoonHighlightRepository changing = mock(MoonHighlightRepository.class, delegatesTo(highlightRepository));
+        doAnswer(call -> {
+            List<MoonHighlightEntity> known = highlightRepository.findByMatchId(call.getArgument(0));
+            CompletableFuture.runAsync(meanwhile).get(30, TimeUnit.SECONDS); // in a transaction of its own
+            return known;
+        }).when(changing).findByMatchId(any());
+        MoonLinkedFile link = linkService.filesToSync(bookId, settings).getFirst();
+        return new MoonHighlightService(storeFactory, matchRepository, changing, annotationService, history, warningService, transactionTemplate).pull(link, settings);
+    }
 
     /** Moon+'s highlight, and Grimmory has it, too. */
     private void synced(MoonAnnotationRecord highlight) {
@@ -782,7 +834,7 @@ class MoonHighlightDatabaseTest extends MoonSyncDatabaseTest {
 
     private void changeHere(String note, Instant at) {
         long id = annotations().getFirst().getId();
-        annotationService.updateAnnotation(id, UpdateAnnotationRequest.builder().note(note).build());
+        annotationService.updateAnnotation(userId, id, UpdateAnnotationRequest.builder().note(note).build());
         updatedAt(id, at);
     }
 

@@ -5221,7 +5221,7 @@
       "sectionOffset": "In the text of the file",
       "sentByGrimmory": "(Grimmory's own: it sent this position, so the phone can still be somewhere else)",
       "dryRun": "This is a dry run: a sync only writes down what it would do, and Grimmory stays where it is.",
-      "notSynced": "Nothing is synced for this file right now: Sync progress is off in the settings.",
+      "notSynced": "The progress of this file isn't synced right now: Sync progress is off in the settings.",
       "percentAlone": "Without an exact place, a sync takes over the percentage alone, and the reader can open some pages off.",
       "exactIsOff": "Exact position in Grimmory is off for this format, so a sync takes over the percentage alone, and the reader can open some pages off.",
       "pastTheEnd": "Moon+'s position is past the end of the text, as in another edition of the book. The end is taken instead.",
