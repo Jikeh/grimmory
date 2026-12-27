@@ -209,8 +209,8 @@ again.
 - **Each file has its own progress.** When a book has several, the one that was read last decides whether the book is read,
   and only that one goes on to KOReader and Hardcover. EPUB, MOBI and AZW3 files of one book share the place where
   Grimmory's reader opens them: that of the one read last. KOReader only gets a place from
-  Grimmory when that is the book's primary file and an EPUB. After any other it gets none, also not the one it had uploaded itself
-  before. A Kobo that syncs with Grimmory can be sent to another chapter then.
+  Grimmory when that is the book's primary file and an EPUB. After another of these it gets none, also not the one it had uploaded
+  itself before. A Kobo that syncs with Grimmory can be sent to another chapter then.
 - **The percentage is Grimmory's**, for the place where Moon+ is, so it can differ a little from the one the phone shows.
   Only the end is Moon+'s: at 100% there, the book is read here, unless another file of it was read since. The day it was
   finished is that of Moon+'s file, not the day Grimmory looked.
@@ -507,7 +507,7 @@ that was sent (2026-12-27), in landscape up to 118 (2026-12-26). Grimmory allows
 | 2e | `…*0@0#0:0.0%` while the phone is further on. | doesn't ask and stays where it is | same | same |
 | 2f | EPUB: while it asks, force-stop Moon+ and open the book again. | opens at the cloud's position without asking | same | `Sync.notifyNewCloudPosition` saves it first |
 | 2g | PDF: the same. | opens at the phone's own page and asks again | same | `ActivityTxt.pdfLoadLastPositionHandler` |
-| 2h | Start a book here that the phone never opened, so that Grimmory makes its `.po` from a [spare file](#spare-files). Open. | asks; OK goes there | same, by `aBookStartedHere…` of `test-moon-phone` | `ActivityTxt.showHintForCloudPositionSync` |
+| 2h | Start an EPUB here that the phone never opened, so that Grimmory makes its `.po` from a [spare file](#spare-files). Open. (Not checked with a MOBI book.) | asks; OK goes there | same, by `aBookStartedHere…` of `test-moon-phone` | `ActivityTxt.showHintForCloudPositionSync` |
 | 2i | The same with a file that another app added to the folder, also when it signed in as the owner. | not modelled | **doesn't ask**, and makes a second `.po` on closing, by hand | `Gdrive.getGoogleDriveService` asks for `drive.file` only |
 
 After 2f the phone may show Moon+'s shelf first: stopped with a book open, it doesn't open that book by itself the next time.

@@ -44,7 +44,6 @@ public class ReadingProgressService {
 
     private static final float READING_THRESHOLD = 0.1f;
     private static final float COMPLETED_THRESHOLD = 99.5f;
-    private static final Set<BookFileType> EBOOK_TYPES = EnumSet.of(BookFileType.EPUB, BookFileType.FB2, BookFileType.MOBI, BookFileType.AZW3);
 
     private final UserBookProgressRepository userBookProgressRepository;
     private final UserBookFileProgressRepository userBookFileProgressRepository;
@@ -358,7 +357,7 @@ public class ReadingProgressService {
 
     /** Whether a book has one position for both formats. */
     private static boolean sharesBookProgress(BookFileType a, BookFileType b) {
-        return a == b || EBOOK_TYPES.contains(a) && EBOOK_TYPES.contains(b);
+        return a == b || BookFileType.EBOOKS.contains(a) && BookFileType.EBOOKS.contains(b);
     }
 
     /**

@@ -19,10 +19,8 @@ import org.springframework.transaction.annotation.Transactional;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.Instant;
-import java.util.EnumSet;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 
 @Slf4j
 @AllArgsConstructor
@@ -30,8 +28,6 @@ import java.util.Set;
 public class KoreaderService {
     private static final String DEFAULT_DEVICE_NAME = "Grimmory";
     private static final String DEFAULT_DEVICE_ID = "Grimmory";
-    /** Those that share their place in the book's progress. */
-    private static final Set<BookFileType> EBOOK_TYPES = EnumSet.of(BookFileType.EPUB, BookFileType.FB2, BookFileType.MOBI, BookFileType.AZW3);
 
     private final UserBookProgressRepository progressRepository;
     private final UserBookFileProgressRepository fileProgressRepository;
@@ -171,7 +167,7 @@ public class KoreaderService {
     private void saveToFileProgress(BookLoreUserEntity user, BookEntity book, UserBookProgressEntity progress, boolean placeFound) {
         try {
             BookFileEntity primaryFile = book.getPrimaryBookFile();
-            if (!placeFound && EBOOK_TYPES.contains(primaryFile.getBookType())) {
+            if (!placeFound && BookFileType.EBOOKS.contains(primaryFile.getBookType())) {
                 return;
             }
             UserBookFileProgressEntity fileProgress = fileProgressRepository

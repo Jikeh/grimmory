@@ -32,7 +32,7 @@ record RealPhone(URI driver, String token, MoonStore folder, Set<String> testBoo
 
     /** Set when there is a phone. */
     static final String DRIVER = "MOON_PHONE_DRIVER";
-    private static final Map<String, String> TITLES = Map.of(
+    private static final Map<String, String> FRONT_MATTER_TITLES = Map.of(
             "TEST - Alices Adventures in Wonderland AZW.azw", "Alice's Adventures in Wonderland",
             "TEST - Alices Adventures in Wonderland MOBI.mobi", "Alice\u2019s Adventures in Wonderland");
 
@@ -68,7 +68,7 @@ record RealPhone(URI driver, String token, MoonStore folder, Set<String> testBoo
 
     /** What Moon+'s chapter list calls the text before the first chapter: by its captures ({@code moonsync/device}), the book's title. */
     static Optional<String> titleOfFrontMatter(String name) {
-        return Optional.ofNullable(TITLES.get(name));
+        return Optional.ofNullable(FRONT_MATTER_TITLES.get(name));
     }
 
     /** The EPUBs and MOBI-family books to use, by name, separated by {@code |}. */

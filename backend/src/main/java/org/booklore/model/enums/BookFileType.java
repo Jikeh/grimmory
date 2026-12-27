@@ -3,6 +3,8 @@ package org.booklore.model.enums;
 import lombok.Getter;
 
 import java.util.Arrays;
+import java.util.Collections;
+import java.util.EnumSet;
 import java.util.Optional;
 import java.util.Set;
 
@@ -16,6 +18,9 @@ public enum BookFileType {
     MOBI(Set.of("mobi")),
     AZW3(Set.of("azw3", "azw")),
     AUDIOBOOK(Set.of("m4b", "m4a", "mp3", "opus"));
+
+    /** Those that share one place in a book's progress: that of the file read last. */
+    public static final Set<BookFileType> EBOOKS = Collections.unmodifiableSet(EnumSet.of(EPUB, FB2, MOBI, AZW3));
 
     private final Set<String> extensions;
 
