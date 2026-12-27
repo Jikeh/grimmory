@@ -540,7 +540,7 @@ where a place is. Percentages are counted in different ways.
 | All steps are right, but *Grimmory now* is somewhere else | The position wasn't taken over, or someone read on here since. The history of the book says which. Under *at the last sync* is what Grimmory remembers to tell what is new on either side. *Last known position* can be one that Grimmory sent. It can also differ from what the file looked at last had, when Moon+ had uploaded an old position again and that was left alone. |
 | *Where the reader opens it* | Another EPUB, MOBI or AZW3 file of the book was read last, and the reader opens all of them at that place. |
 
-The highlight file is shown as Moon+ wrote it, with the text of your highlights and notes: mind that when you share a picture of the page.
+The highlight file is shown as it is in Moon+'s folder, with the text of your highlights and notes: mind that when you share a picture of the page.
 
 ## Checks on a real phone
 

@@ -1,6 +1,7 @@
--- What Grimmory sent about a highlight that no file of Moon+'s own had yet (NEW or CHANGED), when, and what it replaced there: the
+-- Whether Grimmory added a highlight to Moon+'s file. What Grimmory sent about a highlight that no file of Moon+'s own had yet (NEW or CHANGED), when, and what it replaced there: the
 -- hashes of the colours with styles, and of the notes.
 ALTER TABLE moon_highlight
+    ADD COLUMN IF NOT EXISTS made_here BOOLEAN NOT NULL DEFAULT FALSE,
     ADD COLUMN IF NOT EXISTS sent VARCHAR(10) NULL,
     ADD COLUMN IF NOT EXISTS look_sent_time BIGINT NULL,
     ADD COLUMN IF NOT EXISTS note_sent_time BIGINT NULL,

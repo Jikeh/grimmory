@@ -302,10 +302,19 @@ class MoonHighlightSendingDatabaseTest extends HighlightSyncDatabaseTest {
     }
 
     /** The first file of the phone's after it got the highlight says that it is deleted. */
-    @Test
-    void aHighlightThatWasDeletedOnThePhoneRightAwayIsNotSentAgain() {
-        sent(NAVY, SOON);
-        moonHas(LATER_ON, highlight(CITIZEN), deleted(in(NAVY)));
+    @ParameterizedTest
+    @ValueSource(strings = {"", "a note", "a note\nof more\nlines"})
+    void aHighlightThatWasDeletedOnThePhoneRightAwayIsNotSentAgain(String note) {
+        moonHas(NOW, highlight(CITIZEN));
+        link();
+        pull();
+        highlightHere(cfiOf(NAVY), NAVY, "#FACC15", note, SOON);
+        syncOne();
+        // Moon+ writes the lines of its note as they are.
+        String record = lines(deleted(in(NAVY)).withRawNote(note));
+        moonHas(LATER_ON, highlight(CITIZEN));
+        store.write(NOTES, zipped(notes().toText() + "#\n" + record));
+
         assertThat(sync()).isEmpty();
         assertThat(notes().highlights()).extracting(MoonAnnotationRecord::text).containsExactly(CITIZEN);
 
@@ -457,6 +466,24 @@ class MoonHighlightSendingDatabaseTest extends HighlightSyncDatabaseTest {
         assertThat(only().getNote()).isNullOrEmpty();
         assertThat(in(NAVY).noteText()).isEmpty();
         assertThat(sync()).isEmpty();
+    }
+
+    /** The phone hasn't seen the note, and what it has is like before both. */
+    @Test
+    void anOldColourThatThePhoneGoesBackToLeavesANoteAloneThatItHasNotSeen() {
+        moonHas(NOW, highlight(NAVY));
+        link();
+        pull();
+        changeHere(only().getId(), UpdateAnnotationRequest.builder().color("#FF0000").build(), SOON);
+        syncOne();
+        changeHere("mine", LATER_ON);
+        syncOne();
+
+        moonHas(TOMORROW.plusSeconds(60), at(TOMORROW, highlight(NAVY)));
+        sync();
+
+        assertThat(only()).extracting(AnnotationEntity::getNote, AnnotationEntity::getColor).containsExactly("mine", "#00AAFF");
+        assertThat(in(NAVY)).extracting(MoonAnnotationRecord::noteText, MoonAnnotationRecord::color).containsExactly("mine", BLUE);
     }
 
     /** What Grimmory can't take over isn't lost to what it sends. */
@@ -724,6 +751,27 @@ class MoonHighlightSendingDatabaseTest extends HighlightSyncDatabaseTest {
         awaitSyncAll();
 
         assertThat(notes().highlights()).extracting(MoonAnnotationRecord::text).containsExactly(NAVY, CITIZEN);
+    }
+
+    // ---- How Moon+ counts characters ----
+
+    /** They were counted in the way that was only assumed to be the phone's, and would show that it is. */
+    @Test
+    void highlightsFromHereDoNotShowInWhichWayMoonCounts() {
+        moonHas(NOW, bookmark("a bookmark"));
+        link();
+        highlightHere(cfiOf(NAVY), NAVY, "#FACC15", null, SOON);
+        highlightHere(cfiOf(BLOODY), BLOODY, "#FACC15", null, SOON);
+        syncOne();
+        EpubPackage epub = EpubPackage.read(file);
+        String untrimmed = MoonChapterText.of(MoonChapterAssembly.of(epub).chapter(CHAPTER).orElseThrow(), epub, new MoonRenderMode(false, false)).rendered(0).text();
+        assertThat(untrimmed.lastIndexOf(CITIZEN)).isNotEqualTo(shown().lastIndexOf(CITIZEN));
+
+        moonHas(TOMORROW, in(NAVY), in(BLOODY), at(LATER_ON, moved(highlight(CITIZEN), CHAPTER, 0, untrimmed.lastIndexOf(CITIZEN))));
+        assertThat(syncOne().highlights()).isEqualTo(new MoonHighlightChanges(1, 0, 0, 0, 0, 0, List.of()));
+
+        assertThat(annotations().getLast().getCfi())
+                .isEqualTo(converter.toSelection(CHAPTER, 0, shown().lastIndexOf(CITIZEN), CITIZEN.length()).orElseThrow().cfi());
     }
 
     // ---- Only this way ----

@@ -12,6 +12,7 @@ import org.booklore.model.dto.settings.MoonSyncSettings;
 import org.booklore.model.entity.MoonBookMatchEntity;
 import org.booklore.model.entity.MoonHighlightEntity;
 import org.booklore.model.entity.MoonSyncHistoryEntity;
+import org.booklore.model.enums.MoonSentHighlight;
 import org.booklore.model.enums.MoonSyncDirection;
 import org.booklore.model.enums.MoonSyncKind;
 import org.booklore.model.enums.MoonSyncNote;
@@ -240,7 +241,7 @@ class MoonHighlightService {
 
         private MoonCfiConverter book(List<MoonAnnotationRecord> records) {
             if (book == null) {
-                book = link.readBook(records);
+                book = link.readBook(PhoneHighlights.of(records, highlightRepository.findByMatchId(link.matchId())));
             }
             return book;
         }
@@ -342,6 +343,7 @@ class MoonHighlightService {
 
         private MoonHighlightEntity known(@Nullable MoonHighlightEntity before, MoonHighlightKey key, long annotationId) {
             MoonHighlightEntity known = before == null ? new MoonHighlightEntity() : before;
+            known.setMadeHere(before != null && before.isMadeHere() && key.equals(MoonHighlightKey.of(before)));
             known.setMatchId(link.matchId());
             known.setAnnotationId(annotationId);
             key.putInto(known);
@@ -490,6 +492,7 @@ class MoonHighlightService {
             MoonHighlightEntity known = known(sent.known(), sent.key(), sent.annotationId());
             sent.look().putIntoLookOf(known);
             sent.note().putIntoNoteOf(known);
+            known.setMadeHere(known.isMadeHere() || sent.sent() == MoonSentHighlight.NEW);
             known.setSent(sent.sent());
             highlightRepository.save(known);
         }

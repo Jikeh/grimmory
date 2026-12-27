@@ -146,7 +146,7 @@ final class MoonHighlightSending {
             add(annotation, null);
         } else if (known.getSent() == MoonSentHighlight.NEW) {
             // The phone uploaded all of its own without having seen this one, unless someone deleted it there.
-            if (records.stream().anyMatch(record -> record.isDeleted() && isOf(record, known, annotation))) {
+            if (file.records().stream().anyMatch(record -> record.isDeleted() && isOf(record, known, annotation))) {
                 deletedThere.add(known);
             } else {
                 add(annotation, known);
@@ -253,7 +253,7 @@ final class MoonHighlightSending {
      * takes nothing more from the file, nor shows what it took. So such a record is of no use, and would keep highlights from the phone.
      */
     private static boolean stopsImport(MoonAnnotationRecord record) {
-        return record.isDeleted() && record.note().lines().count() > 2;
+        return record.isDeleted() && record.note().chars().filter(sign -> sign == '\n').count() > 1;
     }
 
     private static long changedAt(Annotation annotation) {

@@ -75,7 +75,7 @@ record MoonHighlightPart(String theirs, String ours, String last, @Nullable Long
     }
 
     /** Whether Moon+ has one that Grimmory had replaced there. */
-    private boolean isReplaced() {
+    boolean isReplaced() {
         return isNews() && replaced.contains(theirs);
     }
 

@@ -57,7 +57,7 @@ public class MoonBookMatchEntity {
     @Column(name = "content_hash", length = 128)
     private String contentHash;
 
-    /** The MD5 of Moon+'s highlight file when its highlights last came to Grimmory. Null before that. */
+    /** The MD5 of Moon+'s highlight file when its highlights last came to Grimmory, or of the one that Grimmory wrote then. Null before that. */
     @Column(name = "highlights_md5", length = 32)
     private String highlightsMd5;
 

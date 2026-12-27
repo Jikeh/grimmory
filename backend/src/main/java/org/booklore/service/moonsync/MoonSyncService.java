@@ -240,7 +240,7 @@ public class MoonSyncService {
         }).orElse(List.of());
     }
 
-    /** When nothing can be read from the folder, syncing the position at the same time says so, too. */
+    /** When nothing can be read from the folder, syncing the position says so, too: when the book is opened, or was read. */
     private static boolean isToldWithProgress(List<MoonSyncHistoryEntry> entries, MoonLinkedFile link, MoonSyncSettings settings) {
         return MoonProgressService.isSynced(link.type(), settings) && MoonWarningService.folderProblem(entries).isPresent();
     }

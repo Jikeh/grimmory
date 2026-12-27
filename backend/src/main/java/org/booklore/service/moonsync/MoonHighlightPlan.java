@@ -201,8 +201,9 @@ final class MoonHighlightPlan {
             return;
         }
         boolean moonNewer = isMoonNewer.test(highlight, annotation);
-        // Someone can have highlighted the same passage on the phone before it got this one, and a note isn't lost to one without.
-        boolean lacksNote = before.getSent() == MoonSentHighlight.NEW && theirs.note().isEmpty();
+        // A note isn't lost to none when that needn't mean that someone deleted it: they can have highlighted the same passage on the phone before
+        // it got this one, or gone back to an old colour there before it got the note.
+        boolean lacksNote = theirs.note().isEmpty() && (before.getSent() == MoonSentHighlight.NEW || look.isReplaced());
         boolean takesLook = look.isTheirs(note, highlight.time(), moonNewer);
         boolean takesNote = !lacksNote && note.isTheirs(look, highlight.time(), moonNewer);
         MoonHighlightContent wanted = (takesLook ? theirs : ours).withNote(takesNote ? theirs.note() : ours.note());

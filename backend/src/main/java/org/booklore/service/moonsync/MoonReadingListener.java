@@ -21,7 +21,7 @@ import java.util.concurrent.ScheduledFuture;
 /**
  * Syncs a book once nobody has read on in it for a while: the reader saves the place with every page. The same goes for its
  * highlights, once nobody has made or changed one for a while. A sync that is still to come is lost when the server stops; the next page
- * read or <b>Sync now</b> makes up for it.
+ * read or highlight changed makes up for it, or <b>Sync now</b>.
  */
 @Slf4j
 @Component

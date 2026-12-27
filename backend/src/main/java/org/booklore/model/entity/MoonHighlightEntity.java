@@ -65,6 +65,10 @@ public class MoonHighlightEntity {
     @Column(name = "note_hash", nullable = false, length = 64, columnDefinition = "CHAR(64)")
     private String noteHash;
 
+    /** Whether Grimmory added it to Moon+'s file. */
+    @Column(name = "made_here", nullable = false)
+    private boolean madeHere;
+
     /** What Grimmory sent about it that no file of Moon+'s own had yet: the phone may not have seen it. Null for nothing. */
     @Enumerated(EnumType.STRING)
     @Column(length = 10)

@@ -97,7 +97,7 @@ public record MoonAnnotationRecord(
         return kind() == Kind.DELETED;
     }
 
-    /** Whether it starts at the same character: Moon+'s import tells notes apart by nothing else, whatever they are. */
+    /** Whether it starts at the same character: Moon+'s import replaces what it has there, and only looks past highlights for a bookmark. */
     public boolean isAtSamePlaceAs(MoonAnnotationRecord other) {
         return chapter == other.chapter && split == other.split && offset == other.offset;
     }

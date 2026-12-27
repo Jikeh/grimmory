@@ -14,6 +14,7 @@ import org.booklore.model.dto.moonsync.MoonInspection.StoredPlace;
 import org.booklore.model.dto.settings.MoonSyncSettings;
 import org.booklore.model.entity.MoonSyncStateEntity;
 import org.booklore.repository.MoonBookMatchRepository;
+import org.booklore.repository.MoonHighlightRepository;
 import org.booklore.repository.MoonSyncStateRepository;
 import org.booklore.repository.UserBookFileProgressRepository;
 import org.booklore.repository.UserBookProgressRepository;
@@ -50,6 +51,7 @@ class MoonInspector {
     private final MoonStoreFactory storeFactory;
     private final MoonBookMatchRepository matchRepository;
     private final MoonSyncStateRepository stateRepository;
+    private final MoonHighlightRepository highlightRepository;
     private final UserBookFileProgressRepository progressRepository;
     private final UserBookProgressRepository bookProgressRepository;
     private final GrimmoryPlaces grimmoryPlaces;
@@ -136,7 +138,7 @@ class MoonInspector {
                 if (link.isPdf()) {
                     places = link.places(notes);
                 } else {
-                    converter = link.readBook(notes);
+                    converter = link.readBook(PhoneHighlights.of(notes, highlightRepository.findByMatchId(link.matchId())));
                     places = new EbookPlaces(converter);
                 }
             } catch (RuntimeException e) {
