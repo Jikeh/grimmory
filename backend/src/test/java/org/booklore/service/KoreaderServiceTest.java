@@ -389,15 +389,16 @@ class KoreaderServiceTest {
         verify(hardcoverSyncService, never()).syncProgressToHardcover(any(), any(), any());
     }
 
-    /** The place that the book's files share can be another file's, and where this one was read to isn't known. */
+    /** As after a Kobo. The place before that is an old one, and can be another file's, as a book's e-book files share theirs. */
     @Test
-    void saveProgress_whenThePlaceIsNotFoundInTheFile_leavesItsOwnPlaceAlone() {
+    void saveProgress_whenThePlaceIsNotFoundInTheFile_takesThePercentageAlone() {
         when(details.isSyncEnabled()).thenReturn(true);
         BookEntity book = bookWithPrimaryFile(8L, BookFileType.MOBI);
         when(bookRepo.findByCurrentHash("h")).thenReturn(Optional.of(book));
         when(userRepo.findById(42L)).thenReturn(Optional.of(user(42L)));
         UserBookProgressEntity existing = new UserBookProgressEntity();
         existing.setEpubProgress("epubcfi(/6/8!/4/2/6)");
+        existing.setEpubProgressHref("chapter8.xhtml");
         when(progressRepo.findByUserIdAndBookId(42L, 8L)).thenReturn(Optional.of(existing));
         when(epubCfiService.convertXPointerToCfi(any(Path.class), any())).thenThrow(new RuntimeException("not an EPUB"));
 
@@ -405,7 +406,14 @@ class KoreaderServiceTest {
 
         verify(progressRepo).save(existing);
         assertEquals(0.4F, existing.getKoreaderProgressPercent());
-        verify(fileProgressRepo, never()).save(any());
+        ArgumentCaptor<UserBookFileProgressEntity> inFile = ArgumentCaptor.forClass(UserBookFileProgressEntity.class);
+        verify(fileProgressRepo).save(inFile.capture());
+        assertNull(inFile.getValue().getPositionData());
+        assertNull(inFile.getValue().getPositionHref());
+        assertEquals(40F, inFile.getValue().getProgressPercent());
+        assertNotNull(inFile.getValue().getLastReadTime());
+        assertNull(existing.getEpubProgress());
+        assertEquals(40F, existing.getEpubProgressPercent());
     }
 
     @Test

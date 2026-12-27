@@ -357,7 +357,7 @@ public class ReadingProgressService {
 
     /** Whether a book has one position for both formats. */
     private static boolean sharesBookProgress(BookFileType a, BookFileType b) {
-        return a == b || BookFileType.EBOOKS.contains(a) && BookFileType.EBOOKS.contains(b);
+        return a == b || BookFileType.WITH_SHARED_PLACE.contains(a) && BookFileType.WITH_SHARED_PLACE.contains(b);
     }
 
     /**

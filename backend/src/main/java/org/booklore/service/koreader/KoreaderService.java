@@ -95,12 +95,12 @@ public class KoreaderService {
         UserBookProgressEntity userProgress = getOrCreateUserProgress(user, book);
         Float previousProgressPercent = userProgress.getKoreaderProgressPercent();
         ReadStatus previousReadStatus = userProgress.getReadStatus();
-        boolean placeFound = updateProgressData(userProgress, koProgress, book);
+        updateProgressData(userProgress, koProgress, book);
 
         progressRepository.save(userProgress);
 
         // Also save to file-level progress table (dual-write)
-        saveToFileProgress(user, book, userProgress, placeFound);
+        saveToFileProgress(user, book, userProgress);
 
         log.info("saveProgress: saved progress='{}' percentage={} for userId={} bookHash={}", koProgress.getProgress(), koProgress.getPercentage(), authDetails.getBookLoreUserId(), bookHash);
 
@@ -163,13 +163,9 @@ public class KoreaderService {
         return !filesThere.isEmpty() && !filesThere.contains(file.getId());
     }
 
-    /** @param placeFound whether the book's e-book place is where KOReader is. Otherwise it is an earlier one, maybe in another file */
-    private void saveToFileProgress(BookLoreUserEntity user, BookEntity book, UserBookProgressEntity progress, boolean placeFound) {
+    private void saveToFileProgress(BookLoreUserEntity user, BookEntity book, UserBookProgressEntity progress) {
         try {
             BookFileEntity primaryFile = book.getPrimaryBookFile();
-            if (!placeFound && BookFileType.EBOOKS.contains(primaryFile.getBookType())) {
-                return;
-            }
             UserBookFileProgressEntity fileProgress = fileProgressRepository
                     .findByUserIdAndBookFileId(user.getId(), primaryFile.getId())
                     .orElseGet(UserBookFileProgressEntity::new);
@@ -203,37 +199,45 @@ public class KoreaderService {
         }
     }
 
-    /** @return whether KOReader's place was found in the book's primary file */
-    private boolean updateProgressData(UserBookProgressEntity userProgress, KoreaderProgress koProgress, BookEntity book) {
+    private void updateProgressData(UserBookProgressEntity userProgress, KoreaderProgress koProgress, BookEntity book) {
         userProgress.setKoreaderProgress(koProgress.getProgress());
         userProgress.setKoreaderProgressPercent(koProgress.getPercentage());
         userProgress.setKoreaderDevice(koProgress.getDevice());
         userProgress.setKoreaderDeviceId(koProgress.getDevice_id());
         userProgress.setKoreaderLastSyncTime(Instant.now());
         userProgress.setLastReadTime(Instant.now());
-        boolean placeFound = false;
         if (koProgress.getProgress() != null) {
             try {
                 String cfi = epubCfiService.convertXPointerToCfi(book.getFullFilePath(), koProgress.getProgress());
 
-                float percent = koProgress.getPercentage() * 100f;
-                float rounded = BigDecimal
-                        .valueOf(percent)
-                        .setScale(1, RoundingMode.HALF_UP)
-                        .floatValue();
-
+                userProgress.setEpubProgressPercent(toRoundedPercent(koProgress.getPercentage()));
                 userProgress.setEpubProgress(cfi);
-                userProgress.setEpubProgressPercent(rounded);
-                placeFound = true;
 
                 log.info("Converted xpointer to CFI for BookLore reader sync: {}", cfi);
             } catch (Exception e) {
                 log.warn("Failed to convert xpointer to CFI: {}", e.getMessage());
+                keepPercentageAlone(userProgress, koProgress, book);
             }
         }
 
         updateReadStatus(userProgress, koProgress.getPercentage());
-        return placeFound;
+    }
+
+    /**
+     * As after a Kobo, when KOReader's place isn't known in Grimmory's terms, which it never is but in an EPUB: the place before that is
+     * an old one, and can be in another file of the book.
+     */
+    private static void keepPercentageAlone(UserBookProgressEntity userProgress, KoreaderProgress koProgress, BookEntity book) {
+        BookFileEntity primaryFile = book.getPrimaryBookFile();
+        if (koProgress.getPercentage() != null && primaryFile != null && BookFileType.WITH_SHARED_PLACE.contains(primaryFile.getBookType())) {
+            userProgress.setEpubProgress(null);
+            userProgress.setEpubProgressHref(null);
+            userProgress.setEpubProgressPercent(toRoundedPercent(koProgress.getPercentage()));
+        }
+    }
+
+    private static float toRoundedPercent(float share) {
+        return BigDecimal.valueOf(share * 100f).setScale(1, RoundingMode.HALF_UP).floatValue();
     }
 
     private void updateReadStatus(UserBookProgressEntity userProgress, Float progressFraction) {

@@ -6,6 +6,7 @@ import org.booklore.model.enums.BookFileType;
 import org.booklore.model.enums.MoonSyncDirection;
 import org.booklore.model.enums.MoonSyncNote;
 import org.booklore.model.enums.MoonSyncResult;
+import org.booklore.model.enums.ReadStatus;
 import org.booklore.service.moonsync.position.epub.Passages;
 import org.booklore.service.moonsync.position.mobi.Mobi6Half;
 import org.booklore.service.moonsync.store.MoonFile;
@@ -18,7 +19,6 @@ import org.junit.jupiter.params.provider.EnumSource;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.file.Files;
-import java.time.Instant;
 
 import static java.nio.charset.StandardCharsets.UTF_8;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -189,23 +189,34 @@ class MoonMobiDatabaseTest extends MoonSyncDatabaseTest {
                 assertThat(new String(untouched, UTF_8)).isEqualTo("1738611943423*" + PLACE + ":33.8%"));
     }
 
-    /** Grimmory can't find KOReader's place in a MOBI book, and that of the EPUB, which was read last, isn't one in it. */
+    /** Grimmory only knows its percentage then: the place of the EPUB, which was read last, isn't one in the MOBI book. */
     @Test
     void readingInKoreaderSendsNothing() {
         settings.getProgress().getExactToMoon().setMobi(true);
         saveSettings();
         synced(TIRED);
         String before = inMoon();
-        String place = progress().getPositionData();
-        Instant read = progress().getLastReadTime();
         grimmoryIsAt(addAnotherFile(BookFileType.EPUB), "epubcfi(/6/2!/4/2,/1:0,/3:5)", 80, SOON);
 
         inKoreader("/body/DocFragment[2]/body/p[3]/text().0", 0.5f);
 
-        assertThat(progress().getPositionData()).isEqualTo(place);
-        assertThat(progress().getLastReadTime()).isEqualTo(read);
-        assertThat(sync()).isEmpty();
+        assertThat(progress().getPositionData()).isNull();
+        assertThat(progress().getProgressPercent()).isEqualTo(50);
+        sync();
         assertThat(inMoon()).isEqualTo(before);
+        assertThat(controller.getWarnings().books()).as("nothing is wrong").isEmpty();
+    }
+
+    @Test
+    void whatWasReadInKoreaderIsNotUndoneByAnOlderPlaceInMoon() {
+        synced(TIRED);
+        moonIsAt(REMARKABLE, 2.9, NOW.plusMillis(5));
+        inKoreader("/body/DocFragment[2]/body/p[3]/text().0", 1);
+
+        assertThat(pullOne().result()).isEqualTo(MoonSyncResult.GRIMMORY_NEWER);
+
+        assertThat(progress().getProgressPercent()).isEqualTo(100);
+        assertThat(bookProgress().getReadStatus()).isEqualTo(ReadStatus.READ);
     }
 
     // ---- Steps ----

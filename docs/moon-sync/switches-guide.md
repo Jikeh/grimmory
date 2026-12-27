@@ -109,8 +109,7 @@ Grimmory's reader and closing it sends nothing, also when it opens where you wer
 
 What you read on a Kobo or in KOReader isn't sent to Moon+: Grimmory only knows its percentage for certain. After KOReader,
 Grimmory's reader can open the book at the start of the chapter. Go to your place there before you press **Sync now**, which
-sends the page that Grimmory has. In a MOBI or AZW3 book Grimmory can't follow KOReader: your place here
-stays as it was.
+sends the page that Grimmory has. In a MOBI or AZW3 book the reader opens at KOReader's percentage.
 
 ### When the reader opens
 

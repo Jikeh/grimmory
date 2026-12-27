@@ -20,7 +20,7 @@ public enum BookFileType {
     AUDIOBOOK(Set.of("m4b", "m4a", "mp3", "opus"));
 
     /** Those that share one place in a book's progress: that of the file read last. */
-    public static final Set<BookFileType> EBOOKS = Collections.unmodifiableSet(EnumSet.of(EPUB, FB2, MOBI, AZW3));
+    public static final Set<BookFileType> WITH_SHARED_PLACE = Collections.unmodifiableSet(EnumSet.of(EPUB, FB2, MOBI, AZW3));
 
     private final Set<String> extensions;
 
