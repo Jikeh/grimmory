@@ -265,7 +265,8 @@ mentions that it isn't synced.
 - **Going back to a page that was synced before** looks like an [old position](#the-rules), as a page is all there is to tell places by. The
   reader and the book's page ask about it then. Turning one more page on the phone settles it, unless that one was synced before, too.
 - **With several pages in the window**, the page that the book was opened at, or that you went to by its number or the slider, counts
-  until you scroll or turn pages. From then on it is the one that the reader names: of two side by side the left one.
+  until you scroll or turn pages. From then on it is the one that the reader takes for the current page, and whose number it shows at the
+  bottom. Of two side by side that can be either.
 - **With *exact position in Grimmory* off** the reader opens the page that the percentage comes to. Up to about 1,000 pages that is the
   same page; in a longer PDF it can be a few pages off.
 - **After readsync** the first sync corrects the page: readsync gave Grimmory Moon+'s number, which counts from 0, so its PDFs opened
