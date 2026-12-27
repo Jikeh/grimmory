@@ -56,18 +56,18 @@ official version: look at what it says about these numbers before updating.
 
 ## Progress
 
-For EPUB, MOBI and AZW3; a file ending in `.azw` is an AZW3 here. The switches for PDF are *not built yet*. What sync does with
-them is under [How progress is synced](#how-progress-is-synced).
+For EPUB, MOBI, AZW3 and PDF; a file ending in `.azw` is an AZW3 here. What sync does with them is under
+[How progress is synced](#how-progress-is-synced), and what is different in a PDF under [PDFs](#pdfs).
 
-**MOBI and AZW3 were added later.** With *Sync progress* on, linked books in these formats are synced from the version on that has
-this, by the same rules as any first sync. With their two switches off, that takes over Moon+'s percentage, and sends nothing. To see
+**MOBI, AZW3 and PDF were added later.** With *Sync progress* on, linked books in these formats are synced from the version on that has
+them, by the same rules as any first sync. With their two switches off, that takes over Moon+'s percentage, and sends nothing. To see
 first what it would do, turn on **Dry run** before you update.
 
 | Switch | Default | What it does | How to check it on a phone |
 |---|---|---|---|
 | Sync progress | off | Moon+'s progress comes to Grimmory when a book is opened in Grimmory's reader, when its page is opened or **Sync now** is pressed there, and, with *Exact position in Moon+* on for the book's format, after reading here if it is the newer one. It goes on to KOReader and Hardcover like any other progress. Grimmory's goes back for the formats chosen under *Exact position in Moon+*. **Turning it on syncs every linked book right away**, by [the rules](#the-rules); turn on **Dry run** first to only see in the history what that would do. | Read on the phone, close the book, open its page in Grimmory: the progress follows. |
 | Exact position in Grimmory: EPUB, MOBI and AZW3, PDF | off | Grimmory opens the book where Moon+ left off. Off for a format, only the percentage is updated, and the reader opens there, which can be some pages off. Turned on later, the exact place of the last position is added when the book or its page is opened, unless the book was opened in Grimmory's reader, or read on a Kobo or in KOReader, since: then it stays there until you read on in Moon+. | Close a book in the middle of a page you recognize and open it in Grimmory's reader. |
-| Exact position in Moon+: EPUB, MOBI and AZW3, PDF | off | Grimmory's position goes to Moon+. Off for a format, **nothing** is sent for it: a percentage alone would leave Moon+'s old position in the file and send the phone back to it. Needs the folder shared as **Editor**. | Read a few pages in Grimmory and go back to the book's page. When its history, opened again after about 2 minutes, says *Sent Grimmory's position to Moon+*, open the book on the phone: Moon+ asks whether to jump, and goes to the first line of the page you were on. |
+| Exact position in Moon+: EPUB, MOBI and AZW3, PDF | off | Grimmory's position goes to Moon+. Off for a format, **nothing** is sent for it: a percentage alone would leave Moon+'s old position in the file and send the phone back to it. Needs the folder shared as **Editor**. | Read a few pages in Grimmory and go back to the book's page. When its history, opened again after about 2 minutes, says *Sent Grimmory's position to Moon+*, open the book on the phone: Moon+ asks whether to jump, and goes to the first line of the page you were on, or in a PDF to the page. |
 | Start books in Moon+ | off | A book that you read here first, and that Moon+ doesn't know yet, gets its position file once you read on in it, and is linked. Moon+ then asks whether to go there when you first open the book on the phone. Only for the formats with *Exact position in Moon+* on, and not in a dry run. Each book uses up one [spare file](#spare-files). | Read a few pages here in a book that was never open on the phone. About 2 minutes later its page says *Linked*. Open it on the phone: Moon+ asks whether to jump. |
 | Device ID in written positions | Grimmory's own | Which device a position sent to Moon+ says it is from. Grimmory's own is a number that it makes once and keeps. Moon+ ignores a position with its own ID when it opens a book, so *borrowed* only works with Moon+'s own *Sync from cloud*. It is there to compare with readsync, and takes the ID of the book's last position, or else of the newest one in the folder. As long as Moon+ has written none, nothing is sent. | See [check 1](#1-device-id-does-moon-take-a-position-that-carries-its-own), settled on Moon+ 11.0. |
 
@@ -109,12 +109,13 @@ Grimmory's reader and closing it sends nothing, also when it opens where you wer
 
 What you read on a Kobo or in KOReader isn't sent to Moon+: Grimmory only knows its percentage for certain. After KOReader,
 Grimmory's reader can open the book at the start of the chapter. Go to your place there before you press **Sync now**, which
-sends the page that Grimmory has. In a MOBI or AZW3 book the reader opens at KOReader's percentage.
+sends the page that Grimmory has. In a MOBI or AZW3 book the reader opens at KOReader's percentage. Of a PDF read in KOReader, Grimmory takes over
+neither the page nor the percentage into its own reader.
 
 ### When the reader opens
 
 When the linked user opens a book in Grimmory's reader, it first looks where Moon+ is. If that is more than 1% away from
-where the book would open, it asks: *Moon+ is at another place in this book*, with Moon+'s percentage, its chapter and when
+where the book would open, it asks: *Moon+ is at another place in this book*, with Moon+'s percentage, its chapter, or in a PDF both pages, and when
 it was saved.
 
 - **Jump** takes over Moon+'s position and goes there. If that takes more than 5 seconds, because another sync of the book is
@@ -183,7 +184,7 @@ again.
 - **Never back to the start of the book on its own.** When Moon+ is in the first 1% of a book and Grimmory more than 5% further,
   also in another file of the book that was read before that,
   Moon+ may have been reset or installed again, so its position is left alone. If you are reading the book again, it is
-  taken over once you are past that first 1%.
+  taken over once you are past that first 1%. In a PDF the first page counts as the start, too, however few pages there are.
 - **What was left alone is asked about** when you open the book in the reader, and said on its page, at the top, until it is settled, for 90 days: *Moon+'s position wasn't taken
   over*. **Use Moon+'s position** takes it over after all, **Keep Grimmory's** keeps Grimmory's and sends it to Moon+ (with *exact
   position in Moon+* on): that of the linked file, when the page shows the place of another file of the book, and nothing when
@@ -230,7 +231,7 @@ again.
 
 What goes to Moon+:
 
-- **The first line of the page** in Grimmory's reader, as Moon+ gives its own place. Moon+ asks when you open the book, and
+- **The first line of the page** in Grimmory's reader, as Moon+ gives its own place, or the page of a PDF. Moon+ asks when you open the book, and
   only when that line is more than a line or two away from its own place. Answering *Cancel* keeps the
   phone where it is; once you read on there, that counts as reading in Moon+. For the very start of a book it never asks, unless the book starts with a picture in a line of its own, as most covers are.
 - **Only when you read on here.** Moon+'s position is looked at first, and it is left alone if it is the newer one. If it
@@ -254,6 +255,21 @@ What goes to Moon+:
 
 If Moon+'s folder has the same file name with another number too, a copy or another volume, the history of the linked book
 mentions that it isn't synced.
+
+### PDFs
+
+- **It is the page that is synced**, not the place on it: Moon+ doesn't say in its file how far down the page you are. Its text reflow
+  mode gives the page, too.
+- **The reader asks by the same 1%** as in any book: in a PDF of 338 pages, from 4 pages on. The phone asks about any other page, but
+  never about the first one.
+- **Going back to a page that was synced before** looks like an [old position](#the-rules), as a page is all there is to tell places by. The
+  reader and the book's page ask about it then. Turning one more page on the phone settles it, unless that one was synced before, too.
+- **With pages side by side** in Grimmory's reader, the left one is sent, unless the book was opened at the right one and nobody read on.
+- **With *exact position in Grimmory* off** the reader opens the page that the percentage comes to. Up to about 1,000 pages that is the
+  same page; in a longer PDF it can be a few pages off.
+- **A PDF that Grimmory can't open**, or that has fewer pages than the phone's, only gets Moon+'s percentage, and the history says so. The
+  page is added once the file can be opened.
+- **Highlights in PDFs** aren't synced.
 
 ### Books you start here
 
@@ -426,7 +442,7 @@ this folder* means that it is shared as Viewer. If it was sent, check that Moon+
 
 **Inspect**, on the book's page and next to each book under **Linked books**, shows admins both sides of a linked book as they are right
 now, and each step from Moon+'s position to the place in Grimmory. It changes nothing and isn't in the history, so it can be used at any
-time, also in a dry run and while *Sync progress* is off. It works for every format that is linked, also for those that aren't synced yet.
+time, also in a dry run and while *Sync progress* is off. It works for every format that is linked.
 
 Close the book on the phone and in Grimmory first: Moon+ only writes its file then, and Grimmory's reader saves its place when it opens a
 book. Then compare the text that the page shows with what the phone shows at the top of the screen, as only the text says for certain
@@ -438,7 +454,7 @@ where a place is. Percentages are counted in different ways.
 | The text under *Part … of the chapter* isn't what the phone shows | In Moon+'s web view mode that is always so, as it gives the start of the chapter. Otherwise the file on the phone is another edition, or Moon+ shows it in a way that Grimmory doesn't know. *How Moon+ shows the book* is only assumed until a highlight in Moon+ confirms it: make one in that book, close it, and press **Look again**. |
 | That text is right, but *The same text in Grimmory's file* is another one | A mistake in Grimmory. |
 | A message instead of the next step | Moon+'s position leads to no exact place, for the reason given. A sync takes over the percentage alone. |
-| It says that nothing is synced for the file | *Sync progress* is off, or the format isn't [built yet](#progress). The steps then only show where Moon+ is; Grimmory stays where it was read here. |
+| It says that nothing is synced for the file | *Sync progress* is off. The steps then only show where Moon+ is; Grimmory stays where it was read here. |
 | It says that it is a dry run | A sync writes into the history what it would do, and nothing else. *At the last sync* then has nothing newer than the last real one. |
 | It says that *Exact position in Grimmory* is off | A sync only takes over the percentage, and the reader can open some pages off. Turn the switch on for the format, see [Progress](#progress). |
 | All steps are right, but *Grimmory now* is somewhere else | The position wasn't taken over, or someone read on here since. The history of the book says which. Under *at the last sync* is what Grimmory remembers to tell what is new on either side. *Last known position* can be one that Grimmory sent. It can also differ from what the file looked at last had, when Moon+ had uploaded an old position again and that was left alone. |
@@ -552,6 +568,15 @@ None checked yet.
 | 6b | Alice AZW: highlight the first words after the cover in chapter 0, close, and read the offset in the `.an`. | unknown: 1 if Moon+ doesn't add the cover, more if it does | not checked | [device: alice-azw `po-chapter0-start`] fits both |
 | 6c | MOBI6 (`TEST - Alices Adventures in Wonderland MOBI.mobi`): read by turns on the phone and in Grimmory. | after each step both are at the same passage, give or take a line; `4@0#1943` is the first word of the page | same, 2026-12-27 | the scenarios, with the emulator |
 | 6d | AZW3 (`TEST - Alices Adventures in Wonderland AZW.azw`): the same. Its MOBI6 half has the same text, so this doesn't show which half Moon+ reads, see 6a. | the same | same, 2026-12-27 | same |
+
+### 7. PDFs
+
+2d and 2g say when Moon+ asks. 7a is the scenarios that `just api test-moon-phone` plays with an EPUB, played with a PDF: give it its name.
+
+| # | Do | Expected | On the phone | Source |
+|---|---|---|---|---|
+| 7a | `TEST - CS FOR DUMMIES.pdf`: read by turns on the phone and in Grimmory. | after each step both are on the same page | not checked | the scenarios, with the emulator |
+| 7b | Close the book on pages 1, 4, 23 and the last one, and on page 24 in text reflow mode. | `0:0.2%`, `3:1.1%`, `22:6.8%`, `337:100%`, `23:7.1%` | same (Moon+ 10.8); Grimmory takes them over and sends back the same | [device: `cs-for-dummies-pdf.json`] |
 
 ## Drive sandbox
 

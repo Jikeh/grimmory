@@ -144,6 +144,7 @@ just api test-moon-phone-checks                    # does Moon+ ask as the emula
 just api test-moon-phone                           # reading by turns on the phone and in a test Grimmory, about 30 minutes
 just api test-moon-phone '' theReaderAsksAndJumps      # one of them
 just api test-moon-phone 'TEST - Alices Adventures in Wonderland MOBI.mobi|TEST - Alices Adventures in Wonderland AZW.azw'   # with MOBI6 and AZW3
+just api test-moon-phone 'TEST - CS FOR DUMMIES.pdf'                        # with a PDF
 ```
 
 Close every book in Moon+ first, also one behind another app; the driver refuses to run over one that isn't its own. The

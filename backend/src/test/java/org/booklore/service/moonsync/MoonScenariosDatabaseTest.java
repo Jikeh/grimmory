@@ -34,7 +34,7 @@ import static org.assertj.core.api.Assumptions.assumeThat;
 
 /**
  * Someone reads a book by turns on the phone and in Grimmory. After every step that brings one side to the other, both have to
- * be at the same passage of the text ({@link #assertSamePassage}).
+ * be at the same passage of the text, or the same page of a PDF ({@link #assertSamePassage}).
  *
  * <p>The phone, Moon+'s folder and the time are the subclass's: the emulated Moon+ with a folder in memory or on Google Drive,
  * or Moon+ itself. So a step only relies on what a phone can do, and asks the folder where Moon+ is: a real phone turns
@@ -128,7 +128,7 @@ abstract class MoonScenariosDatabaseTest extends MoonSyncDatabaseTest {
         assertThat(progress().getPositionData()).as("until it is answered").isEqualTo(before);
         assertTakenOver(controller.jumpToMoon(bookId, bookFileId, asked.moonPlace()));
 
-        assertThat(progress().getPositionData()).isEqualTo(asked.cfi());
+        assertThat(progress().getPositionData()).isEqualTo(book.isPdf() ? String.valueOf(asked.page()) : asked.cfi());
         assertSamePassage();
         assertThat(openReader()).isEmpty();
     }
@@ -222,6 +222,7 @@ abstract class MoonScenariosDatabaseTest extends MoonSyncDatabaseTest {
     /** Within 80 characters Moon+ doesn't ask, and nobody has to be sent there. */
     @Test
     void thePhoneOnlyAsksAboutAPlaceFurtherAwayThanALineOrTwo() {
+        assumeThat(book.isPdf()).as("%s has pages", book).isFalse();
         bothAt(book.at(40));
         String place = placeInMoon();
         readHere(after(place, 50));
@@ -240,6 +241,21 @@ abstract class MoonScenariosDatabaseTest extends MoonSyncDatabaseTest {
         stopReadingHere();
         assertSamePassage();
         assertThePhoneFollows();
+    }
+
+    /** And however little that is of the book, Grimmory follows to the page next to it, too. */
+    @Test
+    void thePhoneAsksAboutTheNextPageOfAPdf() {
+        assumeThat(book.isPdf()).as("%s has pages", book).isTrue();
+        bothAt(book.at(40));
+        readHere(pageAfter(placeInMoon()));
+        stopReadingHere();
+        assertSamePassage();
+        assertThePhoneFollows();
+
+        readOnPhone(pageAfter(placeInMoon()));
+        assertTakenOver(sync());
+        assertSamePassage();
     }
 
     @Test
@@ -339,7 +355,7 @@ abstract class MoonScenariosDatabaseTest extends MoonSyncDatabaseTest {
     void thePhoneAtTheStartOfTheBookIsAskedAbout() {
         bothAt(book.at(60));
         String read = progress().getPositionData();
-        readOnPhone(START);
+        readOnPhone(start());
 
         assertThat(sync()).extracting(MoonSyncHistoryEntry::result).containsExactly(MoonSyncResult.BACKWARDS);
         assertThat(progress().getPositionData()).isEqualTo(read);
@@ -422,6 +438,9 @@ abstract class MoonScenariosDatabaseTest extends MoonSyncDatabaseTest {
     }
 
     MoonPage pageOnPhone(String place) {
+        if (book.isPdf()) {
+            return MoonPage.of(0, 0, Long.parseLong(place), book.percentOfPage(place));
+        }
         MoonPosition.Epub at = parse(place);
         return MoonPage.of(at.chapter(), at.split(), at.offset(), percent(place));
     }
@@ -429,8 +448,12 @@ abstract class MoonScenariosDatabaseTest extends MoonSyncDatabaseTest {
     /** A page that starts there, as the reader saves it. */
     void readHere(String place) {
         timePasses();
-        String end = after(place, ScenarioBook.PAGE);
-        readPage(userId, bookFileId, page(place, end), percent(end));
+        if (book.isPdf()) {
+            readPage(userId, bookFileId, pageAfter(place), Math.round(book.percentOfPage(place) * 10) / 10f); // counted from 1
+        } else {
+            String end = after(place, ScenarioBook.PAGE);
+            readPage(userId, bookFileId, page(place, end), percent(end));
+        }
         transactionTemplate.executeWithoutResult(_ -> progress().setLastReadTime(now()));
     }
 
@@ -439,7 +462,9 @@ abstract class MoonScenariosDatabaseTest extends MoonSyncDatabaseTest {
     }
 
     Optional<MoonReaderPlace> openReader() {
-        return controller.openReader(bookId, bookFileId, new MoonReaderOpening(progress().getPositionData(), progress().getProgressPercent()));
+        String here = progress().getPositionData();
+        return controller.openReader(bookId, bookFileId, new MoonReaderOpening(book.isPdf() ? null : here, book.isPdf() ? Integer.valueOf(here) : null,
+                progress().getProgressPercent()));
     }
 
     /** Moon+ asks about the place it was sent, goes there and says so, which is no news to Grimmory. */
@@ -475,8 +500,12 @@ abstract class MoonScenariosDatabaseTest extends MoonSyncDatabaseTest {
     }
 
     void assertSamePassage(int tolerance) {
-        MoonPosition.Epub moon = inMoon();
         String cfi = progress().getPositionData();
+        if (book.isPdf()) {
+            assertThat(cfi).as("the page that is %s in Moon+", placeInMoon()).isEqualTo(pageAfter(placeInMoon()));
+            return;
+        }
+        MoonPosition.Epub moon = (MoonPosition.Epub) inMoon();
         assertThat(book.passages().distance(cfi, moon.chapter(), moon.split(), moon.offset(), tolerance))
                 .as("Moon+ at %s: \"%s\", Grimmory at %s: \"%s\"", placeInMoon(), book.passages().onPhone(moon.chapter(), moon.split(), moon.offset()),
                         cfi, book.passages().inReader(cfi))
@@ -488,8 +517,18 @@ abstract class MoonScenariosDatabaseTest extends MoonSyncDatabaseTest {
     }
 
     /** What is in Moon+'s folder, whoever wrote it. */
-    MoonPosition.Epub inMoon() {
-        return (MoonPosition.Epub) MoonPosition.parse(new String(folder.read(positionName()).orElseThrow(), UTF_8));
+    MoonPosition inMoon() {
+        return MoonPosition.parse(new String(folder.read(positionName()).orElseThrow(), UTF_8));
+    }
+
+    /** Where Moon+ opens a book that it doesn't know. */
+    String start() {
+        return book.isPdf() ? "0" : START;
+    }
+
+    /** In a PDF. Also what Grimmory calls the page itself, as Moon+ counts from 0. */
+    static String pageAfter(String place) {
+        return String.valueOf(Integer.parseInt(place) + 1);
     }
 
     String placeInMoon() {

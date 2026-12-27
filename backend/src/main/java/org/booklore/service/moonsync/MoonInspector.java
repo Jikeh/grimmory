@@ -13,11 +13,11 @@ import org.booklore.model.dto.moonsync.MoonInspection.RenderMode;
 import org.booklore.model.dto.moonsync.MoonInspection.StoredPlace;
 import org.booklore.model.dto.settings.MoonSyncSettings;
 import org.booklore.model.entity.MoonSyncStateEntity;
-import org.booklore.model.enums.BookFileType;
 import org.booklore.repository.MoonBookMatchRepository;
 import org.booklore.repository.MoonSyncStateRepository;
 import org.booklore.repository.UserBookFileProgressRepository;
 import org.booklore.repository.UserBookProgressRepository;
+import org.booklore.service.moonsync.BookPlaces.InReader;
 import org.booklore.service.moonsync.position.epub.MoonCfiConverter;
 import org.booklore.service.moonsync.position.epub.MoonPlaceTrace;
 import org.booklore.service.moonsync.position.epub.MoonRenderModeInference;
@@ -64,26 +64,23 @@ class MoonInspector {
     private final class Inspection {
 
         private final MoonLinkedFile link;
-        private final boolean isPdf;
         private MoonStoreException.@Nullable Problem problem;
         private @Nullable MoonFileContent positionFile;
         private @Nullable MoonFileContent notesFile;
         private @Nullable MoonPosition position;
         private List<MoonAnnotationRecord> notes = List.of();
-        /** Null for a PDF, and when the book can't be read. */
+        /** Null when the book can't be read, as {@code converter}, which is also null for a PDF. */
+        private @Nullable BookPlaces places;
         private @Nullable MoonCfiConverter converter;
         private @Nullable String bookError;
 
         Inspection(MoonLinkedFile link) {
             this.link = link;
-            this.isPdf = link.type() == BookFileType.PDF;
         }
 
         MoonInspection run(MoonSyncSettings settings) {
             readMoon(settings);
-            if (!isPdf) {
-                readBook();
-            }
+            readBook();
             MoonSyncStateEntity state = stateRepository.findById(link.matchId()).orElse(null);
             Conversion conversion = convert();
             GrimmoryProgress grimmory = grimmory(state);
@@ -113,9 +110,7 @@ class MoonInspector {
             String error = null;
             try {
                 position = MoonPosition.parse(text);
-                if (isPdf != position instanceof MoonPosition.Pdf) {
-                    error = isPdf ? "It isn't a position in a PDF" : "It is a position in a PDF";
-                }
+                error = link.whyForeign(position);
             } catch (MoonFormatException e) {
                 error = e.getMessage();
             }
@@ -127,7 +122,7 @@ class MoonInspector {
             String error = null;
             try {
                 text = MoonAnnotationFile.unpack(content);
-                if (!isPdf) {
+                if (!link.isPdf()) {
                     notes = MoonAnnotationFile.parseText(text).records();
                 }
             } catch (MoonFormatException e) {
@@ -138,7 +133,12 @@ class MoonInspector {
 
         private void readBook() {
             try {
-                converter = link.readBook(notes);
+                if (link.isPdf()) {
+                    places = link.places(notes);
+                } else {
+                    converter = link.readBook(notes);
+                    places = new EbookPlaces(converter);
+                }
             } catch (RuntimeException e) {
                 failed(e);
             }
@@ -160,17 +160,22 @@ class MoonInspector {
         }
 
         private @Nullable Conversion convert() {
-            if (isPdf) {
-                return position instanceof MoonPosition.Pdf pdf ? new Conversion(null, pdf.page() + 1, pdf.percent()) : null;
+            if (position == null || link.whyForeign(position) != null) {
+                return null;
             }
-            return position instanceof MoonPosition.Epub epub ? convert(epub) : null;
+            return position instanceof MoonPosition.Epub epub ? convert(epub) : convertPage(position);
+        }
+
+        private Conversion convertPage(MoonPosition inPdf) {
+            InReader page = places == null ? null : places.toReader(inPdf).orElse(null);
+            return new Conversion(null, page == null ? null : Integer.valueOf(page.position()), MoonPlace.of(inPdf, page, places).percent());
         }
 
         /** Without the book, a sync goes by Moon+'s own percentage. */
         private Conversion convert(MoonPosition.Epub epub) {
             Conversion inBook = inBook(book -> {
                 MoonPlaceTrace steps = book.trace(epub.chapter(), epub.split(), Math.toIntExact(epub.offset()));
-                return new Conversion(steps, null, MoonPlace.of(epub, steps.place(), book).percent());
+                return new Conversion(steps, null, MoonPlace.of(epub, steps.place() == null ? null : EbookPlaces.inReader(steps.place()), places).percent());
             });
             return inBook != null ? inBook : new Conversion(null, null, MoonPlace.of(epub, null, null).percent());
         }
@@ -198,20 +203,24 @@ class MoonInspector {
 
         private GrimmoryProgress grimmory(@Nullable MoonSyncStateEntity state) {
             StoredPlace inFile = progressRepository.findByUserIdAndBookFileId(link.userId(), link.bookFileId()).map(mapper::toPlace)
-                    .or(() -> grimmoryPlaces.fromBeforeFiles(link).map(isPdf ? mapper::toPdfPlace : mapper::toSharedPlace))
+                    .or(() -> grimmoryPlaces.fromBeforeFiles(link).map(link.isPdf() ? mapper::toPdfPlace : mapper::toSharedPlace))
                     .filter(place -> place.percent() != null).orElse(null);
-            StoredPlace shared = isPdf ? null : bookProgressRepository.findByUserIdAndBookId(link.userId(), link.bookId())
+            StoredPlace shared = link.isPdf() ? null : bookProgressRepository.findByUserIdAndBookId(link.userId(), link.bookId())
                     .filter(progress -> progress.getEpubProgressPercent() != null).map(mapper::toSharedPlace).orElse(null);
             // As a sync takes it: not a place from KOReader, which can be far off.
-            String cfi = grimmoryPlaces.in(link).cfi();
+            String position = grimmoryPlaces.in(link).position();
+            if (link.isPdf()) {
+                Integer inMoon = places == null || position == null ? null : places.toMoon(position, null).map(place -> Integer.valueOf(place.key())).orElse(null);
+                return new GrimmoryProgress(inFile, shared, null, null, inMoon);
+            }
             return new GrimmoryProgress(inFile, shared,
-                    cfi == null ? null : inBook(book -> book.textAt(cfi).orElse(null)),
-                    cfi == null ? null : inBook(book -> book.startInMoon(cfi, lastChapter(state)).orElse(null)));
+                    position == null ? null : inBook(book -> book.textAt(position).orElse(null)),
+                    position == null ? null : inBook(book -> book.startInMoon(position, lastChapter(state)).orElse(null)), null);
         }
 
         /** As in a sync: some text is in two of Moon+'s chapters. */
         private static int lastChapter(@Nullable MoonSyncStateEntity state) {
-            return state != null && MoonPosition.parse(state.getMoonPosition()) instanceof MoonPosition.Epub last ? last.chapter() : MoonCfiConverter.NO_CHAPTER;
+            return EbookPlaces.chapterOf(state == null ? null : MoonPosition.parse(state.getMoonPosition()));
         }
     }
 }

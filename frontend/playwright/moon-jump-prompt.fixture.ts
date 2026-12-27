@@ -10,8 +10,12 @@ const EPUB = readFileSync(join(__dirname, '../../backend/src/test/resources/moon
 const LONG_CHAPTER = 'epubcfi(/6/24!/4';
 const READER = '/api/v1/moon-sync/books/1/files/11/reader';
 
-type MoonJumpScenario = {
+type MoonJumpScenario = MoonScenario & {
   epubProgress: {cfi: string; percentage: number};
+};
+
+/** What Moon+ sync answers a reader. */
+export type MoonScenario = {
   sync: {synced: boolean; waitSeconds: number};
   moon: Record<string, unknown>;
   /** The book isn't loaded before this is settled. */
@@ -20,10 +24,14 @@ type MoonJumpScenario = {
   moonAnswers: Promise<void>;
 };
 
-/** What the reader did, for the test to look at. */
-type MoonJumpRequests = {
+/** What the reader told Moon+ sync, for the test to look at. */
+export type MoonRequests = {
   openings: unknown[];
   answers: string[];
+};
+
+/** And what it saved. */
+type MoonJumpRequests = MoonRequests & {
   hasSaved: () => boolean;
   /** The place that the reader saved last. */
   savedCfi: () => string | undefined;
@@ -55,6 +63,7 @@ export function createMoonJumpScenario(): MoonJumpScenario {
       ask: true,
       moonPlace: '11@4#24956',
       cfi: sectionCfi(20),
+      page: null,
       percent: 48.7,
       chapter: 'A chapter Moon+ splits',
       readAt: new Date(Date.now() - 2 * 3_600_000).toISOString(),
@@ -71,20 +80,45 @@ export function createMoonJumpScenario(): MoonJumpScenario {
 
 export async function openBook(page: Page, scenario: MoonJumpScenario): Promise<MoonJumpRequests> {
   const savedCfis: string[] = [];
-  const requests: MoonJumpRequests = {
-    openings: [],
-    answers: [],
+  const moon = await routeReader(page, scenario, {
+    book: {
+      primaryFile: {id: 11, bookId: 1, bookType: 'EPUB', fileName: 'edge-cases.epub'},
+      metadata: {bookId: 1, title: 'Edge cases'},
+      epubProgress: scenario.epubProgress,
+    },
+    file: {contentType: 'application/epub+zip', body: EPUB},
+    userSettings: {perBookSetting: {epub: 'Global'}, ebookReaderSetting: {flow: 'paginated'}},
+    answers: {
+      'GET /api/v1/custom-fonts': [],
+      'GET /api/v1/annotations/book/1': [],
+      'GET /api/v2/book-notes/book/1': [],
+    },
+    save: ({epubProgress}) => savedCfis.push((epubProgress as {cfi: string}).cfi),
+  });
+  await page.goto('/ebook-reader/book/1');
+  return {
+    ...moon,
     hasSaved: () => savedCfis.length > 0,
     savedCfi: () => savedCfis.at(-1),
     savedSection: () => sectionOf(savedCfis.at(-1) ?? ''),
   };
+}
+
+/** Answers what any reader asks for when it opens book 1, whose file has the ID 11. */
+export async function routeReader(page: Page, scenario: MoonScenario, reader: {
+  book: Record<string, unknown>;
+  file: {contentType: string; body: Buffer};
+  userSettings: Record<string, unknown>;
+  /** To what only this reader asks for. */
+  answers: Record<string, unknown>;
+  save: (progress: Record<string, unknown>) => void;
+}): Promise<MoonRequests> {
+  const requests: MoonRequests = {openings: [], answers: []};
   const book = {
     id: 1,
     libraryId: 1,
     libraryName: 'Main Library',
-    primaryFile: {id: 11, bookId: 1, bookType: 'EPUB', fileName: 'edge-cases.epub'},
-    metadata: {bookId: 1, title: 'Edge cases'},
-    epubProgress: scenario.epubProgress,
+    ...reader.book,
     shelves: [],
     readStatus: 'READING',
   };
@@ -94,7 +128,7 @@ export async function openBook(page: Page, scenario: MoonJumpScenario): Promise<
     name: 'Test Reader',
     assignedLibraries: [{id: 1, name: 'Main Library'}],
     permissions: {admin: true},
-    userSettings: {perBookSetting: {epub: 'Global'}, ebookReaderSetting: {flow: 'paginated'}},
+    userSettings: reader.userSettings,
   };
   const answers: Record<string, unknown> = {
     'HEAD /api/public/settings': {},
@@ -108,13 +142,11 @@ export async function openBook(page: Page, scenario: MoonJumpScenario): Promise<
     'GET /api/magic-shelves': [],
     'GET /api/v1/libraries': [],
     'GET /api/v1/libraries/health': {},
-    'GET /api/v1/custom-fonts': [],
     'GET /api/v1/books/1': book,
     'GET /api/v1/books/1/viewer-setting': {},
     'GET /api/v1/bookmarks/book/1': [],
-    'GET /api/v1/annotations/book/1': [],
-    'GET /api/v2/book-notes/book/1': [],
     [`GET ${READER}`]: scenario.sync,
+    ...reader.answers,
   };
 
   await seedAuthenticatedSession(page);
@@ -126,9 +158,9 @@ export async function openBook(page: Page, scenario: MoonJumpScenario): Promise<
       await asJson(route, answers[call]);
     } else if (call === 'GET /api/v1/books/1/content') {
       await scenario.fileArrives;
-      await route.fulfill({status: 200, contentType: 'application/epub+zip', body: EPUB});
+      await route.fulfill({status: 200, ...reader.file});
     } else if (call === 'POST /api/v1/books/progress') {
-      savedCfis.push(request.postDataJSON().epubProgress.cfi);
+      reader.save(request.postDataJSON());
       await route.fulfill({status: 204});
     } else if (call === `POST ${READER}/open`) {
       requests.openings.push(request.postDataJSON());
@@ -145,6 +177,5 @@ export async function openBook(page: Page, scenario: MoonJumpScenario): Promise<
     }
   });
 
-  await page.goto('/ebook-reader/book/1');
   return requests;
 }

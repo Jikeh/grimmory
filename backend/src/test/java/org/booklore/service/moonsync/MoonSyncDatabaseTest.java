@@ -170,6 +170,7 @@ abstract class MoonSyncDatabaseTest {
     final InMemoryMoonStore store = new InMemoryMoonStore(drive);
     final MoonSyncSettings settings = new MoonSyncSettings();
     Path file;
+    /** Null for a PDF. */
     MoonCfiConverter converter;
     long libraryId;
     long userId;
@@ -181,7 +182,7 @@ abstract class MoonSyncDatabaseTest {
     void setUp() throws IOException {
         file = directory.resolve(bookFileName());
         restoreBook();
-        converter = new MoonCfiConverter(SyncedBooks.read(file), MoonRenderMode.DEFAULT);
+        converter = SyncedBooks.typeOf(file) == BookFileType.PDF ? null : new MoonCfiConverter(SyncedBooks.read(file), MoonRenderMode.DEFAULT);
         factory().store = store;
         factory().failure = null;
         transactionTemplate.executeWithoutResult(_ -> {
@@ -317,10 +318,10 @@ abstract class MoonSyncDatabaseTest {
 
     /** Only the switch for the book's format: those for the others mustn't matter to it. */
     void setExact(MoonSyncSettings.Formats formats, boolean on) {
-        if (SyncedBooks.typeOf(file) == BookFileType.EPUB) {
-            formats.setEpub(on);
-        } else {
-            formats.setMobi(on);
+        switch (SyncedBooks.typeOf(file)) {
+            case EPUB -> formats.setEpub(on);
+            case PDF -> formats.setPdf(on);
+            default -> formats.setMobi(on);
         }
     }
 

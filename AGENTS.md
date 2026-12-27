@@ -27,7 +27,7 @@ Sync scenarios run against an emulated Moon+ (`EmulatedMoonReader`, backend test
 in-memory `MoonStore`: `just api test-moon-emulator`. A rule changes only with a decompiled or device source, named in its
 test. What a phone has confirmed and what not: "Checks on a real phone" in `docs/moon-sync/switches-guide.md`.
 
-Reading by turns in Moon+ and Grimmory, both checked to be at the same passage: `just api test-moon-scenarios` with the
+Reading by turns in Moon+ and Grimmory, both checked to be at the same passage, or page of a PDF: `just api test-moon-scenarios` with the
 emulated Moon+; `just api test-moon-phone` and `test-moon-phone-checks` with Moon+ itself (see `tools/moon-device/README.md`).
 
 ### Moon+ sync settings and Drive

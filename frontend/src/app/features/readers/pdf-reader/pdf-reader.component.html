@@ -4,6 +4,17 @@
 </div>
 }
 
+@if (moonReader.offer(); as place) {
+<app-moon-jump-prompt
+  [place]="place"
+  [grimmoryPercent]="currentPlace()?.percentage ?? place.grimmoryPercent"
+  [shownPage]="knownPage()"
+  [jumping]="moonReader.isJumping()"
+  (jump)="moonReader.jump(currentPlace())"
+  (stay)="moonReader.stay()"
+  (later)="moonReader.decideLater()" />
+}
+
 @if (!isLoading()) {
 <div class="pdf-reader-container" [class.dark]="isDarkTheme()" [class.v-hidden]="viewerMode() === 'book' && !isInitialScrollDone()" [class.footer-hidden]="!footerShown()">
   @for (color of [topBarColor()]; track color) {

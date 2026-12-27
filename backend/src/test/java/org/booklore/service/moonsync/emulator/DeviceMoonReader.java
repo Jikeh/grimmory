@@ -12,8 +12,10 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
+import java.util.OptionalInt;
 import java.util.Set;
 import java.util.function.IntFunction;
+import java.util.stream.IntStream;
 import java.util.stream.Stream;
 
 /**
@@ -38,6 +40,8 @@ public final class DeviceMoonReader implements MoonReader {
      * 18 at 35,533).
      */
     private static final int PAGE = 2000;
+    /** In pages of a PDF before its first chapter. */
+    private static final int LONGEST_FRONT_MATTER = 20;
     /** Mostly it takes a few seconds, but not always. */
     private static final Duration UPLOAD = Duration.ofSeconds(25);
     private static final Duration BETWEEN_LOOKS = Duration.ofSeconds(2);
@@ -54,7 +58,7 @@ public final class DeviceMoonReader implements MoonReader {
 
     /**
      * @param testBooks     file names, as in the driver's {@code test_books.txt}
-     * @param chapterTitles what Moon+'s chapter list calls a chapter
+     * @param chapterTitles what Moon+'s chapter list calls a chapter; of a PDF, the chapter that starts on a page, or null when none does
      * @param lines         where the passages are that can be highlighted
      */
     DeviceMoonReader(MoonDriver driver, MoonStore folder, Set<String> testBooks, IntFunction<String> chapterTitles, Map<MoonPassage, Line> lines,
@@ -108,10 +112,28 @@ public final class DeviceMoonReader implements MoonReader {
 
     @Override
     public void readTo(MoonPage page) {
+        if (requireBook().isPdf()) {
+            readToPage((int) page.offset());
+            return;
+        }
         if (page.split() != 0) {
             throw new UnsupportedOperationException("Too many pages to turn to a later part of a chapter");
         }
         run("read-to", requireBook().fileName(), chapterTitles.apply(page.chapter()), String.valueOf(Math.round((double) page.offset() / PAGE)));
+    }
+
+    /** From the start of its chapter, or, before the first chapter, back from that. */
+    private void readToPage(int page) {
+        String name = requireBook().fileName();
+        OptionalInt before = IntStream.iterate(page, from -> from >= 0, from -> from - 1).filter(from -> chapterTitles.apply(from) != null).findFirst();
+        if (before.isPresent()) {
+            run("read-to", name, chapterTitles.apply(before.getAsInt()), String.valueOf(page - before.getAsInt()));
+            return;
+        }
+        int after = IntStream.range(page, page + LONGEST_FRONT_MATTER).filter(from -> chapterTitles.apply(from) != null).findFirst()
+                .orElseThrow(() -> new UnsupportedOperationException("No chapter near page " + page + " to turn to it from"));
+        run("read-to", name, chapterTitles.apply(after), "0");
+        run("turn", name, String.valueOf(after - page), "prev");
     }
 
     @Override

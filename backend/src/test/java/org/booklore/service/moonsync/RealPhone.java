@@ -71,7 +71,7 @@ record RealPhone(URI driver, String token, MoonStore folder, Set<String> testBoo
         return Optional.ofNullable(FRONT_MATTER_TITLES.get(name));
     }
 
-    /** The EPUBs and MOBI-family books to use, by name, separated by {@code |}. */
+    /** The EPUBs, MOBI-family books and PDFs to use, by name, separated by {@code |}. */
     static List<String> chosenBooks() {
         String chosen = System.getenv("MOON_PHONE_CHOSEN_BOOKS");
         return List.of((chosen == null || chosen.isBlank() ? "TEST - ULYSSES.epub" : chosen).split("\\|"));

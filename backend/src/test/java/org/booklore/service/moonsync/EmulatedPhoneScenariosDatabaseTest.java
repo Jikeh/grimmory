@@ -88,6 +88,7 @@ abstract class EmulatedPhoneScenariosDatabaseTest extends MoonScenariosDatabaseT
     /** Where Moon+'s lines are far apart, it gives the second one on the page as its place. */
     @Test
     void thePhoneCanGiveTheNextLineAsItsPlace() {
+        assumeThat(book.isPdf()).as("%s has pages", book).isFalse();
         emulated().changeSettings(MoonSettings.likeThePhone().withLargeLineSpacing(true));
         String top = book.at(40);
         timePasses();
@@ -108,6 +109,7 @@ abstract class EmulatedPhoneScenariosDatabaseTest extends MoonScenariosDatabaseT
     @ParameterizedTest
     @ValueSource(ints = {45, 118}) // 118 on a phone in landscape
     void thePhoneCanGiveTheStartOfTheLineItWasSentToAsItsPlace(int intoLine) {
+        assumeThat(book.isPdf()).as("%s has pages", book).isFalse();
         bothAt(book.at(20));
         readHere(after(book.at(60), intoLine));
         stopReadingHere();
@@ -144,17 +146,17 @@ abstract class EmulatedPhoneScenariosDatabaseTest extends MoonScenariosDatabaseT
     /** Moon+ takes the first character of a book for no place at all. A cover mostly comes after a line break, so there the phone does ask. */
     @Test
     void thePhoneDoesNotAskAboutTheStartOfTheBook() {
-        assumeThat(book.passages().startsWithLineBreak()).as("the first place in %s is after a line break", book).isFalse();
+        assumeThat(!book.isPdf() && book.passages().startsWithLineBreak()).as("the first place in %s is after a line break", book).isFalse();
         bothAt(book.at(20));
         readHere(book.at(40));
         stopReadingHere();
         assertThePhoneFollows();
         String place = placeInMoon();
         timePasses();
-        readPage(userId, bookFileId, cfi(START), 0);
+        readPage(userId, bookFileId, book.isPdf() ? "1" : cfi(START), 0);
         transactionTemplate.executeWithoutResult(_ -> progress().setLastReadTime(now()));
         stopReadingHere();
-        assertThat(placeInMoon()).isEqualTo(START);
+        assertThat(placeInMoon()).isEqualTo(start());
 
         timePasses();
         phone.open(onPhone);

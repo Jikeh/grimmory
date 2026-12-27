@@ -123,6 +123,21 @@ class DeviceMoonReaderTest {
         assertThatThrownBy(() -> phone.addHighlight(new MoonPassage(1, 0, 0, "elsewhere"), "")).hasMessageContaining("elsewhere");
     }
 
+    @Test
+    void goesToAPageOfAPdfFromTheChapterItIsIn() {
+        String pdf = "TEST - A.pdf";
+        DeviceMoonReader reader = new DeviceMoonReader(this::run, new InMemoryMoonStore(Clock.systemUTC()), Set.of(pdf),
+                Map.of(2, "Title Page", 22, "Chapter 1")::get, Map.of(), Duration.ZERO);
+        reader.open(new MoonBook("/sdcard/" + pdf, pdf, 0));
+
+        reader.readTo(MoonPage.pdf(22, 338));
+        reader.readTo(MoonPage.pdf(24, 338));
+        reader.readTo(MoonPage.pdf(0, 338));
+
+        assertThat(commands).containsExactly("open " + pdf, "read-to " + pdf + " Chapter 1 0", "read-to " + pdf + " Chapter 1 2",
+                "read-to " + pdf + " Title Page 0", "turn " + pdf + " 2 prev");
+    }
+
     private JsonNode run(String command, List<String> arguments) {
         commands.add(String.join(" ", arguments.isEmpty() ? List.of(command) : List.of(command, String.join(" ", arguments))));
         effects.getOrDefault(command, () -> { }).run();

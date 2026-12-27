@@ -548,4 +548,5 @@ Test file: `TEST - CS FOR DUMMIES.pdf` (338 pages, commercial, not committed). [
   and no `|scroll` suffix. Reflow only has a button once PDF Options → "Text Reflow button on top bar" is on.
   [device: `po-reflow-page24`]
 - The reader's status line shows the outline title and `page/pages` (1-based). [device]
+- readsync gives Grimmory this number as it is. Grimmory's `positionData` of a PDF counts from 1, so it opened the page before.
 - PDF highlights were not probed: Grimmory doesn't sync them (ticket 01 rejects PDF `.an`).

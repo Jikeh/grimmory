@@ -14,7 +14,7 @@ test.describe('opening a book while Moon+ is further', () => {
     await expect(prompt(page)).toContainText('48.7%');
     await expect(prompt(page)).toContainText('A chapter Moon+ splits');
     await expect(prompt(page)).toContainText('Saved 2 hours ago');
-    expect(requests.openings).toEqual([scenario.epubProgress]);
+    expect(requests.openings).toEqual([{...scenario.epubProgress, page: null}]);
     expect(requests.savedSection()).toBeNull();
 
     await page.getByRole('button', {name: 'Jump to 48.7%'}).click();

@@ -196,13 +196,17 @@ export interface MoonReaderSync {
 /** The place that the reader is about to open: null for what isn't known. */
 export interface MoonReaderOpening {
   readonly cfi: string | null;
+  /** Of a PDF, counted from 1. */
+  readonly page: number | null;
   readonly percentage: number | null;
 }
 
 /** Where the reader can go. */
 export interface ReaderPlace {
-  /** Null when only the percentage is known, or wanted. */
+  /** Null when only the percentage is known, or wanted, and in a PDF. */
   readonly cfi: string | null;
+  /** The same in a PDF, counted from 1; null in other books. */
+  readonly page: number | null;
   readonly percent: number;
 }
 
@@ -210,7 +214,7 @@ export interface ReaderPlace {
 export interface MoonReaderPlace extends ReaderPlace {
   /** Whether someone is to choose between it and Grimmory's; otherwise Grimmory took it over already. */
   readonly ask: boolean;
-  /** As Moon+ counts it: chapter@split#offset. */
+  /** As Moon+ counts it: chapter@split#offset, or the page of a PDF, counted from 0. */
   readonly moonPlace: string;
   readonly chapter: string | null;
   /** When Moon+ saved it. */
@@ -242,7 +246,7 @@ export interface MoonSyncHistoryEntry {
   /** What was wrong with Moon+'s folder. */
   readonly problem: MoonStoreProblem | null;
   readonly moonFileName: string;
-  /** Moon+'s position as it counts it: chapter@split#offset. */
+  /** Moon+'s position as it counts it: chapter@split#offset, or the page of a PDF, counted from 0. */
   readonly moonPlace: string | null;
   /** Where Grimmory was before, as the book's page showed it, also when that was another of its files; or what was to be sent; null when it had no progress. */
   readonly grimmoryPercent: number | null;
@@ -418,6 +422,8 @@ export interface MoonInspection {
     /** Null when the place in the file is no certain one. */
     readonly text: MoonExcerpt | null;
     readonly inMoon: MoonPoint | null;
+    /** The same in a PDF, counted from 0. */
+    readonly pageInMoon: number | null;
   };
 }
 

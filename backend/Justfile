@@ -66,7 +66,7 @@ test-moon-database filter='org.booklore.service.moonsync.*':
     MSYS_NO_PATHCONV=1 docker compose -f ../dev.docker-compose.yml run --rm --no-deps -T -v /var/run/docker.sock:/var/run/docker.sock ${args[@]+"${args[@]}"} backend \
       sh -c '{{ on_hosts_docker }} ./gradlew databaseTest --no-daemon --build-cache --rerun --tests "{{ filter }}"'
 
-# Read EPUBs and MOBI books by turns on the emulated Moon+ and in Grimmory, in Docker, and check that both stay at the same passage. MOON_SCENARIO_BOOKS adds every EPUB, MOBI, AZW and AZW3 file of a folder to the four books it uses anyway; one it can't use is skipped, and named at the end with the reason.
+# Read EPUBs, MOBI books and PDFs by turns on the emulated Moon+ and in Grimmory, in Docker, and check that both stay at the same passage, or page. MOON_SCENARIO_BOOKS adds every EPUB, MOBI, AZW, AZW3 and PDF file of a folder to the five books it uses anyway; one it can't use is skipped, and named at the end with the reason.
 test-moon-scenarios:
     args=(); \
     if [[ -n "${MOON_SCENARIO_BOOKS:-}" ]]; then args+=(-v "$(cd "$MOON_SCENARIO_BOOKS" && (pwd -W 2>/dev/null || pwd)):/moon-scenario-books:ro" -e MOON_SCENARIO_BOOKS=/moon-scenario-books); fi; \
@@ -90,7 +90,7 @@ test-moon-scenarios-drive-sandbox:
       -e MOON_SANDBOX_KEY_FILE=/run/moon-sandbox-key.json -e MOON_SANDBOX_FOLDER_ID backend \
       sh -c '{{ on_hosts_docker }} ./gradlew databaseTest --no-daemon --build-cache --rerun --tests "org.booklore.service.moonsync.SandboxMoonScenariosDatabaseTest"'
 
-# As test-moon-scenarios, but with Moon+ itself on the phone of tools/moon-device (read its PLAYBOOK.md first) and its own Drive folder, where only the test books are touched. Needs MOON_PHONE_BOOKS, a folder with the test books. `books` are names of EPUBs and MOBI books from test_books.txt, separated by |, or '' for Ulysses; `scenario` narrows it down, e.g. `just api test-moon-phone '' theReaderAsksAndJumps`. About half an hour a book, in which nobody can use the phone.
+# As test-moon-scenarios, but with Moon+ itself on the phone of tools/moon-device (read its PLAYBOOK.md first) and its own Drive folder, where only the test books are touched. Needs MOON_PHONE_BOOKS, a folder with the test books. `books` are names of EPUBs, MOBI books and PDFs from test_books.txt, separated by |, or '' for Ulysses; `scenario` narrows it down, e.g. `just api test-moon-phone '' theReaderAsksAndJumps`. About half an hour a book, in which nobody can use the phone.
 test-moon-phone books='' scenario='*': (_with-phone 'databaseTest' 'org.booklore.service.moonsync.PhoneMoonScenariosDatabaseTest.' + scenario books)
 
 # Check on the phone that Moon+ asks about a position as the emulator does (docs/moon-sync/switches-guide.md, "Checks on a real phone"). Needs the same as test-moon-phone. About a quarter of an hour.

@@ -8,7 +8,7 @@ import {MoonJumpPromptComponent} from './moon-jump-prompt.component';
 
 const NOW = new Date('2026-12-25T12:00:00Z');
 const PLACE: MoonReaderPlace = {
-  ask: true, moonPlace: '15@0#24956', cfi: 'epubcfi(/6/8!/4/6)', percent: 34.24, chapter: 'Cyclops', readAt: '2026-12-25T10:00:00Z', skipped: null,
+  ask: true, moonPlace: '15@0#24956', cfi: 'epubcfi(/6/8!/4/6)', page: null, percent: 34.24, chapter: 'Cyclops', readAt: '2026-12-25T10:00:00Z', skipped: null,
   grimmoryPercent: 12, sentToMoon: true, pagesSentToMoon: true, dryRun: false,
 };
 
@@ -30,11 +30,12 @@ describe('MoonJumpPromptComponent', () => {
     vi.clearAllMocks();
   });
 
-  function show(place: Partial<MoonReaderPlace> = {}, grimmoryPercent = 12): void {
+  function show(place: Partial<MoonReaderPlace> = {}, grimmoryPercent = 12, shownPage: number | null = null): void {
     fixture = TestBed.createComponent(MoonJumpPromptComponent);
     document.body.append(element());
     fixture.componentRef.setInput('place', {...PLACE, ...place});
     fixture.componentRef.setInput('grimmoryPercent', grimmoryPercent);
+    fixture.componentRef.setInput('shownPage', shownPage);
     fixture.componentInstance.jump.subscribe(answers.jump);
     fixture.componentInstance.stay.subscribe(answers.stay);
     fixture.componentInstance.later.subscribe(answers.later);
@@ -53,6 +54,14 @@ describe('MoonJumpPromptComponent', () => {
     expect(text()).toContain('Moon+ is at another place in this book');
     expect(text()).toMatch(/Moon\+ ?34\.2% ?Cyclops ?Saved 2 hours ago ?Grimmory ?12%/);
     expect(text()).toContain('If you stay, Grimmory\'s position is sent to Moon+.');
+  });
+
+  it('gives the pages of a PDF', () => {
+    show({moonPlace: '99', cfi: null, page: 100, percent: 29.6, chapter: null}, 6.8, 23);
+
+    expect(text()).toMatch(/Moon\+ ?29\.6% ?Page 100 ?Saved 2 hours ago ?Grimmory ?6\.8% ?Page 23/);
+    expect(button('Jump to page 100')).toBeDefined();
+    expect(button('Stay on page 23')).toBeDefined();
   });
 
   it('leaves out what isn\'t known, or doesn\'t happen', () => {

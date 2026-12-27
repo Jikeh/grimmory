@@ -74,6 +74,7 @@ and so does a comparison with no cases (e.g. a samples override holding no match
 | `epub-moon-render` | the bridge's `describeMoonSplitMap`, `renderMoonChunk`, `mapSourceOffsetToMoonOffset`, `mapMoonOffsetToSourceOffset` | `MoonSplit.readsyncSplitMap`, `MoonRender` with `Rules.READSYNC` | per spine file: the split map (raw and plain chunk bounds, part labels); per chunk, in four render modes (trimming on/off × indent on/off): the rendered text's length and digest, sampled plain → rendered and rendered → plain offsets |
 | `epub-cfi` | the bridge's `generatePointCfi`, `generateRangeCfi`, `resolveCfi` (`lib/cfi.js`), via `reference/harness/cfi_samples.js` | `ChapterCfi`, `EpubCfi` | per spine file, at sampled offsets: the CFI of each and of each range between two neighbours, and the offsets each side reads its own CFIs back as |
 | `epub-po-push` | `adapt_progress_diff_for_write` (its exact reverse path) through the Grimmory connector | `MoonCfiConverter.startInMoon`, `MoonPosition` | per spine file, at its ends and sixths: the `.po` written for a page of Grimmory's reader; readsync's for the page that ends there, Java's for the page that starts there, which is the same character |
+| `pdf-po-push` | `GrimmoryConnector.write_progress`, `adapt_progress_diff_for_write` | `PdfPlaces`, `MoonPosition` | Moon+'s position in a PDF, brought to Grimmory and sent back: every one that a phone wrote (`device/cs-for-dummies-pdf.json`), and the ends and sixths of made-up PDFs; the page and percentage of the `.po` that is sent |
 | `mobi-sections` | none: Grimmory's own copy of foliate (`mobi.js`) in Node, via `reference/harness/foliate_mobi.mjs` | `MobiBook` | per section of each `.mobi`, `.azw` and `.azw3`: size, decoded text, how the reader parses it, a digest of the resulting tree |
 | `mobi6-chapters` | `moon_mobi_util.mobi6_chapter_fileposes` and the bridge's `generateMobiCfi`, followed to its text by `reference/harness/mobi6_chapters.mjs` | `SyncedMobi`, `MoonCfiConverter` | per MOBI6 book: the chapters' places in the book's text (`filepos`), in the order of their numbers; for up to 12 chapters, the section and the text that the CFI of the chapter's start leads to |
 
@@ -94,7 +95,7 @@ off; those are proven against the device fixtures instead (`MoonChapterTextDevic
 MOBI positions is checked by `MoonCfiConverterDeviceTest` (positions from a phone), `MobiRoundTripTest`, and `LibmobiFilesTest`
 (the files Moon+'s library makes).
 
-Tickets 16, 19 and 20 each add one.
+Tickets 19 and 20 each add one.
 
 **Diagnosing a parser-parity difference**: the digest only says *that* the trees differ. Print both event sequences for
 the spine file and diff them: on the Java side `TreeSignature.events(MoonHtml.parse(html))`, on the
@@ -142,6 +143,8 @@ device are never "fixed" to match readsync. The comparison declares them and the
 - **Pages readsync has no exact place for** (`epub-po-push`): it writes a percentage alone, for example in files that Moon+
   cuts into several chunks and in chapters made of several files. Java's place is checked against the text there as well. The
   other way round, Java pushes nothing for text that Moon+ doesn't show, or that it can't find in a file with a CDATA section.
+- **The page of a PDF in Grimmory** (`pdf-po-push`): readsync gives Grimmory Moon+'s number as it is. Moon+ counts from 0 and
+  Grimmory from 1, so Grimmory opens the page before. Only that page is exempt, and only when it is one less than Java's.
 - **MOBI chapter numbers**: readsync's `resolve_mobi_chapter_filepos` is off by one where front matter precedes the first
   NCX entry, and `mobi6_chapter_fileposes` uses INDX record order instead of the NCX tree in document order
   (`docs/moon-sync/moon-format-reference.md`, "Differences from readsync's notes"). The order of the chapters is exempt

@@ -93,6 +93,11 @@ import {MoonFactComponent} from './moon-fact.component';
               </app-message>
             </li>
           }
+          @if (inspection().type === 'PDF' && conversion.page === null && !inspection().bookError) {
+            <li class="py-3">
+              <app-message color="amber">{{ t('noPage') }}</app-message>
+            </li>
+          }
           <li class="py-3 last:pb-0">
             <h4 class="m-0 mb-1 text-sm font-semibold text-text-strong">{{ t('step.result') }}</h4>
             <dl class="m-0">

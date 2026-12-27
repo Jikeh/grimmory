@@ -45,6 +45,7 @@ const INSPECTION: MoonInspection = {
     book: {position: 'epubcfi(/6/30!/4/90,/1:0,/1:80)', href: null, percent: 35, readAt: '2026-12-26T09:00:00Z'},
     text: {before: 'where ', after: 'Grimmory is'},
     inMoon: {chapter: 15, split: 0, offset: 26_100, exact: true},
+    pageInMoon: null,
   },
 };
 
@@ -180,16 +181,29 @@ describe('MoonInspectPageComponent', () => {
       ...INSPECTION, type: 'PDF', renderMode: null,
       position: {...INSPECTION.position!, chapter: null, split: null, offset: null, page: 22},
       conversion: {steps: null, page: 23, percent: 6.8},
+      grimmory: {file: {position: '100', href: null, percent: 29.6, readAt: '2026-12-26T09:00:00Z'}, book: null, text: null, inMoon: null, pageInMoon: 99},
     });
 
     expect(card('Moon+ now')).toContain('Page 22, counted from 0');
+    expect(card('Grimmory now')).toMatch(/In Moon\+ ?Page 99, counted from 0/);
     expect(steps()).toEqual([expect.stringMatching(/Page ?23.*6\.8%$/)]);
+  });
+
+  it('says that a PDF has no such page', async () => {
+    await show({
+      ...INSPECTION, type: 'PDF', renderMode: null,
+      position: {...INSPECTION.position!, chapter: null, split: null, offset: null, page: 400},
+      conversion: {steps: null, page: null, percent: 98.2},
+    });
+
+    expect(steps()[0]).toContain('The PDF has no such page');
+    expect(steps()[1]).toContain('Without an exact place, a sync takes over the percentage alone');
   });
 
   it('shows Grimmory\'s side when Moon+\'s folder can\'t be read', async () => {
     await show({
       ...INSPECTION, problem: 'UNREACHABLE', positionFile: null, notesFile: null, position: null,
-      conversion: null, state: null, grimmory: {file: null, book: INSPECTION.grimmory.book, text: null, inMoon: null},
+      conversion: null, state: null, grimmory: {file: null, book: INSPECTION.grimmory.book, text: null, inMoon: null, pageInMoon: null},
     });
 
     expect(textOf(element())).toContain('The server can\'t reach Google Drive.');

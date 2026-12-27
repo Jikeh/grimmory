@@ -540,7 +540,7 @@ class MoonSyncAllDatabaseTest extends MoonSyncDatabaseTest {
         synced(PLACE);
         factory().failure = Problem.UNREACHABLE;
 
-        assertThat(controller.openReader(bookId, bookFileId, new MoonReaderOpening(cfi(PLACE), percent(PLACE)))).isEmpty();
+        assertThat(controller.openReader(bookId, bookFileId, new MoonReaderOpening(cfi(PLACE), null, percent(PLACE)))).isEmpty();
 
         assertThat(toldThatItFailed("pulling").direction()).isEqualTo(MoonSyncDirection.TO_GRIMMORY);
     }

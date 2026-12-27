@@ -84,6 +84,10 @@ import {MoonPlaceStepsComponent} from './moon-place-steps.component';
                     {{ t('inspect.notInMoon') }}
                   }
                 </div>
+              } @else if (it.type === 'PDF' && !it.bookError) {
+                <div appMoonFact [label]="t('inspect.inMoon')">
+                  {{ it.grimmory.pageInMoon === null ? t('inspect.notInMoon') : t('inspect.moonPage', {page: it.grimmory.pageInMoon}) }}
+                </div>
               }
             </dl>
           } @else {

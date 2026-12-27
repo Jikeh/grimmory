@@ -22,7 +22,7 @@ class GrimmoryPlaces {
     @Transactional(readOnly = true)
     public GrimmoryPlace in(MoonLinkedFile link) {
         return progressRepository.findByUserIdAndBookFileId(link.userId(), link.bookFileId()).map(GrimmoryPlace::of)
-                .or(() -> fromBeforeFiles(link).map(progress -> GrimmoryPlace.of(BookReadEvent.Place.shared(progress), progress.getLastReadTime())))
+                .or(() -> fromBeforeFiles(link).map(progress -> GrimmoryPlace.of(BookReadEvent.Place.shared(progress, link.type()), progress.getLastReadTime())))
                 .orElse(GrimmoryPlace.NONE);
     }
 

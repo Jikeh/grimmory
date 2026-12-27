@@ -8,8 +8,9 @@ import java.time.Instant;
  * Moon+'s position, for Grimmory's reader as it opens a book.
  *
  * @param ask          whether someone is to choose between it and Grimmory's; otherwise Grimmory took it over already
- * @param moonPlace    as Moon+ counts it: {@code chapter@split#offset}
- * @param cfi          null when only the percentage is known, or wanted
+ * @param moonPlace    as Moon+ counts it: {@code chapter@split#offset}, or the page of a PDF, counted from 0
+ * @param cfi          null when only the percentage is known, or wanted, and in a PDF
+ * @param page         of a PDF, as Grimmory counts it, from 1; null when only the percentage is known, or wanted, and in other books
  * @param chapter      its title, or null when that isn't known
  * @param readAt       when Moon+ saved it
  * @param skipped      why a sync leaves it alone, or null if it doesn't
@@ -22,6 +23,7 @@ public record MoonReaderPlace(
         boolean ask,
         String moonPlace,
         String cfi,
+        Integer page,
         Float percent,
         String chapter,
         Instant readAt,

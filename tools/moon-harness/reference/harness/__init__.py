@@ -18,11 +18,12 @@ from harness import (
     epub_structure,
     mobi6_chapters,
     mobi_sections,
+    pdf_po_push,
     po_roundtrip,
 )
 
 #: Every comparison, in report order. Adding one: write the module and list it here (README, "Adding a comparison").
 COMPARISONS: dict[str, ModuleType] = {module.NAME: module for module in (
     po_roundtrip, an_roundtrip, epub_structure, epub_parser_parity, epub_chapter_map, epub_moon_render,
-    epub_cfi, epub_po_push, mobi_sections, mobi6_chapters,
+    epub_cfi, epub_po_push, mobi_sections, mobi6_chapters, pdf_po_push,
 )}

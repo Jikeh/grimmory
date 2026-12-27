@@ -15,9 +15,9 @@ import {MoonReaderService} from './moon-reader.service';
 
 const URL = `${API_CONFIG.BASE_URL}/api/v1/moon-sync/books/3/files/30/reader`;
 const FILE = {bookId: 3, bookFileId: 30};
-const OPENING = {cfi: 'epubcfi(/6/4!/4/2)', percentage: 12};
+const OPENING = {cfi: 'epubcfi(/6/4!/4/2)', page: null, percentage: 12};
 const PLACE: MoonReaderPlace = {
-  ask: true, moonPlace: '15@0#24956', cfi: 'epubcfi(/6/8!/4/6)', percent: 34.2, chapter: 'Cyclops', readAt: '2026-12-25T10:00:00Z', skipped: null,
+  ask: true, moonPlace: '15@0#24956', cfi: 'epubcfi(/6/8!/4/6)', page: null, percent: 34.2, chapter: 'Cyclops', readAt: '2026-12-25T10:00:00Z', skipped: null,
   grimmoryPercent: 12, sentToMoon: true, pagesSentToMoon: true, dryRun: false,
 };
 const APPLIED: MoonSyncHistoryEntry = {
@@ -292,7 +292,7 @@ describe('MoonReaderService', () => {
   });
 
   it('says where the reader is by now when it looks again', async () => {
-    const current = {cfi: 'epubcfi(/6/6!/4,/2/1:0,/8/1:40)', percentage: 20};
+    const current = {cfi: 'epubcfi(/6/6!/4,/2/1:0,/8/1:40)', page: null, percentage: 20};
     await lookTooLong();
     void reader.opened();
     await answer('open', PLACE);

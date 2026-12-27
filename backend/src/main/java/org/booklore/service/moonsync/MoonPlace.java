@@ -1,8 +1,7 @@
 package org.booklore.service.moonsync;
 
-import org.booklore.service.moonsync.position.epub.MoonCfiConverter;
+import org.booklore.service.moonsync.BookPlaces.InReader;
 import org.booklore.service.moonsync.position.epub.MoonCfiConverter.MoonPoint;
-import org.booklore.service.moonsync.position.epub.MoonCfiConverter.ReaderPosition;
 import org.booklore.service.moonsync.position.format.MoonPosition;
 import org.jspecify.annotations.Nullable;
 
@@ -13,7 +12,7 @@ import java.util.OptionalDouble;
  *
  * @param place null when it leads to no exact place in the book
  */
-record MoonPlace(MoonPosition.Epub position, @Nullable ReaderPosition place, double percent) {
+record MoonPlace(MoonPosition position, @Nullable InReader place, double percent) {
 
     /** In characters. Closer than this, Moon+ doesn't even ask whether to go to a place ({@code ActivityTxt.showHintForCloudPositionSync}). */
     private static final int NEARBY = 80;
@@ -29,35 +28,57 @@ record MoonPlace(MoonPosition.Epub position, @Nullable ReaderPosition place, dou
      * @param place null when it leads to no exact place in the book
      * @param book  null when that can't be read
      */
-    static MoonPlace of(MoonPosition.Epub position, @Nullable ReaderPosition place, @Nullable MoonCfiConverter book) {
-        OptionalDouble fraction = book == null ? OptionalDouble.empty() : book.fraction(place == null ? null : place.cfi());
+    static MoonPlace of(MoonPosition position, @Nullable InReader place, @Nullable BookPlaces book) {
+        OptionalDouble here = book == null || place == null ? OptionalDouble.empty() : book.percent(place.position());
         // At the end Moon+ says 100% on a page whose start isn't quite there, and only 100% makes the book read.
-        double percent = fraction.isPresent() && position.percent() < 100 ? fraction.getAsDouble() * 100 : position.percent();
+        double percent = here.isPresent() && position.percent() < 100 ? here.getAsDouble() : position.percent();
         return new MoonPlace(position, place, Math.round(Math.min(percent, 100) * 10) / 10.0);
     }
 
-    /** Without its percentage, which Moon+ gives differently for the same place. */
-    static String keyOf(MoonPosition.Epub position) {
-        return chunkOf(position) + position.offset();
+    /** Without its percentage, which Moon+ gives differently for the same place: {@code chapter@split#offset}, or a PDF's page. */
+    static String keyOf(MoonPosition position) {
+        return switch (position) {
+            case MoonPosition.Epub epub -> chunkOf(epub) + epub.offset();
+            case MoonPosition.Pdf pdf -> String.valueOf(pdf.page());
+        };
+    }
+
+    static String keyOf(MoonPoint point) {
+        return point.chapter() + "@" + point.split() + "#" + point.offset();
+    }
+
+    /** What Moon+ would write at a place. */
+    static MoonPosition positionAt(String key, String deviceId, double percent) {
+        return switch (MoonPosition.parse(deviceId + "*" + key + ":0.0%")) {
+            case MoonPosition.Epub epub -> MoonPosition.epub(deviceId, epub.chapter(), epub.split(), epub.offset(), percent, null);
+            case MoonPosition.Pdf pdf -> MoonPosition.pdf(deviceId, pdf.page(), percent, null);
+        };
     }
 
     private static String chunkOf(MoonPosition.Epub position) {
         return position.chapter() + "@" + position.split() + "#";
     }
 
-    /** Whether Moon+ gives this position when it is at the point. */
-    static boolean isNearby(MoonPoint point, MoonPosition.Epub position) {
-        return point.chapter() == position.chapter() && point.split() == position.split() && canBeGivenFor(point.offset(), position.offset());
-    }
-
     private static boolean canBeGivenFor(long offset, long givenByMoon) {
         return givenByMoon >= offset - LONGEST_LINE && givenByMoon <= offset + NEARBY;
     }
 
-    /** @param key as {@link #keyOf} gives it */
-    static boolean isNearby(String key, MoonPosition.Epub position) {
-        String chunk = chunkOf(position);
-        return key.startsWith(chunk) && canBeGivenFor(Long.parseLong(key.substring(chunk.length())), position.offset());
+    /**
+     * Whether Moon+ gives this position when it is at a place. In a PDF that is only the page itself: Moon+ asks about any other.
+     *
+     * @param key as {@link #keyOf} gives it
+     */
+    static boolean isNearby(String key, MoonPosition position) {
+        if (!(position instanceof MoonPosition.Epub epub)) {
+            return key.equals(keyOf(position));
+        }
+        String chunk = chunkOf(epub);
+        return key.startsWith(chunk) && canBeGivenFor(Long.parseLong(key.substring(chunk.length())), epub.offset());
+    }
+
+    /** Where Moon+ opens a book for the first time. A page can be a large part of a short PDF. */
+    boolean isFirstPageOfPdf() {
+        return position instanceof MoonPosition.Pdf pdf && pdf.page() == 0;
     }
 
     String key() {

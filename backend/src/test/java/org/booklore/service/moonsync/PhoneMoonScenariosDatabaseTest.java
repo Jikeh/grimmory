@@ -40,6 +40,9 @@ class PhoneMoonScenariosDatabaseTest extends MoonScenariosDatabaseTest {
 
     @Override
     MoonReader phone() {
+        if (book.isPdf()) {
+            return real.reader(ScenarioBook.titlesByPage(book.path())::get);
+        }
         return real.reader(chapter -> converter.chapterTitle(chapter).or(() -> RealPhone.titleOfFrontMatter(bookFileName()))
                 .orElseThrow(() -> new IllegalStateException("What does Moon+ call chapter " + chapter + " of " + book + "? Add it to RealPhone")));
     }

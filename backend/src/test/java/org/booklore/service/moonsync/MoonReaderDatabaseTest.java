@@ -782,7 +782,7 @@ class MoonReaderDatabaseTest extends MoonSyncDatabaseTest {
     }
 
     private Optional<MoonReaderPlace> openAt(String cfi, Float percent) {
-        return controller.openReader(bookId, bookFileId, new MoonReaderOpening(cfi, percent));
+        return controller.openReader(bookId, bookFileId, new MoonReaderOpening(cfi, null, percent));
     }
 
     private List<MoonSyncHistoryEntry> jump(String moonPlace) {

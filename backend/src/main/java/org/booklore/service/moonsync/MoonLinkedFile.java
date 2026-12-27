@@ -5,7 +5,9 @@ import org.booklore.model.enums.BookFileType;
 import org.booklore.service.moonsync.position.epub.EpubPackage;
 import org.booklore.service.moonsync.position.epub.MoonCfiConverter;
 import org.booklore.service.moonsync.position.format.MoonAnnotationRecord;
+import org.booklore.service.moonsync.position.format.MoonPosition;
 import org.booklore.service.moonsync.position.mobi.SyncedMobi;
+import org.jspecify.annotations.Nullable;
 
 import java.nio.file.Path;
 import java.time.Instant;
@@ -34,7 +36,7 @@ record MoonLinkedFile(long matchId, long userId, long bookId, long bookFileId, B
      * Reads the book, to find places in it.
      *
      * @param notes Moon+'s highlights in it, which show how it counts characters
-     * @throws RuntimeException when it can't be read, or is a PDF, which only has pages
+     * @throws RuntimeException when it can't be read, or is a PDF, which only has pages: see {@link #places}
      */
     MoonCfiConverter readBook(List<MoonAnnotationRecord> notes) {
         return switch (type) {
@@ -42,5 +44,22 @@ record MoonLinkedFile(long matchId, long userId, long bookId, long bookFileId, B
             case MOBI, AZW3 -> MoonCfiConverter.calibrated(SyncedMobi.read(path), notes, Instant.now());
             default -> throw new IllegalArgumentException("There are no places to look up in a " + type);
         };
+    }
+
+    /** As {@link #readBook}, for any format that can be linked. */
+    BookPlaces places(List<MoonAnnotationRecord> notes) {
+        return isPdf() ? PdfPlaces.read(path) : new EbookPlaces(readBook(notes));
+    }
+
+    boolean isPdf() {
+        return type == BookFileType.PDF;
+    }
+
+    /** What is wrong with a position of Moon+'s that isn't one in this format; null when it is. */
+    @Nullable String whyForeign(MoonPosition position) {
+        if (isPdf() == position instanceof MoonPosition.Pdf) {
+            return null;
+        }
+        return isPdf() ? "It isn't a position in a PDF" : "It is a position in a PDF";
     }
 }

@@ -23,6 +23,7 @@ from harness import (
     epub_structure,
     mobi6_chapters,
     mobi_sections,
+    pdf_po_push,
     po_roundtrip,
 )
 from harness.__main__ import write_reference
@@ -72,6 +73,25 @@ def test_po_output_has_fields_serialization_and_percent_rewrites(roots: Roots) -
 
 def test_po_parse_failure_is_an_error_output(roots: Roots) -> None:
     assert "error" in po_roundtrip.run({"file": "samples/format/bad.po", "percents": []}, roots)
+
+
+def test_pdf_po_push_cases_are_a_phones_and_made_up_ones(roots: Roots) -> None:
+    captures = [
+        {"id": name, "kind": "po", "raw": f"1*{page}:{percent}%", "parsed": {"format": "pdf", "page": page, "percent": percent}}
+        for name, page, percent in [("page-3", 2, "30.0"), ("last", 9, "100")]
+    ]
+    (roots.samples / "device").mkdir(exist_ok=True)
+    (roots.samples / "device" / "a-pdf.json").write_text(json.dumps({"captures": captures}), encoding="utf-8")
+    cases = {case.id: case.input for case in pdf_po_push.cases(roots)}
+    assert cases["samples/device/a-pdf.json#page-3"] == {"text": "1*2:30.0%", "pages": 10}
+    assert cases["338 pages, 0"]["text"] == "1738611943423*0:0.2%"
+    assert cases["338 pages, 337"]["text"] == "1738611943423*337:100%"
+    assert cases["1 pages, 0"]["text"] == "1738611943423*0:100%"
+
+
+def test_pdf_po_push_brings_the_page_back(roots: Roots) -> None:
+    output = pdf_po_push.run({"text": "1738611943423*22:6.8%", "pages": 338}, roots)
+    assert output == {"device": "1738611943423", "page": 22, "percent": 6.8, "grimmoryPage": 22}
 
 
 def test_an_cases_cover_files_probes_and_deleted_captures(roots: Roots) -> None:

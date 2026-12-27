@@ -9,7 +9,7 @@ import {ReaderStateService} from './reader-state.service';
 import {ReaderAnnotationHttpService} from '../features/annotations/annotation.service';
 import {ReaderBookmarkService} from '../features/bookmarks/bookmark.service';
 import {BookType} from '../../../book/model/book.model';
-import type {ReaderSaving} from '../../../moon-sync/reader/moon-reader.service';
+import {PageSaving} from '../../../moon-sync/reader/page-saving';
 
 export interface ProgressState {
   cfi: string | null;
@@ -52,7 +52,7 @@ interface SavedPage {
 }
 
 @Injectable()
-export class ReaderProgressService implements ReaderSaving {
+export class ReaderProgressService extends PageSaving<SavedPage> {
   private readonly bookPatchService = inject(BookPatchService);
   private readonly readingSessionService = inject(ReadingSessionService);
   private readonly t = inject(TranslocoService);
@@ -65,8 +65,6 @@ export class ReaderProgressService implements ReaderSaving {
   private bookType!: BookType;
   private bookFileId?: number;
   private hasStartedSession = false;
-  /** While pages aren't saved: the one that is shown, whether someone turned to it, and whether that is enough to save it. */
-  private held: {shown: SavedPage | null; turned: boolean; untilTurned: boolean} | null = null;
 
   private _currentCfi: string | null = null;
   private _currentChapterName: string | null = null;
@@ -104,49 +102,8 @@ export class ReaderProgressService implements ReaderSaving {
     this.hasStartedSession = false;
   }
 
-  hold(): void {
-    this.held = {shown: null, turned: false, untilTurned: false};
-  }
-
-  holdOpenedOnly(): boolean {
-    if (!this.held) {
-      return false;
-    }
-    this.held.untilTurned = true;
-    const {turned} = this.held;
-    this.saveIfTurned();
-    return !turned;
-  }
-
-  /** Someone went to another page, which comes with the next {@link handleRelocateEvent}. */
-  turned(): void {
-    if (this.held && !this.held.turned) {
-      this.held.turned = true;
-      this.held.shown = null;
-    }
-  }
-
-  release({saveShown}: {saveShown: boolean}): void {
-    const shown = this.held?.shown;
-    this.held = null;
-    if (saveShown && shown) {
-      this.save(shown);
-    }
-  }
-
-  private save(page: SavedPage): void {
-    if (this.held) {
-      this.held.shown = page;
-      this.saveIfTurned();
-    } else {
-      this.bookPatchService.saveEpubProgress(this.bookId, page.cfi, page.href, page.percentage, this.bookFileId);
-    }
-  }
-
-  private saveIfTurned(): void {
-    if (this.held?.untilTurned && this.held.turned && this.held.shown) {
-      this.release({saveShown: true});
-    }
+  protected write(page: SavedPage): void {
+    this.bookPatchService.saveEpubProgress(this.bookId, page.cfi, page.href, page.percentage, this.bookFileId);
   }
 
   handleRelocateEvent(detail: RelocateProgressData): void {
@@ -238,9 +195,7 @@ export class ReaderProgressService implements ReaderSaving {
   }
 
   endSession(): void {
-    if (this.held?.turned) {
-      this.release({saveShown: true});
-    }
+    this.releaseIfTurned();
     if (this.readingSessionService.isSessionActive()) {
       const progress = typeof this._currentProgressData?.fraction === 'number'
         ? Math.round(this._currentProgressData.fraction * 100 * 100) / 100
@@ -250,7 +205,7 @@ export class ReaderProgressService implements ReaderSaving {
   }
 
   reset(): void {
-    this.held = null;
+    this.forget();
     this._currentCfi = null;
     this._currentChapterName = null;
     this._currentChapterHref = null;

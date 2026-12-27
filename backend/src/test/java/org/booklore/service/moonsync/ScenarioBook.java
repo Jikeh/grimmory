@@ -1,5 +1,6 @@
 package org.booklore.service.moonsync;
 
+import org.booklore.model.enums.BookFileType;
 import org.booklore.service.moonsync.position.epub.MadeUpEpub;
 import org.booklore.service.moonsync.position.epub.MoonCfiConverter;
 import org.booklore.service.moonsync.position.epub.MoonChapterText;
@@ -8,6 +9,7 @@ import org.booklore.service.moonsync.position.epub.MoonRenderMode;
 import org.booklore.service.moonsync.position.epub.MoonRendered;
 import org.booklore.service.moonsync.position.epub.Passages;
 import org.booklore.service.moonsync.position.epub.SyncedBooks;
+import org.grimmory.pdfium4j.PdfDocument;
 import org.jspecify.annotations.Nullable;
 
 import java.io.IOException;
@@ -17,15 +19,18 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
 import java.util.stream.IntStream;
 import java.util.stream.Stream;
 
 /**
- * An EPUB or MOBI-family book that the scenarios are played with, and the places in it that they go to: Moon+'s
- * {@code chapter@split#offset}.
+ * An EPUB, MOBI-family book or PDF that the scenarios are played with, and the places in it that they go to: Moon+'s
+ * {@code chapter@split#offset}, or the page of a PDF.
  */
 final class ScenarioBook {
 
@@ -45,11 +50,12 @@ final class ScenarioBook {
     }
 
     private final Path path;
-    private final Passages passages;
+    /** Null for a PDF. */
+    private final @Nullable Passages passages;
     private final List<Place> places;
     private final @Nullable String unsuitable;
 
-    private ScenarioBook(Path path, Passages passages, List<Place> places) {
+    private ScenarioBook(Path path, @Nullable Passages passages, List<Place> places) {
         this.path = path;
         this.passages = passages;
         this.places = places;
@@ -77,12 +83,45 @@ final class ScenarioBook {
         return of(path, ANYWHERE);
     }
 
+    private static ScenarioBook ofPdf(Path path, boolean anywhere) {
+        PdfPlaces pdf = PdfPlaces.read(path);
+        Map<Integer, String> titles = titlesByPage(path);
+        List<Place> pages = new ArrayList<>();
+        for (int page = 0; pdf.percent(pageInGrimmory(page)).isPresent(); page++) {
+            if (anywhere || titles.containsKey(page)) {
+                pages.add(new Place(String.valueOf(page), pdf.percent(pageInGrimmory(page)).getAsDouble()));
+            }
+        }
+        return new ScenarioBook(path, null, pages);
+    }
+
+    private static String pageInGrimmory(int page) {
+        return String.valueOf(page + 1);
+    }
+
+    /** What a PDF's table of contents calls the pages that its chapters start on, counted from 0: those whose name is no other's, too. */
+    static Map<Integer, String> titlesByPage(Path pdf) {
+        try (PdfDocument document = PdfDocument.open(pdf)) {
+            Map<Integer, String> titles = new HashMap<>();
+            Set<String> seen = new HashSet<>();
+            document.bookmarks().stream().filter(chapter -> chapter.pageIndex() >= 0 && chapter.title() != null && seen.add(chapter.title().strip()))
+                    .forEach(chapter -> titles.putIfAbsent(chapter.pageIndex(), chapter.title().strip()));
+            return titles;
+        }
+    }
+
     static ScenarioBook madeUp(Path directory) {
         return of(MadeUpEpub.write(directory)).verified();
     }
 
-    /** @param intoChapter how many characters into a chapter a place may be: turning to it takes a phone a while */
+    /**
+     * @param intoChapter how many characters into a chapter a place may be: turning to it takes a phone a while. In a PDF any limit means
+     *                    that only pages in its table of contents are used
+     */
     static ScenarioBook of(Path path, int intoChapter) {
+        if (SyncedBooks.typeOf(path) == BookFileType.PDF) {
+            return ofPdf(path, intoChapter == ANYWHERE);
+        }
         Passages passages = Passages.of(path);
         MoonCfiConverter converter = new MoonCfiConverter(SyncedBooks.read(path), MoonRenderMode.DEFAULT);
         List<Place> places = new ArrayList<>();
@@ -131,12 +170,12 @@ final class ScenarioBook {
         return at;
     }
 
-    /** The EPUBs and MOBI-family books in a folder that someone chose for them. */
+    /** The EPUBs, MOBI-family books and PDFs in a folder that someone chose for them. */
     static List<Path> in(Path folder) {
         try (Stream<Path> files = Files.list(folder)) {
-            List<Path> books = files.filter(file -> file.getFileName().toString().toLowerCase(Locale.ROOT).matches(".*\\.(epub|mobi|azw3?)")).sorted().toList();
+            List<Path> books = files.filter(file -> file.getFileName().toString().toLowerCase(Locale.ROOT).matches(".*\\.(epub|mobi|azw3?|pdf)")).sorted().toList();
             if (books.isEmpty()) {
-                throw new IllegalArgumentException("There is no EPUB or MOBI book in " + folder + "; its subfolders aren't searched");
+                throw new IllegalArgumentException("There is no EPUB, MOBI book or PDF in " + folder + "; its subfolders aren't searched");
             }
             return books;
         } catch (IOException e) {
@@ -152,8 +191,18 @@ final class ScenarioBook {
         return path;
     }
 
+    /** Not for a PDF. */
     Passages passages() {
-        return passages;
+        return Objects.requireNonNull(passages);
+    }
+
+    boolean isPdf() {
+        return passages == null;
+    }
+
+    /** Of any page of a PDF. */
+    double percentOfPage(String place) {
+        return PdfPlaces.read(path).percent(pageInGrimmory(Integer.parseInt(place))).orElseThrow();
     }
 
     /** For a book that the scenarios always use: one that isn't suitable any more mustn't only be skipped. */
@@ -170,7 +219,7 @@ final class ScenarioBook {
     }
 
     private @Nullable String findProblem() {
-        if (passages.unsupportedReason().isPresent()) {
+        if (passages != null && passages.unsupportedReason().isPresent()) {
             return passages.unsupportedReason().get();
         }
         if (afterFirstPages().size() < SPREAD) {

@@ -1,0 +1,261 @@
+import {Component, input, output, provideZonelessChangeDetection, signal} from '@angular/core';
+import {type ComponentFixture, TestBed} from '@angular/core/testing';
+import {ActivatedRoute, convertToParamMap, Router} from '@angular/router';
+import {MessageService} from '@openng/optimus-ui/api';
+import {of, Subject} from 'rxjs';
+import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
+
+import {getTranslocoModule} from '../../../core/testing/transloco-testing';
+import {AuthService} from '../../../shared/service/auth.service';
+import {CacheStorageService} from '../../../shared/service/cache-storage.service';
+import {LocalSettingsService} from '../../../shared/service/local-settings.service';
+import {PageTitleService} from '../../../shared/service/page-title.service';
+import {PdfAnnotationService} from '../../../shared/service/pdf-annotation.service';
+import {ReadingSessionService} from '../../../shared/service/reading-session.service';
+import {WakeLockService} from '../../../shared/service/wake-lock.service';
+import {BookService} from '../../book/service/book.service';
+import type {MoonReaderPlace, ReaderPlace} from '../../moon-sync/data/moon-sync.models';
+import {MoonJumpPromptComponent} from '../../moon-sync/reader/moon-jump-prompt.component';
+import {MoonReaderService, type ReaderSaving} from '../../moon-sync/reader/moon-reader.service';
+import {UserService} from '../../settings/user-management/user.service';
+import {PdfReaderComponent} from './pdf-reader.component';
+import {EmbedPdfBookService} from './services/embedpdf-book.service';
+import {PdfBookmarkService} from './services/pdf-bookmark.service';
+
+const PAGES = 338;
+const OFFER: MoonReaderPlace = {
+  ask: true, moonPlace: '99', cfi: null, page: 100, percent: 29.6, chapter: null, readAt: '2026-12-25T10:00:00Z', skipped: null,
+  grimmoryPercent: 6.8, sentToMoon: true, pagesSentToMoon: true, dryRun: false,
+};
+
+@Component({selector: 'app-moon-jump-prompt', template: ''})
+class PromptStubComponent {
+  readonly place = input.required<MoonReaderPlace>();
+  readonly grimmoryPercent = input.required<number>();
+  readonly shownPage = input<number | null>(null);
+  readonly jumping = input(false);
+  readonly jump = output();
+  readonly stay = output();
+  readonly later = output();
+}
+
+/** The PDF reader's part in opening a book where Moon+ is. When it is asked about is {@link MoonReaderService}'s. */
+describe('PdfReaderComponent with Moon+', () => {
+  let fixture: ComponentFixture<PdfReaderComponent>;
+  let answer: (place: ReaderPlace | null) => void;
+  let saving: ReaderSaving;
+  const fetchMock = vi.fn((..._request: unknown[]) => Promise.resolve({ok: true, blob: () => Promise.resolve(new Blob())}));
+
+  const savePdfProgress = vi.fn((..._page: unknown[]) => of(undefined));
+  const moon = {
+    offer: signal<MoonReaderPlace | null>(null), isJumping: signal(false), lateJumps$: new Subject<ReaderPlace>(),
+    look: vi.fn((_file: unknown, _opening: unknown, readerSaving: ReaderSaving) => {
+      saving = readerSaving;
+    }),
+    placeToOpen: vi.fn(() => new Promise<ReaderPlace | null>(resolve => {
+      answer = resolve;
+    })),
+    opened: vi.fn(() => Promise.resolve()), jump: vi.fn(), stay: vi.fn(), decideLater: vi.fn(),
+  };
+  let viewer: ReturnType<typeof makeViewer>;
+
+  function makeViewer() {
+    const pageChange$ = new Subject<{pageNumber: number; totalPages: number}>();
+    return {
+      pageChange$, annotationEvent$: new Subject(), documentOpened$: new Subject<{pageCount: number}>(), layoutReady$: new Subject<void>(),
+      totalPages: PAGES,
+      init: vi.fn(() => Promise.resolve()), destroy: vi.fn(), setScrollLayout: vi.fn(), setPanMode: vi.fn(), setZoomLevel: vi.fn(), setSpreadMode: vi.fn(),
+      setLocale: vi.fn(), setActiveTool: vi.fn(), getOutline: () => Promise.resolve([]), exportAnnotations: () => Promise.resolve([]),
+      scrollToPage: vi.fn((pageNumber: number) => queueMicrotask(() => pageChange$.next({pageNumber, totalPages: PAGES}))),
+    };
+  }
+
+  beforeEach(() => {
+    vi.stubGlobal('fetch', fetchMock);
+    vi.stubGlobal('matchMedia', () => ({matches: false}));
+    vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:pdf');
+    vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => undefined);
+    vi.spyOn(console, 'info').mockImplementation(() => undefined);
+    viewer = makeViewer();
+  });
+
+  afterEach(() => {
+    TestBed.resetTestingModule();
+    moon.offer.set(null);
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+    vi.clearAllMocks();
+  });
+
+  const settle = async () => {
+    for (let turn = 0; turn < 5; turn++) {
+      await new Promise(resolve => setTimeout(resolve));
+      await fixture.whenStable();
+    }
+  };
+
+  async function open(pdfProgress?: {page: number | null; percentage: number}): Promise<void> {
+    TestBed.configureTestingModule({
+      imports: [PdfReaderComponent, getTranslocoModule()],
+      providers: [
+        provideZonelessChangeDetection(),
+        {provide: ActivatedRoute, useValue: {paramMap: of(convertToParamMap({bookId: '3'})), snapshot: {queryParamMap: convertToParamMap({})}}},
+        {provide: Router, useValue: {navigate: vi.fn()}},
+        {provide: BookService, useValue: {
+          fetchFreshBookDetail: () => Promise.resolve({id: 3, primaryFile: {id: 30}, pdfProgress}), getBookSetting: () => of({}), savePdfProgress,
+        }},
+        {provide: UserService, useValue: {getMyself: () => of({
+          userSettings: {perBookSetting: {pdf: 'Global'}, pdfReaderSetting: {}}, permissions: {canDownload: true, admin: false},
+        })}},
+        {provide: AuthService, useValue: {getInternalAccessToken: () => null}},
+        {provide: MessageService, useValue: {add: vi.fn()}},
+        {provide: PageTitleService, useValue: {setBookPageTitle: vi.fn()}},
+        {provide: ReadingSessionService, useValue: {startSession: vi.fn(), updateProgress: vi.fn(), endSession: vi.fn(), isSessionActive: () => false}},
+        {provide: PdfAnnotationService, useValue: {getAnnotations: () => of(null)}},
+        {provide: CacheStorageService, useValue: {}},
+        {provide: LocalSettingsService, useValue: {get: () => ({cacheStorageEnabled: false})}},
+        {provide: WakeLockService, useValue: {enable: vi.fn(), disable: vi.fn()}},
+      ],
+    }).overrideComponent(PdfReaderComponent, {
+      remove: {imports: [MoonJumpPromptComponent], providers: [EmbedPdfBookService, MoonReaderService, PdfBookmarkService]},
+      add: {imports: [PromptStubComponent], providers: [
+        {provide: EmbedPdfBookService, useValue: viewer},
+        {provide: MoonReaderService, useValue: moon},
+        {provide: PdfBookmarkService, useValue: {initialize: vi.fn(), loadBookmarks: () => of([]), reset: vi.fn(), isPageBookmarked: () => false}},
+      ]},
+    });
+    fixture = TestBed.createComponent(PdfReaderComponent);
+    await settle();
+  }
+
+  /** As the viewer does with a PDF. */
+  async function load(): Promise<void> {
+    viewer.documentOpened$.next({pageCount: PAGES});
+    viewer.layoutReady$.next();
+    await settle();
+  }
+
+  const saved = () => savePdfProgress.mock.calls.map(([, page, percentage]) => [page, percentage]);
+  /** The page saved while the reader closes. */
+  const savedOnClose = () => fetchMock.mock.calls.filter(([url]) => String(url).endsWith('/books/progress'))
+    .map(([, request]) => (JSON.parse((request as {body: string}).body) as {pdfProgress: unknown}).pdfProgress);
+
+  it('looks for Moon+\'s place by the page that it opens', async () => {
+    await open({page: 23, percentage: 6.8});
+
+    expect(moon.look).toHaveBeenCalledWith({bookId: 3, bookFileId: 30}, {cfi: null, page: 23, percentage: 6.8}, expect.anything());
+    expect(viewer.init, 'not before there is an answer').not.toHaveBeenCalled();
+  });
+
+  it('opens its own page', async () => {
+    await open({page: 23, percentage: 6.8});
+    answer(null);
+    await settle();
+    await load();
+
+    expect(viewer.scrollToPage).toHaveBeenCalledWith(23, 'instant');
+    expect(saved()).toEqual([[23, 6.8]]);
+    expect(moon.opened).toHaveBeenCalledOnce();
+  });
+
+  it('opens the page where Moon+ is', async () => {
+    await open({page: 23, percentage: 6.8});
+    answer({cfi: null, page: 100, percent: 29.6});
+    await settle();
+    await load();
+
+    expect(viewer.scrollToPage).toHaveBeenCalledWith(100, 'instant');
+    expect(saved()).toEqual([[100, 29.6]]);
+  });
+
+  it.each([
+    ['its own', {page: null, percentage: 6.8}, null, 23],
+    ['Moon+\'s', {page: 1, percentage: 0.3}, {cfi: null, page: null, percent: 29.6}, 100],
+  ])('opens the page that a percentage comes to when only that is known: %s', async (_, own, place, page) => {
+    await open(own);
+    answer(place);
+    await settle();
+    await load();
+
+    expect(viewer.scrollToPage).toHaveBeenCalledWith(page, 'instant');
+  });
+
+  it('opens a PDF that nobody read at its first page', async () => {
+    await open();
+    answer(null);
+    await settle();
+    await load();
+
+    expect(viewer.scrollToPage).not.toHaveBeenCalled();
+    expect(saved()).toEqual([[1, 0.3]]);
+  });
+
+  it('goes to a place that came late', async () => {
+    await open({page: 23, percentage: 6.8});
+    answer(null);
+    await settle();
+    await load();
+
+    moon.lateJumps$.next({cfi: null, page: 100, percent: 29.6});
+    await settle();
+
+    expect(viewer.scrollToPage).toHaveBeenLastCalledWith(100, 'instant');
+    expect(saved().at(-1)).toEqual([100, 29.6]);
+  });
+
+  it('saves only pages that someone turns to while Moon+\'s place is still to come', async () => {
+    await open({page: 23, percentage: 6.8});
+    saving.hold();
+    answer(null);
+    await settle();
+    await load();
+    expect(saved()).toEqual([]);
+    expect(saving.holdOpenedOnly()).toBe(true);
+
+    fixture.componentInstance.onPageChange(24);
+    expect(saved()).toEqual([[24, 7.1]]);
+  });
+
+  it('saves nothing when it closes before the book is open, or while the opened page is held back', async () => {
+    await open({page: 23, percentage: 6.8});
+    fixture.destroy();
+    expect(savedOnClose()).toEqual([]);
+
+    TestBed.resetTestingModule();
+    viewer = makeViewer();
+    await open({page: 23, percentage: 6.8});
+    saving.hold();
+    answer(null);
+    await settle();
+    await load();
+    fixture.destroy();
+    expect(savedOnClose()).toEqual([]);
+
+    TestBed.resetTestingModule();
+    viewer = makeViewer();
+    await open({page: 23, percentage: 6.8});
+    answer(null);
+    await settle();
+    await load();
+    fixture.destroy();
+    expect(savedOnClose()).toEqual([{page: 23, percentage: 6.8}]);
+  });
+
+  it('shows the question with the page it opens, and leaves its own keys alone meanwhile', async () => {
+    await open({page: 23, percentage: 6.8});
+    moon.offer.set(OFFER);
+    await settle();
+
+    const prompt = fixture.debugElement.query(element => element.componentInstance instanceof PromptStubComponent).componentInstance as PromptStubComponent;
+    expect([prompt.shownPage(), prompt.grimmoryPercent()]).toEqual([23, 6.8]);
+    const close = vi.spyOn(fixture.componentInstance, 'closeReader').mockResolvedValue();
+    document.dispatchEvent(new KeyboardEvent('keydown', {key: 'x'}));
+    expect(close).not.toHaveBeenCalled();
+
+    prompt.jump.emit();
+    expect(moon.jump).toHaveBeenCalledWith(null);
+    moon.offer.set(null);
+    document.dispatchEvent(new KeyboardEvent('keydown', {key: 'x'}));
+    expect(close).toHaveBeenCalledOnce();
+  });
+});

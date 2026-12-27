@@ -13,7 +13,8 @@ import java.util.stream.Stream;
 
 /**
  * The scenarios with the emulated Moon+ and its folder in memory: {@code just api test-moon-scenarios}. With Ulysses, a made-up
- * EPUB, Alice as KF8 and as MOBI6, and every EPUB and MOBI-family book in the folder {@code MOON_SCENARIO_BOOKS}, if that is set.
+ * EPUB, Alice as KF8 and as MOBI6, a made-up PDF, and every EPUB, MOBI-family book and PDF in the folder {@code MOON_SCENARIO_BOOKS}, if
+ * that is set.
  */
 @DatabaseTest
 @ParameterizedClass(name = "{0}")
@@ -23,7 +24,8 @@ class EmulatedMoonScenariosDatabaseTest extends EmulatedPhoneScenariosDatabaseTe
     static Stream<ScenarioBook> books() throws IOException {
         Path folder = Files.createTempDirectory("moon-scenarios");
         Path mobi6 = Files.write(folder.resolve("alice.mobi"), Mobi6Half.bytes());
-        Stream<ScenarioBook> always = Stream.concat(Stream.of(ScenarioBook.madeUp(folder)),
+        Path pdf = MadeUpPdf.write(folder.resolve("made-up.pdf"), MadeUpPdf.PAGES);
+        Stream<ScenarioBook> always = Stream.concat(Stream.of(ScenarioBook.madeUp(folder), ScenarioBook.of(pdf).verified()),
                 Stream.of(committed("ulysses.epub"), committed("alice-azw.azw"), mobi6).map(book -> ScenarioBook.of(book).verified()));
         String chosen = System.getenv("MOON_SCENARIO_BOOKS");
         Stream<Path> more = chosen == null || chosen.isBlank() ? Stream.empty() : ScenarioBook.in(Path.of(chosen)).stream();

@@ -261,6 +261,7 @@ class MoonInspectDatabaseTest extends MoonSyncDatabaseTest {
     @Test
     void givesThePageOfAPdf() throws IOException {
         long fileId = addFile("Dummies.pdf", BookFileType.PDF);
+        MadeUpPdf.write(directory.resolve("Dummies.pdf"), MadeUpPdf.PAGES);
         store.write("Dummies.pdf.po", "1738611943423*22:6.8%".getBytes(UTF_8));
         store.write("Dummies.pdf.an", packed("4321#A*#22#A1#a highlight"));
         grimmoryIsAt(fileId, "23", 6.8f, NOW);
@@ -278,7 +279,31 @@ class MoonInspectDatabaseTest extends MoonSyncDatabaseTest {
         assertThat(inspection.bookError()).isNull();
         assertThat(inspection.grimmory().file().position()).isEqualTo("23");
         assertThat(inspection.grimmory().book()).as("PDFs don't share their place").isNull();
-        assertThat(inspection.synced()).as("not built yet").isFalse();
+        assertThat(inspection.grimmory().pageInMoon()).isEqualTo(22);
+        assertThat(inspection.synced()).isTrue();
+        assertThat(inspection.exact()).as("the switch for EPUB doesn't matter").isFalse();
+    }
+
+    @Test
+    void aPageThatThePdfDoesNotHaveLeadsNowhere() {
+        addFile("Dummies.pdf", BookFileType.PDF);
+        MadeUpPdf.write(directory.resolve("Dummies.pdf"), 10);
+        store.write("Dummies.pdf.po", "1738611943423*22:6.8%".getBytes(UTF_8));
+        link();
+
+        assertThat(inspectOne().conversion()).as("a sync takes Moon+'s percentage").isEqualTo(new Conversion(null, null, 6.8));
+        assertThat(inspectOne().bookError()).isNull();
+    }
+
+    @Test
+    void saysThatAPdfCannotBeRead() throws IOException {
+        addFile("Dummies.pdf", BookFileType.PDF);
+        Files.writeString(directory.resolve("Dummies.pdf"), "not a PDF");
+        store.write("Dummies.pdf.po", "1738611943423*22:6.8%".getBytes(UTF_8));
+        link();
+
+        assertThat(inspectOne().bookError()).isNotBlank();
+        assertThat(inspectOne().conversion()).isEqualTo(new Conversion(null, null, 6.8));
     }
 
     // ---- Changes nothing ----

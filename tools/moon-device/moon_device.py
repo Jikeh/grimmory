@@ -635,7 +635,9 @@ def cmd_read_to(p: Phone, book: str, chapter: str, pages: str = "0") -> dict:
         turn_page(p, PAGE_TURN_TAP[0])
     p.step("read-to", 1)
     pos = status(p)
-    if (pos.get("chapter") or pos.get("status")) != chapter:  # PDF: the status line is the bare title
+    # PDF: the status line is the bare title, and a page after the chapter's first can have an entry of its own.
+    moved_on = int(pages) > 0 and book.lower().endswith(".pdf")
+    if (pos.get("chapter") or pos.get("status")) != chapter and not moved_on:
         raise DriverError(f"expected chapter {chapter!r}, the status line says {pos.get('status')!r}")
     return {"book": book, **pos}
 

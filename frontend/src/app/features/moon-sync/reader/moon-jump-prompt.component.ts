@@ -19,6 +19,8 @@ import {skippedAs} from '../skipped-as';
          (keydown)="$event.stopPropagation()" (keydown.escape)="later.emit()">
       @let moon = place().percent | moonPercent;
       @let grimmory = grimmoryPercent() | moonPercent;
+      @let moonPage = place().page;
+      @let grimmoryPage = shownPage();
       <!-- Not a button first: whoever is turning pages with the space bar or Enter would press it. -->
       <div class="dialog" role="dialog" aria-modal="true" aria-labelledby="moon-jump-title" aria-describedby="moon-jump-text" tabindex="-1" cdkFocusInitial>
         <h2 id="moon-jump-title">{{ t('title') }}</h2>
@@ -29,11 +31,18 @@ import {skippedAs} from '../skipped-as';
               <strong>{{ moon }}</strong>
               @if (place().chapter; as chapter) {
                 <span class="chapter">{{ chapter }}</span>
+              } @else if (moonPage !== null) {
+                <span class="chapter">{{ t('atPage', {page: moonPage}) }}</span>
               }
               <span class="muted">{{ t('saved', {ago: ago()}) }}</span>
             </dd>
             <dt>Grimmory</dt>
-            <dd><strong>{{ grimmory }}</strong></dd>
+            <dd>
+              <strong>{{ grimmory }}</strong>
+              @if (grimmoryPage !== null) {
+                <span class="chapter">{{ t('atPage', {page: grimmoryPage}) }}</span>
+              }
+            </dd>
           </dl>
           @if (skipped(); as reason) {
             <p>{{ t('skipped.' + reason) }}</p>
@@ -45,8 +54,8 @@ import {skippedAs} from '../skipped-as';
           }
         </div>
         <div class="buttons">
-          <button type="button" class="stay" [attr.aria-disabled]="jumping()" (click)="answer(stay)">{{ t('stay', {grimmory}) }}</button>
-          <button type="button" class="jump" [attr.aria-disabled]="jumping()" [attr.aria-busy]="jumping()" (click)="answer(jump)">{{ t('jump', {moon}) }}</button>
+          <button type="button" class="stay" [attr.aria-disabled]="jumping()" (click)="answer(stay)">{{ grimmoryPage === null ? t('stay', {grimmory}) : t('stayOnPage', {page: grimmoryPage}) }}</button>
+          <button type="button" class="jump" [attr.aria-disabled]="jumping()" [attr.aria-busy]="jumping()" (click)="answer(jump)">{{ moonPage === null ? t('jump', {moon}) : t('jumpToPage', {page: moonPage}) }}</button>
         </div>
       </div>
     </div>
@@ -58,6 +67,8 @@ export class MoonJumpPromptComponent {
   readonly place = input.required<MoonReaderPlace>();
   /** Where the reader is, or is about to open. */
   readonly grimmoryPercent = input.required<number>();
+  /** The same in a PDF, if it is known. */
+  readonly shownPage = input<number | null>(null);
   readonly jumping = input(false);
 
   readonly jump = output();
@@ -66,8 +77,8 @@ export class MoonJumpPromptComponent {
   readonly later = output();
 
   protected readonly skipped = computed(() => {
-    const {skipped, percent} = this.place();
-    return skipped && skippedAs({result: skipped, incomingPercent: percent});
+    const {skipped, percent, moonPlace} = this.place();
+    return skipped && skippedAs({result: skipped, incomingPercent: percent, moonPlace});
   });
 
   /** The buttons aren't disabled while jumping: the focus would leave the dialog, and keys would turn pages again. */

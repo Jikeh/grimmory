@@ -146,7 +146,7 @@ export class EbookReaderComponent implements OnInit {
   /** Null before the book is open. */
   protected readonly currentPlace = computed(() => {
     const {cfi = null, fraction} = this.progressData() ?? {};
-    return fraction === undefined ? null : {cfi, percentage: fraction * 100};
+    return fraction === undefined ? null : {cfi, page: null, percentage: fraction * 100};
   });
 
   readonly readerState = this.stateService.state;
@@ -257,7 +257,7 @@ export class EbookReaderComponent implements OnInit {
 
         if (bookFileId) {
           const {cfi = null, percentage = null} = book.epubProgress ?? {};
-          this.moonReader.look({bookId: this.bookId, bookFileId}, {cfi, percentage}, this.progressService);
+          this.moonReader.look({bookId: this.bookId, bookFileId}, {cfi, page: null, percentage}, this.progressService);
         }
 
         // Parallelize font loading/view setup and state initialization

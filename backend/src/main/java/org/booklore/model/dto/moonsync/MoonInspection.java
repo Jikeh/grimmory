@@ -69,7 +69,7 @@ public record MoonInspection(
 
     /**
      * @param steps   null for a PDF, and without the book
-     * @param page    of a PDF, counted from 1; null for others
+     * @param page    of a PDF, counted from 1; null for others, and when the PDF has no such page or can't be read
      * @param percent what a sync takes for the place: Grimmory's own percentage, or else Moon+'s
      */
     public record Conversion(MoonPlaceTrace steps, Integer page, double percent) {
@@ -96,9 +96,10 @@ public record MoonInspection(
      * @param file   the place in this file; null when it wasn't read
      * @param book   the place that the book's e-book files share, where the reader opens any of them; null when none was read, and for a PDF
      * @param text   at the place in this file; null when it leads to no certain place
-     * @param inMoon where that is in Moon+; null when that isn't known
+     * @param inMoon where that is in Moon+; null when that isn't known, and in a PDF
+     * @param pageInMoon the same in a PDF, counted from 0
      */
-    public record GrimmoryProgress(StoredPlace file, StoredPlace book, Excerpt text, MoonPoint inMoon) {
+    public record GrimmoryProgress(StoredPlace file, StoredPlace book, Excerpt text, MoonPoint inMoon, Integer pageInMoon) {
     }
 
     /** @param position a CFI, a PDF's page, or null when only the percentage is known */
