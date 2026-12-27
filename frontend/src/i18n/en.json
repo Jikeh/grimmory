@@ -5140,6 +5140,8 @@
         "toMoon": {
           "done": "Highlights sent to Moon+:",
           "would": "What would be done with highlights for Moon+:",
+          "replaced": "{{count}} changed on both sides and later here",
+          "kept": "{{count}} left as they are in Moon+, where they were changed later",
           "problem": {
             "OTHER_TEXT": "Moon+ shows another text there.",
             "NO_PLACE": "it goes over two parts of a chapter in Moon+, or its place there isn't known.",

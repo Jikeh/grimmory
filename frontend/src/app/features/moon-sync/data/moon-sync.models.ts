@@ -92,6 +92,7 @@ export type MoonSyncResult =
   | 'APPLIED'
   | 'ALREADY_THERE'
   | 'GRIMMORY_NEWER'
+  | 'MOON_NEWER'
   | 'BACKWARDS'
   | 'STALE'
   | 'KEPT'
@@ -250,7 +251,7 @@ export interface MoonHighlightChanges {
   readonly added: number;
   /** The other side's are now as on this one. */
   readonly changed: number;
-  /** The same, but someone had changed them here, too, before that. Only for those from Moon+, as the next two. */
+  /** The same, but someone had changed them on the other side, too, before that. */
   readonly replaced: number;
   /** Changed on both sides, and here later. */
   readonly kept: number;

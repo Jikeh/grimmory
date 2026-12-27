@@ -38,12 +38,26 @@ final class MoonHighlightSending {
     /**
      * One that Moon+'s file has as Grimmory does now.
      *
-     * @param known        what was known of it; null for nothing
-     * @param sent         what the phone hasn't seen of it yet
-     * @param replacedTime as in {@link MoonHighlightEntity#getReplacedTime}
+     * @param lookHash as in {@link MoonHighlightEntity#getLookHash}, and so on
+     * @param known    what was known of it; null for nothing
      */
-    record Sent(MoonHighlightKey key, MoonHighlightContent content, long annotationId, @Nullable MoonHighlightEntity known, MoonSentHighlight sent,
-                @Nullable Long replacedTime) {
+    record Sent(MoonHighlightKey key, String lookHash, String noteHash, long annotationId, @Nullable MoonHighlightEntity known, Unseen unseen) {
+    }
+
+    /**
+     * What the phone hasn't seen of a highlight yet, as in {@link MoonHighlightEntity#getSent}, and so on.
+     */
+    record Unseen(@Nullable MoonSentHighlight sent, @Nullable Long replacedTime, @Nullable String replacedLooks, @Nullable String replacedNotes) {
+
+        static final Unseen NOTHING = new Unseen(null, null, null, null);
+        static final Unseen ALL = new Unseen(MoonSentHighlight.NEW, null, null, null);
+
+        void putInto(MoonHighlightEntity known) {
+            known.setSent(sent);
+            known.setReplacedTime(replacedTime);
+            known.setReplacedLooks(replacedLooks);
+            known.setReplacedNotes(replacedNotes);
+        }
     }
 
     private final MoonAnnotationFile file;
@@ -56,11 +70,14 @@ final class MoonHighlightSending {
     private final List<Sent> sent = new ArrayList<>();
     private final List<MoonHighlightEntity> deletedThere = new ArrayList<>();
     private final LeftOutHighlights leftOut = new LeftOutHighlights();
+    private final Set<Long> changedThere;
     private int added;
+    private int replaced;
     private boolean exact = true;
 
-    private MoonHighlightSending(MoonAnnotationFile file, Supplier<MoonCfiConverter> book) {
+    private MoonHighlightSending(MoonAnnotationFile file, Set<Long> changedThere, Supplier<MoonCfiConverter> book) {
         this.file = file;
+        this.changedThere = changedThere;
         this.records = new ArrayList<>(file.records());
         this.book = book;
         this.template = template(file).orElseThrow();
@@ -76,16 +93,17 @@ final class MoonHighlightSending {
     }
 
     /**
-     * @param file        Moon+'s, with at least one note that isn't deleted: see {@link #canTake}
-     * @param known       of the highlights that both sides have
-     * @param annotations Grimmory's of the book, with every one that is {@code known}
-     * @param unclear     the IDs of those that Moon+ may have already
-     * @param book        only read when there is a highlight that Moon+ doesn't have yet
+     * @param file         Moon+'s, with at least one note that isn't deleted: see {@link #canTake}
+     * @param known        of the highlights that both sides have
+     * @param annotations  Grimmory's of the book, with every one that is {@code known}
+     * @param unclear      the IDs of those that Moon+ may have already
+     * @param changedThere the IDs of those that were changed in Moon+, too, but before; empty when that is in the history already
+     * @param book         only read when there is a highlight that Moon+ doesn't have yet
      * @throws RuntimeException when the book can't be read
      */
     static MoonHighlightSending of(MoonAnnotationFile file, List<MoonHighlightEntity> known, List<Annotation> annotations, Set<Long> unclear,
-                                   Supplier<MoonCfiConverter> book) {
-        MoonHighlightSending sending = new MoonHighlightSending(file, book);
+                                   Set<Long> changedThere, Supplier<MoonCfiConverter> book) {
+        MoonHighlightSending sending = new MoonHighlightSending(file, changedThere, book);
         Map<Long, MoonHighlightEntity> byAnnotation = known.stream().collect(Collectors.toMap(MoonHighlightEntity::getAnnotationId, Function.identity()));
         annotations.stream().sorted(Comparator.comparing(Annotation::getId))
                 .forEach(annotation -> sending.send(annotation, byAnnotation.get(annotation.getId()), unclear.contains(annotation.getId())));
@@ -116,8 +134,9 @@ final class MoonHighlightSending {
         return file.withRecords(records);
     }
 
-    MoonHighlightChanges changes() {
-        return MoonHighlightChanges.sent(added, sent.size() - added, leftOut.count(), leftOut.examples());
+    /** @param kept how many stay in Moon+ as they are, because they were changed there later */
+    MoonHighlightChanges changes(int kept) {
+        return new MoonHighlightChanges(added, sent.size() - added - replaced, replaced, kept, 0, leftOut.count(), leftOut.examples());
     }
 
     /** Whether the place of every highlight that is new in Moon+ is certain. */
@@ -166,8 +185,9 @@ final class MoonHighlightSending {
     private void change(MoonAnnotationRecord there, Annotation annotation, MoonHighlightEntity known) {
         MoonHighlightContent ours = MoonHighlightContent.inGrimmory(annotation);
         MoonHighlightContent theirs = MoonHighlightContent.inMoon(there);
-        MoonHighlightContent look = theirs.lookHash().equals(known.getLookHash()) ? ours : theirs;
-        MoonHighlightContent wanted = look.withNote(theirs.noteHash().equals(known.getNoteHash()) ? ours.note() : theirs.note());
+        MoonHighlightPart look = MoonHighlightPart.look(known, theirs, ours);
+        MoonHighlightPart note = MoonHighlightPart.note(known, theirs, ours);
+        MoonHighlightContent wanted = (look.isNews() ? theirs : ours).withNote(note.isNews() ? theirs.note() : ours.note());
         if (wanted.equals(theirs)) {
             return;
         }
@@ -177,9 +197,11 @@ final class MoonHighlightSending {
         }
         records.set(records.indexOf(there), wanted.putInto(there).withTime(Math.max(there.time(), changedAt(annotation))));
         clearPlaceOf(there);
-        boolean isUnseen = known.getSent() != null;
-        sent.add(new Sent(MoonHighlightKey.of(there), wanted, annotation.getId(), known, isUnseen ? known.getSent() : MoonSentHighlight.CHANGED,
-                isUnseen ? known.getReplacedTime() : Long.valueOf(there.time())));
+        boolean isFirst = known.getSent() == null;
+        sent.add(new Sent(MoonHighlightKey.of(there), look.isNews() ? look.last() : look.ours(), note.isNews() ? note.last() : note.ours(), annotation.getId(), known,
+                new Unseen(isFirst ? MoonSentHighlight.CHANGED : known.getSent(), isFirst ? Long.valueOf(there.time()) : known.getReplacedTime(),
+                        look.isNews() ? look.replacedSoFar() : look.replacedOnceSent(), note.isNews() ? note.replacedSoFar() : note.replacedOnceSent())));
+        replaced += changedThere.contains(annotation.getId()) ? 1 : 0;
     }
 
     // ---- New ones ----
@@ -191,10 +213,7 @@ final class MoonHighlightSending {
         FoundInMoon found = finder.findInMoon(annotation.getCfi(), annotation.getText());
         MoonPassage passage = found.passage();
         if (passage == null) {
-            leftOut.add(annotation.getText(), switch (found.failure()) {
-                case OTHER_TEXT -> MoonHighlightProblem.OTHER_TEXT;
-                case NO_PLACE -> MoonHighlightProblem.NO_PLACE;
-            });
+            leftOut.add(annotation.getText(), found.failure());
             return;
         }
         MoonHighlightContent content = MoonHighlightContent.inGrimmory(annotation);
@@ -207,7 +226,7 @@ final class MoonHighlightSending {
         }
         clearPlaceOf(record);
         records.add(record);
-        sent.add(new Sent(MoonHighlightKey.of(record), content, annotation.getId(), known, MoonSentHighlight.NEW, null));
+        sent.add(new Sent(MoonHighlightKey.of(record), content.lookHash(), content.noteHash(), annotation.getId(), known, Unseen.ALL));
         exact &= passage.exact();
         added++;
     }

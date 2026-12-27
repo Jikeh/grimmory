@@ -2,6 +2,7 @@ package org.booklore.service.moonsync;
 
 import org.booklore.model.dto.moonsync.MoonHighlightChanges.LeftOut;
 import org.booklore.model.enums.MoonHighlightProblem;
+import org.booklore.service.moonsync.position.epub.MoonHighlightFinder;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -13,6 +14,13 @@ final class LeftOutHighlights {
     private static final int LONGEST_EXAMPLE = 100;
 
     private final List<LeftOut> all = new ArrayList<>();
+
+    void add(String text, MoonHighlightFinder.Failure failure) {
+        add(text, switch (failure) {
+            case OTHER_TEXT -> MoonHighlightProblem.OTHER_TEXT;
+            case NO_PLACE -> MoonHighlightProblem.NO_PLACE;
+        });
+    }
 
     void add(String text, MoonHighlightProblem problem) {
         all.add(new LeftOut(start(text.replace('\n', ' '), LONGEST_EXAMPLE), problem));

@@ -435,7 +435,7 @@ are deleted, and the highlight isn't put back because Moon+ still finds it in it
 resume, while the `.an` still has it live next to the old one's `*DELETED*` record. [not yet seen on the device]
 Consequences for Grimmory:
 - never write two notes at the same (chapter, split, position);
-- after a `*DELETED*` record for a position, don't create a new note there until a later `.an` has dropped it.
+- take a `*DELETED*` record for a position out of the `.an` in the same write that puts a note there (`MoonHighlightSending`).
 
 ### Import
 

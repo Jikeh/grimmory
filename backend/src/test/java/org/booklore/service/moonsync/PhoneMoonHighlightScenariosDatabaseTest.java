@@ -5,6 +5,7 @@ import org.booklore.service.moonsync.emulator.MoonPage;
 import org.booklore.service.moonsync.emulator.MoonPassage;
 import org.booklore.service.moonsync.emulator.MoonReader;
 import org.booklore.service.moonsync.store.MoonStore;
+import org.booklore.service.moonsync.store.TestBooksStore;
 import org.booklore.test.DatabaseTest;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 
@@ -48,7 +49,7 @@ class PhoneMoonHighlightScenariosDatabaseTest extends MoonHighlightScenariosData
         }
     }
 
-    /** The tests may only write positions to Moon+'s own folder ({@link org.booklore.service.moonsync.store.TestBooksStore}). */
+    /** The tests may only write positions to Moon+'s own folder ({@link TestBooksStore}). */
     @Override
     void sendToMoon() {
         assumeTrue(false, "Would write the test book's highlight file in Moon+'s own folder");

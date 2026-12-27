@@ -20,6 +20,7 @@ import org.booklore.model.enums.MoonWarningKind;
 import org.booklore.repository.MoonBookMatchRepository;
 import org.booklore.repository.MoonHighlightRepository;
 import org.booklore.service.book.AnnotationService;
+import org.booklore.service.moonsync.MoonHighlightSending.Unseen;
 import org.booklore.service.moonsync.MoonWarningService.Cause;
 import org.booklore.service.moonsync.position.epub.MoonCfiConverter;
 import org.booklore.service.moonsync.position.format.MoonAnnotationFile;
@@ -128,11 +129,9 @@ class MoonHighlightService {
     }
 
     /**
-     * What is left to do once Moon+'s side is settled.
-     *
-     * @param unclear {@link MoonHighlightPlan#unclear}
+     * What is left to do once Moon+'s side is settled, by a plan that is carried out.
      */
-    private record Settled(Here here, Set<Long> unclear) {
+    private record Settled(Here here, MoonHighlightPlan plan) {
     }
 
     /** @param entry of the history, if there is anything to say */
@@ -212,7 +211,7 @@ class MoonHighlightService {
                 return true;
             }
             boolean hasNews = file != null && !(file.md5().equals(match.getHighlightsMd5()) && Long.valueOf(link.bookId()).equals(match.getHighlightsBookId()));
-            Here here = look();
+            Here here = readHere();
             boolean hasUnsent = sends && !sentHash(file, here).equals(match.getHighlightsSentHash());
             if (!hasUnsent && !(takesOver && hasNews)) {
                 return true;
@@ -226,11 +225,11 @@ class MoonHighlightService {
                 return true;
             }
             boolean isOurs = file.md5().equals(match.getHighlightsWrittenMd5());
-            Settled settled = settle(file, notes.records(), new MoonHighlightPlan.Look(takesOver, hasNews, isOurs)).orElse(null);
+            Settled settled = settle(file, notes.records(), new MoonHighlightPlan.Source(takesOver, hasNews, isOurs)).orElse(null);
             return settled == null || !sends || send(store, file, notes, settled);
         }
 
-        private Here look() {
+        private Here readHere() {
             return transactionTemplate.execute(_ -> {
                 List<Annotation> annotations = annotationService.getAnnotationsForBook(link.userId(), link.bookId());
                 Set<Long> inBook = annotations.stream().map(Annotation::getId).collect(Collectors.toSet());
@@ -258,17 +257,17 @@ class MoonHighlightService {
          *
          * @return empty when there is nothing more to do now
          */
-        private Optional<Settled> settle(MoonFile file, List<MoonAnnotationRecord> records, MoonHighlightPlan.Look look) {
+        private Optional<Settled> settle(MoonFile file, List<MoonAnnotationRecord> records, MoonHighlightPlan.Source source) {
             for (int attempt = 1; attempt <= ATTEMPTS; attempt++) {
-                Here here = look();
+                Here here = readHere();
                 MoonHighlightPlan plan = MoonHighlightPlan.of(link.bookId(), records, here.known(), here.annotations(), () -> book(records),
-                        (highlight, annotation) -> isNewer(file, highlight, annotation), look);
+                        (highlight, annotation) -> isNewer(file, highlight, annotation), source);
                 try {
-                    Commit commit = transactionTemplate.execute(_ -> commit(file, plan, here));
+                    Commit commit = transactionTemplate.execute(_ -> commit(file, plan, here, source.isOurs()));
                     switch (commit.end()) {
                         case DONE -> {
                             commit.entry().ifPresent(entries::add);
-                            return Optional.of(new Settled(dryRun ? asPlanned(here, plan) : look(), plan.unclear()));
+                            return Optional.of(new Settled(dryRun ? asPlanned(here, plan, source.isOurs()) : readHere(), plan));
                         }
                         case UNLINKED -> {
                             return Optional.empty();
@@ -296,16 +295,16 @@ class MoonHighlightService {
             return MoonHighlightSending.changeTime(annotation).isBefore((isKnown ? changedThere : file.modifiedAt()).truncatedTo(ChronoUnit.SECONDS));
         }
 
-        private Commit commit(MoonFile file, MoonHighlightPlan plan, Here before) {
+        private Commit commit(MoonFile file, MoonHighlightPlan plan, Here before, boolean isOurs) {
             if (!isStillLinked()) {
                 return Commit.UNLINKED;
             }
-            if (!look().equals(before)) {
+            if (!readHere().equals(before)) {
                 return Commit.OUTDATED;
             }
             if (!dryRun) {
                 highlightRepository.deleteAllInBatch(before.elsewhere());
-                plan.steps().forEach(this::take);
+                plan.steps().forEach(step -> take(step, isOurs));
                 plan.arrived().forEach(this::confirm);
                 if (takesOver) {
                     matchRepository.setHighlightsSeen(link.matchId(), link.moonFileName(), file.md5(), link.bookId());
@@ -316,7 +315,7 @@ class MoonHighlightService {
                     .flatMap(result -> addToHistory(entry(result).highlights(changes).note(plan.isExact() ? null : MoonSyncNote.INEXACT))));
         }
 
-        private void take(MoonHighlightPlan.Step step) {
+        private void take(MoonHighlightPlan.Step step, boolean isOurs) {
             Long annotationId = step.annotation();
             if (step.toMake() != null) {
                 annotationId = annotationService.createAnnotation(link.userId(), step.toMake()).getId();
@@ -326,12 +325,21 @@ class MoonHighlightService {
                 annotationService.updateAnnotation(link.userId(), annotationId,
                         UpdateAnnotationRequest.builder().color(content.color()).style(content.style()).note(content.note()).build());
             }
-            highlightRepository.save(known(step, annotationId));
+            highlightRepository.save(known(step, annotationId, isOurs));
         }
 
-        /** What is known from now on: Moon+'s own file has it, so the phone has seen what was sent before, or has something newer. */
-        private MoonHighlightEntity known(MoonHighlightPlan.Step step, long annotationId) {
-            return known(step.known(), step.key(), annotationId, step.lookHash(), step.noteHash());
+        /**
+         * What is known from now on. When Moon+'s own file has it, the phone has seen what was sent before, or has something newer.
+         *
+         * @param isOurs whether Grimmory wrote the file, so that it says nothing about that
+         */
+        private MoonHighlightEntity known(MoonHighlightPlan.Step step, long annotationId, boolean isOurs) {
+            boolean staysUnseen = isOurs && step.known() != null && step.key().equals(MoonHighlightKey.of(step.known()));
+            MoonHighlightEntity known = known(step.known(), step.key(), annotationId, step.lookHash(), step.noteHash());
+            if (!staysUnseen) {
+                Unseen.NOTHING.putInto(known);
+            }
+            return known;
         }
 
         private MoonHighlightEntity known(@Nullable MoonHighlightEntity before, MoonHighlightKey key, long annotationId, String lookHash, String noteHash) {
@@ -341,24 +349,21 @@ class MoonHighlightService {
             key.putInto(known);
             known.setLookHash(lookHash);
             known.setNoteHash(noteHash);
-            known.setSent(null);
-            known.setReplacedTime(null);
             return known;
         }
 
         /** Nothing that was sent about it is still on its way. */
         private void confirm(MoonHighlightEntity known) {
-            known.setSent(null);
-            known.setReplacedTime(null);
+            Unseen.NOTHING.putInto(known);
             highlightRepository.save(known);
         }
 
         /** Grimmory's side as it would be after the plan, to say in a dry run what would be sent. */
-        private Here asPlanned(Here here, MoonHighlightPlan plan) {
+        private Here asPlanned(Here here, MoonHighlightPlan plan, boolean isOurs) {
             Map<Long, Annotation> annotations = here.annotations().stream().collect(Collectors.toMap(Annotation::getId, Function.identity()));
             Map<Long, MoonHighlightEntity> known = here.known().stream().collect(Collectors.toMap(MoonHighlightEntity::getAnnotationId, Function.identity()));
             plan.steps().stream().filter(step -> step.annotation() != null).forEach(step -> {
-                known.put(step.annotation(), known(step, step.annotation()));
+                known.put(step.annotation(), known(step, step.annotation(), isOurs));
                 if (step.toChange() != null) {
                     Annotation changed = annotations.get(step.annotation());
                     changed.setColor(step.toChange().color());
@@ -428,7 +433,11 @@ class MoonHighlightService {
                 waitForMoon(file, here);
                 return true;
             }
-            MoonHighlightSending sending = MoonHighlightSending.of(notes, here.known(), here.annotations(), settled.unclear(), () -> book(notes.records()));
+            MoonHighlightPlan plan = settled.plan();
+            // With the other way on, the history has said already which changes in Moon+ stay, and which don't.
+            MoonHighlightSending sending = MoonHighlightSending.of(notes, here.known(), here.annotations(), plan.unclear(), takesOver ? Set.of() : plan.kept(),
+                    () -> book(notes.records()));
+            MoonHighlightChanges changes = sending.changes(takesOver ? 0 : plan.changes().replaced());
             found.put(MoonWarningKind.HIGHLIGHTS_WAITING, Optional.empty());
             found.put(MoonWarningKind.HIGHLIGHT_BLOCKED, sending.isBlocked() ? Optional.of(new Cause(MoonSyncResult.UNRESOLVABLE, null)) : Optional.empty());
             MoonFile written = null;
@@ -442,7 +451,7 @@ class MoonHighlightService {
                 }
             }
             MoonFile now = written;
-            transactionTemplate.execute(_ -> commitSent(sending, here, file, now)).ifPresent(entries::add);
+            transactionTemplate.execute(_ -> commitSent(sending, changes, here, file, now)).ifPresent(entries::add);
             return true;
         }
 
@@ -450,13 +459,13 @@ class MoonHighlightService {
          * @param file    as it was
          * @param written as it is now; null when nothing was written
          */
-        private Optional<MoonSyncHistoryEntry> commitSent(MoonHighlightSending sending, Here here, MoonFile file, @Nullable MoonFile written) {
+        private Optional<MoonSyncHistoryEntry> commitSent(MoonHighlightSending sending, MoonHighlightChanges changes, Here here, MoonFile file, @Nullable MoonFile written) {
             if (!isStillLinked()) {
                 return NO_ENTRY;
             }
             if (!dryRun) {
                 // Someone can have deleted one meanwhile.
-                Set<Long> stillHere = look().annotations().stream().map(Annotation::getId).collect(Collectors.toSet());
+                Set<Long> stillHere = readHere().annotations().stream().map(Annotation::getId).collect(Collectors.toSet());
                 sending.sent().stream().filter(one -> stillHere.contains(one.annotationId())).forEach(this::remember);
                 sending.deletedThere().stream().filter(one -> stillHere.contains(one.getAnnotationId())).forEach(this::confirm);
                 rememberSent(sentHash(written == null ? file : written, here), written);
@@ -464,17 +473,18 @@ class MoonHighlightService {
                     matchRepository.setHighlightsSeen(link.matchId(), link.moonFileName(), written.md5(), link.bookId());
                 }
             }
-            MoonHighlightChanges changes = sending.changes();
             if (!sending.sent().isEmpty()) {
                 return addToHistory(entry(MoonSyncResult.APPLIED).highlights(changes).note(sending.isExact() ? null : MoonSyncNote.INEXACT));
+            }
+            if (changes.kept() > 0) {
+                return addToHistory(entry(MoonSyncResult.MOON_NEWER).highlights(changes));
             }
             return changes.leftOut() > 0 ? addToHistory(entry(MoonSyncResult.UNRESOLVABLE).highlights(changes)) : NO_ENTRY;
         }
 
         private void remember(MoonHighlightSending.Sent sent) {
-            MoonHighlightEntity known = known(sent.known(), sent.key(), sent.annotationId(), sent.content().lookHash(), sent.content().noteHash());
-            known.setSent(sent.sent());
-            known.setReplacedTime(sent.replacedTime());
+            MoonHighlightEntity known = known(sent.known(), sent.key(), sent.annotationId(), sent.lookHash(), sent.noteHash());
+            sent.unseen().putInto(known);
             highlightRepository.save(known);
         }
 

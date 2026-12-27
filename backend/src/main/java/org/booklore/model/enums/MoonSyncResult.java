@@ -7,6 +7,8 @@ public enum MoonSyncResult {
     ALREADY_THERE,
     /** Grimmory's position changed too, or was there first, and is the newer one. */
     GRIMMORY_NEWER,
+    /** Not sent: a highlight that was changed in Grimmory changed in Moon+, too, and later. It stays there as it is. */
+    MOON_NEWER,
     /** Left alone: Moon+ is back at the start of the book, as after a reset, and Grimmory is well into it. */
     BACKWARDS,
     /**

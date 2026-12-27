@@ -375,6 +375,106 @@ class MoonHighlightSendingDatabaseTest extends HighlightSyncDatabaseTest {
         assertThat(in(NAVY).noteText()).isEqualTo("mine");
     }
 
+    /** A highlight of its own again, but the later one this time, and in the same colour. */
+    @Test
+    void aNoteIsNotLostToALaterHighlightWithoutOneEither() {
+        moonHas(NOW, highlight(CITIZEN));
+        link();
+        pull();
+        highlightHere(cfiOf(NAVY), NAVY, "#FACC15", "mine", SOON);
+        syncOne();
+
+        moonHas(TOMORROW, highlight(CITIZEN), at(LATER_ON, highlight(NAVY).withColor(0x77FACC15)));
+        sync();
+
+        assertThat(annotations().getLast().getNote()).isEqualTo("mine");
+        assertThat(in(NAVY).noteText()).isEqualTo("mine");
+    }
+
+    @Test
+    void aNewColourOnThePhoneLeavesANoteAloneThatItHasNotSeen() {
+        moonHas(NOW, highlight(NAVY));
+        link();
+        pull();
+        changeHere("mine", SOON);
+        syncOne();
+
+        moonHas(TOMORROW, at(LATER_ON, highlight(NAVY).withColor(RED)));
+        sync();
+
+        assertThat(only()).extracting(AnnotationEntity::getNote, AnnotationEntity::getColor).containsExactly("mine", "#FF0000");
+        assertThat(in(NAVY)).extracting(MoonAnnotationRecord::noteText, MoonAnnotationRecord::color).containsExactly("mine", RED);
+    }
+
+    @Test
+    void aNewNoteOnThePhoneLeavesAColourAloneThatItHasNotSeen() {
+        moonHas(NOW, highlight(NAVY));
+        link();
+        pull();
+        changeHere(only().getId(), UpdateAnnotationRequest.builder().color("#FF0000").build(), SOON);
+        syncOne();
+
+        moonHas(TOMORROW, at(LATER_ON, highlight(NAVY).withNoteText("the phone's")));
+        sync();
+
+        assertThat(only()).extracting(AnnotationEntity::getNote, AnnotationEntity::getColor).containsExactly("the phone's", "#FF0000");
+        assertThat(in(NAVY)).extracting(MoonAnnotationRecord::noteText, MoonAnnotationRecord::color).containsExactly("the phone's", RED);
+    }
+
+    /** It took over the first note, and has the book open while the second one is sent. */
+    @Test
+    void aNoteThatThePhoneGotBeforeTheLastOneIsNotTakenForItsOwn() {
+        moonHas(NOW, highlight(NAVY));
+        link();
+        pull();
+        changeHere("first", SOON);
+        syncOne();
+        MoonAnnotationRecord first = in(NAVY);
+        changeHere("second", LATER_ON);
+        syncOne();
+
+        moonHas(TOMORROW, at(LATER_ON.plusSeconds(60), first.withColor(RED)));
+        sync();
+
+        assertThat(only()).extracting(AnnotationEntity::getNote, AnnotationEntity::getColor).containsExactly("second", "#FF0000");
+        assertThat(in(NAVY).noteText()).isEqualTo("second");
+    }
+
+    /** Moon+ uploads nothing when it only takes a note over, so its first file afterwards is like the one before the note. */
+    @Test
+    void aNoteThatWasDeletedOnThePhoneRightAwayIsGoneHereToo() {
+        moonHas(NOW, highlight(NAVY));
+        link();
+        pull();
+        changeHere("mine", SOON);
+        syncOne();
+
+        moonUploads(TOMORROW, at(LATER_ON, in(NAVY).withNoteText("")));
+        sync();
+
+        assertThat(only().getNote()).isNullOrEmpty();
+        assertThat(in(NAVY).noteText()).isEmpty();
+        assertThat(sync()).isEmpty();
+    }
+
+    /** What Grimmory can't take over isn't lost to what it sends. */
+    @Test
+    void aNoteThatIsTooLongForGrimmoryStaysInMoon() {
+        String tooLong = "n".repeat(5001);
+        moonHas(NOW, highlight(NAVY));
+        link();
+        pull();
+        moonHas(SOON, at(SOON, highlight(NAVY).withNoteText(tooLong)));
+        changeHere(only().getId(), UpdateAnnotationRequest.builder().color("#FF0000").build(), LATER_ON);
+        sync();
+        assertThat(in(NAVY)).extracting(MoonAnnotationRecord::noteText, MoonAnnotationRecord::color).containsExactly(tooLong, RED);
+
+        highlightHere(cfiOf(CITIZEN), CITIZEN, "#FACC15", null, TOMORROW);
+        sync();
+
+        assertThat(in(NAVY).noteText()).isEqualTo(tooLong);
+    }
+
     // ---- What else is in Moon+'s file ----
 
     @Test
@@ -581,19 +681,64 @@ class MoonHighlightSendingDatabaseTest extends HighlightSyncDatabaseTest {
         changeHere("mine", SOON);
         moonHas(TOMORROW, at(LATER_ON, highlight(NAVY).withNoteText("the phone's")));
 
-        assertThat(sync()).isEmpty();
+        assertThat(syncOne()).extracting(MoonSyncHistoryEntry::direction, MoonSyncHistoryEntry::result, MoonSyncHistoryEntry::highlights)
+                .containsExactly(MoonSyncDirection.TO_MOON, MoonSyncResult.MOON_NEWER, new MoonHighlightChanges(0, 0, 0, 1, 0, 0, List.of()));
         changeHere(only().getId(), UpdateAnnotationRequest.builder().color("#FF0000").build(), LATER_ON.plusSeconds(60));
         assertThat(syncOne().highlights()).isEqualTo(sent(0, 1));
-        assertThat(in(NAVY)).extracting(MoonAnnotationRecord::noteText, MoonAnnotationRecord::color).containsExactly("mine", RED);
+        assertThat(in(NAVY)).extracting(MoonAnnotationRecord::noteText, MoonAnnotationRecord::color).containsExactly("the phone's", RED);
 
-        moonUploads(TOMORROW.plusSeconds(60), at(TOMORROW.plusSeconds(30), in(NAVY).withNoteText("the phone's again")));
-        assertThat(sync()).isEmpty();
-        assertThat(only().getNote()).isEqualTo("mine");
-        settings.getHighlights().setToGrimmory(true);
-        saveSettings();
+        highlightHere(cfiOf(CITIZEN), CITIZEN, "#FACC15", null, TOMORROW);
+        assertThat(syncOne().highlights()).isEqualTo(sent(1, 0));
+        assertThat(in(NAVY).noteText()).isEqualTo("the phone's");
+        assertThat(annotations().getFirst().getNote()).isEqualTo("mine");
+
+        bothWaysAgain();
         sync();
-        assertThat(only().getNote()).isEqualTo("the phone's again");
-        assertThat(in(NAVY).noteText()).isEqualTo("the phone's again");
+        assertThat(annotations().getFirst()).extracting(AnnotationEntity::getNote, AnnotationEntity::getColor).containsExactly("the phone's", "#FF0000");
+        assertThat(in(NAVY).noteText()).isEqualTo("the phone's");
+    }
+
+    @Test
+    void withoutTheOtherWayAChangeInMoonOutlastsWhatIsSentAboutTheHighlight() {
+        moonHas(NOW, highlight(NAVY), highlight(CITIZEN));
+        link();
+        pull();
+        onlyToMoon();
+        moonHas(SOON, at(SOON, highlight(NAVY).withNoteText("the phone's")), at(SOON, highlight(CITIZEN).withColor(RED)));
+        assertThat(sync()).isEmpty();
+        long navy = annotations().getFirst().getId();
+        long citizen = annotations().getLast().getId();
+        changeHere(navy, UpdateAnnotationRequest.builder().color("#00FF00").build(), LATER_ON);
+        changeHere(citizen, UpdateAnnotationRequest.builder().note("mine").build(), LATER_ON);
+        assertThat(syncOne().highlights()).isEqualTo(sent(0, 2));
+
+        highlightHere(cfiOf(BLOODY), BLOODY, "#FACC15", null, TOMORROW);
+        assertThat(syncOne().highlights()).isEqualTo(sent(1, 0));
+        assertThat(in(NAVY)).extracting(MoonAnnotationRecord::noteText, MoonAnnotationRecord::color).containsExactly("the phone's", 0x7700FF00);
+        assertThat(in(CITIZEN)).extracting(MoonAnnotationRecord::noteText, MoonAnnotationRecord::color).containsExactly("mine", RED);
+
+        // The phone had the book open, and doesn't know of any of it.
+        moonHas(TOMORROW.plusSeconds(60), at(SOON, highlight(NAVY).withNoteText("the phone's")), at(SOON, highlight(CITIZEN).withColor(RED)));
+        assertThat(syncOne().highlights()).isEqualTo(sent(1, 2));
+        assertThat(in(NAVY)).extracting(MoonAnnotationRecord::noteText, MoonAnnotationRecord::color).containsExactly("the phone's", 0x7700FF00);
+
+        bothWaysAgain();
+        assertThat(syncOne().highlights()).isEqualTo(new MoonHighlightChanges(0, 2, 0, 0, 0, 0, List.of()));
+        assertThat(annotations().getFirst()).extracting(AnnotationEntity::getNote, AnnotationEntity::getColor).containsExactly("the phone's", "#00FF00");
+        assertThat(annotations().get(1)).extracting(AnnotationEntity::getNote, AnnotationEntity::getColor).containsExactly("mine", "#FF0000");
+    }
+
+    @Test
+    void withoutTheOtherWayTheHistorySaysThatAChangeInMoonWasReplaced() {
+        moonHas(NOW, highlight(NAVY));
+        link();
+        pull();
+        onlyToMoon();
+        changeHere("mine", LATER_ON);
+        moonHas(TOMORROW, at(SOON, highlight(NAVY).withNoteText("the phone's")));
+
+        assertThat(syncOne().highlights()).isEqualTo(new MoonHighlightChanges(0, 0, 1, 0, 0, 0, List.of()));
+        assertThat(in(NAVY).noteText()).isEqualTo("mine");
     }
 
     @Test
@@ -764,6 +909,11 @@ class MoonHighlightSendingDatabaseTest extends HighlightSyncDatabaseTest {
 
     private void onlyToMoon() {
         settings.getHighlights().setToGrimmory(false);
+        saveSettings();
+    }
+
+    private void bothWaysAgain() {
+        settings.getHighlights().setToGrimmory(true);
         saveSettings();
     }
 

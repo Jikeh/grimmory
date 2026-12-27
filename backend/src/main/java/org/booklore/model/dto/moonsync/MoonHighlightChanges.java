@@ -10,15 +10,15 @@ import java.util.List;
  *
  * @param added    made on the other side
  * @param changed  changed there as they were on this one
- * @param replaced the same, but they had been changed there, too, before that; only to Grimmory, as all that follow but the last two
- * @param kept     changed on both sides, and Grimmory's is the newer one
- * @param paired   were on both sides before they were ever synced
+ * @param replaced the same, but they had been changed there, too, before that
+ * @param kept     changed on both sides, and there later, so they stay there as they are
+ * @param paired   were on both sides before they were ever synced; only to Grimmory
  * @param leftOut  how many didn't come to the other side
  * @param examples the first of those
  */
 public record MoonHighlightChanges(int added, int changed, int replaced, int kept, int paired, int leftOut, List<LeftOut> examples) {
 
-    /** To Moon+. */
+    /** To Moon+, where none had been changed. */
     public static MoonHighlightChanges sent(int added, int changed, int leftOut, List<LeftOut> examples) {
         return new MoonHighlightChanges(added, changed, 0, 0, 0, leftOut, examples);
     }

@@ -13,8 +13,8 @@ const COUNTS = ['added', 'changed', 'replaced', 'kept', 'paired', 'leftOut'] as 
   template: `
     <ng-container *transloco="let t; prefix: 'moonSync.history.highlights'">
       {{ t(headingKey()) }}
-      @for (each of counts(); track each.name) {
-        {{ t(each.name, {count: each.count}) }}{{ $last ? '.' : ',' }}
+      @for (each of counts(); track each.text) {
+        {{ t(each.text, {count: each.count}) }}{{ $last ? '.' : ',' }}
       }
       @if (changes().leftOut) {
         <ul class="m-0 list-disc pl-5 text-text-secondary">
@@ -35,6 +35,7 @@ export class MoonHighlightChangesComponent {
   readonly dryRun = input.required<boolean>();
 
   protected readonly headingKey = computed(() => (this.toMoon() ? 'toMoon.' : '') + (this.dryRun() ? 'would' : 'done'));
-  protected readonly counts = computed(() => COUNTS.map(name => ({name, count: this.changes()[name]})).filter(({count}) => count > 0));
+  protected readonly counts = computed(() => COUNTS.filter(name => this.changes()[name] > 0)
+    .map(name => ({text: this.toMoon() && (name === 'replaced' || name === 'kept') ? `toMoon.${name}` : name, count: this.changes()[name]})));
   protected readonly more = computed(() => this.changes().leftOut - this.changes().examples.length);
 }

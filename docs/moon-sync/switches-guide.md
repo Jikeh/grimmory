@@ -407,6 +407,12 @@ new here. That happens
   that one. And when the book was open on the phone while a highlight was sent, the phone's next upload doesn't have it. Grimmory notices, and
   sends it again.
 - **With only *Grimmory to Moon+* on**, what you change in Moon+ stays there. It isn't replaced by what is here, unless you change that, too, later.
+  The history says which of the two happened when both changed.
+- **A note that you delete on the phone can come back once**, if you delete it before Moon+ has ever uploaded the new highlight that it came with.
+  Grimmory can't tell that from a highlight of the same passage that you made on the phone, and rather keeps the note.
+- **Moon+ makes one of two highlights** that have the same text and color and start within a few words (10 to 50 characters) of each other, as when you
+  highlight the same word twice in a sentence. Grimmory's then comes back to Moon+'s file after each upload, and the history says *1 new* each time.
+  Give one of them another color.
 - The phone shows a new highlight in the color that it has here, as see-through as Moon+'s own usually are.
 
 ## Sync all and the background sync
@@ -443,7 +449,7 @@ The linked user and admins are told what is wrong with sync, without reloading t
 |---|---|---|
 | **Home page**, a red banner | Something keeps every book from syncing: the key file is missing or refused, the folder can't be reached or isn't shared, or Google gave no answer after several tries. Or syncing all books broke off for another reason. For admins it links to the settings. | With the next sync that reaches the folder, of any book. The other kind once all books were synced again. |
 | **A book's card**, a triangle, also where the books of a series share one card in a list of books. Not on the cards of the *Series* page | The book has one of the warnings below. | With them. |
-| **The book's page**, at the top | Its last sync failed, or Grimmory's position wasn't sent because its place in Moon+ isn't known, or no device ID could be borrowed. Not when Grimmory only has a percentage, as after a Kobo or KOReader. **Sync now** tries again. | With the next sync that works. One about sending stays when you only open the page, as that sends nothing. After an outage there can be both: Moon+'s position couldn't be read, and yours not sent. |
+| **The book's page**, at the top | Its last sync failed, or Grimmory's position wasn't sent because its place in Moon+ isn't known, or no device ID could be borrowed. Not when Grimmory only has a percentage, as after a Kobo or KOReader. **Sync now** tries again. | With the next sync that works. One about sending your position stays when you only open the page, as that doesn't send it. After an outage there can be both: Moon+'s position couldn't be read, and yours not sent. |
 | **The book's page**, at the top | Moon+'s highlights couldn't be read, or not be brought here. Not for single ones that were left out: those are in the history. | With the next sync of its highlights that works. |
 | **The book's page**, at the top | Grimmory's highlights couldn't be sent to Moon+: mostly because the folder is only shared as **Viewer**, or Google Drive couldn't be reached. | With the next sync of its highlights that works. |
 | **The book's page**, at the top | Highlights wait for Moon+'s highlight file, see [To Moon+](#to-moon). | With the next sync after Moon+ made the file. |
@@ -451,8 +457,9 @@ The linked user and admins are told what is wrong with sync, without reloading t
 | **The book's page**, at the top | Moon+'s position wasn't taken over. The two buttons choose a side, see [the rules](#the-rules). | When you choose, or read on in either. |
 | **Settings, Warnings** | All of these in one list. | With them. |
 
-When a sync fails that you started yourself, a message says so at once: opening a book or its page, **Sync now**, or reading in a book
-and closing it. **Sync all** and the background sync give no such message, only warnings.
+When a sync fails that you started yourself, a message says so at once: opening a book or its page, **Sync now**, reading in a book
+and closing it, or making or changing a highlight. When Moon+'s folder can't be used, only the red banner says so after a highlight, as long as
+*Sync progress* is on. **Sync all** and the background sync give no such message, only warnings.
 
 In a dry run only failures are warnings, not what it would leave alone or couldn't send. The last are in the history. While sync is
 off, or the linked user can't open a book, its warnings are hidden, and so are those about progress or highlights while these are off.

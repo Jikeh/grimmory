@@ -55,8 +55,8 @@ public class MoonHighlightEntity {
     private String textHash;
 
     /**
-     * Of the colour and style that the highlight had in Moon+ when it was last looked at. Moon+'s have changed when they are
-     * others now, and Grimmory's when those are others than these.
+     * Of the last colour and style that both sides had, or that Grimmory had when Moon+'s were newer but may not come here. Moon+'s
+     * have changed when they are others now, and Grimmory's when those are others than these.
      */
     @Column(name = "look_hash", nullable = false, length = 64, columnDefinition = "CHAR(64)")
     private String lookHash;
@@ -76,6 +76,14 @@ public class MoonHighlightEntity {
      */
     @Column(name = "replaced_time")
     private Long replacedTime;
+
+    /** The hashes of the colours and styles that Grimmory replaced there since then, by blanks: what the phone may still have. Null for none. */
+    @Column(name = "replaced_looks", columnDefinition = "TEXT")
+    private String replacedLooks;
+
+    /** The same of the note. */
+    @Column(name = "replaced_notes", columnDefinition = "TEXT")
+    private String replacedNotes;
 
     @Override
     public final boolean equals(Object o) {
