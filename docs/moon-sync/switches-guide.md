@@ -578,7 +578,7 @@ None checked yet.
 
 | # | Do | Expected | On the phone | Source |
 |---|---|---|---|---|
-| 7a | `TEST - CS FOR DUMMIES.pdf`: read by turns on the phone and in Grimmory. | after each step both are on the same page | not checked | the scenarios, with the emulator |
+| 7a | `TEST - CS FOR DUMMIES.pdf`: read by turns on the phone and in Grimmory. | after each step both are on the same page | same (2026-12-27) | the scenarios, with the emulator |
 | 7b | Close the book on pages 1, 4, 23 and the last one, and on page 24 in text reflow mode. | `0:0.2%`, `3:1.1%`, `22:6.8%`, `337:100%`, `23:7.1%` | same (Moon+ 10.8); Grimmory takes them over and sends back the same | [device: `cs-for-dummies-pdf.json`] |
 
 ## Drive sandbox

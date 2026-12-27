@@ -102,7 +102,7 @@ Run them with `just device run <command> [args]` (or `uv run python moon_device.
 | `close` | sync up | leaves the reader; Moon+ uploads the `.po` (and the `.an` when notes changed) |
 | `force-stop` | — | `am force-stop` Moon+ |
 | `restart <book>` | restart app | force-stop, then `open` |
-| `read-to <book> <chapter> [pages]` | read to a position | chapter list → chapter start, then turn `pages` pages |
+| `read-to <book> <chapter> [pages] [page of a PDF's chapter]` | read to a position | chapter list → chapter start, then turn `pages` pages; the page finds a chapter in a long list, and `pages` can be 0 |
 | `turn <book> [pages] [next\|prev]` | turn pages | tap the right (next) or left (prev) edge `pages` times; reports the new position |
 | `select <book> x1 y1 x2 y2` | — | select text (see Calibration); leaves Moon+'s selection bar open |
 | `add-highlight <book> x1 y1 x2 y2 [note]` | add highlight | select → Highlight → OK (Moon+'s current style); optional note |
