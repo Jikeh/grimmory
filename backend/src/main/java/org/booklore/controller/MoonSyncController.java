@@ -156,7 +156,7 @@ public class MoonSyncController {
     }
 
     @Operation(summary = "Get whether Grimmory's reader is to ask Moon+ for its position in a file",
-            description = "Doesn't look at Moon+'s folder. Only for the user sync is linked to.")
+            description = "And for its highlights. Doesn't look at Moon+'s folder. Only for the user sync is linked to.")
     @CheckBookAccess(bookIdParam = "bookId")
     @GetMapping("/books/{bookId}/files/{bookFileId}/reader")
     public MoonReaderSync getReaderSync(
@@ -175,6 +175,16 @@ public class MoonSyncController {
             @Parameter(description = "ID of the book file") @PathVariable long bookFileId,
             @RequestBody MoonReaderOpening opening) {
         return moonSyncService.openReader(bookId, bookFileId, opening);
+    }
+
+    @Operation(summary = "Bring Moon+'s new and changed highlights to a file that Grimmory's reader opens",
+            description = "Returns what was done or decided; nothing when Moon+ has nothing new, or for users sync isn't linked to.")
+    @CheckBookAccess(bookIdParam = "bookId")
+    @PostMapping("/books/{bookId}/files/{bookFileId}/reader/highlights")
+    public List<MoonSyncHistoryEntry> pullHighlights(
+            @Parameter(description = "ID of the book") @PathVariable long bookId,
+            @Parameter(description = "ID of the book file") @PathVariable long bookFileId) {
+        return moonSyncService.pullHighlights(bookId, bookFileId);
     }
 
     @Operation(summary = "Jump to the position of Moon+ that the reader asked about",

@@ -36,6 +36,7 @@ class MoonSyncAll {
     private final AppSettingService appSettingService;
     private final MoonBookLinkService linkService;
     private final MoonProgressService progressService;
+    private final MoonHighlightService highlightService;
     private final MoonWarningService warnings;
 
     private final ExecutorService inOrder = Executors.newSingleThreadExecutor(Thread.ofVirtual().name("moon-sync-all").factory());
@@ -43,8 +44,10 @@ class MoonSyncAll {
     private volatile MoonSyncAllRun last = MoonSyncAllRun.NONE;
     /** Whose books {@link #last} is about. */
     private MoonSyncSettings.@Nullable Connection connection;
-    /** Whether {@link #last} found progress sync off, and so leaves out books that are to be synced once it is on. */
-    private boolean leavesBooksOut;
+    /** Whether {@link #last} found progress sync off, and so leaves out some that is to be synced once it is on. */
+    private boolean leavesProgressOut;
+    /** The same for highlights. */
+    private boolean leavesHighlightsOut;
 
     /** The run that is under way, or else the last one. */
     MoonSyncAllRun last() {
@@ -62,10 +65,12 @@ class MoonSyncAll {
             return MoonSyncAllRun.NONE;
         }
         // One for another folder or user, or that came too early to sync anything, ends by itself, and this one waits for it.
-        if (!last.running() || !settings.getConnection().equals(connection) || leavesBooksOut && settings.getProgress().isEnabled()) {
+        if (!last.running() || !settings.getConnection().equals(connection) || leavesProgressOut && settings.getProgress().isEnabled()
+                || leavesHighlightsOut && settings.getHighlights().isToGrimmory()) {
             MoonSyncSettings.Connection connected = settings.getConnection();
             connection = connected;
-            leavesBooksOut = false;
+            leavesProgressOut = false;
+            leavesHighlightsOut = false;
             last = MoonSyncAllRun.started(now);
             inOrder.execute(() -> run(connected, now));
         }
@@ -114,7 +119,7 @@ class MoonSyncAll {
     /** By the settings as they are now: linking can take long, and {@link #start} has to know whether someone was too late. */
     private synchronized List<Long> chooseBooks(Instant startedAt) {
         MoonSyncSettings settings = currentSettings();
-        noteWhetherItSyncs(settings, startedAt);
+        noteWhatItLeavesOut(settings, startedAt);
         List<Long> bookIds = linkService.syncedFiles(settings).stream().map(SyncedFile::bookId).distinct().toList();
         show(startedAt, run -> run.withTotal(bookIds.size()));
         return bookIds;
@@ -123,13 +128,14 @@ class MoonSyncAll {
     /** The settings to sync the next book with; empty when sync was turned off or connected elsewhere, which ends the run. */
     private synchronized Optional<MoonSyncSettings> settingsToGoOn(MoonSyncSettings.Connection connected, Instant startedAt) {
         MoonSyncSettings settings = currentSettings();
-        noteWhetherItSyncs(settings, startedAt);
-        return Optional.of(settings).filter(now -> now.getConnection().equals(connected) && now.getProgress().isEnabled());
+        noteWhatItLeavesOut(settings, startedAt);
+        return Optional.of(settings).filter(now -> now.getConnection().equals(connected) && MoonBookLinkService.syncsBooks(now));
     }
 
-    private void noteWhetherItSyncs(MoonSyncSettings settings, Instant startedAt) {
-        if (startedAt.equals(last.startedAt()) && !settings.getProgress().isEnabled()) {
-            leavesBooksOut = true;
+    private void noteWhatItLeavesOut(MoonSyncSettings settings, Instant startedAt) {
+        if (startedAt.equals(last.startedAt())) {
+            leavesProgressOut |= !settings.getProgress().isEnabled();
+            leavesHighlightsOut |= !settings.getHighlights().isToGrimmory();
         }
     }
 
@@ -148,7 +154,7 @@ class MoonSyncAll {
             List<MoonSyncHistoryEntry> entries = List.of();
             boolean failed;
             try {
-                entries = linkService.filesToSync(bookId, settings).stream().flatMap(link -> progressService.syncUnasked(link, settings).stream()).toList();
+                entries = linkService.filesToSync(bookId, settings).stream().flatMap(link -> syncUnasked(link, settings).stream()).toList();
                 failed = entries.stream().anyMatch(entry -> entry.result().isFailure());
             } catch (RuntimeException e) {
                 log.warn("Moon+ sync: syncing book {} with all others failed: {}", bookId, e.toString());
@@ -168,6 +174,10 @@ class MoonSyncAll {
             throw unexpected;
         }
         return true;
+    }
+
+    private List<MoonSyncHistoryEntry> syncUnasked(MoonLinkedFile link, MoonSyncSettings settings) {
+        return highlightService.pullAfter(progressService.syncUnasked(link, settings), link, settings);
     }
 
     /** Not how far an earlier run is, which is about to end. */

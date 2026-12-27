@@ -39,7 +39,7 @@ export function createPdfScenario(): PdfScenario {
     pdfProgress: {page: 5, percentage: 12.5},
     pdfReaderSetting: {},
     pageSize: [400, 600],
-    sync: {synced: true, waitSeconds: 30},
+    sync: {synced: true, waitSeconds: 30, highlights: false},
     moon: {
       ask: true,
       moonPlace: '19',

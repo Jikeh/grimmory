@@ -13,7 +13,9 @@ public enum MoonWarningKind {
     /** Grimmory's position couldn't be written. Until it is, or there is nothing to send any more. */
     PUSH_FAILED,
     /** Grimmory's position can't be given in Moon+. Until one can be sent, or there is nothing to send any more. */
-    PUSH_SKIPPED;
+    PUSH_SKIPPED,
+    /** Moon+'s highlights couldn't be looked at. Until they can. */
+    HIGHLIGHTS_FAILED;
 
     /** Whether it is about every book, not one. */
     public boolean isGeneral() {
@@ -23,5 +25,10 @@ public enum MoonWarningKind {
     /** Whether it is about sending Grimmory's position. */
     public boolean isAboutSending() {
         return this == PUSH_FAILED || this == PUSH_SKIPPED;
+    }
+
+    /** Whether it is about highlights, not progress. */
+    public boolean isAboutHighlights() {
+        return this == HIGHLIGHTS_FAILED;
     }
 }

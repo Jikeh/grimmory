@@ -48,6 +48,25 @@ public final class MoonCfiConverter {
     public record ReaderPosition(String cfi, String href, boolean exact) {
     }
 
+    /**
+     * A passage in Grimmory's reader: what a highlight is stored as.
+     *
+     * @param section the reader's, in an EPUB the spine file, counted from 0
+     * @param start   of its first character in the section's text
+     * @param end     after its last one
+     * @param exact   as in {@link ReaderPosition}
+     */
+    public record ReaderSelection(String cfi, int section, int start, int end, boolean exact) {
+
+        public boolean overlaps(ReaderSelection other) {
+            return section == other.section && start < other.end && other.start < end;
+        }
+
+        ReaderSelection inexact() {
+            return new ReaderSelection(cfi, section, start, end, false);
+        }
+    }
+
     /** A Moon+ position; {@code exact} as in {@link ReaderPosition}. */
     public record MoonPoint(int chapter, int split, int offset, boolean exact) {
     }
@@ -209,6 +228,48 @@ public final class MoonCfiConverter {
         return content.sectionWithPlaces(section).flatMap(file -> new ChapterCfi(file.text()).point(place.offset())
                 .map(steps -> new ReaderPosition(EpubCfi.write(book.cfi(section), steps), book.href(section),
                         place.exact() && file.exact())));
+    }
+
+    /**
+     * The passage in Grimmory's reader that Moon+ has at a position, with the CFI that the reader gives it when someone selects
+     * it. Empty when nothing of it is in the book, or it goes over two files, which a CFI can't.
+     */
+    public Optional<ReaderSelection> toSelection(int chapter, int split, int offset, int length) {
+        return ifReadable(() -> chapter(chapter).flatMap(text -> text.toSpine(split, offset, length))
+                .filter(ends -> ends.getFirst().spineIndex() == ends.getLast().spineIndex()).flatMap(ends -> selection(ends.getFirst(), ends.getLast())));
+    }
+
+    private Optional<ReaderSelection> selection(SpinePosition first, SpinePosition last) {
+        int section = first.spineIndex();
+        return content.sectionWithPlaces(section).flatMap(file -> new ChapterCfi(file.text()).selection(first.offset(), last.offset())
+                .map(steps -> new ReaderSelection(EpubCfi.write(book.cfi(section), steps), section, first.offset(), last.offset() + 1, file.exact())));
+    }
+
+    /** The passage that a CFI covers. Empty for one of a single place, or that leads nowhere. */
+    Optional<ReaderSelection> selection(@Nullable String cfi) {
+        return ifReadable(() -> EpubCfi.parse(cfi).filter(EpubCfi::range).flatMap(range -> place(range.spine(), range.start())
+                .flatMap(start -> place(range.spine(), range.end()).filter(end -> end.offset() > start.offset())
+                        .map(end -> new ReaderSelection(cfi, start.spineIndex(), start.offset(), end.offset(), start.exact())))));
+    }
+
+    /** What Moon+ shows of a part of a chapter; empty when it has no such part, or that can't be read. */
+    Optional<String> textInMoon(int chapter, int split) {
+        return ifReadable(() -> chapter(chapter).filter(text -> split >= 0 && split < text.chunkCount()).map(text -> text.rendered(split).text()));
+    }
+
+    String textOf(ReaderSelection passage) {
+        return sectionText(passage.section()).orElseThrow().substring(passage.start(), passage.end());
+    }
+
+    /** All text of a section of the reader; empty when that can't be read. */
+    Optional<String> sectionText(int section) {
+        return content.section(section).map(file -> file.written().text());
+    }
+
+    /** The section that a CFI is in. */
+    Optional<Integer> sectionOf(@Nullable String cfi) {
+        OptionalInt section = namedFile(cfi);
+        return section.isPresent() ? Optional.of(section.getAsInt()) : Optional.empty();
     }
 
     /**

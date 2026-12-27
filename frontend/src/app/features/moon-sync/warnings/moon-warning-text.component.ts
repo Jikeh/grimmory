@@ -26,9 +26,11 @@ export class MoonWarningTextComponent {
     const {kind, result, problem} = this.warning();
     switch (kind) {
       case 'PULL_FAILED':
-        return `history.${failureTextKey({direction: 'TO_GRIMMORY', result, problem})}`;
+        return `history.${failureTextKey({kind: 'PROGRESS', direction: 'TO_GRIMMORY', result, problem})}`;
       case 'PUSH_FAILED':
-        return `history.${failureTextKey({direction: 'TO_MOON', result, problem})}`;
+        return `history.${failureTextKey({kind: 'PROGRESS', direction: 'TO_MOON', result, problem})}`;
+      case 'HIGHLIGHTS_FAILED':
+        return `history.${failureTextKey({kind: 'HIGHLIGHTS', direction: 'TO_GRIMMORY', result, problem})}`;
       case 'PUSH_SKIPPED':
         return `warnings.kind.PUSH_SKIPPED.${result}`;
       default:

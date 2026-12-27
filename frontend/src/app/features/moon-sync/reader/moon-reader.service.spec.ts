@@ -8,6 +8,7 @@ import {createAuthServiceStub, createQueryClientHarness, flushQueryAsync} from '
 import {getTranslocoModule} from '../../../core/testing/transloco-testing';
 import {AuthService} from '../../../shared/service/auth.service';
 import {bookQueryKeys} from '../../book/data/book-query-keys';
+import {readingQueryKeys} from '../../reading/data/reading-query-keys';
 import {UserService} from '../../settings/user-management/user.service';
 import {moonSyncCommandKeys} from '../data/moon-sync-command-keys';
 import type {MoonReaderPlace, MoonReaderSync, MoonSyncHistoryEntry, ReaderPlace} from '../data/moon-sync.models';
@@ -23,7 +24,10 @@ const PLACE: MoonReaderPlace = {
 const APPLIED: MoonSyncHistoryEntry = {
   id: 7, createdAt: '2026-12-25T10:00:00Z', bookId: 3, bookTitle: 'Ulysses', bookFileId: 30, fileName: 'Ulysses.epub', direction: 'TO_GRIMMORY',
   kind: 'PROGRESS', result: 'APPLIED', note: null, problem: null, moonFileName: 'Ulysses.epub', moonPlace: PLACE.moonPlace, grimmoryPercent: 12,
-  incomingPercent: 34.2, dryRun: false,
+  incomingPercent: 34.2, highlights: null, dryRun: false,
+};
+const HIGHLIGHTS: MoonSyncHistoryEntry = {
+  ...APPLIED, kind: 'HIGHLIGHTS', highlights: {added: 1, changed: 0, replaced: 0, kept: 0, paired: 0, leftOut: 0, examples: []},
 };
 
 describe('MoonReaderService', () => {
@@ -60,7 +64,7 @@ describe('MoonReaderService', () => {
   });
 
   /** The reader is ready to go to a place, unless it still waits for one. */
-  async function look(sync: MoonReaderSync = {synced: true, waitSeconds: 30}): Promise<void> {
+  async function look(sync: MoonReaderSync = {synced: true, waitSeconds: 30, highlights: false}): Promise<void> {
     reader.look(FILE, OPENING, saving);
     void reader.placeToOpen().then(place => opened = place);
     await flushQueryAsync(2);
@@ -68,24 +72,61 @@ describe('MoonReaderService', () => {
     await flushQueryAsync(2);
   }
 
-  async function answer(path: 'open' | 'jump' | 'stay', body: MoonReaderPlace | MoonSyncHistoryEntry[] | null): Promise<void> {
+  async function answer(path: 'open' | 'jump' | 'stay' | 'highlights', body: MoonReaderPlace | MoonSyncHistoryEntry[] | null): Promise<void> {
     http.expectOne(request => request.method === 'POST' && request.url === `${URL}/${path}`).flush(body);
     await flushQueryAsync(2);
   }
 
   async function lookTooLong(): Promise<void> {
-    await look({synced: true, waitSeconds: 0.01});
+    await look({synced: true, waitSeconds: 0.01, highlights: false});
     await vi.waitFor(() => expect(opened).toBeNull());
   }
 
   const bookIsStale = () => client.getQueryState(bookQueryKeys.detail(3, true))?.isInvalidated;
+
+  it('tells the reader of new highlights, and doesn\'t wait for them', async () => {
+    const changed = vi.fn();
+    reader.highlightsChanged$.subscribe(changed);
+    client.setQueryData(readingQueryKeys.annotations(3), []);
+    await look({synced: false, waitSeconds: 30, highlights: true});
+    expect(opened).toBeNull();
+    expect(changed).not.toHaveBeenCalled();
+
+    await answer('highlights', [HIGHLIGHTS]);
+
+    expect(changed).toHaveBeenCalledOnce();
+    expect(client.getQueryState(readingQueryKeys.annotations(3))?.isInvalidated).toBe(true);
+    expect(bookIsStale()).toBeFalsy();
+  });
+
+  it.each<[string, MoonSyncHistoryEntry[]]>([
+    ['nothing is new', []],
+    ['it was a dry run', [{...HIGHLIGHTS, dryRun: true}]],
+    ['some were only left out', [{...HIGHLIGHTS, result: 'UNRESOLVABLE'}]],
+  ])('leaves the reader\'s highlights alone when %s', async (_, entries) => {
+    const changed = vi.fn();
+    reader.highlightsChanged$.subscribe(changed);
+    await look({synced: true, waitSeconds: 30, highlights: true});
+    await answer('open', null);
+    await answer('highlights', entries);
+
+    expect(changed).not.toHaveBeenCalled();
+  });
+
+  it('opens the book as ever when highlights can\'t be brought over', async () => {
+    await look({synced: false, waitSeconds: 30, highlights: true});
+    http.expectOne(`${URL}/highlights`).flush(null, {status: 500, statusText: 'Broken'});
+    await flushQueryAsync(2);
+
+    expect(opened).toBeNull();
+  });
 
   it('opens the reader\'s own place when nobody looked', async () => {
     expect(await reader.placeToOpen()).toBeNull();
   });
 
   it('asks nothing of Moon+ when the file isn\'t synced', async () => {
-    await look({synced: false, waitSeconds: 30});
+    await look({synced: false, waitSeconds: 30, highlights: false});
 
     expect(opened).toBeNull();
   });
@@ -130,7 +171,7 @@ describe('MoonReaderService', () => {
   });
 
   it('waits for an answer, however long that takes', async () => {
-    await look({synced: true, waitSeconds: 0.05});
+    await look({synced: true, waitSeconds: 0.05, highlights: false});
     await answer('open', PLACE);
     await new Promise(resolve => setTimeout(resolve, 80));
 
@@ -321,7 +362,7 @@ describe('MoonReaderService', () => {
     } finally {
       vi.useRealTimers();
     }
-    http.expectOne(URL).flush({synced: false, waitSeconds: 30});
+    http.expectOne(URL).flush({synced: false, waitSeconds: 30, highlights: false});
   });
 
   it('doesn\'t move someone who stays, or reads on already, once the book is open', async () => {
@@ -344,7 +385,7 @@ describe('MoonReaderService', () => {
   it('opens the book first when it never waits, also when Moon+ was quicker', async () => {
     reader.look(FILE, OPENING, saving);
     await flushQueryAsync(2);
-    http.expectOne(URL).flush({synced: true, waitSeconds: 0});
+    http.expectOne(URL).flush({synced: true, waitSeconds: 0, highlights: false});
     await flushQueryAsync(2);
     await answer('open', PLACE);
 
@@ -458,7 +499,7 @@ describe('MoonReaderService', () => {
         // Not back to the real time yet: that is what the reader measures.
         vi.useFakeTimers({now: Date.now(), toFake: ['Date']});
       }
-      http.expectOne(URL).flush({synced: true, waitSeconds: 3});
+      http.expectOne(URL).flush({synced: true, waitSeconds: 3, highlights: false});
       await flushQueryAsync(2);
       await answer('open', {...PLACE, ask: false});
       vi.useRealTimers();

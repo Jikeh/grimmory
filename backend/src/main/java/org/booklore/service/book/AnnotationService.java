@@ -35,7 +35,12 @@ public class AnnotationService {
 
     @Transactional(readOnly = true)
     public List<Annotation> getAnnotationsForBook(Long bookId) {
-        Long userId = getCurrentUserId();
+        return getAnnotationsForBook(getCurrentUserId(), bookId);
+    }
+
+    /** As {@link #getAnnotationsForBook(Long)}, of any user, whoever is logged in. The same goes for all that take one. */
+    @Transactional(readOnly = true)
+    public List<Annotation> getAnnotationsForBook(Long userId, Long bookId) {
         return annotationRepository.findByBookIdAndUserIdOrderByCreatedAtDesc(bookId, userId)
                 .stream()
                 .map(mapper::toDto)
@@ -44,12 +49,16 @@ public class AnnotationService {
 
     @Transactional(readOnly = true)
     public Annotation getAnnotationById(Long annotationId) {
-        return mapper.toDto(findAnnotationByIdAndUser(annotationId));
+        return mapper.toDto(findAnnotationByIdAndUser(annotationId, getCurrentUserId()));
     }
 
     @Transactional
     public Annotation createAnnotation(CreateAnnotationRequest request) {
-        Long userId = getCurrentUserId();
+        return createAnnotation(getCurrentUserId(), request);
+    }
+
+    @Transactional
+    public Annotation createAnnotation(Long userId, CreateAnnotationRequest request) {
         validateNoDuplicateAnnotation(request.getCfi(), request.getBookId(), userId);
 
         String color = request.getColor() != null ? request.getColor() : "#FFFF00";
@@ -72,7 +81,12 @@ public class AnnotationService {
 
     @Transactional
     public Annotation updateAnnotation(Long annotationId, UpdateAnnotationRequest request) {
-        AnnotationEntity annotation = findAnnotationByIdAndUser(annotationId);
+        return updateAnnotation(getCurrentUserId(), annotationId, request);
+    }
+
+    @Transactional
+    public Annotation updateAnnotation(Long userId, Long annotationId, UpdateAnnotationRequest request) {
+        AnnotationEntity annotation = findAnnotationByIdAndUser(annotationId, userId);
 
         applyUpdates(annotation, request);
 
@@ -82,7 +96,7 @@ public class AnnotationService {
 
     @Transactional
     public void deleteAnnotation(Long annotationId) {
-        AnnotationEntity annotation = findAnnotationByIdAndUser(annotationId);
+        AnnotationEntity annotation = findAnnotationByIdAndUser(annotationId, getCurrentUserId());
         log.info("Deleting annotation {}", annotationId);
         annotationRepository.delete(annotation);
     }
@@ -91,8 +105,7 @@ public class AnnotationService {
         return authenticationService.getAuthenticatedUser().getId();
     }
 
-    private AnnotationEntity findAnnotationByIdAndUser(Long annotationId) {
-        Long userId = getCurrentUserId();
+    private AnnotationEntity findAnnotationByIdAndUser(Long annotationId, Long userId) {
         return annotationRepository.findByIdAndUserId(annotationId, userId)
                 .orElseThrow(() -> ApiError.RESOURCE_NOT_FOUND.createException("Annotation", annotationId));
     }

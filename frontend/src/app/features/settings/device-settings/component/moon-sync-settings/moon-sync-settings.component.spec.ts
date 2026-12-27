@@ -33,7 +33,7 @@ const NO_LINKS: MoonLinkOverview = {linked: [], unlinked: [], problem: null, lin
 const OTHER_COPY: MoonSyncHistoryEntry = {
   id: 1, createdAt: '2026-12-24T10:00:00Z', bookId: 3, bookTitle: 'Dune', bookFileId: 4, fileName: 'Dune.epub', direction: 'TO_GRIMMORY',
   kind: 'LINK', result: 'OTHER_COPY', note: null, problem: null, moonFileName: 'Dune_2.epub', moonPlace: null, grimmoryPercent: null,
-  incomingPercent: null, dryRun: false,
+  incomingPercent: null, highlights: null, dryRun: false,
 };
 
 describe('MoonSyncSettingsComponent', () => {

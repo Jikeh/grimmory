@@ -109,7 +109,8 @@ export type MoonWarningKind =
   | 'PULL_FAILED'
   | 'POSITION_SKIPPED'
   | 'PUSH_FAILED'
-  | 'PUSH_SKIPPED';
+  | 'PUSH_SKIPPED'
+  | 'HIGHLIGHTS_FAILED';
 
 /** Something that is wrong with sync right now. What says which book it is about is null when that is every book. */
 export interface MoonSyncWarning {
@@ -156,6 +157,7 @@ export interface MoonSyncAllRun {
 export interface MoonSyncFailure {
   /** Its title, or the name of its file. */
   readonly book: string;
+  readonly kind: MoonSyncKind;
   readonly direction: 'TO_GRIMMORY' | 'TO_MOON';
   readonly result: MoonSyncResult;
   readonly problem: MoonStoreProblem | null;
@@ -191,6 +193,8 @@ export interface MoonReaderSync {
   /** Whether Moon+ is to be asked for its position before the reader opens the file. */
   readonly synced: boolean;
   readonly waitSeconds: number;
+  /** Whether Moon+ is to be asked for its highlights in the file. The reader doesn't wait for them. */
+  readonly highlights: boolean;
 }
 
 /** The place that the reader is about to open: null for what isn't known. */
@@ -231,6 +235,28 @@ export interface MoonReaderPlace extends ReaderPlace {
   readonly dryRun: boolean;
 }
 
+export type MoonSyncKind = 'PROGRESS' | 'HIGHLIGHTS' | 'LINK';
+
+/** Why a highlight of Moon+'s didn't come to Grimmory. */
+export type MoonHighlightProblem = 'OTHER_TEXT' | 'NO_PLACE' | 'TOO_LONG' | 'AMBIGUOUS' | 'SAME_PLACE';
+
+/** What a sync did with a book's highlights: how many of each, every one counted once. */
+export interface MoonHighlightChanges {
+  readonly added: number;
+  /** Now as in Moon+. */
+  readonly changed: number;
+  /** The same, but someone had changed them here, too, before that. */
+  readonly replaced: number;
+  /** Changed on both sides, and here later. */
+  readonly kept: number;
+  /** Were on both sides before they were ever synced. */
+  readonly paired: number;
+  /** Of Moon+'s, didn't come here. */
+  readonly leftOut: number;
+  /** The first of those, by the start of their texts. */
+  readonly examples: readonly {readonly text: string; readonly problem: MoonHighlightProblem}[];
+}
+
 /** One thing sync did with a book file, or decided not to do. */
 export interface MoonSyncHistoryEntry {
   readonly id: number;
@@ -240,7 +266,7 @@ export interface MoonSyncHistoryEntry {
   readonly bookFileId: number;
   readonly fileName: string;
   readonly direction: 'TO_GRIMMORY' | 'TO_MOON';
-  readonly kind: 'PROGRESS' | 'LINK';
+  readonly kind: MoonSyncKind;
   readonly result: MoonSyncResult;
   readonly note: 'PERCENT_ONLY' | 'INEXACT' | null;
   /** What was wrong with Moon+'s folder. */
@@ -252,6 +278,8 @@ export interface MoonSyncHistoryEntry {
   readonly grimmoryPercent: number | null;
   /** Where Moon+'s position is in Grimmory, whether it was applied or not; of one sent to Moon+ the percentage it says, of one undone where Grimmory went back to. */
   readonly incomingPercent: number | null;
+  /** Null when it is about something else, or failed. */
+  readonly highlights: MoonHighlightChanges | null;
   /** Only worked out: nothing was changed. */
   readonly dryRun: boolean;
 }

@@ -19,6 +19,7 @@ import java.time.Instant;
  *                        was to be sent; null when it had no progress
  * @param incomingPercent where Moon+'s position is in Grimmory, whether it was applied or not; of one sent to Moon+ the
  *                        percentage it says, of one undone the place Grimmory went back to
+ * @param highlights      what was done with highlights; null when it is about something else, or failed
  * @param dryRun          only worked out: nothing was changed
  */
 public record MoonSyncHistoryEntry(
@@ -37,6 +38,7 @@ public record MoonSyncHistoryEntry(
         String moonPlace,
         Float grimmoryPercent,
         Float incomingPercent,
+        MoonHighlightChanges highlights,
         boolean dryRun
 ) {
 }

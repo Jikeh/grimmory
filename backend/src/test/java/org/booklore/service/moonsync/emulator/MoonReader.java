@@ -68,6 +68,9 @@ public interface MoonReader {
     /** Replaces the note of the highlight on a passage. */
     void editNote(MoonPassage passage, String note);
 
+    /** Gives the highlight on a passage another colour, whichever, and leaves the rest as it is. */
+    void changeColor(MoonPassage passage);
+
     void deleteHighlight(MoonPassage passage, DeleteWay way);
 
     /** Adds a bookmark at the current page, from the Bookmarks panel. */

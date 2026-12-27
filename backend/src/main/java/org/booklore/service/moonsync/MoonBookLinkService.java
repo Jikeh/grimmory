@@ -19,6 +19,7 @@ import org.booklore.model.enums.MoonWarningKind;
 import org.booklore.repository.BookFileRepository;
 import org.booklore.repository.BookRepository;
 import org.booklore.repository.MoonBookMatchRepository;
+import org.booklore.repository.MoonHighlightRepository;
 import org.booklore.repository.MoonSyncStateRepository;
 import org.booklore.repository.UserRepository;
 import org.booklore.service.book.BookAccessService;
@@ -86,6 +87,7 @@ public class MoonBookLinkService {
     private final TransactionTemplate transactionTemplate;
     private final MoonBookLinkMapper linkMapper;
     private final MoonSyncStateRepository stateRepository;
+    private final MoonHighlightRepository highlightRepository;
     private final MoonSyncHistory history;
     private final MoonWarningService warnings;
 
@@ -272,8 +274,9 @@ public class MoonBookLinkService {
             // The same row for a book file that had another Moon+ file: a new one would break the unique key.
             MoonBookMatchEntity match = matchRepository.findByUserIdAndBookFileId(userId, found.bookFileId()).orElseGet(MoonBookMatchEntity::new);
             if (match.getId() != null) {
-                // Both are about the other file's positions.
+                // All are about the other file.
                 stateRepository.deleteById(match.getId());
+                highlightRepository.deleteOfMatch(match.getId());
                 warnings.forget(match.getId());
             }
             match.setUserId(userId);
@@ -284,6 +287,7 @@ public class MoonBookLinkService {
             match.setOpenedPosition(null);
             match.setOpenedPercent(null);
             match.setOpenedUnsent(false);
+            match.setHighlightsMd5(null);
             match.setContentHash(BookFileContentTracker.hashOnDisk(bookFile).orElse(null));
             matchRepository.saveAndFlush(match);
         });
@@ -413,12 +417,28 @@ public class MoonBookLinkService {
                 .map(book -> matchRepository.findByUserIdAndBookFileBookId(userId, bookId).stream()
                         .sorted(Comparator.comparing(match -> match.getBookFile().getId()))
                         .map(match -> new MoonLinkedFile(match.getId(), userId, bookId, match.getBookFile().getId(), match.getBookFile().getBookType(),
-                                match.getBookFile().getFullFilePath(), match.getMoonFileName(), match.getMatchedAt()))
+                                match.getBookFile().getFullFilePath(), match.getMoonFileName(), match.getMatchedAt(), holdsHighlights(match.getBookFile())))
                         .toList())
                 .orElse(List.of()));
     }
 
-    /** Every linked file that can be synced now, by the rules of {@link #filesToSync}, whose format is synced: its ID and its book's. */
+    /**
+     * Whether it is the file of its book whose highlights are synced. Grimmory has highlights by book, so two files mustn't share
+     * them: it is the book's primary file, if that is an EPUB, or else its first EPUB.
+     */
+    private static boolean holdsHighlights(BookFileEntity file) {
+        BookEntity book = file.getBook();
+        BookFileEntity primary = book.getPrimaryBookFile();
+        Optional<BookFileEntity> holder = isEpub(primary) ? Optional.of(primary)
+                : syncableFiles(book).stream().filter(MoonBookLinkService::isEpub).min(Comparator.comparing(BookFileEntity::getId));
+        return holder.filter(epub -> epub.getId().equals(file.getId())).isPresent();
+    }
+
+    private static boolean isEpub(BookFileEntity file) {
+        return file != null && file.isBookFormat() && file.getBookType() == BookFileType.EPUB;
+    }
+
+    /** Every linked file that can be synced now, by the rules of {@link #filesToSync}, and has anything that is. */
     List<SyncedFile> syncedFiles(MoonSyncSettings settings) {
         if (!isActive(settings)) {
             return List.of();
@@ -427,13 +447,23 @@ public class MoonBookLinkService {
         return transactionTemplate.execute(_ -> {
             Optional<BookLoreUser> user = findUser(userId);
             return matchRepository.findByUserIdOrderByMoonFileName(userId).stream().map(MoonBookMatchEntity::getBookFile)
-                    .filter(file -> MoonProgressService.isSynced(file.getBookType(), settings))
+                    .filter(file -> isSynced(file, settings))
                     .filter(file -> !Boolean.TRUE.equals(file.getBook().getDeleted()) && canAccess(user, file.getBook()))
-                    .map(file -> new SyncedFile(file.getBook().getId(), file.getId(), file.getBookType())).toList();
+                    .map(file -> new SyncedFile(file.getBook().getId(), file.getId(), file.getBookType(), holdsHighlights(file))).toList();
         });
     }
 
-    record SyncedFile(long bookId, long bookFileId, BookFileType type) {
+    /** @param holdsHighlights {@link MoonLinkedFile#holdsHighlights} */
+    record SyncedFile(long bookId, long bookFileId, BookFileType type, boolean holdsHighlights) {
+    }
+
+    private static boolean isSynced(BookFileEntity file, MoonSyncSettings settings) {
+        return MoonProgressService.isSynced(file.getBookType(), settings) || MoonHighlightService.isSynced(holdsHighlights(file), settings);
+    }
+
+    /** Whether there is anything to sync at all, as things are now. */
+    static boolean syncsBooks(MoonSyncSettings settings) {
+        return isActive(settings) && (settings.getProgress().isEnabled() || settings.getHighlights().isToGrimmory());
     }
 
     /** The book's files that aren't linked, but could be. None in a deleted book, or in one the linked user can't open. */
@@ -487,7 +517,7 @@ public class MoonBookLinkService {
         } else {
             state = folder.books().contains(match.getMoonFileName()) ? MoonLinkState.LINKED : MoonLinkState.MOON_FILE_MISSING;
         }
-        return linkMapper.toDto(file, title, match, state, MoonProgressService.isSynced(file.getBookType(), settings));
+        return linkMapper.toDto(file, title, match, state, isSynced(file, settings));
     }
 
     private static List<BookFileEntity> syncableFiles(BookEntity book) {

@@ -24,9 +24,10 @@ import org.booklore.model.dto.moonsync.MoonSyncWarnings;
 import org.booklore.model.dto.settings.AppSettingKey;
 import org.booklore.model.dto.settings.MoonSyncSettings;
 import org.booklore.model.entity.BookLoreUserEntity;
-import org.booklore.model.enums.BookFileType;
 import org.booklore.model.enums.MoonSyncDirection;
+import org.booklore.model.enums.MoonSyncKind;
 import org.booklore.model.enums.MoonSyncResult;
+import org.booklore.model.enums.MoonWarningKind;
 import org.booklore.model.websocket.Topic;
 import org.booklore.repository.UserRepository;
 import org.booklore.service.NotificationService;
@@ -44,6 +45,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.function.BiFunction;
+import java.util.function.Function;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
@@ -66,6 +68,7 @@ public class MoonSyncService {
     private final MoonStoreFactory storeFactory;
     private final MoonBookLinkService linkService;
     private final MoonProgressService progressService;
+    private final MoonHighlightService highlightService;
     private final MoonSyncHistory history;
     private final MoonWarningService warningService;
     private final MoonSyncAll syncAll;
@@ -79,7 +82,7 @@ public class MoonSyncService {
     /**
      * Stores the settings. When that turns Moon+ sync on, or points it elsewhere, Moon+'s books are linked in the
      * background; {@link #links()} says whether that is still going on, and what is wrong if the folder can't be read. Each
-     * linked book is synced then, too, as well as when that is what is turned on.
+     * linked book is synced then, too, as well as when progress or highlights are what is turned on.
      */
     public synchronized MoonSyncSettingsResponse saveSettings(MoonSyncSettings settings) {
         MoonSyncSettings before = currentSettings();
@@ -90,18 +93,23 @@ public class MoonSyncService {
         if (connectedElsewhere) {
             linkService.linkNewBooksInBackground(settings);
         }
-        if (syncsBooks(settings) && (connectedElsewhere || !syncsBooks(before))) {
+        boolean syncsMore = syncsProgress(settings) && !syncsProgress(before) || syncsHighlights(settings) && !syncsHighlights(before);
+        if (syncsMore || connectedElsewhere && MoonBookLinkService.syncsBooks(settings)) {
             syncAll.start();
         }
-        if (connectedElsewhere || syncsBooks(settings) != syncsBooks(before)) {
+        if (connectedElsewhere || syncsProgress(settings) != syncsProgress(before) || syncsHighlights(settings) != syncsHighlights(before)) {
             // Their open pages can show warnings that don't count any more.
             Stream.of(before, settings).map(each -> each.getConnection().getLinkedUserId()).filter(Objects::nonNull).distinct().forEach(warningService::tell);
         }
         return settings();
     }
 
-    private static boolean syncsBooks(MoonSyncSettings settings) {
+    private static boolean syncsProgress(MoonSyncSettings settings) {
         return MoonBookLinkService.isActive(settings) && settings.getProgress().isEnabled();
+    }
+
+    private static boolean syncsHighlights(MoonSyncSettings settings) {
+        return MoonBookLinkService.isActive(settings) && settings.getHighlights().isToGrimmory();
     }
 
     /** Links Moon+'s new books and syncs every linked one, in the background. Not while that is going on already, or sync is off. */
@@ -144,16 +152,16 @@ public class MoonSyncService {
      * @return what was done or decided; empty when Moon+ has nothing new
      */
     public List<MoonSyncHistoryEntry> pull(long bookId) {
-        return tellingOfFailure(forEachFile(bookId, progressService::pull));
+        return tellingOfFailure(forEachFile(bookId, (link, settings) -> highlightService.pullAfter(progressService.pull(link, settings), link, settings)));
     }
 
     /**
-     * {@link #pull}, and then sends Grimmory's position to Moon+ where that is the news.
+     * {@link #pull}, but also sends Grimmory's position to Moon+ where that is the news.
      *
      * @return what was done or decided; empty when neither side has anything new
      */
     public List<MoonSyncHistoryEntry> sync(long bookId) {
-        return tellingOfFailure(forEachFile(bookId, progressService::sync));
+        return tellingOfFailure(forEachFile(bookId, (link, settings) -> highlightService.pullAfter(progressService.sync(link, settings), link, settings)));
     }
 
     /**
@@ -167,12 +175,19 @@ public class MoonSyncService {
         }
         Map<Boolean, List<MoonSyncWarning>> byGeneral = warningService.open(settings.getConnection().getLinkedUserId()).stream()
                 .collect(Collectors.partitioningBy(warning -> warning.kind().isGeneral()));
-        Map<Long, BookFileType> syncedFiles = byGeneral.get(false).isEmpty() ? Map.of() : linkService.syncedFiles(settings).stream()
-                .collect(Collectors.toMap(SyncedFile::bookFileId, SyncedFile::type));
+        Map<Long, SyncedFile> syncedFiles = byGeneral.get(false).isEmpty() ? Map.of() : linkService.syncedFiles(settings).stream()
+                .collect(Collectors.toMap(SyncedFile::bookFileId, Function.identity()));
         return new MoonSyncWarnings(byGeneral.get(true), byGeneral.get(false).stream()
-                .filter(warning -> syncedFiles.containsKey(warning.bookFileId()))
-                .filter(warning -> !warning.kind().isAboutSending() || MoonProgressService.isSent(syncedFiles.get(warning.bookFileId()), settings))
+                .filter(warning -> syncedFiles.containsKey(warning.bookFileId()) && counts(warning.kind(), syncedFiles.get(warning.bookFileId()), settings))
                 .toList());
+    }
+
+    /** Whether a warning of a kind is about something that is synced for the file. */
+    private static boolean counts(MoonWarningKind kind, SyncedFile file, MoonSyncSettings settings) {
+        if (kind.isAboutHighlights()) {
+            return MoonHighlightService.isSynced(file.holdsHighlights(), settings);
+        }
+        return kind.isAboutSending() ? MoonProgressService.isSent(file.type(), settings) : MoonProgressService.isSynced(file.type(), settings);
     }
 
     /** What can be decided about a book's sync; nothing for anyone but the linked user and admins. */
@@ -209,10 +224,28 @@ public class MoonSyncService {
         return forEachFile(bookId, (link, settings) -> progressService.undo(link, settings, entryId));
     }
 
-    /** Whether Grimmory's reader is to ask Moon+ for its position in a file. Doesn't look at Moon+'s folder. */
+    /** Whether Grimmory's reader is to ask Moon+ for its position and highlights in a file. Doesn't look at Moon+'s folder. */
     public MoonReaderSync readerSync(long bookId, long bookFileId) {
         MoonSyncSettings settings = currentSettings();
-        return new MoonReaderSync(fileInReader(bookId, bookFileId, settings).isPresent(), settings.getRunning().getPullWaitSeconds());
+        Optional<MoonLinkedFile> link = linkedFile(bookId, bookFileId, settings);
+        return new MoonReaderSync(link.filter(file -> MoonProgressService.isSynced(file.type(), settings)).isPresent(),
+                settings.getRunning().getPullWaitSeconds(), link.filter(file -> MoonHighlightService.isSynced(file, settings)).isPresent());
+    }
+
+    /**
+     * Brings the highlights to Grimmory that are new or changed in Moon+, for a file that its reader opens. Apart from
+     * {@link #openReader}, which the reader waits for.
+     *
+     * @return what was done or decided; empty when Moon+ has nothing new
+     */
+    public List<MoonSyncHistoryEntry> pullHighlights(long bookId, long bookFileId) {
+        MoonSyncSettings settings = currentSettings();
+        return linkedFile(bookId, bookFileId, settings).map(link -> {
+            List<MoonSyncHistoryEntry> entries = highlightService.pull(link, settings);
+            // When nothing can be read from the folder, looking for the position says so, too.
+            boolean toldAnyway = MoonProgressService.isSynced(link.type(), settings) && MoonWarningService.folderProblem(entries).isPresent();
+            return toldAnyway ? entries : tellingOfFailure(entries);
+        }).orElse(List.of());
     }
 
     /**
@@ -266,14 +299,17 @@ public class MoonSyncService {
         notificationService.sendMessageToUser(username, Topic.MOON_SYNC_FAILED, failure);
     }
 
-    /** Only for the linked user: an admin who opens a book reads it at a place of their own. */
     private Optional<MoonLinkedFile> fileInReader(long bookId, long bookFileId, MoonSyncSettings settings) {
+        return linkedFile(bookId, bookFileId, settings).filter(link -> MoonProgressService.isSynced(link.type(), settings));
+    }
+
+    /** One that is open in the reader. Only for the linked user: an admin who opens a book reads it at a place of their own. */
+    private Optional<MoonLinkedFile> linkedFile(long bookId, long bookFileId, MoonSyncSettings settings) {
         BookLoreUser reader = authenticationService.getAuthenticatedUser();
         if (!Objects.equals(reader.getId(), settings.getConnection().getLinkedUserId())) {
             return Optional.empty();
         }
-        return linkService.filesToSync(bookId, reader, settings).stream()
-                .filter(link -> link.bookFileId() == bookFileId && MoonProgressService.isSynced(link.type(), settings)).findFirst();
+        return linkService.filesToSync(bookId, reader, settings).stream().filter(link -> link.bookFileId() == bookFileId).findFirst();
     }
 
     /** The files that whoever asks may sync. What was chosen about one of them does nothing for the others. */
@@ -324,7 +360,7 @@ public class MoonSyncService {
                 warningService.folderFailed(file.userId(), e.getProblem());
             }
             usernameOf(file.userId()).ifPresent(username -> sendFailure(username, new MoonSyncFailure(file.moonFileName(),
-                    MoonSyncDirection.TO_MOON, MoonSyncResult.FAILED, e.getProblem(), file.moonFileName())));
+                    MoonSyncKind.PROGRESS, MoonSyncDirection.TO_MOON, MoonSyncResult.FAILED, e.getProblem(), file.moonFileName())));
         }
     }
 

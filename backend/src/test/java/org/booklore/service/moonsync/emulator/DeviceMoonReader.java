@@ -31,9 +31,11 @@ public final class DeviceMoonReader implements MoonReader {
     }
 
     /** On page 1 of Chapter 2 of "TEST - Pride Prejudice.epub", which has to be open there. */
-    private static final Map<MoonPassage, Line> CALIBRATED = Map.of(
-            new MoonPassage(2, 0, 396, "I hope Mr. Bingley will like it, Lizzy."), new Line(110, 618, 689, 618),
-            new MoonPassage(2, 0, 1346, "To-morrow fortnight."), new Line(110, 1624, 450, 1624));
+    public static final MoonPassage LIZZY = new MoonPassage(2, 0, 396, "I hope Mr. Bingley will like it, Lizzy.");
+    /** On the same page. */
+    public static final MoonPassage FORTNIGHT = new MoonPassage(2, 0, 1346, "To-morrow fortnight.");
+
+    private static final Map<MoonPassage, Line> CALIBRATED = Map.of(LIZZY, new Line(110, 618, 689, 618), FORTNIGHT, new Line(110, 1624, 450, 1624));
 
     /**
      * In characters: about what a page has with the phone's display settings (Ulysses XII: page 13 starts at 24,956, page
@@ -152,6 +154,13 @@ public final class DeviceMoonReader implements MoonReader {
     public void editNote(MoonPassage passage, String note) {
         Line line = lineOf(passage);
         run("edit-note", requireBook().fileName(), text(middle(line)), text(line.y1()), note);
+        notesChanged = true;
+    }
+
+    @Override
+    public void changeColor(MoonPassage passage) {
+        Line line = lineOf(passage);
+        run("change-color", requireBook().fileName(), text(middle(line)), text(line.y1()));
         notesChanged = true;
     }
 

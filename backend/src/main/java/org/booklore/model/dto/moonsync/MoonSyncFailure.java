@@ -1,6 +1,7 @@
 package org.booklore.model.dto.moonsync;
 
 import org.booklore.model.enums.MoonSyncDirection;
+import org.booklore.model.enums.MoonSyncKind;
 import org.booklore.model.enums.MoonSyncResult;
 import org.booklore.service.moonsync.store.MoonStoreException;
 
@@ -13,6 +14,7 @@ import org.booklore.service.moonsync.store.MoonStoreException;
  */
 public record MoonSyncFailure(
         String book,
+        MoonSyncKind kind,
         MoonSyncDirection direction,
         MoonSyncResult result,
         MoonStoreException.Problem problem,
@@ -21,7 +23,7 @@ public record MoonSyncFailure(
 
     public static MoonSyncFailure of(MoonSyncHistoryEntry entry) {
         String title = entry.bookTitle();
-        return new MoonSyncFailure(title == null || title.isBlank() ? entry.fileName() : title, entry.direction(), entry.result(),
+        return new MoonSyncFailure(title == null || title.isBlank() ? entry.fileName() : title, entry.kind(), entry.direction(), entry.result(),
                 entry.problem(), entry.moonFileName());
     }
 }

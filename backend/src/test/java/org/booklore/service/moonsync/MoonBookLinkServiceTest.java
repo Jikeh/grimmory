@@ -16,6 +16,7 @@ import org.booklore.model.enums.BookFileType;
 import org.booklore.repository.BookFileRepository;
 import org.booklore.repository.BookRepository;
 import org.booklore.repository.MoonBookMatchRepository;
+import org.booklore.repository.MoonHighlightRepository;
 import org.booklore.repository.MoonSyncStateRepository;
 import org.booklore.repository.UserRepository;
 import org.booklore.service.book.BookAccessService;
@@ -71,6 +72,7 @@ class MoonBookLinkServiceTest {
     @Mock private BookAccessService bookAccessService;
     @Mock private MoonBookLinkMapper linkMapper;
     @Mock private MoonSyncStateRepository stateRepository;
+    @Mock private MoonHighlightRepository highlightRepository;
     @Mock private MoonSyncHistory history;
     @Mock private MoonWarningService warnings;
     @Mock private PlatformTransactionManager transactionManager;
@@ -92,8 +94,8 @@ class MoonBookLinkServiceTest {
         lenient().when(bookFileRepository.findAndLockWithoutWaiting(anyLong()))
                 .thenAnswer(call -> Optional.of(book(call.getArgument(0), "A book").getBookFiles().iterator().next()));
         service = new MoonBookLinkService(new MoonFolderListing(google), matchRepository, bookRepository, bookFileRepository,
-                userRepository, userTransformer, bookAccessService, new TransactionTemplate(transactionManager), linkMapper, stateRepository, history,
-                warnings);
+                userRepository, userTransformer, bookAccessService, new TransactionTemplate(transactionManager), linkMapper, stateRepository, highlightRepository,
+                history, warnings);
     }
 
     @Test

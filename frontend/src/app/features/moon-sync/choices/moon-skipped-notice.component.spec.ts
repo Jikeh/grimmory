@@ -21,7 +21,7 @@ const LINKED: MoonBookLink = {
 const SKIPPED: MoonSyncHistoryEntry = {
   id: 7, createdAt: '2026-12-24T10:00:00Z', bookId: 3, bookTitle: 'Dune', bookFileId: 30, fileName: 'Dune.epub', direction: 'TO_GRIMMORY',
   kind: 'PROGRESS', result: 'BACKWARDS', note: null, problem: null, moonFileName: 'Dune_12.epub', moonPlace: '0@0#0', grimmoryPercent: 70,
-  incomingPercent: 0.4, dryRun: false,
+  incomingPercent: 0.4, highlights: null, dryRun: false,
 };
 
 describe('MoonSkippedNoticeComponent', () => {

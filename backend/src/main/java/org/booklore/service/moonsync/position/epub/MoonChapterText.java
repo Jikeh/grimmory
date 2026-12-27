@@ -136,6 +136,21 @@ public final class MoonChapterText {
                 .map(span -> new SpinePosition(span.spineIndex(), span.spineStart() + plain - span.chunkStart(), exact));
     }
 
+    /**
+     * The first and last character of a passage that a spine file has: Moon+'s own at its ends, such as the line break after a
+     * paragraph, are left out. Empty without any.
+     */
+    Optional<List<SpinePosition>> toSpine(int split, int offset, int length) {
+        if (split < 0 || split >= chunks.size() || offset < 0) {
+            return Optional.empty();
+        }
+        MoonRendered text = rendered(split);
+        int[] own = IntStream.range(offset, Math.min(offset + length, text.text().length()))
+                .filter(i -> text.isFromSource(i) && spanAt(split, text.toSource(i)).filter(Span::mapped).isPresent()).toArray();
+        return own.length == 0 ? Optional.empty()
+                : toSpine(split, own[0]).flatMap(first -> toSpine(split, own[own.length - 1]).map(last -> List.of(first, last)));
+    }
+
     /** The span of the chunk that holds the character at a plain offset; at the text's end, the last file's there. */
     private Optional<Span> spanAt(int split, int plain) {
         List<Span> chunkSpans = origin(split).spans();

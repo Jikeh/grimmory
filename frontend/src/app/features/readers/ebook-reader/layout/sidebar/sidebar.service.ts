@@ -1,6 +1,6 @@
 import {DestroyRef, inject, Injectable, Injector, signal} from '@angular/core';
 import {takeUntilDestroyed} from '@angular/core/rxjs-interop';
-import {Subject} from 'rxjs';
+import {Subject, Subscription} from 'rxjs';
 import {TocItem} from 'epubjs';
 import {BookMark, BookMarkService} from '../../../../../shared/service/book-mark.service';
 import {Annotation} from '../../../../../shared/service/annotation.service';
@@ -50,6 +50,8 @@ export class ReaderSidebarService {
 
   private readonly destroyRef = inject(DestroyRef);
   private bookId!: number;
+  /** The last time they were asked for. An answer to an earlier one that is still to come doesn't count any more. */
+  private annotationsRequest?: Subscription;
   private selectionService: ReaderSelectionService | null = null;
 
   private readonly _isOpen = signal(false);
@@ -113,10 +115,21 @@ export class ReaderSidebarService {
       });
   }
 
+  /** Someone else, such as Moon+ sync, has added or changed some. Before the book is open, they are still to be loaded anyway. */
+  reloadAnnotations(): void {
+    if (this.annotationsRequest) {
+      this.loadAnnotations();
+    }
+  }
+
   private loadAnnotations(): void {
-    this.annotationService.getAnnotations(this.bookId)
+    this.annotationsRequest?.unsubscribe();
+    this.annotationsRequest = this.annotationService.getAnnotations(this.bookId)
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe(annotations => {
+        if (!annotations.length && this._annotations().length) {
+          return; // Reading them again failed: only this reader deletes any.
+        }
         this._annotations.set(annotations);
         this.selectionService ??= this.injector.get(ReaderSelectionService);
         this.selectionService.setAnnotations(annotations);

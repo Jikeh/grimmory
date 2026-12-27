@@ -219,6 +219,10 @@ export class EbookReaderComponent implements OnInit {
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe(() => this.showShortcutsHelp.set(true));
 
+    this.moonReader.highlightsChanged$
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe(() => this.sidebarService.reloadAnnotations());
+
     this.moonReader.lateJumps$
       .pipe(
         switchMap(place => this.goToMoon(place).pipe(catchError(() => of(undefined)))),

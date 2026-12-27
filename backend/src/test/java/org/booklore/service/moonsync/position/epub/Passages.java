@@ -65,11 +65,22 @@ public final class Passages {
 
     public String inReader(String cfi) {
         EpubCfi parsed = EpubCfi.parse(cfi).orElseThrow();
-        String path = parsed.spine().stream().map(step -> "/" + step.index()).collect(Collectors.joining());
+        ChapterText text = fileOf(parsed);
+        return visible(textOf(text).substring(new ChapterCfi(text).offset(parsed.start()).orElseThrow()));
+    }
+
+    /** All that a CFI of a range covers. */
+    public String covered(String cfi) {
+        EpubCfi parsed = EpubCfi.parse(cfi).orElseThrow();
+        ChapterText text = fileOf(parsed);
+        ChapterCfi cfis = new ChapterCfi(text);
+        return textOf(text).substring(cfis.offset(parsed.start()).orElseThrow(), cfis.offset(parsed.end()).orElseThrow());
+    }
+
+    private ChapterText fileOf(EpubCfi cfi) {
+        String path = cfi.spine().stream().map(step -> "/" + step.index()).collect(Collectors.joining());
         int file = IntStream.range(0, book.sectionCount()).filter(i -> book.cfi(i).equals(path)).findFirst().orElseThrow();
-        ChapterText text = files.computeIfAbsent(file, i -> book.section(i).orElseThrow().text());
-        int from = new ChapterCfi(text).offset(parsed.start()).orElseThrow();
-        return visible(textOf(text).substring(from));
+        return files.computeIfAbsent(file, i -> book.section(i).orElseThrow().text());
     }
 
     /**

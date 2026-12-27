@@ -218,9 +218,18 @@ public final class EmulatedMoonReader implements MoonReader {
         requireNotesBook();
         MoonNote highlight = highlightOn(passage);
         if (!highlight.note().equals(note)) {
-            notes.changeNote(highlight, note);
+            notes.change(highlight, highlight.withNote(note));
             notesChanged = true;
         }
+    }
+
+    /** {@code ActivityTxt.doHighlight2}, from the colours above the highlight's buttons. */
+    @Override
+    public void changeColor(MoonPassage passage) {
+        requireNotesBook();
+        MoonNote highlight = highlightOn(passage);
+        notes.change(highlight, highlight.withColor(highlight.color() == MoonNote.OTHER_COLOR ? MoonNote.HIGHLIGHT_COLOR : MoonNote.OTHER_COLOR));
+        notesChanged = true;
     }
 
     /** Both ways end in {@code ActivityTxt.removeCurrentNote}. */

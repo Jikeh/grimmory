@@ -63,7 +63,8 @@ public class MoonSyncHistory {
                 && last.getMoonFileName().equals(entry.getMoonFileName())
                 && Objects.equals(last.getMoonPlace(), entry.getMoonPlace())
                 && Objects.equals(last.getGrimmoryPosition(), entry.getGrimmoryPosition())
-                && Objects.equals(last.getIncomingPosition(), entry.getIncomingPosition());
+                && Objects.equals(last.getIncomingPosition(), entry.getIncomingPosition())
+                && Objects.equals(last.getHighlights(), entry.getHighlights());
     }
 
     /** Says once that a copy of a linked book in Moon+ isn't synced. Linking comes to the same result each time. */

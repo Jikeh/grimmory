@@ -1,6 +1,7 @@
 package org.booklore.model.entity;
 
 import jakarta.persistence.Column;
+import jakarta.persistence.Convert;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
@@ -16,6 +17,8 @@ import lombok.Builder;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
+import org.booklore.convertor.MoonHighlightChangesConverter;
+import org.booklore.model.dto.moonsync.MoonHighlightChanges;
 import org.booklore.model.enums.MoonSyncDirection;
 import org.booklore.model.enums.MoonSyncKind;
 import org.booklore.model.enums.MoonSyncNote;
@@ -116,6 +119,11 @@ public class MoonSyncHistoryEntity {
     @Enumerated(EnumType.STRING)
     @Column(name = "status_before", length = 30)
     private ReadStatus statusBefore;
+
+    /** What was done with highlights. Null for others. */
+    @Convert(converter = MoonHighlightChangesConverter.class)
+    @Column(columnDefinition = "JSON")
+    private MoonHighlightChanges highlights;
 
     /** Only worked out: nothing was changed. */
     @Column(name = "dry_run", nullable = false)

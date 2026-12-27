@@ -84,6 +84,11 @@ public final class MoonRendered {
         return isExactCharacter(moonOffset) || moonOffset == exactLength && plainOffsetKnownThere;
     }
 
+    /** Whether the character at {@code moonOffset} is one of the plain text, not one that Moon+ inserted. Not for readsync's rules. */
+    boolean isFromSource(int moonOffset) {
+        return moonOffset < map.length && map[moonOffset] % 2 == 0;
+    }
+
     /**
      * The rendered offset of plain offset {@code sourceOffset}, clamped to the end of the plain text (where the
      * text Moon+ adds after it, the marker included, starts).

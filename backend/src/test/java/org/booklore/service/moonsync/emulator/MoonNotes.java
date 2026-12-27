@@ -71,9 +71,8 @@ final class MoonNotes {
         insert(bookmark);
     }
 
-    /** {@code A.updateNote}: a new row with the current time; the note in memory keeps its old one. */
-    void changeNote(MoonNote highlight, String note) {
-        MoonNote changed = highlight.withNote(note);
+    /** {@code A.updateNote}: a new row with the current time; the one in memory keeps its old one. */
+    void change(MoonNote highlight, MoonNote changed) {
         highlights.set(highlights.indexOf(highlight), changed);
         removeRow(changed);
         insert(changed.withTime(clock.millis()));

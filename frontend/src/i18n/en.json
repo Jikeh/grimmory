@@ -4918,10 +4918,10 @@
       },
       "highlights": {
         "title": "Highlights",
-        "description": "Highlights and their notes, in EPUB books. Not built yet: these switches are remembered, but do nothing.",
+        "description": "Highlights and their notes, in EPUB books. Only Moon+ to Grimmory is built yet: the other switches are remembered, but do nothing.",
         "toGrimmory": {
           "label": "Moon+ to Grimmory",
-          "description": "Add highlights made in Moon+ to Grimmory."
+          "description": "Bring highlights made in Moon+ to Grimmory, with later changes to them, when a book or its page is opened. Turning it on syncs every linked book right away. Turn on Dry run first to only see what that would do."
         },
         "toMoon": {
           "label": "Grimmory to Moon+",
@@ -5113,6 +5113,28 @@
         "NO_DEVICE_ID": "Didn't send Grimmory's position, {{grimmory}}: Moon+ has written no position yet to borrow a device ID from.",
         "FAILED": "Couldn't send Grimmory's position to Moon+.",
         "FAILED_IN_GRIMMORY": "Couldn't send Grimmory's position to Moon+. The server's log has the details."
+      },
+      "highlights": {
+        "brought": "Highlights from Moon+:",
+        "wouldBring": "What would be done with highlights from Moon+:",
+        "added": "{{count}} new",
+        "changed": "{{count}} changed",
+        "replaced": "{{count}} changed on both sides and later in Moon+",
+        "kept": "{{count}} left as they are here",
+        "paired": "{{count}} that were here already",
+        "leftOut": "{{count}} left out",
+        "example": "\"{{text}}\":",
+        "more": "And {{count}} more.",
+        "problem": {
+          "OTHER_TEXT": "Grimmory's file has another text there, as in another edition of the book.",
+          "NO_PLACE": "it goes over two files of the book, or its chapter isn't known in Grimmory.",
+          "TOO_LONG": "the text or its note is longer than Grimmory keeps.",
+          "AMBIGUOUS": "several highlights here or in Moon+ could be the same one.",
+          "SAME_PLACE": "Moon+ has another highlight of the same text there."
+        },
+        "UNREADABLE": "Moon+'s highlight file {{file}}.an can't be understood.",
+        "FAILED": "Couldn't read Moon+'s highlights.",
+        "FAILED_IN_GRIMMORY": "Couldn't bring Moon+'s highlights to Grimmory. The server's log has the details."
       },
       "note": {
         "PERCENT_ONLY": "Its exact place wasn't found in Grimmory's file, so only the percentage was used.",

@@ -16,7 +16,7 @@ const URL = `${API_CONFIG.BASE_URL}/api/v1/moon-sync`;
 const ENTRY: MoonSyncHistoryEntry = {
   id: 9, createdAt: '2026-12-24T10:00:00Z', bookId: 3, bookTitle: 'Dune', bookFileId: 30, fileName: 'Dune.epub', direction: 'TO_GRIMMORY',
   kind: 'PROGRESS', result: 'APPLIED', note: null, problem: null, moonFileName: 'Dune_12.epub', moonPlace: '3@0#12', grimmoryPercent: null,
-  incomingPercent: 33.8, dryRun: false,
+  incomingPercent: 33.8, highlights: null, dryRun: false,
 };
 
 describe('MoonHistoryComponent', () => {
@@ -121,6 +121,34 @@ describe('MoonHistoryComponent', () => {
       expect.stringMatching(/^Didn't send Grimmory's position, 41\.2%: Moon\+ has written no position /),
       'Couldn\'t send Grimmory\'s position to Moon+. The service account can only view this folder. Share it as Editor.',
       'Couldn\'t send Grimmory\'s position to Moon+. The server\'s log has the details.',
+    ]);
+  });
+
+  it('says what was done with highlights, and which were left out', async () => {
+    const none = {added: 0, changed: 0, replaced: 0, kept: 0, paired: 0, leftOut: 0, examples: []};
+    const highlights: MoonSyncHistoryEntry = {...ENTRY, kind: 'HIGHLIGHTS', moonPlace: null, incomingPercent: null, highlights: none};
+    await show(3);
+    await answer('/books/3/history', [
+      {...highlights, highlights: {...none, added: 2}},
+      {...highlights, id: 8, highlights: {...none, added: 1, changed: 2, replaced: 3, kept: 4, paired: 5}},
+      {
+        ...highlights, id: 7, result: 'UNRESOLVABLE', dryRun: true,
+        highlights: {...none, leftOut: 3, examples: [{text: 'So it goes', problem: 'OTHER_TEXT'}, {text: 'Fear is', problem: 'TOO_LONG'}]},
+      },
+      {...highlights, id: 6, highlights: null, result: 'UNREADABLE'},
+      {...highlights, id: 5, highlights: null, result: 'FAILED', problem: 'UNREACHABLE'},
+      {...highlights, id: 4, highlights: null, result: 'FAILED'},
+    ]);
+
+    // Every item of the list is on a line of its own.
+    expect(entries()).toEqual([
+      'Highlights from Moon+: 2 new.',
+      'Highlights from Moon+: 1 new, 2 changed, 3 changed on both sides and later in Moon+, 4 left as they are here, 5 that were here already.',
+      'Dry run What would be done with highlights from Moon+: 3 left out. "So it goes": Grimmory\'s file has another text there, as in another edition of the book.'
+        + '"Fear is": the text or its note is longer than Grimmory keeps.And 1 more.',
+      'Moon+\'s highlight file Dune_12.epub.an can\'t be understood.',
+      'Couldn\'t read Moon+\'s highlights. The server can\'t reach Google Drive. Check its internet connection.',
+      'Couldn\'t bring Moon+\'s highlights to Grimmory. The server\'s log has the details.',
     ]);
   });
 

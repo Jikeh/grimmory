@@ -11,6 +11,8 @@ public record MoonNote(int id, String title, String path, int chapter, int split
 
     /** The highlight colour in every device sample. */
     static final int HIGHLIGHT_COLOR = 1996532479;
+    /** Another one, for {@link MoonReader#changeColor}. */
+    static final int OTHER_COLOR = 0x77FF8800;
 
     /** {@code BookDb.bookmarkToNote}: whatever else its row held, a bookmark has no note and the current highlight colour. */
     static MoonNote bookmark(MoonBook book, int chapter, int split, long position, int length, long time, String name) {
@@ -32,6 +34,10 @@ public record MoonNote(int id, String title, String path, int chapter, int split
 
     MoonNote withNote(String newNote) {
         return new MoonNote(id, title, path, chapter, split, position, length, color, time, bookmark, newNote, original, underline, strikethrough, squiggly);
+    }
+
+    MoonNote withColor(int newColor) {
+        return new MoonNote(id, title, path, chapter, split, position, length, newColor, time, bookmark, note, original, underline, strikethrough, squiggly);
     }
 
     boolean isBookmark() {

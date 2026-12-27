@@ -31,6 +31,11 @@ public interface MoonBookMatchRepository extends JpaRepository<MoonBookMatchEnti
     void setOpened(@Param("id") Long id, @Param("moonFileName") String moonFileName, @Param("position") String position,
                    @Param("percent") Float percent, @Param("unsent") boolean unsent);
 
+    /** Only that, and not if another of Moon+'s files was linked meanwhile, as {@link #setOpened}. */
+    @Modifying
+    @Query("UPDATE MoonBookMatchEntity m SET m.highlightsMd5 = :md5 WHERE m.id = :id AND m.moonFileName = :moonFileName")
+    void setHighlightsMd5(@Param("id") Long id, @Param("moonFileName") String moonFileName, @Param("md5") String md5);
+
     /** @return how many were made for something else than this content */
     @Modifying
     @Query("DELETE FROM MoonBookMatchEntity m WHERE m.bookFile.id = :bookFileId AND (m.contentHash IS NULL OR m.contentHash <> :contentHash)")

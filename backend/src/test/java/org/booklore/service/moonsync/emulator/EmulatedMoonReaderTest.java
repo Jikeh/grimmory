@@ -432,6 +432,26 @@ class EmulatedMoonReaderTest {
                             tuple("3", "new", START_MILLIS + 120_000));
         }
 
+        /** {@code ActivityTxt.doHighlight2}, {@code A.updateNote}: as an edited note, with nothing but the colour changed. */
+        @Test
+        void anotherColourLeavesOneRecordWithTheTimeOfTheChange() {
+            moon.open(BOOK);
+            moon.addHighlight(BINGLEY, "a note");
+            moon.close();
+            int before = records(BOOK).getFirst().color();
+            minutesPass(2);
+            moon.open(BOOK);
+            moon.changeColor(BINGLEY);
+            moon.close();
+
+            assertThat(records(BOOK)).singleElement().satisfies(changed -> {
+                assertThat(changed.color()).isNotEqualTo(before);
+                assertThat(changed.time()).isEqualTo(START_MILLIS + 120_000);
+                assertThat(changed.note()).isEqualTo("a note");
+                assertThat(changed.text()).isEqualTo(BINGLEY.text());
+            });
+        }
+
         /** {@code ActivityTxt.do_edit_note} compares the text first. */
         @Test
         void savingANoteUnchangedIsNoChange() {

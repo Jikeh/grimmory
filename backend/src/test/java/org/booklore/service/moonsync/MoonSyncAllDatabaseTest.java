@@ -12,6 +12,7 @@ import org.booklore.model.entity.BookMetadataEntity;
 import org.booklore.model.entity.LibraryEntity;
 import org.booklore.model.enums.BookFileType;
 import org.booklore.model.enums.MoonSyncDirection;
+import org.booklore.model.enums.MoonSyncKind;
 import org.booklore.model.enums.MoonSyncResult;
 import org.booklore.model.enums.MoonWarningKind;
 import org.booklore.model.websocket.Topic;
@@ -528,7 +529,7 @@ class MoonSyncAllDatabaseTest extends MoonSyncDatabaseTest {
 
         pull();
         assertThat(toldThatItFailed("pulling")).isEqualTo(
-                new MoonSyncFailure("Ulysses", MoonSyncDirection.TO_GRIMMORY, MoonSyncResult.FAILED, Problem.UNREACHABLE, "Ulysses.epub"));
+                new MoonSyncFailure("Ulysses", MoonSyncKind.PROGRESS, MoonSyncDirection.TO_GRIMMORY, MoonSyncResult.FAILED, Problem.UNREACHABLE, "Ulysses.epub"));
 
         signIn(otherUserId, true);
         sync();
@@ -556,7 +557,7 @@ class MoonSyncAllDatabaseTest extends MoonSyncDatabaseTest {
         runPlanned(MoonReadingListener.AFTER_LAST_PAGE);
 
         assertThat(toldThatItFailed("pulling")).isEqualTo(
-                new MoonSyncFailure("Ulysses", MoonSyncDirection.TO_MOON, MoonSyncResult.FAILED, Problem.READ_ONLY, "Ulysses.epub"));
+                new MoonSyncFailure("Ulysses", MoonSyncKind.PROGRESS, MoonSyncDirection.TO_MOON, MoonSyncResult.FAILED, Problem.READ_ONLY, "Ulysses.epub"));
     }
 
     /** It isn't linked yet, so it has no history. */
@@ -572,7 +573,7 @@ class MoonSyncAllDatabaseTest extends MoonSyncDatabaseTest {
         runPlanned(MoonReadingListener.AFTER_LAST_PAGE);
 
         assertThat(toldThatItFailed("pulling")).isEqualTo(
-                new MoonSyncFailure("Ulysses.epub", MoonSyncDirection.TO_MOON, MoonSyncResult.FAILED, Problem.UNREACHABLE, "Ulysses.epub"));
+                new MoonSyncFailure("Ulysses.epub", MoonSyncKind.PROGRESS, MoonSyncDirection.TO_MOON, MoonSyncResult.FAILED, Problem.UNREACHABLE, "Ulysses.epub"));
         assertThat(warnings().general()).extracting(MoonSyncWarning::problem).containsExactly(Problem.UNREACHABLE);
     }
 

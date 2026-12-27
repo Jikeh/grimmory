@@ -33,7 +33,7 @@ const SKIPPED: MoonSyncWarning = {...NOT_READ, id: 5, kind: 'POSITION_SKIPPED', 
 const SENT: MoonSyncHistoryEntry = {
   id: 9, createdAt: '2026-12-26T12:00:00Z', bookId: 3, bookTitle: 'Dune', bookFileId: 30, fileName: 'Dune.epub', direction: 'TO_MOON',
   kind: 'PROGRESS', result: 'APPLIED', note: null, problem: null, moonFileName: 'Dune.epub', moonPlace: '3@0#12', grimmoryPercent: 41.2,
-  incomingPercent: 41.2, dryRun: false,
+  incomingPercent: 41.2, highlights: null, dryRun: false,
 };
 
 describe('Moon+ sync warnings', () => {
@@ -146,6 +146,14 @@ describe('Moon+ sync warnings', () => {
       await show(MoonBookWarningsComponent, {books: [{...NOT_READ, result: 'UNREADABLE', problem: null}]}, {bookId: 3});
 
       expect(text()).toContain('Moon+\'s position file Dune_12.epub.po holds no position');
+    });
+
+    it('tells highlights from the position', async () => {
+      const highlights: MoonSyncWarning = {...NOT_READ, kind: 'HIGHLIGHTS_FAILED'};
+      await show(MoonBookWarningsComponent, {books: [highlights, {...highlights, id: 6, result: 'UNREADABLE', problem: null}]}, {bookId: 3});
+
+      expect(text()).toContain('Couldn\'t read Moon+\'s highlights. The server can\'t reach Google Drive.');
+      expect(text()).toContain('Moon+\'s highlight file Dune_12.epub.an can\'t be understood.');
     });
 
     it('says why nothing was sent', async () => {

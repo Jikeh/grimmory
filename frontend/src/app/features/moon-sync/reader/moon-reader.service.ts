@@ -2,7 +2,7 @@ import {computed, inject, Injectable, signal} from '@angular/core';
 import {injectMutation, QueryClient} from '@tanstack/angular-query';
 import {Subject} from 'rxjs';
 
-import {MoonSyncCommandService} from '../data/moon-sync-command.service';
+import {changesHighlights, MoonSyncCommandService} from '../data/moon-sync-command.service';
 import type {ReaderPlace, MoonReaderFile, MoonReaderOpening, MoonReaderPlace, MoonReaderSync} from '../data/moon-sync.models';
 import {MoonSyncQueryService} from '../data/moon-sync-query.service';
 
@@ -53,6 +53,7 @@ export class MoonReaderService {
   private readonly looking = injectMutation(() => this.commands.openReader());
   private readonly jumping = injectMutation(() => this.commands.jump());
   private readonly staying = injectMutation(() => this.commands.stay());
+  private readonly highlighting = injectMutation(() => this.commands.pullHighlights());
 
   private file: MoonReaderFile | null = null;
   private openedAt: MoonReaderOpening | null = null;
@@ -77,6 +78,10 @@ export class MoonReaderService {
   /** Where to go after all, when Moon+'s position came after the book was opened. */
   readonly lateJumps$ = this.lateJumps.asObservable();
 
+  private readonly highlightsChanged = new Subject<void>();
+  /** Moon+ had new or changed highlights, and Grimmory has them now. The reader can have loaded them before that, or not at all yet. */
+  readonly highlightsChanged$ = this.highlightsChanged.asObservable();
+
   /** Starts looking. How long the reader waits counts from here: it has the book to load, too. */
   look(file: MoonReaderFile, opening: MoonReaderOpening, saving: ReaderSaving): void {
     this.file = file;
@@ -88,8 +93,16 @@ export class MoonReaderService {
       this.neverWaits = answer?.waitSeconds === 0;
       return answer?.synced ? this.looking.mutateAsync({...file, opening}) : null;
     }).catch(() => null);
+    void sync.then(answer => answer?.highlights ? this.pullHighlights(file) : undefined);
     this.deadline = within(SERVER_WAIT, sync).then(answer =>
       new Promise(resolve => setTimeout(resolve, start + (answer?.waitSeconds ?? 0) * 1000 - Date.now())));
+  }
+
+  private async pullHighlights(file: MoonReaderFile): Promise<void> {
+    const entries = await this.highlighting.mutateAsync(file).catch(() => []);
+    if (changesHighlights(entries)) {
+      this.highlightsChanged.next();
+    }
   }
 
   /**

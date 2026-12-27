@@ -16,7 +16,7 @@ type MoonJumpScenario = MoonScenario & {
 
 /** What Moon+ sync answers a reader. */
 export type MoonScenario = {
-  sync: {synced: boolean; waitSeconds: number};
+  sync: {synced: boolean; waitSeconds: number; highlights: boolean};
   moon: Record<string, unknown>;
   /** The book isn't loaded before this is settled. */
   fileArrives: Promise<void>;
@@ -58,7 +58,7 @@ function asJson(route: Route, body: unknown): Promise<void> {
 export function createMoonJumpScenario(): MoonJumpScenario {
   return {
     epubProgress: {cfi: sectionCfi(2), percentage: 7},
-    sync: {synced: true, waitSeconds: 30},
+    sync: {synced: true, waitSeconds: 30, highlights: false},
     moon: {
       ask: true,
       moonPlace: '11@4#24956',

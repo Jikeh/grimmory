@@ -139,6 +139,41 @@ describe('ReaderSidebarService', () => {
     TestBed.resetTestingModule();
   });
 
+  it('loads annotations again when someone else has changed them', () => {
+    const changed = [{...annotations[0], color: '#0af'}, {...annotations[0], id: 23, cfi: 'epubcfi(/6/8)'}];
+    annotationService.getAnnotations.mockReturnValue(of(changed));
+    viewManager.addAnnotations.mockClear();
+
+    service.reloadAnnotations();
+
+    expect(service.annotations()).toEqual(changed);
+    expect(selectionService.setAnnotations).toHaveBeenLastCalledWith(changed);
+    expect(viewManager.addAnnotations).toHaveBeenCalledOnce();
+
+    annotationService.getAnnotations.mockReturnValue(of([])); // as when that fails
+    service.reloadAnnotations();
+    expect(service.annotations()).toEqual(changed);
+  });
+
+  it('takes the last answer for annotations, whichever comes first', () => {
+    const first = new Subject<typeof annotations>();
+    const second = new Subject<typeof annotations>();
+    annotationService.getAnnotations.mockReturnValueOnce(first).mockReturnValueOnce(second);
+    service.reloadAnnotations();
+    service.reloadAnnotations();
+
+    second.next([{...annotations[0], id: 24}]);
+    first.next([{...annotations[0], id: 23}]);
+
+    expect(service.annotations().map(({id}) => id)).toEqual([24]);
+  });
+
+  it('leaves annotations to be loaded when the book isn\'t open yet', () => {
+    annotationService.getAnnotations.mockClear();
+    TestBed.runInInjectionContext(() => new ReaderSidebarService()).reloadAnnotations();
+    expect(annotationService.getAnnotations).not.toHaveBeenCalled();
+  });
+
   it('initializes book info, chapters, bookmarks, and annotations', () => {
     expect(urlHelper.getThumbnailUrl).toHaveBeenCalledWith(7, '2026-03-26T00:00:00Z');
     expect(service.bookInfo()).toEqual({

@@ -6,6 +6,7 @@ import {lastValueFrom} from 'rxjs';
 
 import {API_CONFIG} from '../../../core/config/api-config';
 import {reconcileBookCacheChangeSet} from '../../book/service/legacy-book-cache';
+import {readingQueryKeys} from '../../reading/data/reading-query-keys';
 import {invalidateMoonSyncResults} from './invalidate-moon-sync-results';
 import {moonSyncCommandKeys, moonSyncCommandScopes} from './moon-sync-command-keys';
 import {moonSyncQueryKeys} from './moon-sync-query-keys';
@@ -13,6 +14,11 @@ import type {
   MoonBookSync, MoonConnection, MoonConnectionTestResult, MoonReaderFile, MoonReaderOpening, MoonReaderPlace, MoonSyncAllRun, MoonSyncDecision,
   MoonSyncHistoryEntry, MoonSyncSettings, MoonSyncSettingsResponse,
 } from './moon-sync.models';
+
+/** Whether a sync made or changed highlights in Grimmory. */
+export function changesHighlights(entries: readonly MoonSyncHistoryEntry[]): boolean {
+  return entries.some(entry => entry.kind === 'HIGHLIGHTS' && entry.result === 'APPLIED' && !entry.dryRun);
+}
 
 @Service()
 export class MoonSyncCommandService {
@@ -115,6 +121,17 @@ export class MoonSyncCommandService {
     });
   }
 
+  /** Brings Moon+'s new and changed highlights to a file that the reader opens. The server says itself when that fails. */
+  pullHighlights() {
+    return mutationOptions({
+      mutationKey: moonSyncCommandKeys.pullHighlights(),
+      mutationFn: (file: MoonReaderFile) =>
+        lastValueFrom(this.http.post<readonly MoonSyncHistoryEntry[]>(`${this.readerUrl(file)}/highlights`, null)),
+      onSuccess: (entries, {bookId}, _onMutateResult, {client}) => void this.refresh(client, bookId, entries),
+      meta: {errorToast: false},
+    });
+  }
+
   /** Takes over the position of Moon+'s that the reader asked about. */
   jump() {
     return mutationOptions({
@@ -160,7 +177,11 @@ export class MoonSyncCommandService {
       // Moon+ can have had no file of the book until now.
       void client.invalidateQueries({queryKey: moonSyncQueryKeys.bookLinks(bookId)});
     }
-    if (entries.some(entry => entry.direction === 'TO_GRIMMORY' && (entry.result === 'APPLIED' || entry.result === 'UNDONE') && !entry.dryRun)) {
+    if (changesHighlights(entries)) {
+      void client.invalidateQueries({queryKey: readingQueryKeys.annotations(bookId)});
+      void client.invalidateQueries({queryKey: readingQueryKeys.notebook()});
+    }
+    if (entries.some(entry => entry.kind === 'PROGRESS' && entry.direction === 'TO_GRIMMORY' && (entry.result === 'APPLIED' || entry.result === 'UNDONE') && !entry.dryRun)) {
       await this.refetchBook(client, bookId);
     }
   }

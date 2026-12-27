@@ -1,0 +1,104 @@
+package org.booklore.service.moonsync;
+
+import org.booklore.service.moonsync.emulator.EmulatedMoonReader;
+import org.booklore.service.moonsync.emulator.MoonPage;
+import org.booklore.service.moonsync.emulator.MoonPassage;
+import org.booklore.service.moonsync.emulator.MoonReader;
+import org.booklore.service.moonsync.emulator.MoonSettings;
+import org.booklore.service.moonsync.position.format.MoonPosition;
+import org.booklore.service.moonsync.store.MoonStore;
+import org.booklore.test.DatabaseTest;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.Parameter;
+import org.junit.jupiter.params.ParameterizedClass;
+import org.junit.jupiter.params.provider.MethodSource;
+
+import java.io.IOException;
+import java.nio.file.Path;
+import java.time.Duration;
+import java.util.List;
+import java.util.stream.Stream;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+/**
+ * The scenarios with the emulated Moon+ and its folder in memory, with every EPUB of {@link EmulatedMoonScenariosDatabaseTest}:
+ * {@code just api test-moon-scenarios}.
+ */
+@DatabaseTest
+@ParameterizedClass(name = "{0}")
+@MethodSource("books")
+class EmulatedMoonHighlightScenariosDatabaseTest extends MoonHighlightScenariosDatabaseTest {
+
+    @Parameter
+    ScenarioBook book;
+
+    static Stream<ScenarioBook> books() throws IOException {
+        return EmulatedMoonScenariosDatabaseTest.books().filter(book -> book.unsuitable() == null && book.toString().toLowerCase().endsWith(".epub"));
+    }
+
+    @Override
+    Path book() {
+        return book.path();
+    }
+
+    @Override
+    MoonStore folder() {
+        return store;
+    }
+
+    @Override
+    MoonReader phone() {
+        return new EmulatedMoonReader(folder, drive, "1738611943423", MoonSettings.likeThePhone());
+    }
+
+    @Override
+    void timePasses() {
+        drive.advance(Duration.ofMinutes(1));
+    }
+
+    @Override
+    MoonPassage first() {
+        return passageAt(book.at(20), 0, 45);
+    }
+
+    /** From one paragraph into the next. */
+    @Override
+    MoonPassage second() {
+        MoonPosition.Epub at = parse(book.at(20));
+        int lineBreak = shown(at).indexOf('\n', (int) at.offset() + 100);
+        return passageAt(book.at(20), lineBreak - 20 - (int) at.offset(), 45);
+    }
+
+    @Override
+    MoonPage page() {
+        MoonPosition.Epub at = parse(book.at(20));
+        return MoonPage.of(at.chapter(), at.split(), at.offset(), 20);
+    }
+
+    @Test
+    void highlightsFromAllOverTheBookAreOnTheirPassages() {
+        List<MoonPassage> all = book.spread().stream().distinct().map(place -> passageAt(place, 0, 60)).toList();
+        onPhone(() -> all.forEach(passage -> highlight(passage, "")));
+        link();
+
+        assertThat(pullChanges().added()).isEqualTo(all.size());
+
+        all.forEach(this::highlightOn);
+    }
+
+    /** @param from in characters after the place */
+    private MoonPassage passageAt(String place, int from, int length) {
+        MoonPosition.Epub at = parse(place);
+        int start = (int) at.offset() + from;
+        return new MoonPassage(at.chapter(), at.split(), start, shown(at).substring(start, start + length));
+    }
+
+    private String shown(MoonPosition.Epub at) {
+        return passages.chapter(at.chapter()).orElseThrow().rendered(at.split()).text();
+    }
+
+    private static MoonPosition.Epub parse(String place) {
+        return (MoonPosition.Epub) MoonPosition.parse("1*" + place + ":0.0%");
+    }
+}

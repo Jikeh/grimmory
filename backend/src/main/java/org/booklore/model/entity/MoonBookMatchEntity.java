@@ -57,6 +57,10 @@ public class MoonBookMatchEntity {
     @Column(name = "content_hash", length = 128)
     private String contentHash;
 
+    /** The MD5 of Moon+'s highlight file when it was last synced. Null before that. */
+    @Column(name = "highlights_md5", length = 32)
+    private String highlightsMd5;
+
     /** Grimmory's position when the file was last opened there without anyone reading on. While it is still there, that isn't news. */
     @Column(name = "opened_position", length = 1000)
     private String openedPosition;

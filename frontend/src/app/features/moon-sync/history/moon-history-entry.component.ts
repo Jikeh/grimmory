@@ -6,11 +6,12 @@ import type {MoonSyncHistoryEntry} from '../data/moon-sync.models';
 import {failureTextKey} from '../failure-text';
 import {MoonPercentPipe} from '../moon-percent.pipe';
 import {skippedAs} from '../skipped-as';
+import {MoonHighlightChangesComponent} from './moon-highlight-changes.component';
 
 /** What sync did with a book file, in words. */
 @Component({
   selector: 'app-moon-history-entry',
-  imports: [MoonPercentPipe, TranslocoDirective, AppTagComponent],
+  imports: [MoonHighlightChangesComponent, MoonPercentPipe, TranslocoDirective, AppTagComponent],
   host: {class: 'block'},
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
@@ -21,7 +22,11 @@ import {skippedAs} from '../skipped-as';
       }
       @let moon = entry.incomingPercent | moonPercent;
       @let grimmory = entry.grimmoryPercent | moonPercent;
-      {{ t('history.' + textKey(), {moon, grimmory, file: entry.moonFileName}) }}
+      @if (entry.highlights; as changes) {
+        <app-moon-highlight-changes [changes]="changes" [dryRun]="entry.dryRun" />
+      } @else {
+        {{ t('history.' + textKey(), {moon, grimmory, file: entry.moonFileName}) }}
+      }
       @if (entry.direction === 'TO_GRIMMORY' && entry.result === 'APPLIED' && entry.grimmoryPercent !== null) {
         {{ t('history.before', {grimmory}) }}
       }
@@ -38,7 +43,7 @@ export class MoonHistoryEntryComponent {
   readonly entry = input.required<MoonSyncHistoryEntry>();
 
   protected readonly textKey = computed(() => {
-    const {direction, result, dryRun, problem} = this.entry();
+    const {kind, direction, result, dryRun, problem} = this.entry();
     const texts = direction === 'TO_MOON' ? 'toMoon.' : 'result.';
     if (result === 'APPLIED' || result === 'KEPT' || result === 'UNDONE') {
       return texts + (dryRun ? 'WOULD_BE_' : '') + result;
@@ -46,6 +51,6 @@ export class MoonHistoryEntryComponent {
     if (result === 'BACKWARDS') {
       return texts + skippedAs(this.entry());
     }
-    return result === 'FAILED' || result === 'UNREADABLE' ? failureTextKey({direction, result, problem}) : texts + result;
+    return result === 'FAILED' || result === 'UNREADABLE' ? failureTextKey({kind, direction, result, problem}) : texts + result;
   });
 }

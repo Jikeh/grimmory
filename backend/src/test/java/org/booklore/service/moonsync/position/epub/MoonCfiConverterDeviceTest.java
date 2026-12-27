@@ -2,6 +2,8 @@ package org.booklore.service.moonsync.position.epub;
 
 import org.booklore.service.moonsync.position.epub.MoonCfiConverter.MoonPoint;
 import org.booklore.service.moonsync.position.epub.MoonCfiConverter.ReaderPosition;
+import org.booklore.service.moonsync.position.format.MoonAnnotationFile;
+import org.booklore.service.moonsync.position.format.MoonAnnotationRecord;
 import org.booklore.service.moonsync.position.format.MoonPosition;
 import org.booklore.service.moonsync.position.mobi.SyncedMobi;
 import org.junit.jupiter.api.Test;
@@ -62,6 +64,32 @@ class MoonCfiConverterDeviceTest {
         }
         assertThat(failures).as("%d positions", positions.size()).isEmpty();
         assertThat(positions).isNotEmpty();
+    }
+
+    /**
+     * Each highlight that a phone made is found where it is, and the CFI covers its text: what {@code MoonHighlightService} gives
+     * Grimmory. Those in {@link #ONLY_NEAR} are found by their text alone.
+     */
+    @ParameterizedTest
+    @ValueSource(strings = {"pride-and-prejudice", "ulysses", "pinocchio"})
+    void everyCapturedHighlightBecomesASelectionOfItsText(String fixtureName) {
+        Device device = Device.open(fixtureName);
+        MoonHighlightFinder finder = new MoonHighlightFinder(device.converter);
+        List<String> failures = new ArrayList<>();
+        int found = 0;
+        for (JsonNode capture : device.fixture.get("captures")) {
+            if (!capture.get("kind").asString().equals("probe")) {
+                continue;
+            }
+            MoonAnnotationRecord highlight = MoonAnnotationFile.parseText("1000\nindent:true\ntrim:true\n" + capture.get("raw").asString()).records().getFirst();
+            MoonHighlightFinder.Found place = finder.find(highlight);
+            if (place.place() == null || !HighlightText.key(device.converter.textOf(place.place())).equals(HighlightText.key(highlight.text()))) {
+                failures.add(capture.get("id").asString() + ": " + place);
+            }
+            found++;
+        }
+        assertThat(failures).isEmpty();
+        assertThat(found).isPositive();
     }
 
     /**

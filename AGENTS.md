@@ -28,7 +28,7 @@ in-memory `MoonStore`: `just api test-moon-emulator`. A rule changes only with a
 test. What a phone has confirmed and what not: "Checks on a real phone" in `docs/moon-sync/switches-guide.md`.
 
 Reading by turns in Moon+ and Grimmory, both checked to be at the same passage, or page of a PDF: `just api test-moon-scenarios` with the
-emulated Moon+; `just api test-moon-phone` and `test-moon-phone-checks` with Moon+ itself (see `tools/moon-device/README.md`).
+emulated Moon+; `just api test-moon-phone`, `test-moon-phone-highlights` and `test-moon-phone-checks` with Moon+ itself (see `tools/moon-device/README.md`).
 
 ### Moon+ sync settings and Drive
 

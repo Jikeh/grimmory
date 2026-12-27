@@ -59,12 +59,24 @@ public final class ChapterCfi {
      * after its last character. Empty for a file without text, or an end before the start.
      *
      * <p>As in readsync, an end after a paragraph's last character is in the blank text after the paragraph. The reader's
-     * own selection ends in the paragraph: the same place, but another string.
+     * own selection ends in the paragraph ({@link #selection}): the same place, but another string.
      */
     public Optional<String> range(int start, int end) {
-        Place from = place(start);
-        Place to = place(end);
-        if (from == null || to == null || end < start) {
+        return end < start ? Optional.empty() : range(place(start), place(end));
+    }
+
+    /**
+     * As {@link #range}, but ending in the text that has the last character, as the reader does with what someone selects.
+     *
+     * @param last the offset of the last character, not the one after it
+     */
+    public Optional<String> selection(int first, int last) {
+        Place to = place(last);
+        return last < first || to == null ? Optional.empty() : range(place(first), new Place(to.node(), to.offset() + 1));
+    }
+
+    private static Optional<String> range(@Nullable Place from, @Nullable Place to) {
+        if (from == null || to == null) {
             return Optional.empty();
         }
         String shared = path(commonParent(from.node(), to.node()));
