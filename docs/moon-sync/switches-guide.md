@@ -354,7 +354,10 @@ underline, strikethrough or squiggly). That happens when a book is opened in Gri
 reader or its page is opened, by **Sync now**, and by **Sync all** and the background sync, but not after reading here. The reader doesn't wait for them. They
 show up a moment after the book is open. Only the linked user gets them.
 
-- **Moon+ uploads them when you close the book**, and only after you changed something about them.
+- **Moon+ uploads them when you close the book**, and only after you changed something about them. Highlights from before it
+  synced with Google Drive aren't there: a book that has none here may just never have uploaded them. Add a bookmark in it on the phone and close it.
+  That uploads all of its highlights, and you can delete the bookmark afterwards. To see which books have some, look for files ending in `.an` in
+  Moon+'s folder in Google Drive.
 - **Changes follow**: another color, style or note in Moon+ changes the same highlight here. The note is one thing, and color and style are
   another: a new color on the phone leaves the note you wrote here alone. When both sides changed the same one since the last sync, the
   newer change wins, by the phone's clock and Grimmory's. There is only one time for the whole highlight on each side, and in Grimmory
@@ -363,7 +366,7 @@ show up a moment after the book is open. Only the linked user gets them.
   same text is taken for the same highlight. The newer one's color, style and note count then, but a note is never lost to a highlight without
   one. When several could be meant, none is touched and the history says so.
 - **Only where the text is the same.** A highlight goes to the place in Grimmory's file that has its text. If another text is
-  there, as in another edition, it is looked for in that part of the chapter, and taken if it is there once. Otherwise it is left out.
+  there, as in another edition or with highlights from an old version of Moon+, it is looked for in that part of the chapter, and taken if it is there once. Otherwise it is left out.
 - **What is left out** is in the history, with the start of its text and the reason. Up to 20 are listed. Beside another text, that can
   be a highlight that goes over two files of the book, or a text or note of more than 5,000 characters. They are tried again
   the next time that Moon+'s file changes.

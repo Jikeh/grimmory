@@ -122,6 +122,14 @@ class MoonHighlightFinderTest {
         assertThat(cfi(book.find(highlight(0, 0, 6, 0, "world")))).isEqualTo("epubcfi(/6/2!/4/2,/1:6,/1:11)");
     }
 
+    /** Those that an older Moon+ made have other offsets, and other blanks and line breaks between paragraphs [device: made in 2015]. */
+    @Test
+    void goesByItsTextWithoutItsBlanks() {
+        MoonHighlightFinder book = book("<p>Before.</p><p>One <i>two</i>.</p><p>Three four.</p><p>After.</p>");
+        assertThat(cfi(book.find(highlight(0, "<BR>One  two.<BR><BR> Three four.")))).isEqualTo("epubcfi(/6/2!/4,/4/1:0,/6/1:11)");
+        assertThat(book("<p>a b</p><p>ab</p>").find(highlight(1, "a<BR>b")).failure()).as("twice").isEqualTo(Failure.OTHER_TEXT);
+    }
+
     @Test
     void doesNotGuessWhichOfSeveralTextsIsMeant() {
         assertThat(book("<p>so and so and so</p>").find(highlight(4, "so")).failure()).isEqualTo(Failure.OTHER_TEXT);

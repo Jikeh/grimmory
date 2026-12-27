@@ -43,12 +43,26 @@ public final class MoonHighlightFinder {
         if (shown == null) {
             return new Found(null, Failure.NO_PLACE);
         }
-        String text = highlight.highlightedText();
         if (isAt(highlight, shown)) {
             return found(highlight, (int) highlight.offset(), highlight.length());
         }
+        return onlyPlace(highlight.highlightedText(), shown).map(range -> found(highlight, range.start(), range.end() - range.start()))
+                .orElseGet(() -> new Found(null, Failure.OTHER_TEXT));
+    }
+
+    /** @param end after its last character */
+    private record Range(int start, int end) {
+    }
+
+    /** Going by what can be seen: an older version of Moon+ had other blanks and line breaks between paragraphs. */
+    private static Optional<Range> onlyPlace(String text, String shown) {
         int only = onlyOccurrence(text, shown);
-        return only < 0 ? new Found(null, Failure.OTHER_TEXT) : found(highlight, only, text.length());
+        return only >= 0 ? Optional.of(new Range(only, only + text.length())) : onlyPlace(HighlightText.of(text).visible(), HighlightText.of(shown));
+    }
+
+    private static Optional<Range> onlyPlace(String visible, HighlightText whole) {
+        int only = onlyOccurrence(visible, whole.visible());
+        return only < 0 ? Optional.empty() : Optional.of(new Range(whole.placeOf(only), whole.placeOf(only + visible.length() - 1) + 1));
     }
 
     private static boolean isAt(MoonAnnotationRecord highlight, String shown) {
@@ -78,10 +92,7 @@ public final class MoonHighlightFinder {
     private Optional<ReaderSelection> onlyPassage(String cfi, int section, String text) {
         return converter.sectionText(section).flatMap(whole -> {
             HighlightText visible = sections.computeIfAbsent(section, _ -> HighlightText.of(whole));
-            String wanted = HighlightText.key(text);
-            int only = onlyOccurrence(wanted, visible.visible());
-            return only < 0 ? Optional.empty()
-                    : Optional.of(new ReaderSelection(cfi, section, visible.placeOf(only), visible.placeOf(only + wanted.length() - 1) + 1, true));
+            return onlyPlace(HighlightText.key(text), visible).map(range -> new ReaderSelection(cfi, section, range.start(), range.end(), true));
         });
     }
 
