@@ -210,6 +210,37 @@ class EpubComparisonsTest {
     }
 
     @Test
+    void aHighlightComesBackFromMoonAsTheSamePassage() {
+        JsonNode files = new EpubHighlightsComparison().run(edgeCases()).get("files");
+        assertThat(files).hasSize(19);
+        JsonNode highlight = files.at("/9/highlights/0"); // two paragraphs
+        assertThat(highlight.get("offset").asInt()).isZero();
+        assertThat(highlight.get("cfi").asString()).startsWith("epubcfi(/6/20!/4");
+        assertThat(files.at("/16/highlights")).as("a file without text").allSatisfy(each -> assertThat(each.get("cfi").isNull()).isTrue());
+        assertThat(new EpubHighlightsComparison().run(notABook()).has(JsonDiff.ERROR)).isTrue();
+    }
+
+    @Test
+    void aHighlightMayOnlyDifferFromReadsyncsWhereItCoversThePassage() {
+        EpubHighlightsComparison comparison = new EpubHighlightsComparison();
+        JsonNode java = comparison.run(edgeCases());
+        String place = "/files/9/highlights/0/cfi";
+        assertThat(comparison.ignoredFields(edgeCases(), java, java)).isEmpty();
+        assertThat(comparison.ignoredFields(edgeCases(), withHighlight(java, null), java)).containsOnlyKeys(place);
+        String shorter = java.at("/files/9/highlights/5/cfi").asString();
+        assertThat(comparison.ignoredFields(edgeCases(), withHighlight(java, shorter), java)).as("readsync's is wrong").containsOnlyKeys(place);
+        assertThat(comparison.ignoredFields(edgeCases(), java, withHighlight(java, shorter))).as("Grimmory's is wrong").isEmpty();
+        assertThat(comparison.ignoredFields(edgeCases(), java, withHighlight(java, null))).as("Grimmory has none").isEmpty();
+    }
+
+    /** {@code output} with another CFI for the first passage of the tenth file. */
+    private static JsonNode withHighlight(JsonNode output, String cfi) {
+        JsonNode copy = output.deepCopy();
+        ((ObjectNode) copy.at("/files/9/highlights/0")).put("cfi", cfi);
+        return copy;
+    }
+
+    @Test
     void moonRenderCoversEveryChunkInEveryMode() {
         JsonNode out = new EpubMoonRenderComparison().run(edgeCases());
         assertThat(out.get("files")).hasSize(19);
