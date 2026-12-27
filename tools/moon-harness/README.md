@@ -145,6 +145,8 @@ device are never "fixed" to match readsync. The comparison declares them and the
   other way round, Java pushes nothing for text that Moon+ doesn't show, or that it can't find in a file with a CDATA section.
 - **The page of a PDF in Grimmory** (`pdf-po-push`): readsync gives Grimmory Moon+'s number as it is. Moon+ counts from 0 and
   Grimmory from 1, so Grimmory opens the page before. Only that page is exempt, and only when it is one less than Java's.
+  For a page that was read in Grimmory, readsync likewise writes a number one too high. `pdf-po-push` doesn't compare that, as it only
+  sends back pages that came from Moon+; `MoonPdfDatabaseTest` checks Java's.
 - **MOBI chapter numbers**: readsync's `resolve_mobi_chapter_filepos` is off by one where front matter precedes the first
   NCX entry, and `mobi6_chapter_fileposes` uses INDX record order instead of the NCX tree in document order
   (`docs/moon-sync/moon-format-reference.md`, "Differences from readsync's notes"). The order of the chapters is exempt

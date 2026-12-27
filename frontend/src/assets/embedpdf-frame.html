@@ -102,6 +102,8 @@
   let viewer = null;
   let objectUrl = null;
   let registry = null;
+  /** Where the document that is loading opens. */
+  let pageToOpen = null;
   const myOrigin = location.origin;
 
   function applyLocale(i18n, locale) {
@@ -403,12 +405,20 @@
 
         const scrollPlugin = registry.getPlugin('scroll')?.provides();
         if (scrollPlugin) {
-          scrollPlugin.onPageChange((ev) => {
-            parent.postMessage({
-              type: 'pageChange',
-              pageNumber: ev.pageNumber,
-              totalPages: ev.totalPages
-            }, myOrigin);
+          const tellPage = (pageNumber, totalPages) => parent.postMessage({
+            type: 'pageChange',
+            pageNumber,
+            totalPages,
+            spread: registry.getPlugin('spread')?.provides()?.getSpreadMode()
+          }, myOrigin);
+          scrollPlugin.onPageChange((ev) => tellPage(ev.pageNumber, ev.totalPages));
+
+          // Also without a change: until someone scrolls, the reader doesn't take the page of the viewer.
+          let scrolled;
+          scrollPlugin.onScroll(({ metrics }) => {
+            const totalPages = scrollPlugin.getTotalPages();
+            clearTimeout(scrolled);
+            scrolled = setTimeout(() => tellPage(metrics.currentPage, totalPages), 100);
           });
         }
 
@@ -447,16 +457,19 @@
         }
 
         log('Loading PDF buffer into viewer');
-        const initialPage = Number.isInteger(msg.initialPage) && msg.initialPage > 1 ? msg.initialPage : null;
+        pageToOpen = msg.initialPage;
         const loadScroll = registry.getPlugin('scroll')?.provides();
-        if (initialPage && loadScroll?.onLayoutReady) {
+        if (loadScroll?.onLayoutReady) {
           let done = false;
           let unsub = null;
           unsub = loadScroll.onLayoutReady(() => {
             if (done) return;
             done = true;
             unsub?.();
-            loadScroll.scrollToPage({ pageNumber: initialPage, behavior: 'instant' });
+            if (pageToOpen > 1) {
+              loadScroll.scrollToPage({ pageNumber: pageToOpen, behavior: 'instant' });
+            }
+            pageToOpen = null;
           });
         }
         dm.openDocumentBuffer({ buffer: msg.buffer, name: 'document.pdf' });
@@ -505,18 +518,12 @@
     }
 
     if (msg.type === 'scrollToPage') {
-      const scrollPlugin = registry?.getPlugin('scroll')?.provides();
-      scrollPlugin?.scrollToPage({ pageNumber: msg.pageNumber, behavior: 'smooth' });
-    }
-
-    if (msg.type === 'nextPage') {
-      const scrollPlugin = registry?.getPlugin('scroll')?.provides();
-      scrollPlugin?.scrollToNextPage('smooth');
-    }
-
-    if (msg.type === 'prevPage') {
-      const scrollPlugin = registry?.getPlugin('scroll')?.provides();
-      scrollPlugin?.scrollToPreviousPage('smooth');
+      if (pageToOpen !== null) {
+        pageToOpen = msg.pageNumber;
+      } else {
+        const scrollPlugin = registry?.getPlugin('scroll')?.provides();
+        scrollPlugin?.scrollToPage({ pageNumber: msg.pageNumber, behavior: 'smooth' });
+      }
     }
 
     if (msg.type === 'setScrollLayout') {

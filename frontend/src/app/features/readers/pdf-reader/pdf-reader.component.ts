@@ -18,7 +18,7 @@ import type { AnnotationTransferItem } from '@embedpdf/snippet';
 import { PdfBookmarkService } from './services/pdf-bookmark.service';
 import { PdfSidebarComponent, PdfAnnotationListItem } from './components/pdf-sidebar.component';
 import { parseStoredAnnotations, serializeAnnotations } from './utils/annotation-converter';
-import { pageAt, percentageOf } from './utils/pdf-page';
+import { pageAt, type PageSpread, percentageOf, turnedPage } from './utils/pdf-page';
 import { PdfProgressService } from './services/pdf-progress.service';
 import type { ReaderPlace } from '../../moon-sync/data/moon-sync.models';
 import { MoonJumpPromptComponent } from '../../moon-sync/reader/moon-jump-prompt.component';
@@ -42,7 +42,7 @@ type EmbedPdfMessage =
   | { type: 'documentError'; error: string }
   | { type: 'saved'; buffer?: ArrayBuffer }
   | { type: 'saveError'; error: string }
-  | { type: 'pageChange'; pageNumber: number; totalPages: number };
+  | { type: 'pageChange'; pageNumber: number; totalPages: number; spread?: PageSpread };
 
 @Component({
   selector: 'app-pdf-reader',
@@ -171,14 +171,17 @@ export class PdfReaderComponent implements OnInit, OnDestroy {
   private isInitializingBookViewer = false;
   private pdfFetchAbortController?: AbortController;
   private suppressProgressSave = false;
+  /** Where a viewer that is loading opens. */
   private initialPage = 1;
   /** Where Moon+ is, if the book is to be opened there. It is only asked for once for a book. */
   private placeToOpen: Promise<ReaderPlace | null> = Promise.resolve(null);
   /**
-   * Whether someone has moved the viewer since it was sent to a page. Until then the page it names isn't one that was read: of several
-   * in the window it can be another one than that it was sent to.
+   * Whether someone may have moved the viewer since it was sent to a page: they scrolled, or clicked or typed anywhere but in the toolbar.
+   * Until then the page it names isn't one that was read: of several in the window it can be another one than that it was sent to.
    */
   private wasMoved = false;
+  /** Set in the document viewer's own menu. */
+  private docSpread: PageSpread = 'none';
   private pendingDocTargetPage: number | null = null;
   private docProgressReleaseTimer?: ReturnType<typeof setTimeout>;
   private closeReaderPromise: Promise<void> | null = null;
@@ -612,6 +615,12 @@ export class PdfReaderComponent implements OnInit, OnDestroy {
       ).subscribe(() => {
         this.findPageToOpen(this.embedPdfBook.totalPages);
         const currentPage = this.initialPage;
+        const opened = () => {
+          if (this.initialPage !== currentPage) {
+            this.embedPdfBook.scrollToPage(this.initialPage, 'instant');
+          }
+          this.bookOpened();
+        };
         if (currentPage > 1) {
           this.embedPdfBook.scrollToPage(currentPage, 'instant');
 
@@ -622,17 +631,17 @@ export class PdfReaderComponent implements OnInit, OnDestroy {
             filter(ev => ev.pageNumber >= currentPage - 1),
             take(1)
           ).subscribe(() => {
-            this.ngZone.run(() => this.bookOpened());
+            this.ngZone.run(opened);
           });
           // Fallback in case pageChange$ doesn't fire (e.g. single-page PDF)
           setTimeout(() => {
             if (!this.isInitialScrollDone()) {
               scrollSub.unsubscribe();
-              this.ngZone.run(() => this.bookOpened());
+              this.ngZone.run(opened);
             }
           }, 800);
         } else {
-          this.bookOpened();
+          opened();
         }
 
         // Load outline, bookmarks, and annotations after layout is ready and settled
@@ -670,7 +679,6 @@ export class PdfReaderComponent implements OnInit, OnDestroy {
 
   private bookOpened(): void {
     this.isInitialScrollDone.set(true);
-    this.wasMoved = false;
     this.releaseProgressPersistence();
     void this.moonReader.opened();
   }
@@ -1068,7 +1076,6 @@ export class PdfReaderComponent implements OnInit, OnDestroy {
 
       this.embedPdfIframe = iframe;
       this.pendingPdfBuffer = pdfBuffer;
-      this.wasMoved = false;
       if (iframe.contentWindow) {
         // Gone with the frame.
         this.noticeMoves(iframe.contentWindow);
@@ -1133,6 +1140,7 @@ export class PdfReaderComponent implements OnInit, OnDestroy {
             this.releaseProgressPersistence();
           }
         }
+        this.docSpread = msg.spread ?? 'none';
         this.onViewerPage(msg.pageNumber);
         this.totalPages.set(msg.totalPages);
         break;
@@ -1261,15 +1269,16 @@ export class PdfReaderComponent implements OnInit, OnDestroy {
 
   /** The page that the viewer says it is on. */
   private onViewerPage(page: number): void {
-    if (this.wasMoved) {
+    if (this.wasMoved && !this.suppressProgressSave) {
       this.onPageChange(page);
     }
   }
 
   /** Anything that can move the pages, in a window: the one of the document viewer has events of its own. */
   private noticeMoves(target: Window): () => void {
-    const moved = () => {
-      this.wasMoved = true;
+    const moved = ({target: on}: Event) => {
+      // Zooming and the like can have the viewer name another page, too.
+      this.wasMoved = !(on instanceof Element && on.closest('.pdf-header-toolbar, .toolbar-overflow-menu'));
     };
     const events = ['wheel', 'touchmove', 'pointerdown', 'keydown'];
     events.forEach(event => target.addEventListener(event, moved, {capture: true, passive: true}));
@@ -1322,8 +1331,10 @@ export class PdfReaderComponent implements OnInit, OnDestroy {
     this.progress.savePage(this.page(), percentageOf(this.page(), this.totalPages()));
   }
 
+  /** The viewer has opened its page. */
   private releaseProgressPersistence(): void {
     this.clearDocProgressReleaseTimer();
+    this.wasMoved = false;
     this.suppressProgressSave = false;
     this.persistProgress(true);
   }
@@ -1352,12 +1363,11 @@ export class PdfReaderComponent implements OnInit, OnDestroy {
 
     // Save progress via fetch+keepalive so it survives navigation
     this.saveProgressSync();
+    this.progress.close();
 
     if (this.readingSessionService.isSessionActive()) {
       const currentPage = this.page();
-      const total = this.totalPages();
-      const percentage = total > 0 ? Math.round((currentPage / total) * 1000) / 10 : 0;
-      this.readingSessionService.endSession(currentPage.toString(), percentage);
+      this.readingSessionService.endSession(currentPage.toString(), percentageOf(currentPage, this.totalPages()));
     }
 
     // Cannot await async export in ngOnDestroy — use cached annotation data
@@ -1498,30 +1508,20 @@ export class PdfReaderComponent implements OnInit, OnDestroy {
   }
 
   goToPreviousPage(): void {
-    const currentPage = this.page();
-    if (currentPage > 1) {
-      const p = currentPage - 1;
-      if (this.viewerMode() === 'book') {
-        this.embedPdfBook.scrollToPreviousPage();
-      } else if (this.embedPdfIframe?.contentWindow) {
-        this.embedPdfIframe.contentWindow.postMessage({ type: 'prevPage' }, location.origin);
-      }
-      this.onPageChange(p);
+    if (this.page() > 1) {
+      this.turnPage(-1);
     }
   }
 
   goToNextPage(): void {
-    const currentPage = this.page();
-    const total = this.totalPages();
-    if (currentPage < total) {
-      const p = currentPage + 1;
-      if (this.viewerMode() === 'book') {
-        this.embedPdfBook.scrollToNextPage();
-      } else if (this.embedPdfIframe?.contentWindow) {
-        this.embedPdfIframe.contentWindow.postMessage({ type: 'nextPage' }, location.origin);
-      }
-      this.onPageChange(p);
+    if (this.page() < this.totalPages()) {
+      this.turnPage(1);
     }
+  }
+
+  private turnPage(direction: 1 | -1): void {
+    const spread = this.viewerMode() === 'book' ? this.spreadMode() : this.docSpread;
+    this.goToPage(turnedPage(this.page(), direction, this.totalPages(), spread), 'smooth');
   }
 
   goToLastPage(): void {
@@ -1534,6 +1534,14 @@ export class PdfReaderComponent implements OnInit, OnDestroy {
 
   private goToPage(page: number, behavior: 'instant' | 'smooth' = 'instant'): void {
     this.wasMoved = false;
+    this.initialPage = page;
+    if (this.pendingDocTargetPage !== null) {
+      this.pendingDocTargetPage = page;
+    }
+    if (!this.isInitialScrollDone()) {
+      this.page.set(page);
+      return;
+    }
     if (this.viewerMode() === 'book') {
       this.embedPdfBook.scrollToPage(page, behavior);
     } else if (this.embedPdfIframe?.contentWindow) {
@@ -1576,9 +1584,7 @@ export class PdfReaderComponent implements OnInit, OnDestroy {
       }
       if (this.readingSessionService.isSessionActive()) {
         const currentPage = this.page();
-        const total = this.totalPages();
-        const percentage = total > 0 ? Math.round((currentPage / total) * 1000) / 10 : 0;
-        this.readingSessionService.endSession(currentPage.toString(), percentage);
+        this.readingSessionService.endSession(currentPage.toString(), percentageOf(currentPage, this.totalPages()));
       }
       // Navigate back within the SPA; fall back to home if there's no history
       if (window.history.length > 1) {

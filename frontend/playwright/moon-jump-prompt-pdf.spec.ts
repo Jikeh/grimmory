@@ -110,6 +110,73 @@ test.describe('opening a PDF while Moon+ is further', () => {
     });
   }
 
+  test.describe('with several pages in the window', () => {
+    test.use({viewport: {width: 900, height: 1300}});
+
+    /** Opened without Moon+: Grimmory is on this page. */
+    const openSlides = async (page: Page, at: number) => {
+      const scenario = createPdfScenario();
+      scenario.pageSize = [960, 540];
+      scenario.sync.synced = false;
+      scenario.pdfProgress = {page: at, percentage: at * 2.5};
+      const requests = await openPdf(page, scenario);
+      await expect.poll(() => requests.savedPages).toEqual([at]);
+      await settled(page);
+      await page.mouse.move(450, 650);
+      return requests;
+    };
+
+    test('saves the page that someone scrolls to, also when the viewer named it all along', async ({page}) => {
+      const requests = await openSlides(page, 38);
+
+      await page.mouse.wheel(0, 3000);
+      await settled(page);
+      expect(requests.savedPages.at(-1)).toBe(39);
+    });
+
+    for (const [button, turned] of [['Previous page', 19], ['Next page', 21]] as const) {
+      test(`turns one page from the one shown: ${button}`, async ({page}) => {
+        const requests = await openSlides(page, 20);
+
+        await page.mouse.move(450, 1290);
+        await page.getByRole('button', {name: button}).click();
+        await settled(page);
+        expect(requests.savedPages).toEqual([20, turned]);
+      });
+    }
+  });
+
+  test('opens the document viewer where Moon+ is, when that is found while it loads', async ({page}) => {
+    const scenario = createPdfScenario();
+    scenario.sync.waitSeconds = 0;
+    scenario.moon = {...scenario.moon, ask: false, moonPlace: '8', page: 9, percent: 22.5};
+    let answer = () => {};
+    scenario.moonAnswers = new Promise(resolve => {
+      answer = resolve;
+    });
+    const requests = await openPdf(page, scenario);
+    await expect(page.locator('embedpdf-container')).toBeVisible();
+    await settled(page);
+    expect(requests.savedPages).toEqual([]);
+
+    await page.evaluate(() => {
+      const messages: unknown[] = [];
+      Object.assign(window, {messages});
+      window.addEventListener('message', ({data}) => messages.push(data));
+    });
+    await page.mouse.move(600, (page.viewportSize()?.height ?? 720) - 5);
+    await page.locator('.toggle-doc').click();
+    answer();
+
+    await expect.poll(() => requests.savedPages.at(-1)).toBe(9);
+    await settled(page);
+    await settled(page);
+    const viewed = await page.evaluate(() => (window as unknown as {messages: {type: string; pageNumber?: number}[]}).messages
+      .filter(({type}) => type === 'pageChange').at(-1)?.pageNumber);
+    expect(viewed).toBe(9);
+    expect(requests.savedPages.at(-1)).toBe(9);
+  });
+
   /** Whichever of the two that are side by side the reader takes for the page: another one than was opened would be sent to Moon+. */
   for (const pageSpread of ['off', 'even', 'odd']) {
     for (const pageZoom of ['page-fit', 'page-width']) {

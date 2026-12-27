@@ -269,9 +269,11 @@ mentions that it isn't synced.
 - **With *exact position in Grimmory* off** the reader opens the page that the percentage comes to. Up to about 1,000 pages that is the
   same page; in a longer PDF it can be a few pages off.
 - **After readsync** the first sync corrects the page: readsync gave Grimmory Moon+'s number, which counts from 0, so its PDFs opened
-  one page too early.
-- **A PDF that Grimmory can't open**, or that has fewer pages than the phone's, only gets Moon+'s percentage, and the history says so. The
-  page is added once the file can be opened.
+  one page too early. It can't tell in a PDF of more than about 1,000 pages, or once you opened the PDF in Grimmory's reader after
+  readsync's last sync. The phone can then offer to go back one page.
+- **A PDF that Grimmory can't open** only gets Moon+'s percentage, and the history says so. The page is added once the file can be opened.
+- **A PDF with fewer pages than the phone's** also only gets the percentage once Moon+ is past its last page. Until Moon+ is on a page that
+  it has, nothing is sent back: the same page has another text there.
 - **Highlights in PDFs** aren't synced.
 
 ### Books you start here

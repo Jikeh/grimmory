@@ -247,6 +247,32 @@ class MoonPdfDatabaseTest extends MoonSyncDatabaseTest {
         assertThat(inMoon()).isEqualTo(before);
     }
 
+    /** The phone has a longer edition: a page of this one would be another text there. */
+    @Test
+    void nothingIsSentWhileMoonIsOnAPageThatThePdfDoesNotHave() {
+        sendToMoon();
+        planSyncs();
+        moonIsAt("338", 47.1, NOW);
+        link();
+        pullOne();
+        String before = inMoon();
+
+        read(160);
+
+        assertThat(inMoon()).isEqualTo(before);
+    }
+
+    @Test
+    void theReaderDoesNotSayThatPagesAreSentToAnotherEdition() {
+        sendToMoon();
+        grimmoryIsAt("23", 6.8f, YESTERDAY);
+        moonIsAt("338", 47.1, NOW);
+        link();
+
+        assertThat(openReader(23, 6.8f)).get().extracting(MoonReaderPlace::ask, MoonReaderPlace::sentToMoon, MoonReaderPlace::pagesSentToMoon)
+                .containsExactly(true, false, false);
+    }
+
     /** The reader saves the page that it opens. */
     @Test
     void openingItIsNotReadingOn() {
@@ -328,6 +354,17 @@ class MoonPdfDatabaseTest extends MoonSyncDatabaseTest {
 
         assertThat(sync()).extracting(MoonSyncHistoryEntry::result).containsExactly(MoonSyncResult.GRIMMORY_NEWER, MoonSyncResult.APPLIED);
         assertThat(inMoon()).endsWith("*21:6.5%");
+    }
+
+    /** Which readsync writes the other way round: Grimmory's number as it is, with the percentage that Grimmory gives it. */
+    @Test
+    void aPageThatReadsyncSentToMoonIsNotCorrectedInGrimmory() {
+        grimmoryIsAt("23", 6.8f, TOMORROW);
+        moonIsAt("23", 6.8, NOW);
+        link();
+
+        assertThat(sync()).extracting(MoonSyncHistoryEntry::result).containsOnly(MoonSyncResult.GRIMMORY_NEWER);
+        assertThat(progress().getPositionData()).isEqualTo("23");
     }
 
     /** Each of a book's files has a place of its own. */

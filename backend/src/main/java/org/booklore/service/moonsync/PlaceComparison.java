@@ -80,6 +80,12 @@ final class PlaceComparison {
         return there.isPresent() && here.isPresent() ? here.getAsDouble() - there.getAsDouble() : grimmory.percent() - moon.percent();
     }
 
+    /** Whether a place came with the percentage of another one than its own. */
+    boolean hasPercentOfElsewhere(GrimmoryPlace place) {
+        OptionalDouble own = percent(place.position());
+        return own.isPresent() && !isSamePercent(own.getAsDouble(), place.percent());
+    }
+
     private OptionalDouble percent(@Nullable String position) {
         return book == null ? OptionalDouble.empty() : book.percent(position);
     }

@@ -36,6 +36,11 @@ interface BookPlaces {
      */
     Optional<InMoon> toMoon(String page, @Nullable MoonPosition last);
 
+    /** Whether {@link #toMoon} can give a place at all while Moon+ is at this one. */
+    default boolean isSameEdition(MoonPosition moon) {
+        return true;
+    }
+
     /** The place with the exact position that is certain for it, or without one when none is. */
     GrimmoryPlace definite(GrimmoryPlace place);
 

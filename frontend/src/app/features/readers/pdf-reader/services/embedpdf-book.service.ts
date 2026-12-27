@@ -83,6 +83,7 @@ export class EmbedPdfBookService {
   private currentDocumentId: string | null = null;
 
   private pageChangeUnsub?: () => void;
+  private scrollUnsub?: () => void;
 
   private annotationEventUnsub?: () => void;
   private layoutReadyUnsub?: () => void;
@@ -94,6 +95,7 @@ export class EmbedPdfBookService {
     return window;
   }
 
+  /** The page that the viewer is on, whenever that changes and at each scroll. */
   pageChange$ = new Subject<PageChangeEvent>();
   annotationEvent$ = new Subject<AnnotationEvent>();
   documentOpened$ = new ReplaySubject<{pageCount: number}>(1);
@@ -216,6 +218,9 @@ export class EmbedPdfBookService {
       this.pageChangeUnsub = this.scroll.onPageChange((ev: PageChangeEvent) => {
         this.pageChange$.next(ev);
       });
+      this.scrollUnsub = this.scroll.onScroll(({documentId, metrics}) => {
+        this.pageChange$.next({documentId, pageNumber: metrics.currentPage, totalPages: this.totalPages});
+      });
 
       const scrollWithLayoutReady = this.scroll as ScrollLayoutCapability;
       if (typeof scrollWithLayoutReady.onLayoutReady === 'function') {
@@ -277,14 +282,6 @@ export class EmbedPdfBookService {
 
   scrollToPage(pageNumber: number, behavior: 'instant' | 'smooth' = 'smooth'): void {
     this.scroll?.scrollToPage({pageNumber, behavior});
-  }
-
-  scrollToNextPage(): void {
-    this.scroll?.scrollToNextPage('smooth');
-  }
-
-  scrollToPreviousPage(): void {
-    this.scroll?.scrollToPreviousPage('smooth');
   }
 
   zoomIn(): void {
@@ -429,6 +426,7 @@ export class EmbedPdfBookService {
 
   destroy(): void {
     this.pageChangeUnsub?.();
+    this.scrollUnsub?.();
     this.annotationEventUnsub?.();
     this.layoutReadyUnsub?.();
     this.documentOpenedUnsub?.();

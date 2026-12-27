@@ -36,6 +36,12 @@ class PdfPlacesTest {
         assertThat(pdf.percent("339")).isEmpty();
     }
 
+    @Test
+    void hasNoPlaceInMoonWhileThatIsOnAPageThatThePdfDoesNotHave() {
+        assertThat(pdf.toMoon("23", MoonPosition.parse("1*337:100%"))).isPresent();
+        assertThat(pdf.toMoon("23", MoonPosition.parse("1*338:47.1%"))).isEmpty();
+    }
+
     /** Percentages of a phone: {@code moonsync/device/cs-for-dummies-pdf.json}. */
     @ParameterizedTest
     @CsvSource({"1, 1*0:0.2%", "4, 1*3:1.1%", "23, 1*22:6.8%", "24, 1*23:7.1%", "338, 1*337:100%"})

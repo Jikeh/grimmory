@@ -730,8 +730,8 @@ class MoonProgressService {
             GrimmoryPlace kept = undone.orElseGet(this::grimmoryPlace);
             boolean readHere = kept.position() != null
                     && (undone.isPresent() ? kept.position().equals(opening.position()) && !places.isAtStart(kept) : isReadHere(kept));
-            boolean pagesSent = isSent(link.type(), settings) && book != null;
-            boolean sent = pagesSent && readHere && book.toMoon(kept.position(), last).isPresent();
+            boolean pagesSent = isSent(link.type(), settings) && book != null && book.isSameEdition(moon.position());
+            boolean sent = pagesSent && readHere && book.toMoon(kept.position(), moon.position()).isPresent();
             String place = exact && moon.place() != null ? moon.place().position() : null;
             return new MoonReaderPlace(ask, moon.key(), link.isPdf() ? null : place, link.isPdf() && place != null ? Integer.valueOf(place) : null,
                     (float) moon.percent(), book == null ? null : book.chapterTitle(moon.position()).orElse(null), file.modifiedAt(),
@@ -935,7 +935,7 @@ class MoonProgressService {
 
         /**
          * Moon+ has nothing new, but its last position may have been taken over without its exact place: exact positions
-         * were off, or the CFI got lost since. Not when Grimmory's own position was kept.
+         * were off, or the place got lost since. Not when Grimmory's own position was kept.
          */
         private Optional<MoonSyncHistoryEntry> addMissingPosition() {
             if (!exact || !state.isInStep() || state.isPositionUnresolvable() || !lacksPosition(grimmoryPlace()) || isOnDevice()) {
@@ -951,7 +951,7 @@ class MoonProgressService {
             return decideAndCommit(moon, grimmory -> lacksPosition(grimmory) ? MoonSyncResult.APPLIED : null);
         }
 
-        /** A place from a Kobo or KOReader lacks a CFI to go by, and its percentage can still be the same as before. */
+        /** A place from a Kobo or KOReader lacks a position to go by, and its percentage can still be the same as before. */
         private boolean isOnDevice() {
             return progressRepository.findByUserIdAndBookFileId(link.userId(), link.bookFileId())
                     .filter(progress -> progress.getPositionData() == null ? progress.getPositionHref() != null
@@ -1084,7 +1084,7 @@ class MoonProgressService {
             return grimmory.exists() && finishes(moon, grimmory) && places.percentBehind(moon, grimmory) >= -NEAR;
         }
 
-        /** When the place was read. Moon+ writes it again without anyone reading on, and a place can only lack its CFI. */
+        /** When the place was read. Moon+ writes it again without anyone reading on, and a place can only lack its position. */
         private Instant readAt(MoonPlace moon, GrimmoryPlace grimmory) {
             boolean isSame = isSamePlace(grimmory, moon) || isPageFromReadsync(grimmory, moon);
             boolean readOn = state != null && isSkipped(moon.position()) || finishes(moon, grimmory) || !isLastPlace(moon.position()) && !isSame;
@@ -1093,11 +1093,12 @@ class MoonProgressService {
 
         /**
          * readsync gave Grimmory the number of a PDF's page as Moon+ counts it, from 0, so that Grimmory is a page too early. It came with
-         * Moon+'s percentage of the right page; Grimmory's reader would have saved that of its own.
+         * Moon+'s percentage of the right page; Grimmory's reader would have saved that of its own. In a PDF of more than about 1,000 pages
+         * the two are too close to tell.
          */
         private boolean isPageFromReadsync(GrimmoryPlace grimmory, MoonPlace moon) {
             return state == null && link.isPdf() && moon.key().equals(grimmory.position())
-                    && PlaceComparison.isSamePercent(grimmory.percent(), moon.position().percent());
+                    && PlaceComparison.isSamePercent(grimmory.percent(), moon.position().percent()) && places.hasPercentOfElsewhere(grimmory);
         }
 
         private boolean isSamePlace(GrimmoryPlace grimmory, MoonPlace moon) {
@@ -1183,7 +1184,7 @@ class MoonProgressService {
             return moon.place().exact() ? null : MoonSyncNote.INEXACT;
         }
 
-        /** Also to KOReader and Hardcover, as any progress. Without a CFI the reader opens the book at the percentage. */
+        /** Also to KOReader and Hardcover, as any progress. Without a position the reader opens the book at the percentage. */
         private void write(GrimmoryPlace place, @Nullable String href, Instant readAt) {
             BookFileProgress progress = new BookFileProgress(link.bookFileId(), place.position(), href, place.percent(), null, null);
             readingProgressService.updateFileProgress(link.userId(), link.bookId(), progress, readAt);
@@ -1385,7 +1386,7 @@ class MoonProgressService {
         /**
          * Whether Grimmory is back where it was before it took over Moon+'s position, be it a few times ago: a reader that was
          * opened before that still shows its old place and saves it. Turning a page there does count as reading on. Without a
-         * CFI only the place before the last time counts: the reader saves one when it opens, so it was opened just then. The same
+         * position only the place before the last time counts: the reader saves one when it opens, so it was opened just then. The same
          * goes for the place of another file of the book, if that was the one read last then: the reader opens this one there.
          */
         private boolean isFromBeforePull(GrimmoryPlace grimmory) {

@@ -267,6 +267,61 @@ describe('PdfReaderComponent with Moon+', () => {
     expect(savedOnClose()).toEqual([{page: 23, percentage: 6.8}]);
   });
 
+  it('writes nothing over what was read since, when Moon+\'s answer comes after it was closed', async () => {
+    await open({page: 23, percentage: 6.8});
+    saving.hold();
+    answer(null);
+    await settle();
+    await load();
+    fixture.destroy();
+
+    saving.release({saveShown: true});
+
+    expect(saved()).toEqual([]);
+  });
+
+  it('takes no page of the viewer\'s for one that was read after a click in the toolbar', async () => {
+    await open({page: 23, percentage: 6.8});
+    answer(null);
+    await settle();
+    await load();
+
+    (fixture.nativeElement as HTMLElement).querySelector('.pdf-header-toolbar button')?.dispatchEvent(new Event('pointerdown', {bubbles: true}));
+    viewer.pageChange$.next({pageNumber: 24, totalPages: PAGES});
+    await new Promise(resolve => setTimeout(resolve, 150));
+
+    expect(saved()).toEqual([[23, 6.8]]);
+  });
+
+  it('turns from the page that is shown, whichever the viewer names', async () => {
+    await open({page: 23, percentage: 6.8});
+    answer(null);
+    await settle();
+    await load();
+    viewer.pageChange$.next({pageNumber: 24, totalPages: PAGES});
+
+    fixture.componentInstance.goToPreviousPage();
+    expect(viewer.scrollToPage).toHaveBeenLastCalledWith(22, 'smooth');
+    fixture.componentInstance.goToNextPage();
+    expect(viewer.scrollToPage).toHaveBeenLastCalledWith(23, 'smooth');
+    expect(saved().map(([page]) => page)).toEqual([23, 22, 23]);
+  });
+
+  it('opens the page to go to when that comes while the viewer is still loading', async () => {
+    await open({page: 23, percentage: 6.8});
+    answer(null);
+    await settle();
+    viewer.documentOpened$.next({pageCount: PAGES});
+
+    moon.lateJumps$.next({cfi: null, page: 100, percent: 29.6});
+    expect(saved()).toEqual([]);
+    viewer.layoutReady$.next();
+    await settle();
+
+    expect(viewer.scrollToPage.mock.calls).toEqual([[100, 'instant']]);
+    expect(saved()).toEqual([[100, 29.6]]);
+  });
+
   it('shows the question with the page it opens, and leaves its own keys alone meanwhile', async () => {
     await open({page: 23, percentage: 6.8});
     moon.offer.set(OFFER);

@@ -33,13 +33,19 @@ final class PdfPlaces implements BookPlaces {
 
     @Override
     public Optional<InReader> toReader(MoonPosition moon) {
-        return moon instanceof MoonPosition.Pdf at && at.page() < pages ? Optional.of(new InReader(String.valueOf(at.page() + 1), null, true)) : Optional.empty();
+        return moon instanceof MoonPosition.Pdf at && isSameEdition(at) ? Optional.of(new InReader(String.valueOf(at.page() + 1), null, true)) : Optional.empty();
     }
 
     @Override
     public Optional<InMoon> toMoon(String page, @Nullable MoonPosition last) {
         OptionalInt number = numberOf(page);
-        return number.isPresent() ? Optional.of(new InMoon(String.valueOf(number.getAsInt() - 1), true)) : Optional.empty();
+        return number.isPresent() && (last == null || isSameEdition(last)) ? Optional.of(new InMoon(String.valueOf(number.getAsInt() - 1), true)) : Optional.empty();
+    }
+
+    /** Not when Moon+ is on a page that this PDF doesn't have: that of the phone has another text on each page. */
+    @Override
+    public boolean isSameEdition(MoonPosition moon) {
+        return !(moon instanceof MoonPosition.Pdf at) || at.page() < pages;
     }
 
     /** With only a percentage, Grimmory's reader opens the page that this comes to, so that page is meant. */
