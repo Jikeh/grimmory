@@ -389,6 +389,25 @@ class KoreaderServiceTest {
         verify(hardcoverSyncService, never()).syncProgressToHardcover(any(), any(), any());
     }
 
+    /** The place that the book's files share can be another file's, and where this one was read to isn't known. */
+    @Test
+    void saveProgress_whenThePlaceIsNotFoundInTheFile_leavesItsOwnPlaceAlone() {
+        when(details.isSyncEnabled()).thenReturn(true);
+        BookEntity book = bookWithPrimaryFile(8L, BookFileType.MOBI);
+        when(bookRepo.findByCurrentHash("h")).thenReturn(Optional.of(book));
+        when(userRepo.findById(42L)).thenReturn(Optional.of(user(42L)));
+        UserBookProgressEntity existing = new UserBookProgressEntity();
+        existing.setEpubProgress("epubcfi(/6/8!/4/2/6)");
+        when(progressRepo.findByUserIdAndBookId(42L, 8L)).thenReturn(Optional.of(existing));
+        when(epubCfiService.convertXPointerToCfi(any(Path.class), any())).thenThrow(new RuntimeException("not an EPUB"));
+
+        service.saveProgress("h", KoreaderProgress.builder().document("h").progress("/body/p[3]").percentage(0.4F).build());
+
+        verify(progressRepo).save(existing);
+        assertEquals(0.4F, existing.getKoreaderProgressPercent());
+        verify(fileProgressRepo, never()).save(any());
+    }
+
     @Test
     void saveProgress_syncDisabled() {
         when(details.isSyncEnabled()).thenReturn(false);

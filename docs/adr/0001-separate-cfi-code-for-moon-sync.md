@@ -28,4 +28,4 @@ They don't do the same job:
 - One purpose, one generator: a CFI for Grimmory's reader that comes from a Moon+ position is only ever made by
   `MoonCfiConverter`. New code that needs a CFI exact to the character should use `ChapterCfi` over `ReaderText`, not
   the KOReader classes.
-- The KOReader classes and their tests are unchanged, so KOReader and Kobo sync behave as before.
+- The KOReader classes and their tests are unchanged, so KOReader and Kobo sync convert places as before.

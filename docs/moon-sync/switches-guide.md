@@ -109,8 +109,8 @@ Grimmory's reader and closing it sends nothing, also when it opens where you wer
 
 What you read on a Kobo or in KOReader isn't sent to Moon+: Grimmory only knows its percentage for certain. After KOReader,
 Grimmory's reader can open the book at the start of the chapter. Go to your place there before you press **Sync now**, which
-sends the page that Grimmory has. In a MOBI or AZW3 book Grimmory can't follow KOReader: your place here stays as it was, but counts
-as read just then, so on the book's first sync it can win over Moon+'s.
+sends the page that Grimmory has. In a MOBI or AZW3 book Grimmory can't follow KOReader: your place here
+stays as it was.
 
 ### When the reader opens
 
@@ -208,8 +208,9 @@ again.
   If you did go to such a place on the phone, back or by reading on, press **Use Moon+'s position** on the book's page, or turn a page on the phone. The end of the book is never old when Grimmory is within 5% of it.
 - **Each file has its own progress.** When a book has several, the one that was read last decides whether the book is read,
   and only that one goes on to KOReader and Hardcover. EPUB, MOBI and AZW3 files of one book share the place where
-  Grimmory's reader opens them: that of the one read last. KOReader gets the exact place only when that is the book's primary file,
-  and else the percentage. A Kobo that syncs with Grimmory can be sent to another chapter then.
+  Grimmory's reader opens them: that of the one read last. KOReader only gets a place from
+  Grimmory when that is the book's primary file and an EPUB. After any other it gets none, also not the one it had uploaded itself
+  before. A Kobo that syncs with Grimmory can be sent to another chapter then.
 - **The percentage is Grimmory's**, for the place where Moon+ is, so it can differ a little from the one the phone shows.
   Only the end is Moon+'s: at 100% there, the book is read here, unless another file of it was read since. The day it was
   finished is that of Moon+'s file, not the day Grimmory looked.
@@ -551,7 +552,7 @@ None checked yet.
 | 6a | Open a joint MOBI6+KF8 file whose halves have different chapter lists, and look at Moon+'s list. | the KF8 half's chapters | not checked | libmobi's default; [disassembled] |
 | 6b | Alice AZW: highlight the first words after the cover in chapter 0, close, and read the offset in the `.an`. | unknown: 1 if Moon+ doesn't add the cover, more if it does | not checked | [device: alice-azw `po-chapter0-start`] fits both |
 | 6c | MOBI6 (`TEST - Alices Adventures in Wonderland MOBI.mobi`): read by turns on the phone and in Grimmory. | after each step both are at the same passage, give or take a line; `4@0#1943` is the first word of the page | same, 2026-12-27 | the scenarios, with the emulator |
-| 6d | AZW3 (`TEST - Alices Adventures in Wonderland AZW.azw`): the same. | the same | same, 2026-12-27 | same |
+| 6d | AZW3 (`TEST - Alices Adventures in Wonderland AZW.azw`): the same. Its MOBI6 half has the same text, so this doesn't show which half Moon+ reads, see 6a. | the same | same, 2026-12-27 | same |
 
 ## Drive sandbox
 

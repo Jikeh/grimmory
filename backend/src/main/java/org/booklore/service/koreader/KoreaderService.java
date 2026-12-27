@@ -19,8 +19,10 @@ import org.springframework.transaction.annotation.Transactional;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.Instant;
+import java.util.EnumSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 @Slf4j
 @AllArgsConstructor
@@ -28,6 +30,8 @@ import java.util.Map;
 public class KoreaderService {
     private static final String DEFAULT_DEVICE_NAME = "Grimmory";
     private static final String DEFAULT_DEVICE_ID = "Grimmory";
+    /** Those that share their place in the book's progress. */
+    private static final Set<BookFileType> EBOOK_TYPES = EnumSet.of(BookFileType.EPUB, BookFileType.FB2, BookFileType.MOBI, BookFileType.AZW3);
 
     private final UserBookProgressRepository progressRepository;
     private final UserBookFileProgressRepository fileProgressRepository;
@@ -95,12 +99,12 @@ public class KoreaderService {
         UserBookProgressEntity userProgress = getOrCreateUserProgress(user, book);
         Float previousProgressPercent = userProgress.getKoreaderProgressPercent();
         ReadStatus previousReadStatus = userProgress.getReadStatus();
-        updateProgressData(userProgress, koProgress, book);
+        boolean placeFound = updateProgressData(userProgress, koProgress, book);
 
         progressRepository.save(userProgress);
 
         // Also save to file-level progress table (dual-write)
-        saveToFileProgress(user, book, userProgress);
+        saveToFileProgress(user, book, userProgress, placeFound);
 
         log.info("saveProgress: saved progress='{}' percentage={} for userId={} bookHash={}", koProgress.getProgress(), koProgress.getPercentage(), authDetails.getBookLoreUserId(), bookHash);
 
@@ -163,9 +167,13 @@ public class KoreaderService {
         return !filesThere.isEmpty() && !filesThere.contains(file.getId());
     }
 
-    private void saveToFileProgress(BookLoreUserEntity user, BookEntity book, UserBookProgressEntity progress) {
+    /** @param placeFound whether the book's e-book place is where KOReader is. Otherwise it is an earlier one, maybe in another file */
+    private void saveToFileProgress(BookLoreUserEntity user, BookEntity book, UserBookProgressEntity progress, boolean placeFound) {
         try {
             BookFileEntity primaryFile = book.getPrimaryBookFile();
+            if (!placeFound && EBOOK_TYPES.contains(primaryFile.getBookType())) {
+                return;
+            }
             UserBookFileProgressEntity fileProgress = fileProgressRepository
                     .findByUserIdAndBookFileId(user.getId(), primaryFile.getId())
                     .orElseGet(UserBookFileProgressEntity::new);
@@ -199,13 +207,15 @@ public class KoreaderService {
         }
     }
 
-    private void updateProgressData(UserBookProgressEntity userProgress, KoreaderProgress koProgress, BookEntity book) {
+    /** @return whether KOReader's place was found in the book's primary file */
+    private boolean updateProgressData(UserBookProgressEntity userProgress, KoreaderProgress koProgress, BookEntity book) {
         userProgress.setKoreaderProgress(koProgress.getProgress());
         userProgress.setKoreaderProgressPercent(koProgress.getPercentage());
         userProgress.setKoreaderDevice(koProgress.getDevice());
         userProgress.setKoreaderDeviceId(koProgress.getDevice_id());
         userProgress.setKoreaderLastSyncTime(Instant.now());
         userProgress.setLastReadTime(Instant.now());
+        boolean placeFound = false;
         if (koProgress.getProgress() != null) {
             try {
                 String cfi = epubCfiService.convertXPointerToCfi(book.getFullFilePath(), koProgress.getProgress());
@@ -218,6 +228,7 @@ public class KoreaderService {
 
                 userProgress.setEpubProgress(cfi);
                 userProgress.setEpubProgressPercent(rounded);
+                placeFound = true;
 
                 log.info("Converted xpointer to CFI for BookLore reader sync: {}", cfi);
             } catch (Exception e) {
@@ -226,6 +237,7 @@ public class KoreaderService {
         }
 
         updateReadStatus(userProgress, koProgress.getPercentage());
+        return placeFound;
     }
 
     private void updateReadStatus(UserBookProgressEntity userProgress, Float progressFraction) {

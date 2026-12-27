@@ -18,6 +18,7 @@ import org.junit.jupiter.params.provider.EnumSource;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.file.Files;
+import java.time.Instant;
 
 import static java.nio.charset.StandardCharsets.UTF_8;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -186,6 +187,25 @@ class MoonMobiDatabaseTest extends MoonSyncDatabaseTest {
         assertThat(inMoon()).contains("*" + REMARKABLE + ":");
         assertThat(store.read("Ulysses.epub.po")).hasValueSatisfying(untouched ->
                 assertThat(new String(untouched, UTF_8)).isEqualTo("1738611943423*" + PLACE + ":33.8%"));
+    }
+
+    /** Grimmory can't find KOReader's place in a MOBI book, and that of the EPUB, which was read last, isn't one in it. */
+    @Test
+    void readingInKoreaderSendsNothing() {
+        settings.getProgress().getExactToMoon().setMobi(true);
+        saveSettings();
+        synced(TIRED);
+        String before = inMoon();
+        String place = progress().getPositionData();
+        Instant read = progress().getLastReadTime();
+        grimmoryIsAt(addAnotherFile(BookFileType.EPUB), "epubcfi(/6/2!/4/2,/1:0,/3:5)", 80, SOON);
+
+        inKoreader("/body/DocFragment[2]/body/p[3]/text().0", 0.5f);
+
+        assertThat(progress().getPositionData()).isEqualTo(place);
+        assertThat(progress().getLastReadTime()).isEqualTo(read);
+        assertThat(sync()).isEmpty();
+        assertThat(inMoon()).isEqualTo(before);
     }
 
     // ---- Steps ----

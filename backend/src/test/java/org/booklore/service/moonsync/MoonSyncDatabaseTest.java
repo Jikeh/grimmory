@@ -3,10 +3,12 @@ package org.booklore.service.moonsync;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
 import org.booklore.BookloreApplication;
+import org.booklore.config.security.userdetails.KoreaderUserDetails;
 import org.booklore.controller.MoonSyncController;
 import org.booklore.mapper.custom.BookLoreUserTransformer;
 import org.booklore.model.dto.BookLoreUser;
 import org.booklore.model.dto.moonsync.MoonSyncHistoryEntry;
+import org.booklore.model.dto.progress.KoreaderProgress;
 import org.booklore.model.dto.request.BookFileProgress;
 import org.booklore.model.dto.request.ReadProgressRequest;
 import org.booklore.model.dto.settings.AppSettingKey;
@@ -34,6 +36,7 @@ import org.booklore.repository.UserRepository;
 import org.booklore.service.appsettings.AppSettingService;
 import org.booklore.service.book.BookService;
 import org.booklore.service.hardcover.HardcoverSyncService;
+import org.booklore.service.koreader.KoreaderService;
 import org.booklore.service.moonsync.position.epub.SyncedBooks;
 import org.booklore.service.moonsync.position.epub.MoonCfiConverter;
 import org.booklore.service.moonsync.position.epub.MoonRenderMode;
@@ -134,6 +137,8 @@ abstract class MoonSyncDatabaseTest {
     ReadingProgressService readingProgressService;
     @Autowired
     BookService bookService;
+    @Autowired
+    KoreaderService koreaderService;
     @Autowired
     UserRepository userRepository;
     @Autowired
@@ -256,6 +261,14 @@ abstract class MoonSyncDatabaseTest {
         // Also when it goes back in time.
         transactionTemplate.executeWithoutResult(_ -> progressRepository.findByUserIdAndBookFileId(userId, fileId).orElseThrow().setLastReadTime(at));
         clearInvocations(hardcover);
+    }
+
+    /** @param share how far into the book, from 0 to 1 */
+    void inKoreader(String pointer, float share) {
+        KoreaderUserDetails device = new KoreaderUserDetails("pulling", "-", true, userId, List.of());
+        SecurityContextHolder.getContext().setAuthentication(new UsernamePasswordAuthenticationToken(device, null, List.of()));
+        koreaderService.saveProgress("hash", KoreaderProgress.builder().document("hash").progress(pointer).percentage(share).device("KOReader").device_id("1").build());
+        signIn(userId, false);
     }
 
     void setStatus(ReadStatus status, Instant at) {

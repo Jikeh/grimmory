@@ -1,8 +1,6 @@
 package org.booklore.service.moonsync;
 
-import org.booklore.config.security.userdetails.KoreaderUserDetails;
 import org.booklore.model.dto.moonsync.MoonSyncHistoryEntry;
-import org.booklore.model.dto.progress.KoreaderProgress;
 import org.booklore.model.dto.request.ReadingSessionRequest;
 import org.booklore.model.dto.settings.MoonSyncSettings.DeviceId;
 import org.booklore.model.entity.MoonSyncHistoryEntity;
@@ -12,7 +10,6 @@ import org.booklore.model.enums.MoonSyncNote;
 import org.booklore.model.enums.MoonSyncResult;
 import org.booklore.model.enums.ResetProgressType;
 import org.booklore.service.ReadingSessionService;
-import org.booklore.service.koreader.KoreaderService;
 import org.booklore.service.moonsync.emulator.EmulatedMoonReader;
 import org.booklore.service.moonsync.emulator.MoonBook;
 import org.booklore.service.moonsync.emulator.MoonPage;
@@ -37,8 +34,6 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
-import org.springframework.security.core.context.SecurityContextHolder;
 
 import java.io.IOException;
 import java.io.InputStream;
@@ -76,8 +71,6 @@ class MoonPushDatabaseTest extends MoonSyncDatabaseTest {
 
     @Autowired
     private ReadingSessionService sessionService;
-    @Autowired
-    private KoreaderService koreaderService;
 
     @BeforeEach
     void sendToMoon() {
@@ -1130,13 +1123,6 @@ class MoonPushDatabaseTest extends MoonSyncDatabaseTest {
 
     private void readPage(long readerId, String page, float percent) {
         readPage(readerId, bookFileId, page, percent);
-    }
-
-    private void inKoreader(String pointer, float share) {
-        KoreaderUserDetails device = new KoreaderUserDetails("pulling", "-", true, userId, List.of());
-        SecurityContextHolder.getContext().setAuthentication(new UsernamePasswordAuthenticationToken(device, null, List.of()));
-        koreaderService.saveProgress("hash", KoreaderProgress.builder().document("hash").progress(pointer).percentage(share).device("KOReader").device_id("1").build());
-        signIn(userId, false);
     }
 
     private void endSession(long readerId) {
