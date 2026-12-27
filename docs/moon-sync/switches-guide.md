@@ -115,7 +115,7 @@ neither the page nor the percentage into its own reader.
 ### When the reader opens
 
 When the linked user opens a book in Grimmory's reader, it first looks where Moon+ is. If that is more than 1% away from
-where the book would open, it asks: *Moon+ is at another place in this book*, with Moon+'s percentage, its chapter, or in a PDF both pages, and when
+where the book would open, it asks: *Moon+ is at another place in this book*, with Moon+'s percentage, its chapter, or in a PDF the pages, as far as they are known, and when
 it was saved.
 
 - **Jump** takes over Moon+'s position and goes there. If that takes more than 5 seconds, because another sync of the book is
