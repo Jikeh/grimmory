@@ -134,6 +134,53 @@ test.describe('opening a PDF while Moon+ is further', () => {
       expect(requests.savedPages.at(-1)).toBe(39);
     });
 
+    test('saves pages while someone keeps scrolling', async ({page}) => {
+      const requests = await openSlides(page, 5);
+
+      for (let turn = 0; turn < 40; turn++) {
+        await page.mouse.wheel(0, 60);
+        await page.waitForTimeout(50);
+      }
+      expect(requests.savedPages.length).toBeGreaterThan(2);
+    });
+
+    /** The viewer goes elsewhere by itself then, and names other pages. */
+    for (const button of ['Vertical Scroll', 'Page Layout', 'Rotate Page']) {
+      test(`stays on its page when that is shown in another way: ${button}`, async ({page}) => {
+        // Wide enough for the toolbar to have them.
+        await page.setViewportSize({width: 1280, height: 1700});
+        const requests = await openSlides(page, 20);
+
+        await page.mouse.move(450, 5);
+        await page.getByRole('button', {name: button}).first().click();
+        await settled(page);
+        expect(requests.savedPages).toEqual([20]);
+
+        await page.mouse.move(450, 650);
+        await page.mouse.wheel(0, 20);
+        await settled(page);
+        expect([19, 20, 21]).toContain(requests.savedPages.at(-1));
+      });
+    }
+
+    test('stays on its page when the document viewer\'s own menu puts pages side by side', async ({page}) => {
+      const requests = await openSlides(page, 20);
+      await page.mouse.move(450, 1290);
+      await page.locator('.toggle-doc').click();
+      const viewer = page.frameLocator('iframe');
+      await viewer.locator('[data-epdf-i="page-settings-button"]').click();
+      await settled(page);
+
+      await viewer.locator('[data-epdf-i="spread:odd"]').click();
+      await settled(page);
+      expect(new Set(requests.savedPages)).toEqual(new Set([20]));
+
+      await page.mouse.move(450, 1290);
+      await page.getByRole('button', {name: 'Next page'}).click();
+      await settled(page);
+      expect(requests.savedPages.at(-1)).toBe(21);
+    });
+
     for (const [button, turned] of [['Previous page', 19], ['Next page', 21]] as const) {
       test(`turns one page from the one shown: ${button}`, async ({page}) => {
         const requests = await openSlides(page, 20);

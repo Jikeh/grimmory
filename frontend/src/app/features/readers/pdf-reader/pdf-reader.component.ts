@@ -4,7 +4,7 @@ import { ActivatedRoute, Router } from '@angular/router';
 import { PageTitleService } from "../../../shared/service/page-title.service";
 import { BookService } from '../../book/service/book.service';
 import { forkJoin, from, Observable, of, Subject } from "rxjs";
-import { debounceTime, filter, map, switchMap, take } from 'rxjs/operators';
+import { debounceTime, distinctUntilChanged, filter, map, switchMap, take } from 'rxjs/operators';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { BookSetting } from '../../book/model/book.model';
 import { UserService } from '../../settings/user-management/user.service';
@@ -42,7 +42,11 @@ type EmbedPdfMessage =
   | { type: 'documentError'; error: string }
   | { type: 'saved'; buffer?: ArrayBuffer }
   | { type: 'saveError'; error: string }
-  | { type: 'pageChange'; pageNumber: number; totalPages: number; spread?: PageSpread };
+  | { type: 'pageChange'; pageNumber: number; totalPages: number }
+  | { type: 'layoutChange'; spread?: PageSpread };
+
+/** Of both viewers. What is done there changes how pages are shown, not which. */
+const TOOLBARS = '.pdf-header-toolbar, .toolbar-overflow-menu, [data-epdf-i="main-toolbar"], [data-epdf-i$="-menu"]';
 
 @Component({
   selector: 'app-pdf-reader',
@@ -180,6 +184,8 @@ export class PdfReaderComponent implements OnInit, OnDestroy {
    * Until then the page it names isn't one that was read: of several in the window it can be another one than that it was sent to.
    */
   private wasMoved = false;
+  /** How often the viewer was sent to a page: what it named before that doesn't count any more. */
+  private timesSent = 0;
   /** Set in the document viewer's own menu. */
   private docSpread: PageSpread = 'none';
   private pendingDocTargetPage: number | null = null;
@@ -541,16 +547,15 @@ export class PdfReaderComponent implements OnInit, OnDestroy {
       // Initialize bookmark service early so toggleBookmark works before documentOpened$
       this.pdfBookmarkService.initialize(this.bookId);
 
-      // Subscribe to page changes (outside zone, debounced)
+      // Subscribe to page changes (outside zone, debounced). It is told at each scroll, too, which mustn't put off the page.
       this.embedPdfBook.pageChange$.pipe(
         takeUntilDestroyed(this.destroyRef),
-        debounceTime(100)
-      ).subscribe(ev => {
-        this.ngZone.run(() => {
-          this.onViewerPage(ev.pageNumber);
-          this.totalPages.set(ev.totalPages);
-        });
-      });
+        filter(() => this.isMoved()),
+        map(({pageNumber}) => ({pageNumber, timesSent: this.timesSent})),
+        distinctUntilChanged((a, b) => a.pageNumber === b.pageNumber && a.timesSent === b.timesSent),
+        debounceTime(100),
+        filter(({timesSent}) => timesSent === this.timesSent)
+      ).subscribe(({pageNumber}) => this.ngZone.run(() => this.onPageChange(pageNumber)));
 
       // Subscribe to annotation events for debounced save
       this.embedPdfBook.annotationEvent$.pipe(
@@ -613,7 +618,8 @@ export class PdfReaderComponent implements OnInit, OnDestroy {
         takeUntilDestroyed(this.destroyRef),
         take(1)
       ).subscribe(() => {
-        this.findPageToOpen(this.embedPdfBook.totalPages);
+        this.totalPages.set(this.embedPdfBook.totalPages);
+        this.findPageToOpen(this.totalPages());
         const currentPage = this.initialPage;
         const opened = () => {
           if (this.initialPage !== currentPage) {
@@ -921,7 +927,7 @@ export class PdfReaderComponent implements OnInit, OnDestroy {
     const next = modes[(idx + 1) % modes.length];
     this.spreadMode.set(next);
     this.spread = next;
-    this.embedPdfBook.setSpreadMode(next);
+    this.embedPdfBook.setSpreadMode(next, this.page());
     this.updateViewerSetting();
   }
 
@@ -929,9 +935,9 @@ export class PdfReaderComponent implements OnInit, OnDestroy {
     const nextLayout: PdfScrollLayout = this.scrollLayout() === 'vertical' ? 'horizontal' : 'vertical';
     this.scrollLayout.set(nextLayout);
     if (this.viewerMode() === 'book') {
-      this.embedPdfBook.setScrollLayout(nextLayout);
+      this.embedPdfBook.setScrollLayout(nextLayout, this.page());
     } else if (this.embedPdfIframe?.contentWindow) {
-      this.embedPdfIframe.contentWindow.postMessage({ type: 'setScrollLayout', layout: nextLayout }, location.origin);
+      this.embedPdfIframe.contentWindow.postMessage({ type: 'setScrollLayout', layout: nextLayout, page: this.page() }, location.origin);
     }
     this.updateViewerSetting();
   }
@@ -940,6 +946,7 @@ export class PdfReaderComponent implements OnInit, OnDestroy {
 
   rotateClockwise(): void {
     this.embedPdfBook.rotateClockwise();
+    this.embedPdfBook.scrollToPage(this.page(), 'instant');
   }
 
   // --- Bookmarks ---
@@ -1076,6 +1083,7 @@ export class PdfReaderComponent implements OnInit, OnDestroy {
 
       this.embedPdfIframe = iframe;
       this.pendingPdfBuffer = pdfBuffer;
+      this.docSpread = 'none';
       if (iframe.contentWindow) {
         // Gone with the frame.
         this.noticeMoves(iframe.contentWindow);
@@ -1140,9 +1148,14 @@ export class PdfReaderComponent implements OnInit, OnDestroy {
             this.releaseProgressPersistence();
           }
         }
-        this.docSpread = msg.spread ?? 'none';
-        this.onViewerPage(msg.pageNumber);
         this.totalPages.set(msg.totalPages);
+        if (this.isMoved()) {
+          this.onPageChange(msg.pageNumber);
+        }
+        break;
+      case 'layoutChange':
+        this.docSpread = msg.spread ?? this.docSpread;
+        this.embedPdfIframe?.contentWindow?.postMessage({ type: 'scrollToPage', pageNumber: this.page(), behavior: 'instant' }, location.origin);
         break;
     }
   }
@@ -1267,18 +1280,18 @@ export class PdfReaderComponent implements OnInit, OnDestroy {
 
   // --- Common viewer methods ---
 
-  /** The page that the viewer says it is on. */
-  private onViewerPage(page: number): void {
-    if (this.wasMoved && !this.suppressProgressSave) {
-      this.onPageChange(page);
-    }
+  /** Whether the page that the viewer says it is on is one that someone went to. */
+  private isMoved(): boolean {
+    return this.wasMoved && !this.suppressProgressSave;
   }
 
   /** Anything that can move the pages, in a window: the one of the document viewer has events of its own. */
   private noticeMoves(target: Window): () => void {
-    const moved = ({target: on}: Event) => {
-      // Zooming and the like can have the viewer name another page, too.
-      this.wasMoved = !(on instanceof Element && on.closest('.pdf-header-toolbar, .toolbar-overflow-menu'));
+    const moved = (event: Event) => {
+      // Zooming and the like can have the viewer name another page, too. In the document viewer that is in a shadow tree.
+      // SAFETY: all is optional, as it can be the window; an element of the viewer's own window is no instance of this one's Element.
+      const [on] = event.composedPath() as Partial<Element>[];
+      this.wasMoved = !on.closest?.(TOOLBARS);
     };
     const events = ['wheel', 'touchmove', 'pointerdown', 'keydown'];
     events.forEach(event => target.addEventListener(event, moved, {capture: true, passive: true}));
@@ -1534,6 +1547,7 @@ export class PdfReaderComponent implements OnInit, OnDestroy {
 
   private goToPage(page: number, behavior: 'instant' | 'smooth' = 'instant'): void {
     this.wasMoved = false;
+    this.timesSent++;
     this.initialPage = page;
     if (this.pendingDocTargetPage !== null) {
       this.pendingDocTargetPage = page;

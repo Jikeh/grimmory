@@ -29,7 +29,7 @@ public record BookReadEvent(long userId, long bookId, long bookFileId, Place bef
 
         /**
          * The book's place for files of a type. A PDF's percentage alone is none: it can be that of another file, which was read last.
-         * {@link #NONE} for comics and audiobooks, which no other app is synced with.
+         * {@link #NONE} for comics and audiobooks, whose places aren't synced with Moon+.
          */
         public static Place shared(UserBookProgressEntity progress, BookFileType type) {
             if (BookFileType.WITH_SHARED_PLACE.contains(type)) {

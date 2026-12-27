@@ -69,7 +69,7 @@ export async function openPdf(page: Page, scenario: PdfScenario): Promise<PdfReq
     },
     file: {contentType: 'application/pdf', body: makePdf(PAGES, scenario.pageSize)},
     userSettings: {perBookSetting: {pdf: 'Global'}, pdfReaderSetting: scenario.pdfReaderSetting},
-    answers: {'GET /api/v1/pdf-annotations/book/1': null},
+    answers: {'GET /api/v1/pdf-annotations/book/1': null, 'PUT /api/v1/books/1/viewer-setting': {}},
     save: ({pdfProgress}) => savedPages.push((pdfProgress as {page: number}).page),
   });
   await page.goto('/pdf-reader/book/1');

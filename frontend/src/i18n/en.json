@@ -5038,7 +5038,7 @@
         "SYNC_ALL_FAILED": "Syncing all books with Moon+ failed. The server's log has the details.",
         "POSITION_SKIPPED": "Moon+'s position wasn't taken over. The book's page asks which one to keep.",
         "PUSH_SKIPPED": {
-          "UNRESOLVABLE": "Grimmory's position wasn't sent to Moon+: its exact place there isn't known. Turn a page in Grimmory's reader and sync again.",
+          "UNRESOLVABLE": "Grimmory's position wasn't sent to Moon+: its exact place there isn't known. Turn a page in Grimmory's reader and sync again. With a PDF, Moon+ can also be on a page that Grimmory's file doesn't have.",
           "NO_DEVICE_ID": "Grimmory's position wasn't sent to Moon+: Moon+ has written no position yet to borrow a device ID from."
         }
       }

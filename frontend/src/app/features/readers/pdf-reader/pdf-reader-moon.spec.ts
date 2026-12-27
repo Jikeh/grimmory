@@ -286,11 +286,21 @@ describe('PdfReaderComponent with Moon+', () => {
     await settle();
     await load();
 
-    (fixture.nativeElement as HTMLElement).querySelector('.pdf-header-toolbar button')?.dispatchEvent(new Event('pointerdown', {bubbles: true}));
-    viewer.pageChange$.next({pageNumber: 24, totalPages: PAGES});
-    await new Promise(resolve => setTimeout(resolve, 150));
+    const clickInToolbar = () => (fixture.nativeElement as HTMLElement).querySelector('.pdf-header-toolbar button')
+      ?.dispatchEvent(new Event('pointerdown', {bubbles: true}));
+    const settledPage = () => new Promise(resolve => setTimeout(resolve, 150));
 
+    clickInToolbar();
+    viewer.pageChange$.next({pageNumber: 24, totalPages: PAGES});
+    await settledPage();
     expect(saved()).toEqual([[23, 6.8]]);
+
+    window.dispatchEvent(new Event('wheel'));
+    viewer.pageChange$.next({pageNumber: 30, totalPages: PAGES});
+    clickInToolbar();
+    viewer.pageChange$.next({pageNumber: 31, totalPages: PAGES});
+    await settledPage();
+    expect(saved().map(([page]) => page), 'scrolled to just before').toEqual([23, 30]);
   });
 
   it('turns from the page that is shown, whichever the viewer names', async () => {

@@ -408,8 +408,7 @@
           const tellPage = (pageNumber, totalPages) => parent.postMessage({
             type: 'pageChange',
             pageNumber,
-            totalPages,
-            spread: registry.getPlugin('spread')?.provides()?.getSpreadMode()
+            totalPages
           }, myOrigin);
           scrollPlugin.onPageChange((ev) => tellPage(ev.pageNumber, ev.totalPages));
 
@@ -421,6 +420,11 @@
             scrolled = setTimeout(() => tellPage(metrics.currentPage, totalPages), 100);
           });
         }
+
+        // From its own menu. The viewer can be at another page then, up to the last one.
+        registry.getPlugin('spread')?.provides()?.onSpreadChange(({ spreadMode }) =>
+          parent.postMessage({ type: 'layoutChange', spread: spreadMode }, myOrigin));
+        registry.getPlugin('rotate')?.provides()?.onRotateChange(() => parent.postMessage({ type: 'layoutChange' }, myOrigin));
 
         parent.postMessage({ type: 'ready' }, myOrigin);
 
@@ -522,14 +526,14 @@
         pageToOpen = msg.pageNumber;
       } else {
         const scrollPlugin = registry?.getPlugin('scroll')?.provides();
-        scrollPlugin?.scrollToPage({ pageNumber: msg.pageNumber, behavior: 'smooth' });
+        scrollPlugin?.scrollToPage({ pageNumber: msg.pageNumber, behavior: msg.behavior ?? 'smooth' });
       }
     }
 
     if (msg.type === 'setScrollLayout') {
       const scrollPlugin = registry?.getPlugin('scroll')?.provides();
       if (scrollPlugin) {
-        const page = scrollPlugin.getCurrentPage();
+        const page = msg.page;
         if (typeof scrollPlugin.setScrollStrategy === 'function') {
           scrollPlugin.setScrollStrategy(msg.layout);
         } else if (typeof scrollPlugin.setScrollMode === 'function') {

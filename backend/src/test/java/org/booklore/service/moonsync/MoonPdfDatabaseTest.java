@@ -325,6 +325,21 @@ class MoonPdfDatabaseTest extends MoonSyncDatabaseTest {
         assertThat(inMoon()).endsWith("*1:0.5%");
     }
 
+    /** The reader opens an e-book where the book's other file was read, but not a PDF. */
+    @Test
+    void readingOnToWhereTheEpubIsCounts() {
+        sendToMoon();
+        planSyncs();
+        grimmoryIsAt(addAnotherFile(BookFileType.EPUB), "epubcfi(/6/2!/4/2,/1:0,/3:5)", 40, YESTERDAY);
+        moonIsAt("67", 20.1, NOW);
+        link();
+        pullOne();
+
+        read(135);
+
+        assertThat(inMoon()).endsWith("*134:39.9%");
+    }
+
     // ---- After readsync ----
 
     /** It gave Grimmory Moon+'s number, which counts from 0, with the percentage of the right page. */

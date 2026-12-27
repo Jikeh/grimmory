@@ -210,7 +210,7 @@ class MoonInspector {
             // As a sync takes it: not a place from KOReader, which can be far off.
             String position = grimmoryPlaces.in(link).position();
             if (link.isPdf()) {
-                Integer inMoon = places == null || position == null ? null : places.toMoon(position, null).map(place -> Integer.valueOf(place.key())).orElse(null);
+                Integer inMoon = places == null || position == null ? null : places.toMoon(position, inLastSync(state)).map(place -> Integer.valueOf(place.key())).orElse(null);
                 return new GrimmoryProgress(inFile, shared, null, null, inMoon);
             }
             return new GrimmoryProgress(inFile, shared,
@@ -220,7 +220,11 @@ class MoonInspector {
 
         /** As in a sync: some text is in two of Moon+'s chapters. */
         private static int lastChapter(@Nullable MoonSyncStateEntity state) {
-            return EbookPlaces.chapterOf(state == null ? null : MoonPosition.parse(state.getMoonPosition()));
+            return EbookPlaces.chapterOf(inLastSync(state));
+        }
+
+        private static @Nullable MoonPosition inLastSync(@Nullable MoonSyncStateEntity state) {
+            return state == null ? null : MoonPosition.parse(state.getMoonPosition());
         }
     }
 }

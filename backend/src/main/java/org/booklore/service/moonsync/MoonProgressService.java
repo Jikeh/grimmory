@@ -1093,12 +1093,12 @@ class MoonProgressService {
 
         /**
          * readsync gave Grimmory the number of a PDF's page as Moon+ counts it, from 0, so that Grimmory is a page too early. It came with
-         * Moon+'s percentage of the right page; Grimmory's reader would have saved that of its own. In a PDF of more than about 1,000 pages
-         * the two are too close to tell.
+         * Moon+'s percentage of the right page; Grimmory's reader would have saved that of its own. In a PDF of more than about 650 pages
+         * the two can be the same.
          */
         private boolean isPageFromReadsync(GrimmoryPlace grimmory, MoonPlace moon) {
             return state == null && link.isPdf() && moon.key().equals(grimmory.position())
-                    && PlaceComparison.isSamePercent(grimmory.percent(), moon.position().percent()) && places.hasPercentOfElsewhere(grimmory);
+                    && places.hasPercentOfMoon(grimmory, moon.position().percent());
         }
 
         private boolean isSamePlace(GrimmoryPlace grimmory, MoonPlace moon) {
@@ -1387,14 +1387,14 @@ class MoonProgressService {
          * Whether Grimmory is back where it was before it took over Moon+'s position, be it a few times ago: a reader that was
          * opened before that still shows its old place and saves it. Turning a page there does count as reading on. Without a
          * position only the place before the last time counts: the reader saves one when it opens, so it was opened just then. The same
-         * goes for the place of another file of the book, if that was the one read last then: the reader opens this one there.
+         * goes for the place of another file of the book, if that was the one read last then: the reader opens an e-book there.
          */
         private boolean isFromBeforePull(GrimmoryPlace grimmory) {
             if (!grimmory.exists() || state == null || !state.isInStep()) {
                 return false;
             }
             List<MoonSyncHistoryEntity> takenOver = history.takenOverSinceLastSent(link);
-            if (!takenOver.isEmpty() && takenOver.getFirst().getBookPercent() != null
+            if (!link.isPdf() && !takenOver.isEmpty() && takenOver.getFirst().getBookPercent() != null
                     && isBackAt(new GrimmoryPlace(null, takenOver.getFirst().getBookPercent(), null), grimmory)) {
                 return true;
             }

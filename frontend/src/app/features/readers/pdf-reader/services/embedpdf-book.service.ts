@@ -271,8 +271,8 @@ export class EmbedPdfBookService {
     this.applyLocale(localeCode || 'en');
   }
 
-  setScrollLayout(layout: PdfScrollLayout): void {
-    const page = this.currentPage;
+  /** @param page the one to show then; the viewer itself can name another one of those in the window */
+  setScrollLayout(layout: PdfScrollLayout, page = this.currentPage): void {
     this.scrollLayout = layout;
     this.applyScrollLayout(layout);
     if (page > 1) {
@@ -347,8 +347,8 @@ export class EmbedPdfBookService {
     return this.spread?.getSpreadMode?.() ?? 'none';
   }
 
-  setSpreadMode(mode: string): void {
-    const page = this.currentPage;
+  /** @param page as for {@link setScrollLayout} */
+  setSpreadMode(mode: string, page = this.currentPage): void {
     this.spread?.setSpreadMode?.(mode as SpreadMode);
     if (page > 1 && this.scrollLayout === 'vertical') {
       this.scrollToPage(page, 'instant');
