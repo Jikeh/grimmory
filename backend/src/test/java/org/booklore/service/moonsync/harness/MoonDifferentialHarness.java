@@ -42,6 +42,7 @@ final class MoonDifferentialHarness {
     static final Map<String, HarnessComparison> COMPARISONS = registry(new PoRoundTripComparison(), new AnRoundTripComparison(),
             new EpubStructureComparison(), new EpubParserParityComparison(), new EpubChapterMapComparison(),
             new EpubMoonRenderComparison(), new EpubCfiComparison(), new EpubPoPushComparison(), new EpubHighlightsComparison(),
+            new EpubAnPushComparison(),
             new MobiSectionsComparison(), new Mobi6ChaptersComparison(), new PdfPoPushComparison());
 
     /** Written by the reference side beside its outputs when only some comparisons were asked for. */

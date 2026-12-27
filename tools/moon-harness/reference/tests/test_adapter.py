@@ -14,6 +14,7 @@ import pytest
 from harness import (
     COMPARISONS,
     an_roundtrip,
+    epub_an_push,
     epub_books,
     epub_cfi,
     epub_chapter_map,
@@ -229,7 +230,8 @@ def epub_roots(tmp_path: Path) -> Roots:
 
 
 def test_epub_cases_are_corpus_books(epub_roots: Roots) -> None:
-    for module in (epub_structure, epub_parser_parity, epub_chapter_map, epub_moon_render, epub_cfi, epub_po_push, epub_highlights):
+    for module in (epub_structure, epub_parser_parity, epub_chapter_map, epub_moon_render, epub_cfi, epub_po_push, epub_highlights,
+                   epub_an_push):
         assert [c.id for c in module.cases(epub_roots)] == ["corpus/Broken.epub", "corpus/Small.epub"]
     with pytest.raises(ValueError):
         epub_books.book_id({"file": "samples/x.epub"})
@@ -322,6 +324,17 @@ def test_epub_highlights_come_back_from_moon(epub_roots: Roots) -> None:
     assert second["length"] == len("three")
     assert second["highlights"][0] == {"offset": 0, "end": 5, "cfi": "epubcfi(/6/4!/4/2,/1:0,/1:5)"}
     assert "error" in epub_highlights.run({"file": "corpus/Broken.epub"}, epub_roots)
+
+
+@IN_IMAGE
+def test_epub_an_push_adds_a_record_for_every_passage(epub_roots: Roots) -> None:
+    first, second = epub_an_push.run({"file": "corpus/Small.epub"}, epub_roots)["files"]
+    assert second["highlights"][0] == {
+        "offset": 0, "end": 5, "kept": True,
+        "record": ["8", "A Book", "/sdcard/Books/a.epub", "/sdcard/books/a.epub", "2", "0", "0", "5", str(0x77FACC15), "1798106400000", "", ""],
+    }
+    assert len(first["highlights"]) == 6
+    assert "error" in epub_an_push.run({"file": "corpus/Broken.epub"}, epub_roots)
 
 
 def _write_small_mobi(path: Path, text: bytes) -> None:

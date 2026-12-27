@@ -241,6 +241,38 @@ class EpubComparisonsTest {
     }
 
     @Test
+    void aHighlightIsAddedToMoonsFileOnItsPassage() {
+        JsonNode files = new EpubAnPushComparison().run(edgeCases()).get("files");
+        assertThat(files).hasSize(19);
+        JsonNode highlight = files.at("/9/highlights/0"); // two paragraphs
+        assertThat(highlight.get("kept").asBoolean()).isTrue();
+        assertThat(highlight.get("record").valueStream().map(JsonNode::asString).toList()).hasSize(12).startsWith("8", "A Book").contains(String.valueOf(0x77FACC15));
+        assertThat(files.at("/16/highlights")).as("a file without text").allSatisfy(each -> assertThat(each.get("record").isNull()).isTrue());
+        assertThat(new EpubAnPushComparison().run(notABook()).has(JsonDiff.ERROR)).isTrue();
+    }
+
+    @Test
+    void anAddedHighlightMayOnlyDifferFromReadsyncsInItsPlaceAndOnThePassage() {
+        EpubAnPushComparison comparison = new EpubAnPushComparison();
+        JsonNode java = comparison.run(edgeCases());
+        String record = "/files/9/highlights/0/record";
+        assertThat(comparison.ignoredFields(edgeCases(), java, java)).isEmpty();
+        assertThat(comparison.ignoredFields(edgeCases(), withRecord(java, null), java)).as("readsync has none").containsOnlyKeys(record);
+        JsonNode elsewhere = java.at("/files/9/highlights/5/record");
+        assertThat(comparison.ignoredFields(edgeCases(), withRecord(java, elsewhere), java)).as("readsync counts differently")
+                .containsOnlyKeys(record + "/4", record + "/5", record + "/6", record + "/7");
+        assertThat(comparison.ignoredFields(edgeCases(), java, withRecord(java, elsewhere))).as("Grimmory's is on another passage").isEmpty();
+        assertThat(comparison.ignoredFields(edgeCases(), java, withRecord(java, null))).as("Grimmory has none").isEmpty();
+    }
+
+    /** {@code output} with another record for the first passage of the tenth file. */
+    private static JsonNode withRecord(JsonNode output, JsonNode record) {
+        JsonNode copy = output.deepCopy();
+        ((ObjectNode) copy.at("/files/9/highlights/0")).set("record", record == null ? JSON.nullNode() : record.deepCopy());
+        return copy;
+    }
+
+    @Test
     void moonRenderCoversEveryChunkInEveryMode() {
         JsonNode out = new EpubMoonRenderComparison().run(edgeCases());
         assertThat(out.get("files")).hasSize(19);

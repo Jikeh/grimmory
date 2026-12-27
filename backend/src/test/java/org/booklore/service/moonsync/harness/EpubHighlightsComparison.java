@@ -41,7 +41,8 @@ final class EpubHighlightsComparison implements EpubHarnessComparison {
     private static final int CONTEXT = 20;
     private static final String NOT_SHOWN = "Moon+ doesn't show the text, or shows another one in between, as that of a script";
 
-    private record Sample(int start, int end) {
+    /** A passage in the text of a spine file. */
+    record Sample(int start, int end) {
     }
 
     /** Where Moon+ has the first and the last character of a passage. */
@@ -84,7 +85,7 @@ final class EpubHighlightsComparison implements EpubHarnessComparison {
     }
 
     /** The reference's {@code samples}. */
-    private static Iterable<Sample> samples(int length) {
+    static Iterable<Sample> samples(int length) {
         return IntStream.range(0, PARTS).map(i -> (int) ((long) i * length / PARTS)).distinct().filter(start -> start < length)
                 .mapToObj(start -> new Sample(start, Math.min(start + LONGEST, length))).toList();
     }
@@ -146,10 +147,7 @@ final class EpubHighlightsComparison implements EpubHarnessComparison {
             return ours == null ? "nothing but blanks" : null;
         }
         if (ours == null || !covered(shown, ours).equals(passage)) {
-            Sample sample = new Sample(theirs.path("offset").asInt(), theirs.path("end").asInt());
-            InMoon place = inMoon(converter, epub, shown, spine, sample).orElse(null);
-            return place == null ? whyNoPlace(assembly, epub, spine, visibleUntil(shown, sample.end(), passage.length() + CONTEXT))
-                    : whyNotCovered(assembly, epub, passage, place);
+            return whyNotInMoon(converter, assembly, epub, shown, spine, new Sample(theirs.path("offset").asInt(), theirs.path("end").asInt()), passage);
         }
         if (theirs.path("cfi").isNull()) {
             return "readsync has no place for it";
@@ -158,6 +156,19 @@ final class EpubHighlightsComparison implements EpubHarnessComparison {
             return "Grimmory's reader has another text there than an HTML parser";
         }
         return covered(parsed, theirs.path("cfi").asString()).equals(passage) ? "the same text, in other words of a CFI" : "readsync's covers another text";
+    }
+
+    /**
+     * Why Moon+ has no place for a passage, or none that is certain.
+     *
+     * @param passage the visible text of the sample
+     * @return null when it should have one
+     */
+    static @Nullable String whyNotInMoon(MoonCfiConverter converter, MoonChapterAssembly assembly, EpubPackage epub, ChapterText shown, int spine, Sample sample,
+                                         String passage) {
+        InMoon place = inMoon(converter, epub, shown, spine, sample).orElse(null);
+        return place == null ? whyNoPlace(assembly, epub, spine, visibleUntil(shown, sample.end(), passage.length() + CONTEXT))
+                : whyNotCovered(assembly, epub, passage, place);
     }
 
     /** @param passage with some text before it, as a short one can be in the book twice */
@@ -203,11 +214,11 @@ final class EpubHighlightsComparison implements EpubHarnessComparison {
     }
 
     /** Without blanks and pictures. */
-    private static String visible(String text) {
+    static String visible(String text) {
         return text.replaceAll("[\\s\\p{Z}\\uFEFF\\u200B\\u00AD\\uFFFC]+", "");
     }
 
-    private static String all(ChapterText text) {
+    static String all(ChapterText text) {
         return text.segments().stream().map(segment -> segment.node().getWholeText()).collect(Collectors.joining());
     }
 }
