@@ -42,8 +42,11 @@ import static org.assertj.core.api.Assumptions.assumeThat;
  */
 abstract class MoonScenariosDatabaseTest extends MoonSyncDatabaseTest {
 
-    /** In characters. On a phone held upright a line isn't longer; Moon+ can give the one before or after as its place. */
-    static final int ONE_LINE = 60;
+    /**
+     * In characters. On a phone held upright a line isn't longer: with a word cut in two, one had 64 before the hyphen. Moon+ can give
+     * the line before or after as its place.
+     */
+    static final int ONE_LINE = 70;
 
     @Parameter
     ScenarioBook book;
@@ -254,6 +257,7 @@ abstract class MoonScenariosDatabaseTest extends MoonSyncDatabaseTest {
         settings.getProgress().setDeviceId(mode);
         saveSettings();
         bothAt(book.at(20));
+        settleOnPhone();
         readHere(book.at(60));
         stopReadingHere();
         assertThat(inMoon().deviceId().equals(phonesId)).isEqualTo(mode == DeviceId.BORROWED);
@@ -394,6 +398,18 @@ abstract class MoonScenariosDatabaseTest extends MoonSyncDatabaseTest {
         phone.close();
         phonesId = inMoon().deviceId();
         assertThat(folder.find(positionName())).as("Moon+'s own upload").isNotEqualTo(before);
+    }
+
+    /**
+     * In a MOBI book Moon+ can give a page another percentage once the book is opened again (14.7% and then 11.8%). It uploads the
+     * place again for that alone, also on leaving Moon+ for another app, and then over a position that was just sent.
+     */
+    void settleOnPhone() {
+        String place = placeInMoon();
+        timePasses();
+        phone.open(onPhone);
+        phone.close();
+        assertThat(placeInMoon()).isEqualTo(place);
     }
 
     static void sleep(Duration time) {

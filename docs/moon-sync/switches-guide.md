@@ -452,7 +452,7 @@ The sync tests run against an emulated Moon+ (`EmulatedMoonReader` in the backen
 Moon+ 10.8 (11.0 is the same) and from device runs; `EmulatedMoonReaderTest` names the source of each. This list holds what the
 emulator says and what a phone did, the device ID first. *Not checked* means that only Moon+'s code says so.
 
-The runs were on Moon+ 11.0 on a Galaxy S25, unless it says otherwise: those of 2026-12-23 by hand, those of 2026-12-26 by the tests.
+The runs were on Moon+ 11.0 on a Galaxy S25, unless it says otherwise: those of 2026-12-23 by hand, those of 2026-12-26 and 2026-12-27 by the tests.
 
 - `just api test-moon-phone-checks` repeats the checks marked **[test]**. The same tests run with the emulator in every build.
 - `just api test-moon-phone` plays the progress scenarios with the phone: someone reads by turns there and in Grimmory, and after each
@@ -481,11 +481,14 @@ The phone did the same as the emulator, on 2026-12-23 with files made by hand an
 code sent. `just api test-moon-phone '' '*DeviceId*'` repeats it, but
 for "Sync from cloud" with Grimmory's own ID, which was only tried by hand.
 
-After OK, Moon+ uploads the start of the line that holds the place, as its own. Upright that was up to 34 characters before the place
-that was sent, in landscape up to 118 (2026-12-26). Grimmory allows for 200 before it and 80 after, and doesn't take that for reading.
+After OK, Moon+ uploads the start of the line that holds the place, as its own. Upright that was up to 62 characters before the place
+that was sent (2026-12-27), in landscape up to 118 (2026-12-26). Grimmory allows for 200 before it and 80 after, and doesn't take that for reading.
 
 - **What it does then:** a position that Moon+ ignored stays in Drive until the phone uploads its own again. Grimmory takes that for an old
   place and asks on the book's page.
+- **A place that was sent can be written over although nobody reads on.** In the MOBI6 book, Moon+ gave a page 14.7% after turning to it, and
+  11.8% once the book was opened again. For that alone it uploads its place again, also on leaving it for another app: over a
+  position with the phone's own ID, or after *Cancel*. In the EPUB and the AZW3 book the percentage stayed as it was (2026-12-27).
 - **In the emulator** the rule can be turned off (`ignoreOwnDeviceId`); then Moon+ asks in all six cases. That is only there
   because positions that readsync wrote with the phone's ID have been applied in practice, which is not explained.
 - **Source:** `Sync.notifyNewCloudPosition`.
@@ -543,12 +546,12 @@ None checked yet.
 6a and 6b aren't the emulator's rules, but what [mobi-decoding.md](mobi-decoding.md) says of Moon+ without a phone having shown it.
 6c and 6d are the scenarios that `just api test-moon-phone` plays with an EPUB, played with these books: give it their names.
 
-| # | Do | Expected | Source |
-|---|---|---|---|
-| 6a | Open a joint MOBI6+KF8 file whose halves have different chapter lists, and look at Moon+'s list. | the KF8 half's chapters | libmobi's default; [disassembled] |
-| 6b | Alice AZW: highlight the first words after the cover in chapter 0, close, and read the offset in the `.an`. | unknown: 1 if Moon+ doesn't add the cover, more if it does | [device: alice-azw `po-chapter0-start`] fits both |
-| 6c | MOBI6 (`TEST - Alices Adventures in Wonderland MOBI.mobi`): read by turns on the phone and in Grimmory. | after each step both are at the same passage, give or take a line. **Not run on a phone yet** | the scenarios, with the emulator |
-| 6d | AZW3 (`TEST - Alices Adventures in Wonderland AZW.azw`): the same. | the same. **Not run on a phone yet** | same |
+| # | Do | Expected | On the phone | Source |
+|---|---|---|---|---|
+| 6a | Open a joint MOBI6+KF8 file whose halves have different chapter lists, and look at Moon+'s list. | the KF8 half's chapters | not checked | libmobi's default; [disassembled] |
+| 6b | Alice AZW: highlight the first words after the cover in chapter 0, close, and read the offset in the `.an`. | unknown: 1 if Moon+ doesn't add the cover, more if it does | not checked | [device: alice-azw `po-chapter0-start`] fits both |
+| 6c | MOBI6 (`TEST - Alices Adventures in Wonderland MOBI.mobi`): read by turns on the phone and in Grimmory. | after each step both are at the same passage, give or take a line; `4@0#1943` is the first word of the page | same, 2026-12-27 | the scenarios, with the emulator |
+| 6d | AZW3 (`TEST - Alices Adventures in Wonderland AZW.azw`): the same. | the same | same, 2026-12-27 | same |
 
 ## Drive sandbox
 
