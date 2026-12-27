@@ -1,8 +1,10 @@
 package org.booklore.service.moonsync.position.epub;
 
+import org.booklore.service.moonsync.position.epub.MoonCfiConverter.MoonPassage;
 import org.booklore.service.moonsync.position.epub.MoonCfiConverter.ReaderSelection;
 import org.booklore.service.moonsync.position.epub.MoonHighlightFinder.Failure;
 import org.booklore.service.moonsync.position.epub.MoonHighlightFinder.Found;
+import org.booklore.service.moonsync.position.epub.MoonHighlightFinder.FoundInMoon;
 import org.booklore.service.moonsync.position.format.MoonAnnotationFile;
 import org.booklore.service.moonsync.position.format.MoonAnnotationRecord;
 import org.junit.jupiter.api.Test;
@@ -181,6 +183,60 @@ class MoonHighlightFinderTest {
         assertThat(book.find("epubcfi(/6/2!/4/2,/1:0,/1:5)", "e")).map(ReaderSelection::start).contains(0);
         assertThat(book.find("epubcfi(/6/98!/4/2,/1:0,/1:5)", "needle")).isEmpty();
         assertThat(book.find("no CFI", "needle")).isEmpty();
+    }
+
+    // ---- To Moon+: test_moon_grimmory_annotations_interop.py ----
+
+    @Test
+    void enrichesRecordWithMoonNativeCoordinates() {
+        MoonHighlightFinder book = book("<p>First.</p><p>Hello world.</p>");
+        assertThat(book.findInMoon("epubcfi(/6/2!/4/4,/1:6,/1:11)", "world")).isEqualTo(new FoundInMoon(new MoonPassage(0, 0, 13, "world", true), null));
+    }
+
+    @Test
+    void dropsRecordWithNoCfi() {
+        assertThat(book("<p>Hello world.</p>").findInMoon("", "world")).isEqualTo(new FoundInMoon(null, Failure.NO_PLACE));
+    }
+
+    /** Unless the text is in the file once: readsync's own CFIs can lead elsewhere. */
+    @Test
+    void dropsRecordWhenCfiResolvesToAPointNotARange() {
+        assertThat(book("<p>so and so</p>").findInMoon("epubcfi(/6/2!/4/2/1:0)", "so")).isEqualTo(new FoundInMoon(null, Failure.NO_PLACE));
+        assertThat(book("<p>Hello world.</p>").findInMoon("epubcfi(/6/2!/4/2/1:0)", "world").passage()).isEqualTo(new MoonPassage(0, 0, 6, "world", true));
+    }
+
+    @Test
+    void dropsRecordSpanningTwoSplitChunks() {
+        String filler = "<p>" + "lorem ipsum ".repeat(50) + "</p>";
+        MoonCfiConverter converter = converter(Map.of("one.xhtml", page(filler.repeat(250))));
+        int cut = 1 + (int) converter.textInMoon(0, 0).orElseThrow().lines().filter(line -> line.startsWith("lorem")).count();
+        String last = "/4/" + 2 * (cut - 1);
+        String next = "/4/" + 2 * cut;
+        MoonHighlightFinder book = new MoonHighlightFinder(converter);
+
+        FoundInMoon inSecond = book.findInMoon("epubcfi(/6/2!" + next + ",/1:0,/1:11)", "lorem ipsum");
+        assertThat(inSecond.passage()).extracting(MoonPassage::split, MoonPassage::text).containsExactly(1, "lorem ipsum");
+        assertThat(book.findInMoon("epubcfi(/6/2!/4," + last.substring(2) + "/1:588," + next.substring(2) + "/1:11)", "lorem ipsum lorem ipsum"))
+                .isEqualTo(new FoundInMoon(null, Failure.NO_PLACE));
+    }
+
+    // ---- Not in readsync ----
+
+    /** Without the blanks at the ends of a selection, and with Moon+'s line break within. */
+    @Test
+    void hasMoonsOwnTextBetweenTheVisibleEnds() {
+        MoonHighlightFinder book = book("<p>One two.</p>\n<p>Three four.</p>\n");
+        assertThat(book.findInMoon("epubcfi(/6/2!/4,/2/1:3,/4/1:6)", " two.\n\nThree ").passage()).isEqualTo(new MoonPassage(0, 0, 4, "two.\nThree", true));
+    }
+
+    @Test
+    void isOnlyWhereMoonShowsTheSameText() {
+        assertThat(book("<p>Hello world.</p>").findInMoon("epubcfi(/6/2!/4/2,/1:6,/1:11)", "another")).isEqualTo(new FoundInMoon(null, Failure.OTHER_TEXT));
+        // Moon+ hides it, at the end of the chapter and before other text.
+        assertThat(book("<p>Shown</p><p style=\"display:none\">hidden</p>").findInMoon("epubcfi(/6/2!/4,/2/1:0,/4/1:6)", "Shownhidden"))
+                .isEqualTo(new FoundInMoon(null, Failure.OTHER_TEXT));
+        assertThat(book("<p style=\"display:none\">hidden</p><p>Shown</p>").findInMoon("epubcfi(/6/2!/4/2,/1:0,/1:6)", "hidden"))
+                .isEqualTo(new FoundInMoon(null, Failure.OTHER_TEXT));
     }
 
     @Test

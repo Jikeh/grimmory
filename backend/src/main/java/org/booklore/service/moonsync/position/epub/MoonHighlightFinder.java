@@ -1,5 +1,6 @@
 package org.booklore.service.moonsync.position.epub;
 
+import org.booklore.service.moonsync.position.epub.MoonCfiConverter.MoonPassage;
 import org.booklore.service.moonsync.position.epub.MoonCfiConverter.ReaderSelection;
 import org.booklore.service.moonsync.position.format.MoonAnnotationRecord;
 import org.jspecify.annotations.Nullable;
@@ -23,12 +24,16 @@ public final class MoonHighlightFinder {
     public enum Failure {
         /** The book has another text there, and this one nowhere near, or several times. */
         OTHER_TEXT,
-        /** Grimmory's reader can't have it: it goes over two files of the book, or its chapter can't be read. */
+        /** The other side can't have it: it goes over two files of the book, or two parts of Moon+'s, or its chapter can't be read. */
         NO_PLACE
     }
 
     /** One of both is null. */
     public record Found(@Nullable ReaderSelection place, @Nullable Failure failure) {
+    }
+
+    /** One of both is null. */
+    public record FoundInMoon(@Nullable MoonPassage passage, @Nullable Failure failure) {
     }
 
     private final MoonCfiConverter converter;
@@ -87,6 +92,25 @@ public final class MoonHighlightFinder {
             return named;
         }
         return converter.sectionOf(cfi).flatMap(section -> onlyPassage(cfi, section, text)).or(() -> named);
+    }
+
+    /**
+     * Where Moon+ has a highlight of Grimmory's. Only where it shows the same text: a highlight on other words would be wrong there, and
+     * come back as another one.
+     */
+    public FoundInMoon findInMoon(String cfi, String text) {
+        ReaderSelection place = find(cfi, text).orElse(null);
+        if (place == null) {
+            return new FoundInMoon(null, Failure.NO_PLACE);
+        }
+        if (!isSameText(converter.textOf(place), text)) {
+            return new FoundInMoon(null, Failure.OTHER_TEXT);
+        }
+        MoonPassage passage = converter.toMoon(place).orElse(null);
+        if (passage == null) {
+            return new FoundInMoon(null, Failure.NO_PLACE);
+        }
+        return isSameText(passage.text(), text) ? new FoundInMoon(passage, null) : new FoundInMoon(null, Failure.OTHER_TEXT);
     }
 
     private Optional<ReaderSelection> onlyPassage(String cfi, int section, String text) {

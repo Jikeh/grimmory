@@ -72,6 +72,16 @@ public final class MoonCfiConverter {
     }
 
     /**
+     * A passage in Moon+: what a highlight is stored as there.
+     *
+     * @param offset of its first character in the part of the chapter
+     * @param text   as Moon+ shows it, with its line breaks; as long as the passage
+     * @param exact  as in {@link ReaderPosition}
+     */
+    public record MoonPassage(int chapter, int split, int offset, String text, boolean exact) {
+    }
+
+    /**
      * What a CFI covers. The reader's progress is the visible text, from its first character to the one after its last.
      * So {@code end} is the position of the character at the end, not of the last one covered: at the end of a paragraph
      * or chunk it can be past the line break, or in the next chunk or chapter. For a CFI of one place, both are that place.
@@ -264,6 +274,33 @@ public final class MoonCfiConverter {
     /** All text of a section of the reader; empty when that can't be read. */
     Optional<String> sectionText(int section) {
         return content.section(section).map(file -> file.written().text());
+    }
+
+    /**
+     * The passage that Moon+ has at one in Grimmory's reader, from its first visible character to its last one: a selection can take
+     * in the blank after a paragraph, which is another character in Moon+, or none. Empty when Moon+ doesn't have both of these
+     * in one part of a chapter, as a highlight can't go further there.
+     */
+    Optional<MoonPassage> toMoon(ReaderSelection passage) {
+        return ifReadable(() -> {
+            HighlightText text = HighlightText.of(textOf(passage));
+            if (text.visible().isEmpty()) {
+                return Optional.empty();
+            }
+            int start = passage.start() + text.placeOf(0);
+            int last = passage.start() + text.placeOf(text.visible().length() - 1);
+            return moonPoint(new SpinePosition(passage.section(), start, passage.exact()), NO_CHAPTER)
+                    .flatMap(from -> moonPoint(new SpinePosition(passage.section(), last, passage.exact()), from.chapter())
+                            .filter(to -> to.chapter() == from.chapter() && to.split() == from.split() && to.offset() >= from.offset())
+                            .map(to -> passage(from, to)));
+        });
+    }
+
+    /** Text that Moon+ doesn't show, as that of a hidden element, is at the character after it, which at the end is none. */
+    private MoonPassage passage(MoonPoint from, MoonPoint to) {
+        String shown = chapter(from.chapter()).orElseThrow().rendered(from.split()).text();
+        String text = shown.substring(from.offset(), Math.min(to.offset() + 1, shown.length()));
+        return new MoonPassage(from.chapter(), from.split(), from.offset(), text, from.exact() && to.exact());
     }
 
     /** The section that a CFI is in. */
