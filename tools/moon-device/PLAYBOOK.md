@@ -19,7 +19,8 @@ section (`.scratch/moon-sync/spec.md`).
 3. **Look before acting:** `uv run python moon_device.py ui`. It saves captures and lists the widgets
    plus the foreground activity. Read the PNG too, since book text isn't in the widget list. The last
    session may have left a popup or selection open.
-4. Run everything from `tools/moon-device/`: `uv run python moon_device.py <command> …` and
+4. **Set the screen timeout and Do Not Disturb** (section 2), and set both back when you are done.
+5. Run everything from `tools/moon-device/`: `uv run python moon_device.py <command> …` and
    `uv run python scenarios.py <name>`, or `just device …`. The shell's working directory can reset between calls, so `cd` explicitly.
 
 ## 2. Hard rules
@@ -31,7 +32,11 @@ section (`.scratch/moon-sync/spec.md`).
 - **Screen timeout: 10 minutes while you work, 30 seconds after.** The user asked for this on 2026-12-26, for every session: the
   phone locks after 30 seconds, and only the user can unlock it. First `adb shell settings put system screen_off_timeout 600000`,
   and at the end, also when something failed, the same with `30000`.
-- **Don't change other Moon+ or phone settings.** Highlight-style, bookmark and note dialogs contain settings
+- **Do Not Disturb: on while you work, then as it was.** The user asked for this on 2026-12-27, for every session: a notification that pops
+  up over Moon+ catches the driver's taps, a swipe opens the notification shade with it, and the captures then show private messages.
+  First note what `adb shell settings get global zen_mode` says, then `adb shell cmd notification set_dnd alarms` (alarms still go off).
+  At the end, also when something failed, set back what it was: `set_dnd off` for 0, `priority` for 1, `none` for 2, `alarms` for 3.
+- **Don't change other Moon+ or phone settings** than these two. Highlight-style, bookmark and note dialogs contain settings
   checkboxes and style radios. Only press OK on a dialog whose effect you know; to back out of an
   unknown or mis-tapped dialog, press **Cancel**, never OK. (Last session a mis-timed tap selected
   "Squiggly" in the highlight-style dialog; Cancel kept the user's style.)

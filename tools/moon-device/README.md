@@ -49,7 +49,8 @@ computer was removed from the phone's paired devices.
 ### Before a run
 
 The phone must be on and **unlocked** (the driver wakes it and refuses a locked phone), Moon+ installed
-and signed in to Drive sync, and nobody using it: the driver taps on the screen.
+and signed in to Drive sync, and nobody using it: the driver taps on the screen. Set its screen timeout to 10 minutes and turn on Do Not
+Disturb, and set both back afterwards (`PLAYBOOK.md`, "Hard rules"): a notification that pops up catches the driver's taps.
 
 ## Safety: test books only
 
