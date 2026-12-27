@@ -108,6 +108,7 @@ Run them with `just device run <command> [args]` (or `uv run python moon_device.
 | `select <book> x1 y1 x2 y2` | — | select text (see Calibration); leaves Moon+'s selection bar open |
 | `add-highlight <book> x1 y1 x2 y2 [note]` | add highlight | select → Highlight → OK (Moon+'s current style); optional note |
 | `edit-note <book> x y <note>` | edit highlight | tap the highlight at (x, y) → Note → replace the text → OK; reports `old_note` |
+| `change-color <book> x y [preset]` | change a highlight's color | tap the highlight at (x, y) → one of the 5 colors in the lower row of Moon+'s bar (2). Needs an `add-highlight` before, which looks whether Moon+ would make the color its default; if so, it refuses |
 | `delete-highlight <book> x y trash\|note-popup` | delete highlight | trash-bin icon in the highlight bar, or Note → Delete |
 | `delete-listed <book> <text>` | delete highlight | Bookmarks panel → every entry whose text contains `text` → ⋮ → Delete (no confirmation in Moon+); reports what it deleted |
 | `add-bookmark <book> [name]` | add bookmark | Bookmarks → ADD NEW BOOKMARK at the current page; default name is Moon+'s |
@@ -142,6 +143,7 @@ read and write Moon+'s Drive folder themselves, with the key of `.env`, but only
 ```
 export MOON_PHONE_BOOKS=<folder with the test books>
 just api test-moon-phone-checks                    # does Moon+ ask as the emulator does? about 15 minutes
+just api test-moon-phone-highlights                # highlighting on the phone, and what a test Grimmory gets of it, about 15 minutes
 just api test-moon-phone                           # reading by turns on the phone and in a test Grimmory, about 30 minutes
 just api test-moon-phone '' theReaderAsksAndJumps      # one of them
 just api test-moon-phone 'TEST - Alices Adventures in Wonderland MOBI.mobi|TEST - Alices Adventures in Wonderland AZW.azw'   # with MOBI6 and AZW3

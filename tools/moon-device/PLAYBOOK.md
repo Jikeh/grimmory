@@ -122,7 +122,7 @@ Prefer resource ids, then text; use coordinates only for book text. Known contro
 
 | Where | Controls |
 |---|---|
-| Selection / highlight bar | `hb0` Copy, `hb1` Highlight, `hb2` Note, `hb3` Dict., `penIv` trash bin (only on an existing highlight), handles `dot1` / `dot2` |
+| Selection / highlight bar | `hb0` Copy, `hb1` Highlight, `hb2` Note, `hb3` Dict., `penIv` trash bin (only on an existing highlight), handles `dot1` / `dot2`; `colorTemplate`: one view with two rows of five, above the styles (tapping one **changes the user's style**) and share, below the 5 colors |
 | Highlight style dialog | `radioButton1..4` styles, `okB` / `cancelB` |
 | Note editor (`PrefEditNote`) | `noteEt`, `okB`, `cancelB`, `thirdB` Delete (existing notes only) |
 | Reader bars (tap page centre) | `menuB` (⋮) → "More Operations..." → "Chapters in book" / "Bookmarks"; `buttonsLay` = bottom icons (no ids) |

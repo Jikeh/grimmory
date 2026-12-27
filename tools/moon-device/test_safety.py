@@ -3,10 +3,12 @@
 
 import json
 import sys
+import tempfile
 import threading
 import unittest
 import urllib.error
 import urllib.request
+from pathlib import Path
 from unittest import mock
 
 import moon_device as md
@@ -16,7 +18,8 @@ ARGS = {
     "open": [REAL_BOOK], "restart": [REAL_BOOK], "read-to": [REAL_BOOK, "Chapter 1"],
     "turn": [REAL_BOOK, "1"],
     "select": [REAL_BOOK, "1", "2", "3", "4"], "add-highlight": [REAL_BOOK, "1", "2", "3", "4", "n"],
-    "edit-note": [REAL_BOOK, "1", "2", "n"], "delete-highlight": [REAL_BOOK, "1", "2", "trash"],
+    "edit-note": [REAL_BOOK, "1", "2", "n"], "change-color": [REAL_BOOK, "1", "2"],
+    "delete-highlight": [REAL_BOOK, "1", "2", "trash"],
     "delete-listed": [REAL_BOOK, "x"],
     "add-bookmark": [REAL_BOOK], "sync-up": [REAL_BOOK], "sync-down": [REAL_BOOK, "forced"],
     "prompt": [REAL_BOOK], "answer-prompt": [REAL_BOOK, "ok"], "pause": [REAL_BOOK], "resume": [REAL_BOOK],
@@ -46,6 +49,43 @@ class TestBookGuard(unittest.TestCase):
     def test_every_allowlisted_book_is_marked_as_a_test_book(self):
         for book in md.test_books():
             self.assertTrue(book.startswith("TEST - "), book)
+
+
+class TestColorsAreNotKept(unittest.TestCase):
+    """Moon+ makes the color of a highlight its default with some settings, which are the user's."""
+
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        patch = mock.patch.object(md, "STYLE_FILE", Path(folder.name) / "highlight-style.json")
+        patch.start()
+        self.addCleanup(patch.stop)
+
+    @staticmethod
+    def dialog(*checked):
+        return md.parse_nodes("".join(f'<node resource-id="{md.ID}{rid}" checked="{str(rid in checked).lower()}" bounds="[0,0][1,1]" />'
+                                      for rid in ("radioButton1", "radioButton2", "styleCb")))
+
+    def test_only_changes_a_color_that_moon_forgets(self):
+        phone = mock.Mock()
+        with mock.patch.object(md, "require_reader"):
+            for checked in (None, ("radioButton2",), ("radioButton1", "styleCb")):
+                if checked:
+                    md.save_highlight_style(self.dialog(*checked))
+                with self.subTest(checked=checked), self.assertRaisesRegex(md.DriverError, "default"):
+                    md.cmd_change_color(phone, "TEST - ULYSSES.epub", "1", "2")
+        phone.tap.assert_not_called()
+        md.save_highlight_style(self.dialog("radioButton1"))
+        md.require_color_is_not_kept()
+
+    def test_taps_the_lower_row(self):
+        phone = mock.Mock()
+        phone.wait_node.return_value = md.Node("", "", "", "", (0, 100, 1000, 300), True)
+        phone.find.return_value = None
+        md.save_highlight_style(self.dialog("radioButton1"))
+        with mock.patch.object(md, "require_reader"), mock.patch.object(md, "dismiss_popups"):
+            md.cmd_change_color(phone, "TEST - ULYSSES.epub", "7", "8", "5")
+        self.assertEqual(phone.tap.call_args_list, [mock.call(7, 8), mock.call(900, 250)])
 
 
 class TestTapsStayInMoon(unittest.TestCase):

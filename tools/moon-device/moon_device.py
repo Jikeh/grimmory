@@ -51,6 +51,7 @@ HERE = Path(__file__).resolve().parent
 ADB = HERE / ".tools" / "platform-tools" / ("adb.exe" if os.name == "nt" else "adb")
 CAPTURES = HERE / "captures"
 STATE_FILE = CAPTURES / "reader-state.json"
+STYLE_FILE = CAPTURES / "highlight-style.json"
 TEST_BOOKS_FILE = HERE / "test_books.txt"
 ENV_FILE = HERE / ".env"
 MOON_PACKAGE = "com.flyersoft.moonreaderp"
@@ -133,6 +134,7 @@ class Node:
     desc: str
     bounds: tuple[int, int, int, int]
     clickable: bool
+    checked: bool = False
 
     @property
     def center(self) -> tuple[int, int]:
@@ -151,7 +153,7 @@ def parse_nodes(xml: str) -> list[Node]:
         b = tuple(map(int, re.findall(r"\d+", a.get("bounds", "[0,0][0,0]"))))
         text = a.get("text", "").replace("&amp;", "&").replace("&quot;", '"').replace("&#10;", "\n")
         nodes.append(Node(a.get("class", ""), a.get("resource-id", ""), text, a.get("content-desc", ""),
-                          b, a.get("clickable") == "true"))
+                          b, a.get("clickable") == "true", a.get("checked") == "true"))
     return nodes
 
 
@@ -430,6 +432,21 @@ def tap_highlight(p: Phone, x: int, y: int) -> None:
         raise DriverError(f"no highlight at ({x}, {y}) (tapping it did not show the trash-bin bar)")
 
 
+def save_highlight_style(nodes: list[Node]) -> None:
+    """From the highlight-style dialog: whether Moon+ would keep the next color that a highlight gets as its new default. It
+    does for the other styles, and with "last highlight as text selection" on (Moon+ 10.8, ActivityTxt.doHighlight2)."""
+    checked = {n.rid for n in nodes if n.checked}
+    keeps = ID + "radioButton1" not in checked or ID + "styleCb" in checked
+    STYLE_FILE.write_text(json.dumps({"keeps_color": keeps}), encoding="utf-8")
+
+
+def require_color_is_not_kept() -> None:
+    style = json.loads(STYLE_FILE.read_text(encoding="utf-8")) if STYLE_FILE.exists() else {}
+    if style.get("keeps_color") is not False:
+        raise DriverError("a new color might become Moon+'s default, which is the user's to choose; the driver only knows that it "
+                          "doesn't after `add-highlight`, with the style Highlight and without \"last highlight as text selection\"")
+
+
 def set_note_text(p: Phone, note: str) -> None:
     if not p.wait_node(5, rid="noteEt"):
         raise DriverError("note editor did not open")
@@ -696,6 +713,7 @@ def cmd_add_highlight(p: Phone, book: str, x1: str, y1: str, x2: str, y2: str, n
     # Moon+'s highlight-style dialog; OK applies the style already chosen there (never changed here).
     if not p.wait_node(5, rid="radioButton1"):
         raise DriverError("highlight style dialog did not open")
+    save_highlight_style(p.nodes())
     p.tap_node("Highlight dialog OK", rid="okB")
     if not wait_for(lambda: p.find(rid="radioButton1") is None and p.find(rid="hb1") is None, 5):
         raise DriverError("highlight style dialog or selection bar did not close")
@@ -726,6 +744,28 @@ def cmd_edit_note(p: Phone, book: str, x: str, y: str, note: str) -> dict:
     p.step("note-saved")
     dismiss_popups(p)
     return {"book": book, "old_note": old, "note": note}
+
+
+def cmd_change_color(p: Phone, book: str, x: str, y: str, preset: str = "2") -> dict:
+    """Give the highlight at (x, y) one of the five colors in the lower row of Moon+'s color bar."""
+    if preset not in ("1", "2", "3", "4", "5"):
+        raise DriverError("preset must be 1 to 5")
+    require_reader(p, book)
+    require_color_is_not_kept()
+    dismiss_popups(p)
+    tap_highlight(p, int(x), int(y))
+    p.step("highlight-tapped", 0.5)
+    # Moon+ draws the bar itself: two rows of five, and only the upper one can change the style.
+    bar = p.wait_node(5, rid="colorTemplate")
+    if bar is None:
+        raise DriverError("Moon+'s color bar isn't shown (its setting \"show highlight template\" is off)")
+    x1, y1, x2, y2 = bar.bounds
+    p.tap(x1 + (x2 - x1) * (2 * int(preset) - 1) // 10, y1 + (y2 - y1) * 3 // 4)
+    if not wait_for(lambda: p.find(rid="penIv") is None, 5):
+        raise DriverError("the highlight's bar did not close after choosing a color")
+    p.step("color-changed")
+    dismiss_popups(p)
+    return {"book": book, "preset": int(preset)}
 
 
 def cmd_delete_highlight(p: Phone, book: str, x: str, y: str, via: str = "trash") -> dict:
@@ -907,14 +947,15 @@ COMMANDS = {
     "smoke": cmd_smoke, "dump": cmd_dump, "ui": cmd_ui, "position": cmd_position,
     "open": cmd_open, "close": cmd_close, "force-stop": cmd_force_stop, "restart": cmd_restart,
     "read-to": cmd_read_to, "turn": cmd_turn, "select": cmd_select, "add-highlight": cmd_add_highlight,
-    "edit-note": cmd_edit_note, "delete-highlight": cmd_delete_highlight,
+    "edit-note": cmd_edit_note, "change-color": cmd_change_color, "delete-highlight": cmd_delete_highlight,
     "delete-listed": cmd_delete_listed, "add-bookmark": cmd_add_bookmark,
     "sync-up": cmd_sync_up, "sync-down": cmd_sync_down, "prompt": cmd_prompt, "answer-prompt": cmd_answer_prompt,
     "pause": cmd_pause, "resume": cmd_resume,
     "fetch": cmd_fetch,
 }
 NO_PHONE = {"fetch"}
-BOOK_COMMANDS = {"open", "restart", "read-to", "turn", "select", "add-highlight", "edit-note", "delete-highlight",
+BOOK_COMMANDS = {"open", "restart", "read-to", "turn", "select", "add-highlight", "edit-note", "change-color",
+                 "delete-highlight",
                  "delete-listed", "add-bookmark", "sync-up", "sync-down", "prompt", "answer-prompt", "pause", "resume", "fetch"}
 
 
