@@ -103,6 +103,7 @@ describe('MoonReaderService', () => {
     ['nothing is new', []],
     ['it was a dry run', [{...HIGHLIGHTS, dryRun: true}]],
     ['some were only left out', [{...HIGHLIGHTS, result: 'UNRESOLVABLE'}]],
+    ['some were only sent to Moon+', [{...HIGHLIGHTS, direction: 'TO_MOON'}]],
   ])('leaves the reader\'s highlights alone when %s', async (_, entries) => {
     const changed = vi.fn();
     reader.highlightsChanged$.subscribe(changed);

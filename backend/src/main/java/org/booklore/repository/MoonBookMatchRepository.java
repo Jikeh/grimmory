@@ -36,6 +36,15 @@ public interface MoonBookMatchRepository extends JpaRepository<MoonBookMatchEnti
     @Query("UPDATE MoonBookMatchEntity m SET m.highlightsMd5 = :md5, m.highlightsBookId = :bookId WHERE m.id = :id AND m.moonFileName = :moonFileName")
     void setHighlightsSeen(@Param("id") Long id, @Param("moonFileName") String moonFileName, @Param("md5") String md5, @Param("bookId") Long bookId);
 
+    /** As {@link #setHighlightsSeen}. */
+    @Modifying
+    @Query("""
+            UPDATE MoonBookMatchEntity m SET m.highlightsSentHash = :sentHash, m.highlightsWrittenMd5 = :writtenMd5
+            WHERE m.id = :id AND m.moonFileName = :moonFileName
+            """)
+    void setHighlightsSent(@Param("id") Long id, @Param("moonFileName") String moonFileName, @Param("sentHash") String sentHash,
+                           @Param("writtenMd5") String writtenMd5);
+
     /** @return how many were made for something else than this content */
     @Modifying
     @Query("DELETE FROM MoonBookMatchEntity m WHERE m.bookFile.id = :bookFileId AND (m.contentHash IS NULL OR m.contentHash <> :contentHash)")

@@ -152,6 +152,33 @@ describe('MoonHistoryComponent', () => {
     ]);
   });
 
+  it('says which highlights were sent to Moon+, and which weren\'t', async () => {
+    const none = {added: 0, changed: 0, replaced: 0, kept: 0, paired: 0, leftOut: 0, examples: []};
+    const sent: MoonSyncHistoryEntry = {...ENTRY, kind: 'HIGHLIGHTS', direction: 'TO_MOON', moonPlace: null, incomingPercent: null, highlights: none};
+    await show(3);
+    await answer('/books/3/history', [
+      {...sent, highlights: {...none, added: 2, changed: 1}},
+      {
+        ...sent, id: 8, result: 'UNRESOLVABLE', dryRun: true,
+        highlights: {...none, leftOut: 2, examples: [{text: 'So it goes', problem: 'OCCUPIED'}, {text: 'Fear is', problem: 'NO_PLACE'}]},
+      },
+      {...sent, id: 7, result: 'NO_MOON_FILE', highlights: {...none, leftOut: 3}},
+      {...sent, id: 6, highlights: null, result: 'UNREADABLE'},
+      {...sent, id: 5, highlights: null, result: 'FAILED', problem: 'READ_ONLY'},
+      {...sent, id: 4, highlights: null, result: 'FAILED'},
+    ]);
+
+    expect(entries()).toEqual([
+      'Highlights sent to Moon+: 2 new, 1 changed.',
+      'Dry run What would be done with highlights for Moon+: 2 left out. "So it goes": a bookmark or another highlight starts at the same character in Moon+, '
+        + 'which can\'t keep both."Fear is": it goes over two parts of a chapter in Moon+, or its place there isn\'t known.',
+      'Highlights waiting to be sent to Moon+: 3. It has no highlight file for this book yet. Make one highlight or bookmark in it on the phone and close the book there.',
+      'Moon+\'s highlight file Dune_12.epub.an can\'t be understood.',
+      'Couldn\'t send Grimmory\'s highlights to Moon+. The service account can only view this folder. Share it as Editor.',
+      'Couldn\'t send Grimmory\'s highlights to Moon+. The server\'s log has the details.',
+    ]);
+  });
+
   it('stays empty when reading it again fails', async () => {
     await show(3);
     await answer('/books/3/history', []);

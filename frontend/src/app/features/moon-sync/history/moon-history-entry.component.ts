@@ -22,8 +22,10 @@ import {MoonHighlightChangesComponent} from './moon-highlight-changes.component'
       }
       @let moon = entry.incomingPercent | moonPercent;
       @let grimmory = entry.grimmoryPercent | moonPercent;
-      @if (entry.highlights; as changes) {
-        <app-moon-highlight-changes [changes]="changes" [dryRun]="entry.dryRun" />
+      @if (entry.result === 'NO_MOON_FILE') {
+        {{ t('history.highlights.toMoon.NO_MOON_FILE', {count: entry.highlights?.leftOut}) }}
+      } @else if (entry.highlights) {
+        <app-moon-highlight-changes [changes]="entry.highlights" [toMoon]="entry.direction === 'TO_MOON'" [dryRun]="entry.dryRun" />
       } @else {
         {{ t('history.' + textKey(), {moon, grimmory, file: entry.moonFileName}) }}
       }

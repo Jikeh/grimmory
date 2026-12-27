@@ -13,6 +13,8 @@ import java.io.UncheckedIOException;
 import java.nio.file.Path;
 import java.time.Duration;
 
+import static org.junit.jupiter.api.Assumptions.assumeTrue;
+
 /**
  * The scenarios with Moon+ itself, on a real phone and with its own folder on Google Drive: {@code just api test-moon-phone-highlights}.
  * On the one page where the driver knows the places of two sentences.
@@ -44,6 +46,12 @@ class PhoneMoonHighlightScenariosDatabaseTest extends MoonHighlightScenariosData
         } catch (IOException e) {
             throw new UncheckedIOException(e);
         }
+    }
+
+    /** The tests may only write positions to Moon+'s own folder ({@link org.booklore.service.moonsync.store.TestBooksStore}). */
+    @Override
+    void sendToMoon() {
+        assumeTrue(false, "Would write the test book's highlight file in Moon+'s own folder");
     }
 
     /** Google's clock and this one can be a bit apart, and Grimmory keeps the time of a change in whole seconds. */

@@ -2,9 +2,14 @@ package org.booklore.service.moonsync;
 
 import org.booklore.model.dto.Annotation;
 import org.booklore.model.dto.CreateAnnotationRequest;
+import org.booklore.model.dto.UpdateAnnotationRequest;
 import org.booklore.model.dto.moonsync.MoonHighlightChanges;
 import org.booklore.model.dto.moonsync.MoonSyncHistoryEntry;
+import org.booklore.model.dto.moonsync.MoonSyncWarning;
+import org.booklore.model.enums.MoonSyncDirection;
 import org.booklore.model.enums.MoonSyncKind;
+import org.booklore.model.enums.MoonSyncResult;
+import org.booklore.model.enums.MoonWarningKind;
 import org.booklore.service.book.AnnotationService;
 import org.booklore.service.moonsync.emulator.MoonBook;
 import org.booklore.service.moonsync.emulator.MoonPage;
@@ -14,6 +19,8 @@ import org.booklore.service.moonsync.emulator.MoonReader.DeleteWay;
 import org.booklore.service.moonsync.emulator.MoonReader.PromptAnswer;
 import org.booklore.service.moonsync.position.epub.HighlightText;
 import org.booklore.service.moonsync.position.epub.Passages;
+import org.booklore.service.moonsync.position.format.MoonAnnotationFile;
+import org.booklore.service.moonsync.position.format.MoonAnnotationRecord;
 import org.booklore.service.moonsync.store.MoonFile;
 import org.booklore.service.moonsync.store.MoonStore;
 import org.junit.jupiter.api.AfterEach;
@@ -28,10 +35,11 @@ import java.util.ArrayList;
 import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 /**
  * Someone highlights in Moon+, and finds the highlights in Grimmory: on the same passage, which is looked up without the code that
- * brought them there ({@link Passages}).
+ * brought them there ({@link Passages}). And the other way round.
  *
  * <p>As in {@link MoonScenariosDatabaseTest}, the phone, Moon+'s folder and the time are the subclass's, and a step only relies on what
  * a phone can do. What a scenario adds in Moon+, it takes away again.
@@ -185,7 +193,148 @@ abstract class MoonHighlightScenariosDatabaseTest extends MoonSyncDatabaseTest {
         highlightOn(first());
     }
 
+    // ---- From Grimmory to the phone: what is changed there has to be there ----
+
+    @Test
+    void aHighlightFromGrimmoryIsOnThePhoneAndItsChangesFollow() {
+        sendToMoon();
+        onPhone(() -> highlight(second(), ""));
+        link();
+        pull();
+        timePasses();
+        MoonPassage passage = withoutBlankEnd(first());
+        long id = highlightHere(passage, "a note from Grimmory");
+        assertThat(sentChanges()).isEqualTo(sent(1, 0));
+
+        onPhone(() -> phone.changeColor(passage));
+        assertThat(noteInMoon(passage)).isEqualTo("a note from Grimmory");
+        assertThat(pullChanges()).isEqualTo(changed(1));
+        assertThat(highlightOn(passage)).extracting(Annotation::getId, Annotation::getNote).containsExactly(id, "a note from Grimmory");
+
+        timePasses();
+        annotationService.updateAnnotation(id, UpdateAnnotationRequest.builder().note("another note").build());
+        assertThat(sentChanges()).isEqualTo(sent(0, 1));
+        onPhone(() -> phone.changeColor(passage));
+        assertThat(noteInMoon(passage)).isEqualTo("another note");
+        assertThat(pullChanges()).isEqualTo(changed(1));
+        assertThat(highlightOn(passage).getNote()).isEqualTo("another note");
+        highlightOn(second());
+    }
+
+    /** Moon+ then uploads all of its own without it. */
+    @Test
+    void aHighlightFromGrimmoryIsNotLostWhenTheBookIsOpenOnThePhone() {
+        sendToMoon();
+        onPhone(() -> highlight(second(), ""));
+        link();
+        pull();
+        MoonPassage passage = withoutBlankEnd(first());
+        onPhone(() -> {
+            highlightHere(passage, "a note from Grimmory");
+            assertThat(sentChanges()).isEqualTo(sent(1, 0));
+            phone.editNote(second(), "a note from the phone");
+        });
+        pull();
+
+        onPhone(() -> phone.changeColor(passage));
+        assertThat(noteInMoon(passage)).isEqualTo("a note from Grimmory");
+        assertThat(noteInMoon(second())).isEqualTo("a note from the phone");
+        pull();
+        assertThat(highlightOn(passage).getNote()).isEqualTo("a note from Grimmory");
+        assertThat(highlightOn(second()).getNote()).isEqualTo("a note from the phone");
+    }
+
+    @Test
+    void highlightsWaitUntilMoonHasAFileForThem() {
+        sendToMoon();
+        timePasses();
+        openThere();
+        phone.close();
+        link();
+        // Not the first one: the bookmark can start at the same character.
+        MoonPassage passage = withoutBlankEnd(second());
+        highlightHere(passage, "a note from Grimmory");
+        List<MoonSyncHistoryEntry> waiting = sync();
+        assumeTrue(waiting.stream().anyMatch(entry -> entry.result() == MoonSyncResult.NO_MOON_FILE), "The phone has other highlights in the book");
+        assertThat(controller.getWarnings().books()).extracting(MoonSyncWarning::kind).containsExactly(MoonWarningKind.HIGHLIGHTS_WAITING);
+
+        onPhone(() -> {
+            phone.addBookmark(BOOKMARK);
+            bookmarked = true;
+        });
+        assertThat(pullOne().highlights()).isEqualTo(sent(1, 0));
+        assertThat(controller.getWarnings().books()).isEmpty();
+
+        onPhone(() -> phone.changeColor(passage));
+        assertThat(noteInMoon(passage)).isEqualTo("a note from Grimmory");
+    }
+
+    /** Moon+'s record of the deleted one would delete the new one, too. */
+    @Test
+    void aHighlightCanComeBackWhereOneWasDeletedOnThePhone() {
+        sendToMoon();
+        onPhone(() -> {
+            highlight(first(), "");
+            highlight(second(), "");
+        });
+        link();
+        pull();
+        onPhone(() -> {
+            phone.deleteHighlight(first(), DeleteWay.TRASH_BIN);
+            highlighted.remove(first());
+        });
+        pull();
+        annotationService.deleteAnnotation(highlightOn(first()).getId());
+        timePasses();
+        MoonPassage passage = withoutBlankEnd(first());
+        highlightHere(passage, "a note from Grimmory");
+        assertThat(sentChanges()).isEqualTo(sent(1, 0));
+
+        onPhone(() -> phone.changeColor(passage));
+        assertThat(noteInMoon(passage)).isEqualTo("a note from Grimmory");
+    }
+
     // ---- Steps ----
+
+    void sendToMoon() {
+        settings.getHighlights().setToMoon(true);
+        saveSettings();
+    }
+
+    /** What Moon+ gets of a passage that is highlighted in Grimmory. */
+    static MoonPassage withoutBlankEnd(MoonPassage passage) {
+        return new MoonPassage(passage.chapter(), passage.split(), passage.offset(), passage.text().stripTrailing());
+    }
+
+    /** As Grimmory's reader does, whose text has no line breaks between paragraphs. */
+    long highlightHere(MoonPassage passage, String note) {
+        highlighted.add(passage);
+        String cfi = converter.toSelection(passage.chapter(), passage.split(), (int) passage.offset(), passage.text().length()).orElseThrow().cfi();
+        return annotationService.createAnnotation(CreateAnnotationRequest.builder().bookId(bookId).cfi(cfi).text(passage.text().replace("\n", ""))
+                .color("#FACC15").note(note).build()).getId();
+    }
+
+    /** What the only entry says, which is about highlights sent to Moon+. */
+    MoonHighlightChanges sentChanges() {
+        assertThat(sync()).singleElement().satisfies(entry -> {
+            assertThat(entry.kind()).isEqualTo(MoonSyncKind.HIGHLIGHTS);
+            assertThat(entry.direction()).isEqualTo(MoonSyncDirection.TO_MOON);
+        });
+        return controller.getBookHistory(bookId, null).entries().getFirst().highlights();
+    }
+
+    static MoonHighlightChanges sent(int added, int changed) {
+        return MoonHighlightChanges.sent(added, changed, 0, List.of());
+    }
+
+    /** Of the only highlight on a passage in Moon+'s file. */
+    private String noteInMoon(MoonPassage passage) {
+        List<MoonAnnotationRecord> there = MoonAnnotationFile.parse(folder.read(MoonFile.notesName(bookFileName())).orElseThrow()).highlights().stream()
+                .filter(record -> record.chapter() == passage.chapter() && record.split() == passage.split() && record.offset() == passage.offset()).toList();
+        assertThat(there).as("Moon+'s highlights on \"%s\"", passage.text()).hasSize(1);
+        assertThat(there.getFirst().highlightedText()).isEqualTo(passage.text());
+        return there.getFirst().noteText();
+    }
 
     void onPhone(Runnable steps) {
         timePasses();

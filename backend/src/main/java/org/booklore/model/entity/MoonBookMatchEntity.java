@@ -57,13 +57,21 @@ public class MoonBookMatchEntity {
     @Column(name = "content_hash", length = 128)
     private String contentHash;
 
-    /** The MD5 of Moon+'s highlight file when it was last synced. Null before that. */
+    /** The MD5 of Moon+'s highlight file when its highlights last came to Grimmory. Null before that. */
     @Column(name = "highlights_md5", length = 32)
     private String highlightsMd5;
 
     /** The ID of the book that the linked file was in then, and that has the highlights. */
     @Column(name = "highlights_book_id")
     private Long highlightsBookId;
+
+    /** Of Moon+'s highlight file and Grimmory's highlights when these were last sent. While both stay the same, there is nothing to send. */
+    @Column(name = "highlights_sent_hash", length = 64, columnDefinition = "CHAR(64)")
+    private String highlightsSentHash;
+
+    /** The MD5 of the highlight file that Grimmory wrote last. While it is there, it says nothing about what the phone has. */
+    @Column(name = "highlights_written_md5", length = 32)
+    private String highlightsWrittenMd5;
 
     /** Grimmory's position when the file was last opened there without anyone reading on. While it is still there, that isn't news. */
     @Column(name = "opened_position", length = 1000)

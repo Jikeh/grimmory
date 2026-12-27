@@ -36,25 +36,31 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionTemplate;
 
 import java.time.Instant;
-import java.time.ZoneId;
 import java.time.temporal.ChronoUnit;
+import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.locks.ReentrantLock;
+import java.util.function.Function;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
-/** Highlights of EPUBs, with their notes: those made in Moon+ come to Grimmory, and so do changes to them. */
+/**
+ * Highlights of EPUBs, with their notes: those made in Moon+ come to Grimmory, those made in Grimmory go to Moon+, and so do changes
+ * to them, each way behind a switch of its own.
+ */
 @Slf4j
 @Service
 @RequiredArgsConstructor
 class MoonHighlightService {
 
-    /** How often Grimmory's highlights may change meanwhile, before Moon+'s are left to the next sync. */
+    /** How often a side may change meanwhile, before the highlights are left to the next sync. */
     private static final int ATTEMPTS = 3;
+    private static final Optional<MoonSyncHistoryEntry> NO_ENTRY = Optional.empty();
 
     private final MoonStoreFactory storeFactory;
     private final MoonBookMatchRepository matchRepository;
@@ -67,66 +73,50 @@ class MoonHighlightService {
     /** One sync at a time per book file. A lock is forgotten once nobody holds it. */
     private final LoadingCache<Long, ReentrantLock> locks = Caffeine.newBuilder().weakValues().build(_ -> new ReentrantLock());
 
-    /** Whether a file's highlights are synced, as things are now. */
+    /** Whether a file's highlights are synced, either way, as things are now. */
     static boolean isSynced(boolean holdsHighlights, MoonSyncSettings settings) {
-        return holdsHighlights && settings.getHighlights().isToGrimmory();
+        return holdsHighlights && (settings.getHighlights().isToGrimmory() || settings.getHighlights().isToMoon());
     }
 
     static boolean isSynced(MoonLinkedFile link, MoonSyncSettings settings) {
         return isSynced(link.holdsHighlights(), settings);
     }
 
+    /** Whether Grimmory's highlights in a file are sent to Moon+, as things are now. */
+    static boolean isSent(boolean holdsHighlights, MoonSyncSettings settings) {
+        return holdsHighlights && settings.getHighlights().isToMoon();
+    }
+
     /**
-     * Brings the highlights to Grimmory that are new or changed in Moon+. Not when the sync of the file's progress right before
-     * found that Moon+'s folder can't be used: that says it all.
+     * {@link #sync}, unless the sync of the file's progress right before found that Moon+'s folder can't be used: that says it all.
      *
      * @param before what came of that
      * @return that, and what was done now
      */
-    List<MoonSyncHistoryEntry> pullAfter(List<MoonSyncHistoryEntry> before, MoonLinkedFile link, MoonSyncSettings settings) {
-        return MoonWarningService.folderProblem(before).isPresent() ? before : Stream.concat(before.stream(), pull(link, settings).stream()).toList();
+    List<MoonSyncHistoryEntry> syncAfter(List<MoonSyncHistoryEntry> before, MoonLinkedFile link, MoonSyncSettings settings) {
+        return MoonWarningService.folderProblem(before).isPresent() ? before : Stream.concat(before.stream(), sync(link, settings).stream()).toList();
     }
 
-    /** @return what was done or decided; empty when Moon+ has nothing new */
-    List<MoonSyncHistoryEntry> pull(MoonLinkedFile link, MoonSyncSettings settings) {
+    /**
+     * Brings the highlights to Grimmory that are new or changed in Moon+, and then sends those to Moon+ that are in Grimmory. Unlike a
+     * position, a highlight doesn't come from only opening the book, so there is no sync that only looks at Moon+.
+     *
+     * @return what was done or decided, in that order; empty when neither side has anything new
+     */
+    List<MoonSyncHistoryEntry> sync(MoonLinkedFile link, MoonSyncSettings settings) {
         if (!isSynced(link, settings)) {
             return List.of();
         }
         ReentrantLock lock = locks.get(link.bookFileId());
         lock.lock();
         try {
-            Pull pull = new Pull(link, settings);
-            List<MoonSyncHistoryEntry> entries = run(pull).stream().toList();
-            warnings.settle(link, () -> whatIsWrong(entries, pull.sawFolder));
-            return entries;
+            Sync sync = new Sync(link, settings);
+            sync.run();
+            warnings.settle(link, sync::whatIsWrong);
+            return sync.entries;
         } finally {
             lock.unlock();
         }
-    }
-
-    private Optional<MoonSyncHistoryEntry> run(Pull pull) {
-        try {
-            return pull.run();
-        } catch (MoonStoreException e) {
-            log.warn("Moon+ sync: can't read the highlights of '{}' ({}): {}", pull.link.moonFileName(), e.getProblem(), e.getMessage());
-            return history.add(pull.link.bookFileId(), pull.entry(MoonSyncResult.FAILED).problem(e.getProblem()).build());
-        } catch (MoonFormatException e) {
-            log.warn("Moon+ sync: the highlight file of '{}' can't be understood: {}", pull.link.moonFileName(), e.getMessage());
-            return history.add(pull.link.bookFileId(), pull.entry(MoonSyncResult.UNREADABLE).build());
-        } catch (RuntimeException e) {
-            log.error("Moon+ sync: bringing the highlights of '{}' to Grimmory failed", pull.link.moonFileName(), e);
-            return history.add(pull.link.bookFileId(), pull.entry(MoonSyncResult.FAILED).build());
-        }
-    }
-
-    private static Map<MoonWarningKind, Optional<Cause>> whatIsWrong(List<MoonSyncHistoryEntry> entries, boolean sawFolder) {
-        Map<MoonWarningKind, Optional<Cause>> found = new EnumMap<>(MoonWarningKind.class);
-        found.put(MoonWarningKind.HIGHLIGHTS_FAILED, entries.stream().filter(entry -> entry.result().isFailure()).findFirst().map(Cause::of));
-        Optional<Cause> folder = MoonWarningService.folderProblem(entries).map(problem -> new Cause(null, problem));
-        if (folder.isPresent() || sawFolder) {
-            found.put(MoonWarningKind.FOLDER_UNAVAILABLE, folder);
-        }
-        return found;
     }
 
     /**
@@ -138,72 +128,116 @@ class MoonHighlightService {
     }
 
     /**
-     * @param done  false when Grimmory's highlights have changed since the plan was made, so another one is needed
-     * @param entry of the history, if there is anything to say
+     * What is left to do once Moon+'s side is settled.
+     *
+     * @param unclear {@link MoonHighlightPlan#unclear}
      */
-    private record Outcome(boolean done, Optional<MoonSyncHistoryEntry> entry) {
-
-        static final Outcome NOTHING_TO_DO = new Outcome(true, Optional.empty());
-        static final Outcome OUTDATED = new Outcome(false, Optional.empty());
+    private record Settled(Here here, Set<Long> unclear) {
     }
 
-    /** One look at Moon+'s highlight file of one book file. */
-    @RequiredArgsConstructor
-    private final class Pull {
+    /** @param entry of the history, if there is anything to say */
+    private record Commit(End end, Optional<MoonSyncHistoryEntry> entry) {
+
+        enum End {
+            DONE,
+            /** Grimmory's highlights have changed since the plan was made, so another one is needed. */
+            OUTDATED,
+            /** The file is linked to another one of Moon+'s by now, or to none. */
+            UNLINKED
+        }
+
+        static final Commit OUTDATED = new Commit(End.OUTDATED, Optional.empty());
+        static final Commit UNLINKED = new Commit(End.UNLINKED, Optional.empty());
+    }
+
+    /** One sync of the highlights of one book file. */
+    private final class Sync {
 
         private final MoonLinkedFile link;
         private final MoonSyncSettings settings;
+        private final boolean dryRun;
+        private final boolean takesOver;
+        private final boolean sends;
+        private final List<MoonSyncHistoryEntry> entries = new ArrayList<>();
+        /** About sending, as far as this sync could tell. */
+        private final Map<MoonWarningKind, Optional<Cause>> found = new EnumMap<>(MoonWarningKind.class);
+        /** Of what is being done right now. */
+        private MoonSyncDirection direction;
         /** Moon+'s folder answered. */
         private boolean sawFolder;
         /** Read when it is needed first. */
         private @Nullable MoonCfiConverter book;
 
-        Optional<MoonSyncHistoryEntry> run() {
+        Sync(MoonLinkedFile link, MoonSyncSettings settings) {
+            this.link = link;
+            this.settings = settings;
+            this.dryRun = settings.getRunning().isDryRun();
+            this.takesOver = settings.getHighlights().isToGrimmory();
+            this.sends = isSent(link.holdsHighlights(), settings);
+            this.direction = firstDirection();
+        }
+
+        private MoonSyncDirection firstDirection() {
+            return takesOver ? MoonSyncDirection.TO_GRIMMORY : MoonSyncDirection.TO_MOON;
+        }
+
+        void run() {
+            try {
+                for (int attempt = 0; attempt < ATTEMPTS; attempt++) {
+                    direction = firstDirection();
+                    if (syncOnce()) {
+                        return;
+                    }
+                }
+                log.debug("Moon+ sync: left the highlights of '{}' to the next sync, as Moon+'s keep changing", link.moonFileName());
+            } catch (MoonStoreException e) {
+                log.warn("Moon+ sync: can't sync the highlights of '{}' {} ({}): {}", link.moonFileName(), direction, e.getProblem(), e.getMessage());
+                addToHistory(entry(MoonSyncResult.FAILED).problem(e.getProblem())).ifPresent(entries::add);
+            } catch (MoonFormatException e) {
+                log.warn("Moon+ sync: the highlight file of '{}' can't be understood: {}", link.moonFileName(), e.getMessage());
+                addToHistory(entry(MoonSyncResult.UNREADABLE)).ifPresent(entries::add);
+            } catch (RuntimeException e) {
+                log.error("Moon+ sync: syncing the highlights of '{}' {} failed", link.moonFileName(), direction, e);
+                addToHistory(entry(MoonSyncResult.FAILED)).ifPresent(entries::add);
+            }
+        }
+
+        /** @return false when Moon+ has changed its file before Grimmory could write to it */
+        private boolean syncOnce() {
             MoonStore store = storeFactory.open(MoonBookLinkService.connection(settings.getConnection()));
             MoonFile file = store.find(MoonFile.notesName(link.moonFileName())).orElse(null);
             sawFolder = true;
-            if (file == null || isLastSeen(file)) {
-                return Optional.empty();
+            MoonBookMatchEntity match = matchRepository.findById(link.matchId()).orElse(null);
+            if (match == null) {
+                return true;
             }
-            List<MoonAnnotationRecord> records = store.read(file.name()).map(content -> MoonAnnotationFile.parse(content).records()).orElse(null);
-            return records == null ? Optional.empty() : bringOver(file, records);
-        }
-
-        private boolean isLastSeen(MoonFile file) {
-            return matchRepository.findById(link.matchId()).filter(match -> file.md5().equals(match.getHighlightsMd5())
-                    && Long.valueOf(link.bookId()).equals(match.getHighlightsBookId())).isPresent();
-        }
-
-        /** Works it out outside a transaction, as that reads the book, and again if someone changed a highlight in Grimmory in the meantime. */
-        private Optional<MoonSyncHistoryEntry> bringOver(MoonFile file, List<MoonAnnotationRecord> records) {
-            for (int attempt = 1; ; attempt++) {
-                Here here = transactionTemplate.execute(_ -> look());
-                MoonHighlightPlan plan = MoonHighlightPlan.of(link.bookId(), records, here.known(), here.annotations(), () -> book(records),
-                        (highlight, annotation) -> isNewer(file, highlight, annotation));
-                try {
-                    Outcome commit = transactionTemplate.execute(_ -> commit(file, plan, here));
-                    if (commit.done()) {
-                        return commit.entry();
-                    }
-                } catch (ConcurrencyFailureException | DataIntegrityViolationException e) {
-                    if (attempt == ATTEMPTS) {
-                        throw e;
-                    }
-                    log.debug("Moon+ sync: Grimmory's highlights changed while those of '{}' were brought over", link.moonFileName(), e);
-                }
-                if (attempt == ATTEMPTS) {
-                    log.debug("Moon+ sync: left the highlights of '{}' to the next sync, as Grimmory's keep changing", link.moonFileName());
-                    return Optional.empty();
-                }
+            boolean hasNews = file != null && !(file.md5().equals(match.getHighlightsMd5()) && Long.valueOf(link.bookId()).equals(match.getHighlightsBookId()));
+            Here here = look();
+            boolean hasUnsent = sends && !sentHash(file, here).equals(match.getHighlightsSentHash());
+            if (!hasUnsent && !(takesOver && hasNews)) {
+                return true;
             }
+            if (file == null) {
+                waitForMoon(null, here);
+                return true;
+            }
+            MoonAnnotationFile notes = store.read(file.name()).map(MoonAnnotationFile::parse).orElse(null);
+            if (notes == null) {
+                return true;
+            }
+            boolean isOurs = file.md5().equals(match.getHighlightsWrittenMd5());
+            Settled settled = settle(file, notes.records(), new MoonHighlightPlan.Look(takesOver, hasNews, isOurs)).orElse(null);
+            return settled == null || !sends || send(store, file, notes, settled);
         }
 
         private Here look() {
-            List<Annotation> annotations = annotationService.getAnnotationsForBook(link.userId(), link.bookId());
-            Set<Long> inBook = annotations.stream().map(Annotation::getId).collect(Collectors.toSet());
-            Map<Boolean, List<MoonHighlightEntity>> known = highlightRepository.findByMatchId(link.matchId()).stream()
-                    .collect(Collectors.partitioningBy(one -> inBook.contains(one.getAnnotationId())));
-            return new Here(annotations, known.get(true), known.get(false));
+            return transactionTemplate.execute(_ -> {
+                List<Annotation> annotations = annotationService.getAnnotationsForBook(link.userId(), link.bookId());
+                Set<Long> inBook = annotations.stream().map(Annotation::getId).collect(Collectors.toSet());
+                Map<Boolean, List<MoonHighlightEntity>> known = highlightRepository.findByMatchId(link.matchId()).stream()
+                        .collect(Collectors.partitioningBy(one -> inBook.contains(one.getAnnotationId())));
+                return new Here(annotations, known.get(true), known.get(false));
+            });
         }
 
         private MoonCfiConverter book(List<MoonAnnotationRecord> records) {
@@ -213,6 +247,45 @@ class MoonHighlightService {
             return book;
         }
 
+        private boolean isStillLinked() {
+            return matchRepository.findById(link.matchId()).filter(match -> match.getMoonFileName().equals(link.moonFileName())).isPresent();
+        }
+
+        // ---- From Moon+ ----
+
+        /**
+         * Works it out outside a transaction, as that reads the book, and again if someone changed a highlight in Grimmory in the meantime.
+         *
+         * @return empty when there is nothing more to do now
+         */
+        private Optional<Settled> settle(MoonFile file, List<MoonAnnotationRecord> records, MoonHighlightPlan.Look look) {
+            for (int attempt = 1; attempt <= ATTEMPTS; attempt++) {
+                Here here = look();
+                MoonHighlightPlan plan = MoonHighlightPlan.of(link.bookId(), records, here.known(), here.annotations(), () -> book(records),
+                        (highlight, annotation) -> isNewer(file, highlight, annotation), look);
+                try {
+                    Commit commit = transactionTemplate.execute(_ -> commit(file, plan, here));
+                    switch (commit.end()) {
+                        case DONE -> {
+                            commit.entry().ifPresent(entries::add);
+                            return Optional.of(new Settled(dryRun ? asPlanned(here, plan) : look(), plan.unclear()));
+                        }
+                        case UNLINKED -> {
+                            return Optional.empty();
+                        }
+                        case OUTDATED -> log.debug("Moon+ sync: Grimmory's highlights changed while those of '{}' were looked at", link.moonFileName());
+                    }
+                } catch (ConcurrencyFailureException | DataIntegrityViolationException e) {
+                    if (attempt == ATTEMPTS) {
+                        throw e;
+                    }
+                    log.debug("Moon+ sync: Grimmory's highlights changed while those of '{}' were brought over", link.moonFileName(), e);
+                }
+            }
+            log.debug("Moon+ sync: left the highlights of '{}' to the next sync, as Grimmory's keep changing", link.moonFileName());
+            return Optional.empty();
+        }
+
         /**
          * Moon+ gives a highlight the time of its last change ({@code BookDb.insertNote}). By a phone whose clock is ahead, that can be
          * later than the file. The database keeps Grimmory's in seconds.
@@ -220,25 +293,27 @@ class MoonHighlightService {
         private static boolean isNewer(MoonFile file, MoonAnnotationRecord highlight, Annotation annotation) {
             Instant changedThere = Instant.ofEpochMilli(highlight.time());
             boolean isKnown = highlight.time() > 0 && changedThere.isBefore(file.modifiedAt());
-            Instant changedHere = annotation.getUpdatedAt().atZone(ZoneId.systemDefault()).toInstant();
-            return changedHere.isBefore((isKnown ? changedThere : file.modifiedAt()).truncatedTo(ChronoUnit.SECONDS));
+            return MoonHighlightSending.changeTime(annotation).isBefore((isKnown ? changedThere : file.modifiedAt()).truncatedTo(ChronoUnit.SECONDS));
         }
 
-        private Outcome commit(MoonFile file, MoonHighlightPlan plan, Here before) {
-            if (matchRepository.findById(link.matchId()).filter(match -> match.getMoonFileName().equals(link.moonFileName())).isEmpty()) {
-                return Outcome.NOTHING_TO_DO;
+        private Commit commit(MoonFile file, MoonHighlightPlan plan, Here before) {
+            if (!isStillLinked()) {
+                return Commit.UNLINKED;
             }
             if (!look().equals(before)) {
-                return Outcome.OUTDATED;
+                return Commit.OUTDATED;
             }
-            if (!settings.getRunning().isDryRun()) {
+            if (!dryRun) {
                 highlightRepository.deleteAllInBatch(before.elsewhere());
                 plan.steps().forEach(this::take);
-                matchRepository.setHighlightsSeen(link.matchId(), link.moonFileName(), file.md5(), link.bookId());
+                plan.arrived().forEach(this::confirm);
+                if (takesOver) {
+                    matchRepository.setHighlightsSeen(link.matchId(), link.moonFileName(), file.md5(), link.bookId());
+                }
             }
             MoonHighlightChanges changes = plan.changes();
-            return new Outcome(true, result(changes).flatMap(result -> history.add(link.bookFileId(),
-                    entry(result).highlights(changes).note(plan.isExact() ? null : MoonSyncNote.INEXACT).build())));
+            return new Commit(Commit.End.DONE, resultHere(changes).filter(_ -> takesOver)
+                    .flatMap(result -> addToHistory(entry(result).highlights(changes).note(plan.isExact() ? null : MoonSyncNote.INEXACT))));
         }
 
         private void take(MoonHighlightPlan.Step step) {
@@ -251,17 +326,51 @@ class MoonHighlightService {
                 annotationService.updateAnnotation(link.userId(), annotationId,
                         UpdateAnnotationRequest.builder().color(content.color()).style(content.style()).note(content.note()).build());
             }
-            MoonHighlightEntity known = step.known() == null ? new MoonHighlightEntity() : step.known();
+            highlightRepository.save(known(step, annotationId));
+        }
+
+        /** What is known from now on: Moon+'s own file has it, so the phone has seen what was sent before, or has something newer. */
+        private MoonHighlightEntity known(MoonHighlightPlan.Step step, long annotationId) {
+            return known(step.known(), step.key(), annotationId, step.lookHash(), step.noteHash());
+        }
+
+        private MoonHighlightEntity known(@Nullable MoonHighlightEntity before, MoonHighlightKey key, long annotationId, String lookHash, String noteHash) {
+            MoonHighlightEntity known = before == null ? new MoonHighlightEntity() : before;
             known.setMatchId(link.matchId());
             known.setAnnotationId(annotationId);
-            step.key().putInto(known);
-            known.setLookHash(step.inMoon().lookHash());
-            known.setNoteHash(step.inMoon().noteHash());
+            key.putInto(known);
+            known.setLookHash(lookHash);
+            known.setNoteHash(noteHash);
+            known.setSent(null);
+            known.setReplacedTime(null);
+            return known;
+        }
+
+        /** Nothing that was sent about it is still on its way. */
+        private void confirm(MoonHighlightEntity known) {
+            known.setSent(null);
+            known.setReplacedTime(null);
             highlightRepository.save(known);
         }
 
+        /** Grimmory's side as it would be after the plan, to say in a dry run what would be sent. */
+        private Here asPlanned(Here here, MoonHighlightPlan plan) {
+            Map<Long, Annotation> annotations = here.annotations().stream().collect(Collectors.toMap(Annotation::getId, Function.identity()));
+            Map<Long, MoonHighlightEntity> known = here.known().stream().collect(Collectors.toMap(MoonHighlightEntity::getAnnotationId, Function.identity()));
+            plan.steps().stream().filter(step -> step.annotation() != null).forEach(step -> {
+                known.put(step.annotation(), known(step, step.annotation()));
+                if (step.toChange() != null) {
+                    Annotation changed = annotations.get(step.annotation());
+                    changed.setColor(step.toChange().color());
+                    changed.setStyle(step.toChange().style());
+                    changed.setNote(step.toChange().note());
+                }
+            });
+            return new Here(here.annotations(), List.copyOf(known.values()), List.of());
+        }
+
         /** Empty for nothing to say, as when Moon+ only has another bookmark. */
-        private static Optional<MoonSyncResult> result(MoonHighlightChanges changes) {
+        private static Optional<MoonSyncResult> resultHere(MoonHighlightChanges changes) {
             if (changes.added() + changes.changed() + changes.replaced() > 0) {
                 return Optional.of(MoonSyncResult.APPLIED);
             }
@@ -274,9 +383,137 @@ class MoonHighlightService {
             return changes.leftOut() > 0 ? Optional.of(MoonSyncResult.UNRESOLVABLE) : Optional.empty();
         }
 
-        MoonSyncHistoryEntity.MoonSyncHistoryEntityBuilder entry(MoonSyncResult result) {
-            return MoonSyncHistoryEntity.builder().userId(link.userId()).direction(MoonSyncDirection.TO_GRIMMORY).kind(MoonSyncKind.HIGHLIGHTS)
-                    .result(result).moonFileName(link.moonFileName()).dryRun(settings.getRunning().isDryRun());
+        // ---- To Moon+ ----
+
+        /**
+         * Of both sides, to tell whether anything changed since Grimmory's highlights were last sent.
+         *
+         * @param file null when Moon+ has none
+         */
+        private String sentHash(@Nullable MoonFile file, Here here) {
+            StringBuilder state = new StringBuilder().append(link.bookId()).append('\n').append(file == null ? "" : file.md5());
+            here.annotations().stream().sorted(Comparator.comparing(Annotation::getId)).forEach(annotation -> {
+                MoonHighlightContent content = MoonHighlightContent.inGrimmory(annotation);
+                state.append('\n').append(annotation.getId()).append(' ').append(content.lookHash()).append(' ').append(content.noteHash());
+            });
+            return MoonHighlightKey.hash(state.toString());
+        }
+
+        /**
+         * Grimmory can't make Moon+'s file. What waits for it is sent by itself once it is there, as both sides are looked at again then.
+         *
+         * @param file one that Moon+ can't import, as it only has deleted notes; null for none
+         */
+        private void waitForMoon(@Nullable MoonFile file, Here here) {
+            direction = MoonSyncDirection.TO_MOON;
+            int waiting = (int) MoonHighlightSending.countWaiting(here.known(), here.annotations());
+            found.put(MoonWarningKind.HIGHLIGHTS_WAITING, waiting > 0 ? Optional.of(new Cause(MoonSyncResult.NO_MOON_FILE, null)) : Optional.empty());
+            found.put(MoonWarningKind.HIGHLIGHT_BLOCKED, Optional.empty());
+            transactionTemplate.execute(_ -> {
+                if (!isStillLinked()) {
+                    return NO_ENTRY;
+                }
+                if (!dryRun) {
+                    rememberSent(sentHash(file, here), null);
+                }
+                return waiting > 0 ? addToHistory(entry(MoonSyncResult.NO_MOON_FILE).highlights(MoonHighlightChanges.sent(0, 0, waiting, List.of()))) : NO_ENTRY;
+            }).ifPresent(entries::add);
+        }
+
+        /** @return false when Moon+ has changed its file meanwhile, and nothing was written */
+        private boolean send(MoonStore store, MoonFile file, MoonAnnotationFile notes, Settled settled) {
+            direction = MoonSyncDirection.TO_MOON;
+            Here here = settled.here();
+            if (!MoonHighlightSending.canTake(notes)) {
+                waitForMoon(file, here);
+                return true;
+            }
+            MoonHighlightSending sending = MoonHighlightSending.of(notes, here.known(), here.annotations(), settled.unclear(), () -> book(notes.records()));
+            found.put(MoonWarningKind.HIGHLIGHTS_WAITING, Optional.empty());
+            found.put(MoonWarningKind.HIGHLIGHT_BLOCKED, sending.isBlocked() ? Optional.of(new Cause(MoonSyncResult.UNRESOLVABLE, null)) : Optional.empty());
+            MoonFile written = null;
+            if (!dryRun && !sending.sent().isEmpty()) {
+                if (!isStillLinked()) {
+                    return true;
+                }
+                written = store.writeIfUnchanged(file.name(), sending.toWrite().toBytes(), Optional.of(file)).orElse(null);
+                if (written == null) {
+                    return false;
+                }
+            }
+            MoonFile now = written;
+            transactionTemplate.execute(_ -> commitSent(sending, here, file, now)).ifPresent(entries::add);
+            return true;
+        }
+
+        /**
+         * @param file    as it was
+         * @param written as it is now; null when nothing was written
+         */
+        private Optional<MoonSyncHistoryEntry> commitSent(MoonHighlightSending sending, Here here, MoonFile file, @Nullable MoonFile written) {
+            if (!isStillLinked()) {
+                return NO_ENTRY;
+            }
+            if (!dryRun) {
+                // Someone can have deleted one meanwhile.
+                Set<Long> stillHere = look().annotations().stream().map(Annotation::getId).collect(Collectors.toSet());
+                sending.sent().stream().filter(one -> stillHere.contains(one.annotationId())).forEach(this::remember);
+                sending.deletedThere().stream().filter(one -> stillHere.contains(one.getAnnotationId())).forEach(this::confirm);
+                rememberSent(sentHash(written == null ? file : written, here), written);
+                if (written != null && takesOver) {
+                    matchRepository.setHighlightsSeen(link.matchId(), link.moonFileName(), written.md5(), link.bookId());
+                }
+            }
+            MoonHighlightChanges changes = sending.changes();
+            if (!sending.sent().isEmpty()) {
+                return addToHistory(entry(MoonSyncResult.APPLIED).highlights(changes).note(sending.isExact() ? null : MoonSyncNote.INEXACT));
+            }
+            return changes.leftOut() > 0 ? addToHistory(entry(MoonSyncResult.UNRESOLVABLE).highlights(changes)) : NO_ENTRY;
+        }
+
+        private void remember(MoonHighlightSending.Sent sent) {
+            MoonHighlightEntity known = known(sent.known(), sent.key(), sent.annotationId(), sent.content().lookHash(), sent.content().noteHash());
+            known.setSent(sent.sent());
+            known.setReplacedTime(sent.replacedTime());
+            highlightRepository.save(known);
+        }
+
+        /** @param written null when nothing was: the last one stays the last */
+        private void rememberSent(String sentHash, @Nullable MoonFile written) {
+            String writtenMd5 = written != null ? written.md5()
+                    : matchRepository.findById(link.matchId()).map(MoonBookMatchEntity::getHighlightsWrittenMd5).orElse(null);
+            matchRepository.setHighlightsSent(link.matchId(), link.moonFileName(), sentHash, writtenMd5);
+        }
+
+        // ---- What came of it ----
+
+        /** In a transaction, it only counts once that is through: {@link #entries} gets it then. */
+        private Optional<MoonSyncHistoryEntry> addToHistory(MoonSyncHistoryEntity.MoonSyncHistoryEntityBuilder entry) {
+            return history.add(link.bookFileId(), entry.build());
+        }
+
+        private MoonSyncHistoryEntity.MoonSyncHistoryEntityBuilder entry(MoonSyncResult result) {
+            return MoonSyncHistoryEntity.builder().userId(link.userId()).direction(direction).kind(MoonSyncKind.HIGHLIGHTS)
+                    .result(result).moonFileName(link.moonFileName()).dryRun(dryRun);
+        }
+
+        private Optional<Cause> failure(MoonSyncDirection of) {
+            return entries.stream().filter(entry -> entry.direction() == of && entry.result().isFailure()).findFirst().map(Cause::of);
+        }
+
+        /** As with progress, a dry run only says that it fails: nothing it does settles a warning about sending. */
+        private Map<MoonWarningKind, Optional<Cause>> whatIsWrong() {
+            Map<MoonWarningKind, Optional<Cause>> wrong = new EnumMap<>(MoonWarningKind.class);
+            Optional<Cause> notRead = failure(MoonSyncDirection.TO_GRIMMORY);
+            wrong.put(MoonWarningKind.HIGHLIGHTS_FAILED, notRead);
+            if (sends && !dryRun) {
+                wrong.putAll(found);
+                if (notRead.isEmpty()) {
+                    wrong.put(MoonWarningKind.HIGHLIGHTS_NOT_SENT, failure(MoonSyncDirection.TO_MOON));
+                }
+            }
+            wrong.putAll(MoonWarningService.aboutFolder(entries, sawFolder));
+            return wrong;
         }
     }
 }

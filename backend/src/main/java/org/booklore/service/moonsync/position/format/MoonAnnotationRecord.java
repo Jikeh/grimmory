@@ -97,6 +97,26 @@ public record MoonAnnotationRecord(
         return kind() == Kind.DELETED;
     }
 
+    /** Whether it starts at the same character: Moon+'s import tells notes apart by nothing else, whatever they are. */
+    public boolean isAtSamePlaceAs(MoonAnnotationRecord other) {
+        return chapter == other.chapter && split == other.split && offset == other.offset;
+    }
+
+    /**
+     * With another colour and style. A highlight has one of Moon+'s four: at most one of the three flags is {@code "1"}.
+     *
+     * @param newBak the squiggly line's
+     */
+    public MoonAnnotationRecord withLook(int newColor, String newUnderline, String newStrikethrough, String newBak) {
+        return new MoonAnnotationRecord(id, filename, path, lowerPath, chapter, split, offset, length, newColor, time,
+                bookmark, note, text, newUnderline, newStrikethrough, newBak);
+    }
+
+    public MoonAnnotationRecord withTime(long newTime) {
+        return new MoonAnnotationRecord(id, filename, path, lowerPath, chapter, split, offset, length, color, newTime,
+                bookmark, note, text, underline, strikethrough, bak);
+    }
+
     public MoonAnnotationRecord withColor(int newColor) {
         return new MoonAnnotationRecord(id, filename, path, lowerPath, chapter, split, offset, length, newColor, time,
                 bookmark, note, text, underline, strikethrough, bak);
@@ -113,8 +133,6 @@ public record MoonAnnotationRecord(
 
     /**
      * The highlighted passage with {@code <BR>} decoded; a paragraph break inside the selection is one {@code \n}.
-     * Read-only for now: there is no encoding counterpart yet, so a caller building a multi-paragraph highlight for
-     * Moon+ must store {@code <BR>} in {@link #text()} itself (the writer refuses raw line breaks).
      */
     public String highlightedText() {
         return decodeLineBreaks(text);
@@ -143,6 +161,16 @@ public record MoonAnnotationRecord(
      */
     public MoonAnnotationRecord withNoteText(String newNoteText) {
         return withRawNote(encodeLineBreaks(Objects.requireNonNull(newNoteText, "newNoteText")));
+    }
+
+    /** This record with another highlighted passage, encoded as in {@link #withNoteText}. */
+    public MoonAnnotationRecord withHighlightedText(String newText) {
+        return withText(encodeLineBreaks(newText));
+    }
+
+    /** What is left of a note once it was in Moon+: every kind of line break is one {@code \n}, and so is a {@code <BR>} that someone typed. */
+    public static String noteAsKept(String noteText) {
+        return decodeLineBreaks(encodeLineBreaks(noteText));
     }
 
     private static String decodeLineBreaks(String stored) {

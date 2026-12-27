@@ -12,14 +12,14 @@ const COUNTS = ['added', 'changed', 'replaced', 'kept', 'paired', 'leftOut'] as 
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <ng-container *transloco="let t; prefix: 'moonSync.history.highlights'">
-      {{ t(dryRun() ? 'wouldBring' : 'brought') }}
+      {{ t(headingKey()) }}
       @for (each of counts(); track each.name) {
         {{ t(each.name, {count: each.count}) }}{{ $last ? '.' : ',' }}
       }
       @if (changes().leftOut) {
         <ul class="m-0 list-disc pl-5 text-text-secondary">
           @for (example of changes().examples; track $index) {
-            <li class="break-words">{{ t('example', {text: example.text}) }} {{ t('problem.' + example.problem) }}</li>
+            <li class="break-words">{{ t('example', {text: example.text}) }} {{ t((toMoon() ? 'toMoon.' : '') + 'problem.' + example.problem) }}</li>
           }
           @if (more()) {
             <li>{{ t('more', {count: more()}) }}</li>
@@ -31,8 +31,10 @@ const COUNTS = ['added', 'changed', 'replaced', 'kept', 'paired', 'leftOut'] as 
 })
 export class MoonHighlightChangesComponent {
   readonly changes = input.required<MoonHighlightChanges>();
+  readonly toMoon = input.required<boolean>();
   readonly dryRun = input.required<boolean>();
 
+  protected readonly headingKey = computed(() => (this.toMoon() ? 'toMoon.' : '') + (this.dryRun() ? 'would' : 'done'));
   protected readonly counts = computed(() => COUNTS.map(name => ({name, count: this.changes()[name]})).filter(({count}) => count > 0));
   protected readonly more = computed(() => this.changes().leftOut - this.changes().examples.length);
 }

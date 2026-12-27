@@ -19,7 +19,7 @@ should have been changed just now.
 Moon+ sync isn't in the official Grimmory, only in this fork, and it adds tables to the database. **Back up the database
 first**, and restore that backup if you go back to the official version; what was done since, like reading progress and
 added books, is lost then. Without the backup, a later official version can leave out a change to the database that has
-the same number (V151 to V157) as one of these, without saying so. The same can happen when this fork takes over such an
+the same number (V151 to V158) as one of these, without saying so. The same can happen when this fork takes over such an
 official version: look at what it says about these numbers before updating.
 
 ## Set up the connection
@@ -73,13 +73,13 @@ first what it would do, turn on **Dry run** before you update.
 
 ## Highlights
 
-EPUB only. *Moon+ to Grimmory* works, see [How highlights are synced](#how-highlights-are-synced); the other four switches are *not built
+EPUB only. The first two switches work, see [How highlights are synced](#how-highlights-are-synced); the other three are *not built
 yet*.
 
 | Switch | Default | What it does | How to check it on a phone |
 |---|---|---|---|
 | Moon+ to Grimmory | off | Highlights made in Moon+, with their notes and colours, are added to Grimmory, and what you change about them there later on follows. It doesn't need *Sync progress*. **Turning it on syncs every linked book right away**; turn on **Dry run** first to only see in the history what that would do. | Highlight a sentence, close the book, open its page in Grimmory. Its history says *1 new*, and the highlight is there in Grimmory's reader. |
-| Grimmory to Moon+ | off | Highlights made in Grimmory are added to Moon+. | Highlight in Grimmory, close, open the book on the phone. |
+| Grimmory to Moon+ | off | Highlights made in Grimmory, with their notes, are added to Moon+, and what you change about them here later on follows. Moon+ must have made a highlight file for the book, see [below](#how-highlights-are-synced), and the folder must be shared as **Editor**. It doesn't need *Sync progress*. **Turning it on syncs every linked book right away**; turn on **Dry run** first to only see in the history what that would do. | Take a book with a highlight or bookmark in Moon+, and close it there. Highlight in Grimmory and close the reader. After a few seconds the book's history says *Highlights sent to Moon+: 1 new*. Open the book on the phone: it is there. |
 | Delete in Grimmory | off | A highlight deleted in Moon+ is deleted here. | Delete a synced highlight on the phone and close the book. |
 | Delete in Moon+ | off | A highlight deleted here is removed from Moon+'s file. Moon+ keeps its own copy of notes it already has. | Delete a synced highlight here and look at the book's `.an` file. |
 | Create highlight files (experimental) | off | Sends highlights for a book that has none in Moon+ yet. Moon+ only takes them when the phone has the same file. It will use up [spare files](#spare-files), too. Off, you make the first highlight on the phone. | Highlight in Grimmory in a book without highlights, then open it on the phone. |
@@ -349,47 +349,77 @@ Don't upload them right into Moon+'s sync folder, without a folder of their own:
 
 ## How highlights are synced
 
-With *Moon+ to Grimmory* on, highlights that you make in Moon+ come to Grimmory: with their text, note, color and style (highlight,
-underline, strikethrough or squiggly). That happens when a book is opened in Grimmory's
-reader or its page is opened, by **Sync now**, and by **Sync all** and the background sync, but not after reading here. The reader doesn't wait for them. They
-show up a moment after the book is open. Only the linked user gets them.
+Highlights are synced with their text, note, color and style (highlight, underline, strikethrough or squiggly). *Moon+ to Grimmory*
+brings those that you make in Moon+ here, *Grimmory to Moon+* sends those that you make here there. Only the linked user's are synced.
+
+Every sync of a book's highlights does both, as far as the switches are on: first it takes over what is new in Moon+, then it sends what is
+new here. That happens
+
+- when a book is opened in Grimmory's reader, or its page is opened. The reader doesn't wait for it: Moon+'s highlights show up a moment
+  after the book is open.
+- with *Grimmory to Moon+* on, about 2 minutes after you last made or changed a highlight here, or a few seconds after you closed the book.
+- by **Sync now**, **Sync all** and the background sync.
+
+### Both ways
+
+- **Changes follow**: another color, style or note on one side changes the same highlight on the other. The note is one thing, and color and
+  style are another: a new color on the phone leaves the note you wrote here alone. When both sides changed the same one since the last sync, the
+  newer change wins, by the phone's clock and Grimmory's. There is only one time for the whole highlight on each side, and in Grimmory
+  a sync that changes it counts, too. In rare cases an older note wins then. With *Grimmory to Moon+* on, it replaces the other one on the
+  phone, too.
+- **What is on both sides already isn't added again**, whether you made it by hand or readsync brought it: one at the same place with the
+  same text is taken for the same highlight. The newer one's color, style and note count then, but a note is never lost to a highlight without
+  one. When several could be meant, none is touched and the history says so.
+- **What is left out** is in the history, with the start of its text and the reason. Up to 20 are listed. They are tried again the next
+  time that Moon+'s file changes, and those from here also when a highlight here does.
+- **Deleting isn't synced yet.** A highlight that you delete in Moon+ stays here, and isn't sent there again. Only one
+  that you deleted before Moon+ ever uploaded it can come back there once. One that you delete here stays in Moon+, and with *Moon+ to Grimmory* on, it
+  **comes back** the next time that you change any highlight of that book in Moon+: delete it there, too.
+- **One file per book.** Grimmory has highlights by book, not by file. When a book has several EPUB files, those of its primary file are
+  synced, or those of the first EPUB when that is another format. When you move the file to another book, its highlights come there, too, and
+  those in the old book stay.
+
+### From Moon+
 
 - **Moon+ uploads them when you close the book**, and only after you changed something about them. Highlights from before it
   synced with Google Drive aren't there: a book that has none here may just never have uploaded them. Add a bookmark in it on the phone and close it.
   That uploads all of its highlights, and you can delete the bookmark afterwards. To see which books have some, look for files ending in `.an` in
   Moon+'s folder in Google Drive.
-- **Changes follow**: another color, style or note in Moon+ changes the same highlight here. The note is one thing, and color and style are
-  another: a new color on the phone leaves the note you wrote here alone. When both sides changed the same one since the last sync, the
-  newer change wins, by the phone's clock and Grimmory's. There is only one time for the whole highlight on each side, and in Grimmory
-  a sync that changes it counts, too. In rare cases an older note stays then; the other one is still on the phone.
-- **What Grimmory has already isn't added again**, whether you made it by hand or readsync brought it: one at the same place with the
-  same text is taken for the same highlight. The newer one's color, style and note count then, but a note is never lost to a highlight without
-  one. When several could be meant, none is touched and the history says so.
 - **Only where the text is the same.** A highlight goes to the place in Grimmory's file that has its text. If another text is
-  there, as in another edition or with highlights from an old version of Moon+, it is looked for in that part of the chapter, and taken if it is there once. Otherwise it is left out.
-- **What is left out** is in the history, with the start of its text and the reason. Up to 20 are listed. Beside another text, that can
-  be a highlight that goes over two files of the book, or a text or note of more than 5,000 characters. They are tried again
-  the next time that Moon+'s file changes.
-- **Bookmarks stay in Moon+.**
-- **Nothing goes to Moon+ yet.** What you make or change here stays here.
-- **Deleting isn't synced yet.** A highlight that you delete in Moon+ stays here. One that you delete here **comes back** the next
-  time that you change any highlight of that book in Moon+: delete it there, too.
-- **One file per book.** Grimmory has highlights by book, not by file. When a book has several EPUB files, those of its primary file are
-  synced, or those of the first EPUB when that is another format. When you move the file to another book, its highlights come there, too, and
-  those in the old book stay.
-- **Opacity is lost**, as Grimmory's highlights have none.
+  there, as in another edition or with highlights from an old version of Moon+, it is looked for in that part of the chapter, and taken if it is there once. Otherwise it is left out,
+  as is one that goes over two files of the book, or that has a text or note of more than 5,000 characters.
+- **Bookmarks stay in Moon+**, and opacity does, too, as Grimmory's highlights have none.
+
+### To Moon+
+
+- **The phone gets them when you open the book there**, or come back to it from another app. Until then they are only in Moon+'s file in
+  Google Drive.
+- **Moon+ must have a highlight file for the book.** Grimmory adds to it, but doesn't make one yet. Without one, your highlights wait, and a
+  [warning](#warnings) says so. Make one highlight or bookmark in the book on the phone and close it. The next sync of the book sends all that
+  wait. The same goes once you have deleted every highlight and bookmark of the book on the phone, as Moon+'s file is of no use then.
+- **Two can't start at the same character.** Moon+ would lose one of them without a word. So a highlight that starts where Moon+ has a
+  bookmark or another highlight isn't sent. A warning says so, and the history says which. A bookmark is at the first character
+  of its page, so that mostly happens at the start of a chapter. Delete one of the two; on the phone, close the book afterwards.
+- **Not everything has a place in Moon+.** It cuts long chapters into parts, and can't highlight over two of them. Text that it doesn't show, or shows
+  differently, isn't sent either. The history says so, also when a highlight was sent whose place in Moon+ isn't certain.
+- **The rest of Moon+'s file stays as it is**: bookmarks, and highlights that aren't here.
+- **Nothing is written over a change from the phone.** When Moon+ uploads its file while Grimmory works on it, Grimmory starts anew with
+  that one. And when the book was open on the phone while a highlight was sent, the phone's next upload doesn't have it. Grimmory notices, and
+  sends it again.
+- **With only *Grimmory to Moon+* on**, what you change in Moon+ stays there. It isn't replaced by what is here, unless you change that, too, later.
+- The phone shows a new highlight in the color that it has here, as see-through as Moon+'s own usually are.
 
 ## Sync all and the background sync
 
 **Sync all**, under **Linked books** in the settings, links Moon+'s new books and then syncs every linked one, much as **Sync now** on
 its page does: Moon+'s position comes here, or Grimmory's goes there where that is the news and *exact position in Moon+* is on. It
-goes on in the background, one book after the other, and the settings say how far it is. With *Moon+ to Grimmory* on, it brings Moon+'s [highlights](#how-highlights-are-synced), too. It also makes up for what was missed
+goes on in the background, one book after the other, and the settings say how far it is. It syncs the books' [highlights](#how-highlights-are-synced), too, in the directions that are on. It also makes up for what was missed
 while Google Drive couldn't be reached or Grimmory was restarted.
 
 - **The background sync** does the same at an interval. It is off by default. The first run is within a minute after it is turned
   on or Grimmory was started, unless all books were synced less than an interval ago. **Sync all** starts the interval anew.
-- **All books are synced once** also when *Sync progress*, *Moon+ to Grimmory* or *Enable Moon+ sync* is turned on, and when the
-  connection changes while sync and one of the first two are on.
+- **All books are synced once** also when *Sync progress*, *Moon+ to Grimmory*, *Grimmory to Moon+* or *Enable Moon+ sync* is turned on, and
+  when the connection changes while sync and one of the first three are on.
 - Books that the linked user can't open are left out, and so are formats that Moon+ sync doesn't know.
 - **A place that was only opened here isn't sent**, unlike with **Sync now**, and doesn't win over Moon+'s, although it was saved
   later. That goes for a book that was opened at the place of a Kobo, of KOReader or of another of its files. If Moon+'s isn't newer
@@ -415,6 +445,9 @@ The linked user and admins are told what is wrong with sync, without reloading t
 | **A book's card**, a triangle, also where the books of a series share one card in a list of books. Not on the cards of the *Series* page | The book has one of the warnings below. | With them. |
 | **The book's page**, at the top | Its last sync failed, or Grimmory's position wasn't sent because its place in Moon+ isn't known, or no device ID could be borrowed. Not when Grimmory only has a percentage, as after a Kobo or KOReader. **Sync now** tries again. | With the next sync that works. One about sending stays when you only open the page, as that sends nothing. After an outage there can be both: Moon+'s position couldn't be read, and yours not sent. |
 | **The book's page**, at the top | Moon+'s highlights couldn't be read, or not be brought here. Not for single ones that were left out: those are in the history. | With the next sync of its highlights that works. |
+| **The book's page**, at the top | Grimmory's highlights couldn't be sent to Moon+: mostly because the folder is only shared as **Viewer**, or Google Drive couldn't be reached. | With the next sync of its highlights that works. |
+| **The book's page**, at the top | Highlights wait for Moon+'s highlight file, see [To Moon+](#to-moon). | With the next sync after Moon+ made the file. |
+| **The book's page**, at the top | A highlight wasn't sent, because a bookmark or another highlight starts at the same character in Moon+. | With the next sync after you deleted one of the two. |
 | **The book's page**, at the top | Moon+'s position wasn't taken over. The two buttons choose a side, see [the rules](#the-rules). | When you choose, or read on in either. |
 | **Settings, Warnings** | All of these in one list. | With them. |
 
@@ -514,7 +547,8 @@ The runs were on Moon+ 11.0 on a Galaxy S25, unless it says otherwise: those of 
 - `just api test-moon-phone` plays the progress scenarios with the phone: someone reads by turns there and in Grimmory, and after each
   step both have to be at the same passage, give or take the line at the top of the screen.
 - `just api test-moon-phone-highlights` plays the highlight scenarios: someone highlights on the phone, and finds the same passage
-  highlighted in Grimmory. All of them passed on 2026-12-27.
+  highlighted in Grimmory. All of them passed on 2026-12-27. The scenarios the other way round, from Grimmory to the phone, only run with
+  the emulator yet: with a phone they would write the test book's `.an`, which these tests may not.
 
 All three only touch the test books. `tools/moon-device/README.md` says how to connect the phone. After an update of Moon+, run them.
 

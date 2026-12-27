@@ -13,8 +13,10 @@ import org.booklore.model.entity.BookLoreUserEntity;
 import org.booklore.repository.AnnotationRepository;
 import org.booklore.repository.BookRepository;
 import org.booklore.repository.UserRepository;
+import org.booklore.service.event.HighlightChangedEvent;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -32,6 +34,7 @@ public class AnnotationService {
     private final UserRepository userRepository;
     private final AuthenticationService authenticationService;
     private final AnnotationMapper mapper;
+    private final ApplicationEventPublisher eventPublisher;
 
     @Transactional(readOnly = true)
     public List<Annotation> getAnnotationsForBook(Long bookId) {
@@ -54,7 +57,10 @@ public class AnnotationService {
 
     @Transactional
     public Annotation createAnnotation(CreateAnnotationRequest request) {
-        return createAnnotation(getCurrentUserId(), request);
+        Long userId = getCurrentUserId();
+        Annotation created = createAnnotation(userId, request);
+        eventPublisher.publishEvent(new HighlightChangedEvent(userId, created.getBookId()));
+        return created;
     }
 
     @Transactional
@@ -81,7 +87,10 @@ public class AnnotationService {
 
     @Transactional
     public Annotation updateAnnotation(Long annotationId, UpdateAnnotationRequest request) {
-        return updateAnnotation(getCurrentUserId(), annotationId, request);
+        Long userId = getCurrentUserId();
+        Annotation updated = updateAnnotation(userId, annotationId, request);
+        eventPublisher.publishEvent(new HighlightChangedEvent(userId, updated.getBookId()));
+        return updated;
     }
 
     @Transactional

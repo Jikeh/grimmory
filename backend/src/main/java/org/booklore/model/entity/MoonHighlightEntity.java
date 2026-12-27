@@ -2,6 +2,8 @@ package org.booklore.model.entity;
 
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
@@ -9,6 +11,7 @@ import jakarta.persistence.Table;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
+import org.booklore.model.enums.MoonSentHighlight;
 import org.hibernate.Hibernate;
 
 import java.util.Objects;
@@ -61,6 +64,18 @@ public class MoonHighlightEntity {
     /** The same of the note. */
     @Column(name = "note_hash", nullable = false, length = 64, columnDefinition = "CHAR(64)")
     private String noteHash;
+
+    /** What Grimmory sent about it that no file of Moon+'s own had yet: the phone may not have seen it. Null for nothing. */
+    @Enumerated(EnumType.STRING)
+    @Column(length = 10)
+    private MoonSentHighlight sent;
+
+    /**
+     * The time of Moon+'s highlight before Grimmory changed it there. Until the phone has seen the change it can upload the old one
+     * again, which still has this time: any change on the phone gives it another one. Null without {@link MoonSentHighlight#CHANGED}.
+     */
+    @Column(name = "replaced_time")
+    private Long replacedTime;
 
     @Override
     public final boolean equals(Object o) {

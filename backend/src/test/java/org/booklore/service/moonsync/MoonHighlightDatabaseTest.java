@@ -1,8 +1,6 @@
 package org.booklore.service.moonsync;
 
-import org.booklore.model.dto.Annotation;
 import org.booklore.model.dto.CreateAnnotationRequest;
-import org.booklore.model.dto.UpdateAnnotationRequest;
 import org.booklore.model.dto.moonsync.MoonBookLink;
 import org.booklore.model.dto.moonsync.MoonHighlightChanges;
 import org.booklore.model.dto.moonsync.MoonHighlightChanges.LeftOut;
@@ -20,35 +18,23 @@ import org.booklore.model.enums.MoonSyncKind;
 import org.booklore.model.enums.MoonSyncResult;
 import org.booklore.model.enums.MoonWarningKind;
 import org.booklore.model.websocket.Topic;
-import org.booklore.repository.AnnotationRepository;
 import org.booklore.repository.MoonBookMatchRepository;
 import org.booklore.repository.MoonHighlightRepository;
-import org.booklore.service.book.AnnotationService;
 import org.booklore.service.book.BookFileAttachmentService;
 import org.booklore.service.book.BookFileDetachmentService;
-import org.booklore.service.moonsync.position.epub.MoonCfiConverter;
 import org.booklore.service.moonsync.position.epub.MoonChapterAssembly;
 import org.booklore.service.moonsync.position.epub.MoonChapterText;
 import org.booklore.service.moonsync.position.epub.MoonRenderMode;
 import org.booklore.service.moonsync.position.epub.EpubPackage;
-import org.booklore.service.moonsync.position.format.MoonAnnotationFile;
-import org.booklore.service.moonsync.position.format.MoonAnnotationHeader;
 import org.booklore.service.moonsync.position.format.MoonAnnotationRecord;
 import org.booklore.service.moonsync.store.MoonStoreException.Problem;
 import org.booklore.test.DatabaseTest;
-import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 
 import java.io.IOException;
 import java.nio.file.Files;
-import java.time.Duration;
 import java.time.Instant;
-import java.time.LocalDateTime;
-import java.time.ZoneId;
-import java.util.ArrayList;
-import java.util.Arrays;
-import java.util.Comparator;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
@@ -65,45 +51,18 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 
-/** Highlights that were made or changed in Moon+ come to Grimmory, in the chapter XII that the phone's captures are from. */
+/** Highlights that were made or changed in Moon+ come to Grimmory. */
 @DatabaseTest
-class MoonHighlightDatabaseTest extends MoonSyncDatabaseTest {
+class MoonHighlightDatabaseTest extends HighlightSyncDatabaseTest {
 
-    private static final String NOTES = "Ulysses.epub.an";
-    private static final int CHAPTER = 15;
-    /** Moon+'s own, on the phone of the captures. */
-    private static final int BLUE = 1996532479;
-    private static final int RED = 0x77FF0000;
-    private static final String NAVY = "That\u2019s your glorious British navy";
-    private static final String CITIZEN = "says the citizen";
-
-    @Autowired
-    private AnnotationRepository annotationRepository;
-    @Autowired
-    private AnnotationService annotationService;
-    @Autowired
-    private MoonHighlightRepository highlightRepository;
     @Autowired
     private MoonBookMatchRepository matchRepository;
     @Autowired
     private MoonWarningService warningService;
     @Autowired
-    private MoonSyncAll syncAll;
-    @Autowired
     private BookFileDetachmentService detachmentService;
     @Autowired
     private BookFileAttachmentService attachmentService;
-
-    private MoonChapterText chapter;
-
-    @BeforeEach
-    void onlyHighlights() {
-        settings.getProgress().setEnabled(false);
-        settings.getHighlights().setToGrimmory(true);
-        saveSettings();
-        EpubPackage epub = EpubPackage.read(file);
-        chapter = MoonChapterText.of(MoonChapterAssembly.of(epub).chapter(CHAPTER).orElseThrow(), epub, MoonRenderMode.DEFAULT);
-    }
 
     // ---- New ones ----
 
@@ -507,7 +466,7 @@ class MoonHighlightDatabaseTest extends MoonSyncDatabaseTest {
         assertThat(pull()).isEmpty();
         assertThat(sync()).isEmpty();
         assertThat(controller.getReaderSync(bookId, bookFileId)).isEqualTo(new MoonReaderSync(false, 3, false));
-        assertThat(controller.pullHighlights(bookId, bookFileId)).isEmpty();
+        assertThat(controller.syncHighlights(bookId, bookFileId)).isEmpty();
         assertThat(controller.getBookLinks(bookId)).extracting(MoonBookLink::synced).containsExactly(false);
 
         settings.getHighlights().setToGrimmory(true);
@@ -524,9 +483,9 @@ class MoonHighlightDatabaseTest extends MoonSyncDatabaseTest {
         link();
         assertThat(controller.getReaderSync(bookId, bookFileId)).isEqualTo(new MoonReaderSync(false, 3, true));
 
-        assertThat(controller.pullHighlights(bookId, bookFileId)).extracting(MoonSyncHistoryEntry::kind).containsExactly(MoonSyncKind.HIGHLIGHTS);
+        assertThat(controller.syncHighlights(bookId, bookFileId)).extracting(MoonSyncHistoryEntry::kind).containsExactly(MoonSyncKind.HIGHLIGHTS);
         assertThat(annotations()).hasSize(1);
-        assertThat(controller.pullHighlights(bookId, bookFileId)).isEmpty();
+        assertThat(controller.syncHighlights(bookId, bookFileId)).isEmpty();
     }
 
     @Test
@@ -554,7 +513,7 @@ class MoonHighlightDatabaseTest extends MoonSyncDatabaseTest {
                 .containsExactly(tuple(bookFileId, true), tuple(secondId, false));
 
         pull();
-        assertThat(controller.pullHighlights(bookId, secondId)).isEmpty();
+        assertThat(controller.syncHighlights(bookId, secondId)).isEmpty();
 
         assertThat(annotations()).extracting(AnnotationEntity::getText).containsExactly(NAVY);
     }
@@ -693,7 +652,7 @@ class MoonHighlightDatabaseTest extends MoonSyncDatabaseTest {
         factory().failure = Problem.UNREACHABLE;
 
         assertThat(pull()).extracting(MoonSyncHistoryEntry::kind, MoonSyncHistoryEntry::problem).containsExactly(tuple(MoonSyncKind.PROGRESS, Problem.UNREACHABLE));
-        assertThat(controller.pullHighlights(bookId, bookFileId)).extracting(MoonSyncHistoryEntry::problem).containsExactly(Problem.UNREACHABLE);
+        assertThat(controller.syncHighlights(bookId, bookFileId)).extracting(MoonSyncHistoryEntry::problem).containsExactly(Problem.UNREACHABLE);
         verify(messaging, never()).convertAndSendToUser(any(), eq(Topic.MOON_SYNC_FAILED.getPath()),
                 eq(new MoonSyncFailure("Ulysses", MoonSyncKind.HIGHLIGHTS, MoonSyncDirection.TO_GRIMMORY, MoonSyncResult.FAILED, Problem.UNREACHABLE, "Ulysses.epub")));
         factory().failure = null;
@@ -760,7 +719,7 @@ class MoonHighlightDatabaseTest extends MoonSyncDatabaseTest {
             return known;
         }).when(changing).findByMatchId(any());
         MoonLinkedFile link = linkService.filesToSync(bookId, settings).getFirst();
-        return new MoonHighlightService(storeFactory, matchRepository, changing, annotationService, history, warningService, transactionTemplate).pull(link, settings);
+        return new MoonHighlightService(storeFactory, matchRepository, changing, annotationService, history, warningService, transactionTemplate).sync(link, settings);
     }
 
     /** Moon+'s highlight, and Grimmory has it, too. */
@@ -771,110 +730,4 @@ class MoonHighlightDatabaseTest extends MoonSyncDatabaseTest {
         updatedAt(only().getId(), NOW);
     }
 
-    private void moonHas(Instant at, MoonAnnotationRecord... records) {
-        moonHas(bookFileName(), at, records);
-    }
-
-    private void moonHas(String moonFileName, Instant at, MoonAnnotationRecord... records) {
-        drive.advance(Duration.between(drive.instant(), at));
-        store.write(moonFileName + ".an", MoonAnnotationFile.of(new MoonAnnotationHeader("1438506", true, true), numbered(records)).toBytes());
-    }
-
-    /** As in every upload of Moon+'s. */
-    private List<MoonAnnotationRecord> numbered(MoonAnnotationRecord... records) {
-        long start = drive.instant().getEpochSecond() % 1000;
-        List<MoonAnnotationRecord> numbered = new ArrayList<>();
-        Arrays.stream(records).forEach(each -> numbered.add(new MoonAnnotationRecord(String.valueOf(start + numbered.size()), each.filename(), each.path(),
-                each.lowerPath(), each.chapter(), each.split(), each.offset(), each.length(), each.color(), each.time(), each.bookmark(), each.note(), each.text(),
-                each.underline(), each.strikethrough(), each.bak())));
-        return numbered;
-    }
-
-    private String shown() {
-        return chapter.rendered(0).text();
-    }
-
-    /** On the first place in the chapter that has the text. */
-    private MoonAnnotationRecord highlight(String text) {
-        int offset = shown().indexOf(text);
-        assertThat(offset).as(text).isPositive();
-        return new MoonAnnotationRecord("1", "Ulysses", "/sdcard/Books/Ulysses.epub", "/sdcard/books/ulysses.epub", CHAPTER, 0, offset, text.length(), BLUE,
-                NOW.toEpochMilli(), "", "", text, "0", "0", "0");
-    }
-
-    private static MoonAnnotationRecord moved(MoonAnnotationRecord one, int chapter, int split, long offset) {
-        return new MoonAnnotationRecord(one.id(), one.filename(), one.path(), one.lowerPath(), chapter, split, offset, one.highlightedText().length(), one.color(),
-                one.time(), one.bookmark(), one.note(), one.text(), one.underline(), one.strikethrough(), one.bak());
-    }
-
-    private static MoonAnnotationRecord at(Instant time, MoonAnnotationRecord one) {
-        return new MoonAnnotationRecord(one.id(), one.filename(), one.path(), one.lowerPath(), one.chapter(), one.split(), one.offset(), one.length(), one.color(),
-                time.toEpochMilli(), one.bookmark(), one.note(), one.text(), one.underline(), one.strikethrough(), one.bak());
-    }
-
-    private static MoonAnnotationRecord styled(MoonAnnotationRecord one, String underline, String strikethrough, String squiggly) {
-        return new MoonAnnotationRecord(one.id(), one.filename(), one.path(), one.lowerPath(), one.chapter(), one.split(), one.offset(), one.length(), one.color(),
-                one.time(), one.bookmark(), one.note(), one.text(), underline, strikethrough, squiggly);
-    }
-
-    private static MoonAnnotationRecord bookmark(String name) {
-        return new MoonAnnotationRecord("2", "Ulysses.epub", "/a", "/a", CHAPTER, 0, 0, 0, BLUE, NOW.toEpochMilli(), name, "", "", "0", "0", "0");
-    }
-
-    private String cfiOf(String text) {
-        return converter.toSelection(CHAPTER, 0, shown().indexOf(text), text.length()).map(MoonCfiConverter.ReaderSelection::cfi).orElseThrow();
-    }
-
-    /** Made in Grimmory's reader. */
-    private long highlightHere(String cfi, String text, String color, String note, Instant at) {
-        Annotation made = annotationService.createAnnotation(CreateAnnotationRequest.builder().bookId(bookId).cfi(cfi).text(text).color(color).note(note).build());
-        updatedAt(made.getId(), at);
-        return made.getId();
-    }
-
-    private void changeHere(String note, Instant at) {
-        long id = annotations().getFirst().getId();
-        annotationService.updateAnnotation(userId, id, UpdateAnnotationRequest.builder().note(note).build());
-        updatedAt(id, at);
-    }
-
-    private void updatedAt(long id, Instant at) {
-        transactionTemplate.executeWithoutResult(_ -> em.createQuery("UPDATE AnnotationEntity a SET a.updatedAt = :at WHERE a.id = :id")
-                .setParameter("at", LocalDateTime.ofInstant(at, ZoneId.systemDefault())).setParameter("id", id).executeUpdate());
-    }
-
-    /** The linked user's, in the order they were made. */
-    private List<AnnotationEntity> annotations() {
-        return annotationRepository.findByBookIdAndUserIdOrderByCreatedAtDesc(bookId, userId).stream()
-                .sorted(Comparator.comparing(AnnotationEntity::getId)).toList();
-    }
-
-    private AnnotationEntity only() {
-        assertThat(annotations()).hasSize(1);
-        return annotations().getFirst();
-    }
-
-    private List<MoonHighlightEntity> known() {
-        return highlightRepository.findAll();
-    }
-
-    /** About single books, for the linked user. */
-    private List<MoonSyncWarning> warnings() {
-        return controller.getWarnings().books();
-    }
-
-    private void syncAll() {
-        signIn(userId, true);
-        controller.syncAll();
-        awaitSyncAll();
-        signIn(userId, false);
-    }
-
-    private void awaitSyncAll() {
-        Instant until = Instant.now().plusSeconds(60);
-        while (syncAll.last().running() && Instant.now().isBefore(until)) {
-            Thread.onSpinWait();
-        }
-        assertThat(syncAll.last().running()).isFalse();
-    }
 }

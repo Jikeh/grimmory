@@ -24,6 +24,8 @@ public enum MoonSyncResult {
     UNRESOLVABLE,
     /** Not sent: a device ID is to be borrowed from a position Moon+ wrote, and there is none. */
     NO_DEVICE_ID,
+    /** Not sent: Moon+ has no highlight file of the book yet, or one without anything in it but deleted notes. */
+    NO_MOON_FILE,
     /** Moon+'s file doesn't hold a position in a book of this format. */
     UNREADABLE,
     /** See the problem with Moon+'s folder; without one, something went wrong in Grimmory, and the log says what. */

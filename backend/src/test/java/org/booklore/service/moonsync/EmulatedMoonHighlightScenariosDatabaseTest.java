@@ -1,6 +1,7 @@
 package org.booklore.service.moonsync;
 
 import org.booklore.service.moonsync.emulator.EmulatedMoonReader;
+import org.booklore.service.moonsync.emulator.MoonNote;
 import org.booklore.service.moonsync.emulator.MoonPage;
 import org.booklore.service.moonsync.emulator.MoonPassage;
 import org.booklore.service.moonsync.emulator.MoonReader;
@@ -85,6 +86,34 @@ class EmulatedMoonHighlightScenariosDatabaseTest extends MoonHighlightScenariosD
         assertThat(pullChanges().added()).isEqualTo(all.size());
 
         all.forEach(this::highlightOn);
+    }
+
+    /** Where Moon+ shows them says nothing of Grimmory's code: the passages come from the chapters' own text. */
+    @Test
+    void highlightsFromGrimmoryAreOnTheirPassagesInMoon() {
+        sendToMoon();
+        onPhone(() -> highlight(first(), ""));
+        link();
+        pull();
+        List<MoonPassage> all = book.spread().stream().distinct().map(place -> withoutBlankEnd(passageAt(place, 0, 60)))
+                .filter(passage -> !isAt(passage, first())).toList();
+        all.forEach(passage -> highlightHere(passage, "a note"));
+
+        assertThat(sentChanges()).isEqualTo(sent(all.size(), 0));
+
+        phone.open(onPhone);
+        List<MoonNote> shown = ((EmulatedMoonReader) phone).highlights();
+        all.forEach(passage -> assertThat(shown).filteredOn(note -> note.chapter() == passage.chapter() && note.split() == passage.split()
+                && note.position() == passage.offset()).as("Moon+'s highlights on \"%s\"", passage.text()).singleElement().satisfies(note -> {
+            assertThat(note.original()).isEqualTo(passage.text());
+            assertThat(note.length()).isEqualTo(passage.text().length());
+            assertThat(note.note()).isEqualTo("a note");
+        }));
+        phone.close();
+    }
+
+    private static boolean isAt(MoonPassage one, MoonPassage other) {
+        return one.chapter() == other.chapter() && one.split() == other.split() && one.offset() == other.offset();
     }
 
     /** @param from in characters after the place */

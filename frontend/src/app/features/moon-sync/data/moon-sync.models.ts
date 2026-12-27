@@ -99,6 +99,7 @@ export type MoonSyncResult =
   | 'OTHER_COPY'
   | 'UNRESOLVABLE'
   | 'NO_DEVICE_ID'
+  | 'NO_MOON_FILE'
   | 'UNREADABLE'
   | 'FAILED';
 
@@ -110,7 +111,10 @@ export type MoonWarningKind =
   | 'POSITION_SKIPPED'
   | 'PUSH_FAILED'
   | 'PUSH_SKIPPED'
-  | 'HIGHLIGHTS_FAILED';
+  | 'HIGHLIGHTS_FAILED'
+  | 'HIGHLIGHTS_NOT_SENT'
+  | 'HIGHLIGHTS_WAITING'
+  | 'HIGHLIGHT_BLOCKED';
 
 /** Something that is wrong with sync right now. What says which book it is about is null when that is every book. */
 export interface MoonSyncWarning {
@@ -164,7 +168,7 @@ export interface MoonSyncFailure {
   readonly moonFileName: string;
 }
 
-/** @property pullOnly takes over what is new in Moon+, but sends nothing there */
+/** @property pullOnly takes over what is new in Moon+, but doesn't send Grimmory's position there */
 export interface MoonBookSync {
   readonly bookId: number;
   readonly pullOnly: boolean;
@@ -193,7 +197,7 @@ export interface MoonReaderSync {
   /** Whether Moon+ is to be asked for its position before the reader opens the file. */
   readonly synced: boolean;
   readonly waitSeconds: number;
-  /** Whether Moon+ is to be asked for its highlights in the file. The reader doesn't wait for them. */
+  /** Whether the file's highlights are to be synced, either way. The reader doesn't wait for that. */
   readonly highlights: boolean;
 }
 
@@ -237,21 +241,22 @@ export interface MoonReaderPlace extends ReaderPlace {
 
 export type MoonSyncKind = 'PROGRESS' | 'HIGHLIGHTS' | 'LINK';
 
-/** Why a highlight of Moon+'s didn't come to Grimmory. */
-export type MoonHighlightProblem = 'OTHER_TEXT' | 'NO_PLACE' | 'TOO_LONG' | 'AMBIGUOUS' | 'SAME_PLACE';
+/** Why a highlight didn't come to the other side. TOO_LONG and SAME_PLACE are about Moon+'s highlights, OCCUPIED about Grimmory's. */
+export type MoonHighlightProblem = 'OTHER_TEXT' | 'NO_PLACE' | 'AMBIGUOUS' | 'TOO_LONG' | 'SAME_PLACE' | 'OCCUPIED';
 
-/** What a sync did with a book's highlights: how many of each, every one counted once. */
+/** What a sync did with a book's highlights, in one direction: how many of each, every one counted once. */
 export interface MoonHighlightChanges {
+  /** On the other side. */
   readonly added: number;
-  /** Now as in Moon+. */
+  /** The other side's are now as on this one. */
   readonly changed: number;
-  /** The same, but someone had changed them here, too, before that. */
+  /** The same, but someone had changed them here, too, before that. Only for those from Moon+, as the next two. */
   readonly replaced: number;
   /** Changed on both sides, and here later. */
   readonly kept: number;
   /** Were on both sides before they were ever synced. */
   readonly paired: number;
-  /** Of Moon+'s, didn't come here. */
+  /** Didn't come to the other side. */
   readonly leftOut: number;
   /** The first of those, by the start of their texts. */
   readonly examples: readonly {readonly text: string; readonly problem: MoonHighlightProblem}[];

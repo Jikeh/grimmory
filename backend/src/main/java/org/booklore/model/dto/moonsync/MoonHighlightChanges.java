@@ -5,18 +5,23 @@ import org.booklore.model.enums.MoonHighlightProblem;
 import java.util.List;
 
 /**
- * What a sync did with a book's highlights. Each is counted once; those that were the same on both sides already aren't, unless
- * they were only just recognized.
+ * What a sync did with a book's highlights, in one direction. Each is counted once; those that were the same on both sides already
+ * aren't, unless they were only just recognized.
  *
- * @param added    made in Grimmory
- * @param changed  changed in Grimmory as they were in Moon+
- * @param replaced the same, but they had been changed in Grimmory, too, before that
+ * @param added    made on the other side
+ * @param changed  changed there as they were on this one
+ * @param replaced the same, but they had been changed there, too, before that; only to Grimmory, as all that follow but the last two
  * @param kept     changed on both sides, and Grimmory's is the newer one
  * @param paired   were on both sides before they were ever synced
- * @param leftOut  how many of Moon+'s didn't come to Grimmory
+ * @param leftOut  how many didn't come to the other side
  * @param examples the first of those
  */
 public record MoonHighlightChanges(int added, int changed, int replaced, int kept, int paired, int leftOut, List<LeftOut> examples) {
+
+    /** To Moon+. */
+    public static MoonHighlightChanges sent(int added, int changed, int leftOut, List<LeftOut> examples) {
+        return new MoonHighlightChanges(added, changed, 0, 0, 0, leftOut, examples);
+    }
 
     /** @param text the start of the highlighted text */
     public record LeftOut(String text, MoonHighlightProblem problem) {

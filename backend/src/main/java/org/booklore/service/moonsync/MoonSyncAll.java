@@ -17,8 +17,10 @@ import org.springframework.stereotype.Service;
 
 import java.time.Duration;
 import java.time.Instant;
+import java.util.EnumSet;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
@@ -44,10 +46,8 @@ class MoonSyncAll {
     private volatile MoonSyncAllRun last = MoonSyncAllRun.NONE;
     /** Whose books {@link #last} is about. */
     private MoonSyncSettings.@Nullable Connection connection;
-    /** Whether {@link #last} found progress sync off, and so leaves out some that is to be synced once it is on. */
-    private boolean leavesProgressOut;
-    /** The same for highlights. */
-    private boolean leavesHighlightsOut;
+    /** What {@link #last} synced of each book so far. It leaves out what it found off, which is to be synced once it is on. */
+    private Set<MoonSyncPart> synced = Set.of();
 
     /** The run that is under way, or else the last one. */
     MoonSyncAllRun last() {
@@ -65,12 +65,10 @@ class MoonSyncAll {
             return MoonSyncAllRun.NONE;
         }
         // One for another folder or user, or that came too early to sync anything, ends by itself, and this one waits for it.
-        if (!last.running() || !settings.getConnection().equals(connection) || leavesProgressOut && settings.getProgress().isEnabled()
-                || leavesHighlightsOut && settings.getHighlights().isToGrimmory()) {
+        if (!last.running() || !settings.getConnection().equals(connection) || !synced.containsAll(MoonSyncPart.on(settings))) {
             MoonSyncSettings.Connection connected = settings.getConnection();
             connection = connected;
-            leavesProgressOut = false;
-            leavesHighlightsOut = false;
+            synced = EnumSet.allOf(MoonSyncPart.class);
             last = MoonSyncAllRun.started(now);
             inOrder.execute(() -> run(connected, now));
         }
@@ -129,13 +127,12 @@ class MoonSyncAll {
     private synchronized Optional<MoonSyncSettings> settingsToGoOn(MoonSyncSettings.Connection connected, Instant startedAt) {
         MoonSyncSettings settings = currentSettings();
         noteWhatItLeavesOut(settings, startedAt);
-        return Optional.of(settings).filter(now -> now.getConnection().equals(connected) && MoonBookLinkService.syncsBooks(now));
+        return Optional.of(settings).filter(now -> now.getConnection().equals(connected) && !MoonSyncPart.on(now).isEmpty());
     }
 
     private void noteWhatItLeavesOut(MoonSyncSettings settings, Instant startedAt) {
         if (startedAt.equals(last.startedAt())) {
-            leavesProgressOut |= !settings.getProgress().isEnabled();
-            leavesHighlightsOut |= !settings.getHighlights().isToGrimmory();
+            synced.retainAll(MoonSyncPart.on(settings));
         }
     }
 
@@ -177,7 +174,7 @@ class MoonSyncAll {
     }
 
     private List<MoonSyncHistoryEntry> syncUnasked(MoonLinkedFile link, MoonSyncSettings settings) {
-        return highlightService.pullAfter(progressService.syncUnasked(link, settings), link, settings);
+        return highlightService.syncAfter(progressService.syncUnasked(link, settings), link, settings);
     }
 
     /** Not how far an earlier run is, which is about to end. */

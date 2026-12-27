@@ -425,10 +425,7 @@ class MoonProgressService {
         if (pullFailed.isPresent() || findings.sawFolder) {
             found.put(MoonWarningKind.PULL_FAILED, pullFailed);
         }
-        Optional<Cause> folder = MoonWarningService.folderProblem(findings.entries).map(problem -> new Cause(null, problem));
-        if (folder.isPresent() || findings.sawFolder) {
-            found.put(MoonWarningKind.FOLDER_UNAVAILABLE, folder);
-        }
+        found.putAll(MoonWarningService.aboutFolder(findings.entries, findings.sawFolder));
         if (!settings.getRunning().isDryRun()) {
             // Opening the book's page later shows that Moon+ can be read again, but doesn't send anything.
             Optional<Cause> pushFailed = findings.unsent ? pullFailed : findings.cause(MoonSyncDirection.TO_MOON, MoonSyncResult::isFailure);

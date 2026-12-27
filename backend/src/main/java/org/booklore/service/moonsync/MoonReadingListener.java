@@ -2,6 +2,7 @@ package org.booklore.service.moonsync;
 
 import lombok.extern.slf4j.Slf4j;
 import org.booklore.service.event.BookReadEvent;
+import org.booklore.service.event.HighlightChangedEvent;
 import org.booklore.service.event.ReadingSessionEndedEvent;
 import org.jspecify.annotations.Nullable;
 import org.springframework.beans.factory.annotation.Qualifier;
@@ -18,14 +19,16 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ScheduledFuture;
 
 /**
- * Syncs a book once nobody has read on in it for a while: the reader saves the place with every page. A sync that is
- * still to come is lost when the server stops; the next page read or <b>Sync now</b> makes up for it.
+ * Syncs a book once nobody has read on in it for a while: the reader saves the place with every page. The same goes for its
+ * highlights, once nobody has made or changed one for a while. A sync that is still to come is lost when the server stops; the next page
+ * read or <b>Sync now</b> makes up for it.
  */
 @Slf4j
 @Component
 class MoonReadingListener {
 
     static final Duration AFTER_LAST_PAGE = Duration.ofMinutes(2);
+    static final Duration AFTER_LAST_HIGHLIGHT = Duration.ofMinutes(2);
     /** The reader sends the last page and the end of the session at the same time, so the page can come after it. */
     static final Duration AFTER_SESSION = Duration.ofSeconds(5);
 
@@ -39,6 +42,8 @@ class MoonReadingListener {
     private final MoonSyncService moonSync;
     private final TaskScheduler scheduler;
     private final Map<Reading, Planned> planned = new ConcurrentHashMap<>();
+    /** Apart from {@link #planned}: a highlight says nothing about where someone reads, and mustn't put off the sync of that. */
+    private final Map<Reading, ScheduledFuture<?>> plannedHighlights = new ConcurrentHashMap<>();
 
     MoonReadingListener(MoonSyncService moonSync, @Qualifier("taskScheduler") TaskScheduler scheduler) {
         this.moonSync = moonSync;
@@ -52,7 +57,33 @@ class MoonReadingListener {
 
     @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT, fallbackExecution = true)
     void onSessionEnded(ReadingSessionEndedEvent event) {
-        plan(new Reading(event.userId(), event.bookId()), null);
+        Reading reading = new Reading(event.userId(), event.bookId());
+        plan(reading, null);
+        plannedHighlights.computeIfPresent(reading, (_, before) -> planHighlights(reading, before, AFTER_SESSION));
+    }
+
+    @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT, fallbackExecution = true)
+    void onHighlightChanged(HighlightChangedEvent event) {
+        plannedHighlights.compute(new Reading(event.userId(), event.bookId()), (reading, before) -> planHighlights(reading, before, AFTER_LAST_HIGHLIGHT));
+    }
+
+    private ScheduledFuture<?> planHighlights(Reading reading, @Nullable ScheduledFuture<?> before, Duration after) {
+        if (before != null) {
+            before.cancel(false);
+        }
+        return scheduler.schedule(() -> syncHighlights(reading), Instant.now().plus(after));
+    }
+
+    private void syncHighlights(Reading reading) {
+        // First, so that a highlight changed from here on plans another one.
+        if (plannedHighlights.remove(reading) == null) {
+            return;
+        }
+        try {
+            moonSync.syncAfterHighlighting(reading.userId(), reading.bookId());
+        } catch (RuntimeException e) {
+            log.error("Moon+ sync: syncing the highlights of book {} after a change failed", reading.bookId(), e);
+        }
     }
 
     /** @param read null when a session ended */

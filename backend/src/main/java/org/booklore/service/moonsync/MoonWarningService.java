@@ -60,6 +60,16 @@ public class MoonWarningService {
         return entries.stream().map(MoonSyncHistoryEntry::problem).filter(problem -> problem != null && problem.affectsEveryBook()).findFirst();
     }
 
+    /**
+     * What a sync says about the folder: that it can't be used, or can again.
+     *
+     * @param sawFolder whether the folder answered; without that and a problem, nothing is known
+     */
+    static Map<MoonWarningKind, Optional<Cause>> aboutFolder(List<MoonSyncHistoryEntry> entries, boolean sawFolder) {
+        Optional<Cause> folder = folderProblem(entries).map(problem -> new Cause(null, problem));
+        return folder.isPresent() || sawFolder ? Map.of(MoonWarningKind.FOLDER_UNAVAILABLE, folder) : Map.of();
+    }
+
     /** Every open warning, the newest first. */
     @Transactional(readOnly = true)
     public List<MoonSyncWarning> open(long userId) {

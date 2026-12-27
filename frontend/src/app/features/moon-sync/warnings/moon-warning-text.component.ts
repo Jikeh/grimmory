@@ -31,6 +31,8 @@ export class MoonWarningTextComponent {
         return `history.${failureTextKey({kind: 'PROGRESS', direction: 'TO_MOON', result, problem})}`;
       case 'HIGHLIGHTS_FAILED':
         return `history.${failureTextKey({kind: 'HIGHLIGHTS', direction: 'TO_GRIMMORY', result, problem})}`;
+      case 'HIGHLIGHTS_NOT_SENT':
+        return `history.${failureTextKey({kind: 'HIGHLIGHTS', direction: 'TO_MOON', result, problem})}`;
       case 'PUSH_SKIPPED':
         return `warnings.kind.PUSH_SKIPPED.${result}`;
       default:

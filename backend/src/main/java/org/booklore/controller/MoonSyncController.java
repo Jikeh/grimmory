@@ -78,7 +78,8 @@ public class MoonSyncController {
     }
 
     @Operation(summary = "Take over what is new in Moon+ for a book",
-            description = "Returns what was done or decided: nothing when Moon+ has nothing new, while sync is off, or for users it isn't linked to.")
+            description = "And send Grimmory's new and changed highlights, if that is on, but not its position. Returns what was done or decided: nothing when there "
+                    + "is nothing new, while sync is off, or for users it isn't linked to.")
     @CheckBookAccess(bookIdParam = "bookId")
     @PostMapping("/books/{bookId}/pull")
     public List<MoonSyncHistoryEntry> pullBook(@Parameter(description = "ID of the book") @PathVariable long bookId) {
@@ -87,6 +88,7 @@ public class MoonSyncController {
 
     @Operation(summary = "Sync a book with Moon+ both ways",
             description = "Takes over what is new in Moon+, or else sends Grimmory's position there if that is new and the switch for its format is on. "
+                    + "Highlights go both ways, each if its switch is on. "
                     + "Returns what was done or decided: nothing when neither side has anything new, while sync is off, or for users it isn't linked to.")
     @CheckBookAccess(bookIdParam = "bookId")
     @PostMapping("/books/{bookId}/sync")
@@ -177,14 +179,14 @@ public class MoonSyncController {
         return moonSyncService.openReader(bookId, bookFileId, opening);
     }
 
-    @Operation(summary = "Bring Moon+'s new and changed highlights to a file that Grimmory's reader opens",
-            description = "Returns what was done or decided; nothing when Moon+ has nothing new, or for users sync isn't linked to.")
+    @Operation(summary = "Sync the highlights of a file that Grimmory's reader opens",
+            description = "Each way only if its switch is on. Returns what was done or decided; nothing when neither side has anything new, or for users sync isn't linked to.")
     @CheckBookAccess(bookIdParam = "bookId")
     @PostMapping("/books/{bookId}/files/{bookFileId}/reader/highlights")
-    public List<MoonSyncHistoryEntry> pullHighlights(
+    public List<MoonSyncHistoryEntry> syncHighlights(
             @Parameter(description = "ID of the book") @PathVariable long bookId,
             @Parameter(description = "ID of the book file") @PathVariable long bookFileId) {
-        return moonSyncService.pullHighlights(bookId, bookFileId);
+        return moonSyncService.syncHighlights(bookId, bookFileId);
     }
 
     @Operation(summary = "Jump to the position of Moon+ that the reader asked about",

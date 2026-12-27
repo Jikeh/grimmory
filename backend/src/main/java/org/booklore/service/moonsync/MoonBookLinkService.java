@@ -288,6 +288,8 @@ public class MoonBookLinkService {
             match.setOpenedPercent(null);
             match.setOpenedUnsent(false);
             match.setHighlightsMd5(null);
+            match.setHighlightsSentHash(null);
+            match.setHighlightsWrittenMd5(null);
             match.setContentHash(BookFileContentTracker.hashOnDisk(bookFile).orElse(null));
             matchRepository.saveAndFlush(match);
         });
@@ -459,11 +461,6 @@ public class MoonBookLinkService {
 
     private static boolean isSynced(BookFileEntity file, MoonSyncSettings settings) {
         return MoonProgressService.isSynced(file.getBookType(), settings) || MoonHighlightService.isSynced(holdsHighlights(file), settings);
-    }
-
-    /** Whether there is anything to sync at all, as things are now. */
-    static boolean syncsBooks(MoonSyncSettings settings) {
-        return isActive(settings) && (settings.getProgress().isEnabled() || settings.getHighlights().isToGrimmory());
     }
 
     /** The book's files that aren't linked, but could be. None in a deleted book, or in one the linked user can't open. */

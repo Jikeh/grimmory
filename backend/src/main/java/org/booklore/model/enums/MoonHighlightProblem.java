@@ -1,15 +1,23 @@
 package org.booklore.model.enums;
 
-/** Why a highlight of Moon+'s didn't come to Grimmory. */
+/** Why a highlight didn't come to the other side. */
 public enum MoonHighlightProblem {
-    /** Grimmory's file has another text there, and this one nowhere near, or several times: it can be another edition. */
+    /**
+     * Grimmory's file has another text there than Moon+'s highlight, and that one nowhere near, or several times: it can be another
+     * edition. To Moon+: Moon+ shows another text there than Grimmory's highlight has.
+     */
     OTHER_TEXT,
-    /** It goes over two files of the book, which one in Grimmory can't, or Moon+'s chapter can't be told or read. */
+    /**
+     * It goes over two files of the book, which one in Grimmory can't, or over two parts of Moon+'s, which one there can't. Or the
+     * chapter can't be told or read.
+     */
     NO_PLACE,
     /** Its text or note is longer than Grimmory keeps. */
     TOO_LONG,
     /** Several highlights in Grimmory can be the same one, or several in Moon+ can be the one in Grimmory. */
     AMBIGUOUS,
     /** Moon+ has another highlight of exactly the same passage, and Grimmory has only one of each. */
-    SAME_PLACE
+    SAME_PLACE,
+    /** To Moon+: a bookmark or another highlight starts at the same character there, and of two such Moon+ loses one or both. */
+    OCCUPIED
 }

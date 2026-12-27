@@ -3,9 +3,9 @@ package org.booklore.service.moonsync;
 import org.booklore.model.dto.Annotation;
 import org.booklore.model.dto.CreateAnnotationRequest;
 import org.booklore.model.dto.moonsync.MoonHighlightChanges;
-import org.booklore.model.dto.moonsync.MoonHighlightChanges.LeftOut;
 import org.booklore.model.entity.MoonHighlightEntity;
 import org.booklore.model.enums.MoonHighlightProblem;
+import org.booklore.model.enums.MoonSentHighlight;
 import org.booklore.service.moonsync.position.epub.HighlightText;
 import org.booklore.service.moonsync.position.epub.MoonCfiConverter;
 import org.booklore.service.moonsync.position.epub.MoonCfiConverter.ReaderSelection;
@@ -21,6 +21,7 @@ import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.function.BiPredicate;
@@ -34,6 +35,9 @@ import java.util.stream.Collectors;
  *
  * <p>A highlight that is new in Moon+ can be in Grimmory already: made there by hand, or by readsync. Then the two are recognized
  * by their place and text, and none is made.
+ *
+ * <p>Comes before {@link MoonHighlightSending}, also when nothing may come to Grimmory: what is the same highlight, and whose change
+ * counts, has to be settled before any is sent. What isn't Moon+'s last known content after this plan is Moon+'s news, and stays.
  */
 final class MoonHighlightPlan {
 
@@ -41,18 +45,31 @@ final class MoonHighlightPlan {
     private static final int LONGEST_TEXT = 5000;
     private static final int LONGEST_CFI = 1000;
     private static final int LONGEST_TITLE = 500;
-    private static final int EXAMPLES = 20;
-    private static final int LONGEST_EXAMPLE = 100;
+
+    /**
+     * @param takesOver whether anything may be made or changed in Grimmory
+     * @param hasNews   whether Moon+'s file can have highlights that weren't brought over yet; those it had before were deleted here
+     * @param isOurs    whether Grimmory wrote the file, so that it doesn't show what the phone has
+     */
+    record Look(boolean takesOver, boolean hasNews, boolean isOurs) {
+
+        boolean bringsNew() {
+            return takesOver && hasNews;
+        }
+    }
 
     /**
      * One highlight that is the same on both sides from now on.
      *
+     * @param lookHash   of Moon+'s colour and style that are settled: its own now, or the last ones if those now are news that Grimmory
+     *                   may not take over
+     * @param noteHash   the same of the note
      * @param known      what was known of it, or of the one in Grimmory; null for nothing
      * @param annotation the ID of the one in Grimmory, or null for one that is to be made
      * @param toMake     null when there is one
      * @param toChange   what the one in Grimmory is to have, or null when it stays as it is
      */
-    record Step(MoonHighlightKey key, MoonHighlightContent inMoon, @Nullable MoonHighlightEntity known, @Nullable Long annotation,
+    record Step(MoonHighlightKey key, String lookHash, String noteHash, @Nullable MoonHighlightEntity known, @Nullable Long annotation,
                 @Nullable CreateAnnotationRequest toMake, @Nullable MoonHighlightContent toChange) {
     }
 
@@ -66,9 +83,12 @@ final class MoonHighlightPlan {
     private final BiPredicate<MoonAnnotationRecord, Annotation> isMoonNewer;
     private final Map<MoonHighlightKey, MoonAnnotationRecord> inMoon;
     private final Map<Long, MoonHighlightEntity> knownByAnnotation;
+    private final Look look;
 
     private final List<Step> steps = new ArrayList<>();
-    private final List<LeftOut> leftOut = new ArrayList<>();
+    private final List<MoonHighlightEntity> arrived = new ArrayList<>();
+    private final Set<Long> unclear = new HashSet<>();
+    private final LeftOutHighlights leftOut = new LeftOutHighlights();
     private int added;
     private int changed;
     private int replaced;
@@ -77,7 +97,8 @@ final class MoonHighlightPlan {
     private boolean exact = true;
 
     private MoonHighlightPlan(long bookId, List<MoonAnnotationRecord> records, List<MoonHighlightEntity> known, List<Annotation> annotations,
-                              Supplier<MoonCfiConverter> book, BiPredicate<MoonAnnotationRecord, Annotation> isMoonNewer) {
+                              Supplier<MoonCfiConverter> book, BiPredicate<MoonAnnotationRecord, Annotation> isMoonNewer, Look look) {
+        this.look = look;
         this.bookId = bookId;
         this.annotations = annotations;
         this.book = book;
@@ -95,8 +116,8 @@ final class MoonHighlightPlan {
      * @throws RuntimeException when the book can't be read
      */
     static MoonHighlightPlan of(long bookId, List<MoonAnnotationRecord> records, List<MoonHighlightEntity> known, List<Annotation> annotations,
-                                Supplier<MoonCfiConverter> book, BiPredicate<MoonAnnotationRecord, Annotation> isMoonNewer) {
-        MoonHighlightPlan plan = new MoonHighlightPlan(bookId, records, known, annotations, book, isMoonNewer);
+                                Supplier<MoonCfiConverter> book, BiPredicate<MoonAnnotationRecord, Annotation> isMoonNewer, Look look) {
+        MoonHighlightPlan plan = new MoonHighlightPlan(bookId, records, known, annotations, book, isMoonNewer, look);
         plan.work(known);
         return plan;
     }
@@ -105,8 +126,18 @@ final class MoonHighlightPlan {
         return steps;
     }
 
+    /** Those that Grimmory sent, and that Moon+'s own file now has as they were sent. */
+    List<MoonHighlightEntity> arrived() {
+        return arrived;
+    }
+
+    /** The IDs of Grimmory's highlights that can be one of Moon+'s or not. */
+    Set<Long> unclear() {
+        return unclear;
+    }
+
     MoonHighlightChanges changes() {
-        return new MoonHighlightChanges(added, changed, replaced, kept, paired, leftOut.size(), leftOut.stream().limit(EXAMPLES).toList());
+        return new MoonHighlightChanges(added, changed, replaced, kept, paired, leftOut.count(), leftOut.examples());
     }
 
     /** Whether the place of every highlight that is made is certain. */
@@ -137,7 +168,7 @@ final class MoonHighlightPlan {
                 update(key, highlight, before, byId.get(before.getAnnotationId()));
             }
         });
-        if (!unknown.isEmpty()) {
+        if (!unknown.isEmpty() && (look.bringsNew() || !annotations.stream().allMatch(this::isInMoon))) {
             MoonHighlightFinder finder = new MoonHighlightFinder(book.get());
             match(finder, place(finder, unknown));
         }
@@ -154,28 +185,47 @@ final class MoonHighlightPlan {
         boolean isLookNew = !now.lookHash().equals(before.getLookHash());
         boolean isNoteNew = !now.noteHash().equals(before.getNoteHash());
         if (!isLookNew && !isNoteNew) {
+            if (before.getSent() != null && !look.isOurs()) {
+                arrived.add(before);
+            }
             return;
         }
-        if (now.note().length() > LONGEST_TEXT) {
+        if (look.takesOver() && now.note().length() > LONGEST_TEXT) {
             leaveOut(highlight, MoonHighlightProblem.TOO_LONG);
             return;
         }
         MoonHighlightContent ours = MoonHighlightContent.inGrimmory(annotation);
-        boolean isLookChangedHere = !ours.lookHash().equals(before.getLookHash());
-        boolean isNoteChangedHere = !ours.noteHash().equals(before.getNoteHash());
-        boolean onBothSides = isLookNew && isLookChangedHere && !ours.lookHash().equals(now.lookHash())
-                || isNoteNew && isNoteChangedHere && !ours.note().equals(now.note());
-        boolean moonNewer = isMoonNewer.test(highlight, annotation);
-        MoonHighlightContent look = isLookNew && (!isLookChangedHere || moonNewer) ? now : ours;
-        MoonHighlightContent wanted = look.withNote(isNoteNew && (!isNoteChangedHere || moonNewer) ? now.note() : ours.note());
+        boolean isOldCopy = before.getSent() == MoonSentHighlight.CHANGED && Objects.equals(before.getReplacedTime(), highlight.time());
+        // The phone needn't have seen a change that was sent. A new highlight it has, unless it made one of the same passage itself.
+        boolean isUnseen = before.getSent() == MoonSentHighlight.CHANGED || before.getSent() == MoonSentHighlight.NEW && isLookNew && isNoteNew;
+        boolean isLookUnsent = !ours.lookHash().equals(before.getLookHash());
+        boolean isNoteUnsent = !ours.noteHash().equals(before.getNoteHash());
+        boolean moonNewer = !isOldCopy && isMoonNewer.test(highlight, annotation);
+        MoonHighlightContent lookOf = isLookNew && (!isUnseen && !isLookUnsent || moonNewer) ? now : ours;
+        MoonHighlightContent wanted = lookOf.withNote(isNoteNew && (!isUnseen && !isNoteUnsent || moonNewer) ? now.note() : ours.note());
+        boolean looksDiffer = isLookNew && !ours.lookHash().equals(now.lookHash());
+        boolean notesDiffer = isNoteNew && !ours.note().equals(now.note());
         if (wanted.equals(ours)) {
-            kept += onBothSides ? 1 : 0;
-        } else if (onBothSides && moonNewer) {
+            kept += !isOldCopy && (looksDiffer || notesDiffer) ? 1 : 0;
+        } else if (moonNewer && (looksDiffer && isLookUnsent || notesDiffer && isNoteUnsent)) {
             replaced++;
         } else {
             changed++;
         }
-        steps.add(new Step(key, now, before, annotation.getId(), null, wanted.equals(ours) ? null : wanted));
+        settle(key, now, ours, wanted, before, annotation, before.getLookHash(), before.getNoteHash());
+    }
+
+    /**
+     * @param wanted       what both are to have
+     * @param lastLookHash what stays the last known of Moon+'s when Grimmory may not take over a newer colour or style
+     * @param lastNoteHash the same of the note
+     */
+    private void settle(MoonHighlightKey key, MoonHighlightContent theirs, MoonHighlightContent ours, MoonHighlightContent wanted,
+                        @Nullable MoonHighlightEntity known, Annotation annotation, String lastLookHash, String lastNoteHash) {
+        boolean takesLook = look.takesOver() || wanted.lookHash().equals(ours.lookHash());
+        boolean takesNote = look.takesOver() || wanted.note().equals(ours.note());
+        steps.add(new Step(key, takesLook ? theirs.lookHash() : lastLookHash, takesNote ? theirs.noteHash() : lastNoteHash, known, annotation.getId(), null,
+                !look.takesOver() || wanted.equals(ours) ? null : wanted));
     }
 
     // ---- New ones ----
@@ -240,6 +290,7 @@ final class MoonHighlightPlan {
             } else if (there.size() == 1 && timesMeant.get(there.getFirst().getId()) == 1) {
                 pair(each, there.getFirst());
             } else {
+                there.forEach(annotation -> unclear.add(annotation.getId()));
                 leaveOut(each.highlight(), MoonHighlightProblem.AMBIGUOUS);
             }
         });
@@ -261,28 +312,25 @@ final class MoonHighlightPlan {
         } else {
             changed++;
         }
-        steps.add(new Step(found.key(), theirs, knownByAnnotation.get(annotation.getId()), annotation.getId(), null, wanted.equals(ours) ? null : wanted));
+        settle(found.key(), theirs, ours, wanted, knownByAnnotation.get(annotation.getId()), annotation, ours.lookHash(), ours.noteHash());
     }
 
     private void add(Placed found) {
+        if (!look.bringsNew()) {
+            return;
+        }
         MoonHighlightContent content = MoonHighlightContent.inMoon(found.highlight());
         CreateAnnotationRequest request = CreateAnnotationRequest.builder().bookId(bookId).cfi(found.place().cfi()).text(found.highlight().highlightedText())
                 .color(content.color()).style(content.style()).note(content.note().isEmpty() ? null : content.note())
-                .chapterTitle(book.get().chapterTitle(found.key().chapter()).map(title -> start(title, LONGEST_TITLE)).orElse(null)).build();
-        steps.add(new Step(found.key(), content, null, null, request, null));
+                .chapterTitle(book.get().chapterTitle(found.key().chapter()).map(title -> LeftOutHighlights.start(title, LONGEST_TITLE)).orElse(null)).build();
+        steps.add(new Step(found.key(), content.lookHash(), content.noteHash(), null, null, request, null));
         exact &= found.place().exact();
         added++;
     }
 
     private void leaveOut(MoonAnnotationRecord highlight, MoonHighlightProblem problem) {
-        leftOut.add(new LeftOut(start(highlight.highlightedText().replace('\n', ' '), LONGEST_EXAMPLE), problem));
-    }
-
-    /** Not half a character, which can't be stored. */
-    private static String start(String text, int longest) {
-        if (text.length() <= longest) {
-            return text;
+        if (look.bringsNew()) {
+            leftOut.add(highlight.highlightedText(), problem);
         }
-        return text.substring(0, Character.isHighSurrogate(text.charAt(longest - 1)) ? longest - 1 : longest);
     }
 }

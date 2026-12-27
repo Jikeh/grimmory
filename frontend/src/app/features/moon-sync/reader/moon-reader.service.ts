@@ -53,7 +53,7 @@ export class MoonReaderService {
   private readonly looking = injectMutation(() => this.commands.openReader());
   private readonly jumping = injectMutation(() => this.commands.jump());
   private readonly staying = injectMutation(() => this.commands.stay());
-  private readonly highlighting = injectMutation(() => this.commands.pullHighlights());
+  private readonly highlighting = injectMutation(() => this.commands.syncHighlights());
 
   private file: MoonReaderFile | null = null;
   private openedAt: MoonReaderOpening | null = null;
@@ -93,12 +93,12 @@ export class MoonReaderService {
       this.neverWaits = answer?.waitSeconds === 0;
       return answer?.synced ? this.looking.mutateAsync({...file, opening}) : null;
     }).catch(() => null);
-    void sync.then(answer => answer?.highlights ? this.pullHighlights(file) : undefined);
+    void sync.then(answer => answer?.highlights ? this.syncHighlights(file) : undefined);
     this.deadline = within(SERVER_WAIT, sync).then(answer =>
       new Promise(resolve => setTimeout(resolve, start + (answer?.waitSeconds ?? 0) * 1000 - Date.now())));
   }
 
-  private async pullHighlights(file: MoonReaderFile): Promise<void> {
+  private async syncHighlights(file: MoonReaderFile): Promise<void> {
     const entries = await this.highlighting.mutateAsync(file).catch(() => []);
     if (changesHighlights(entries)) {
       this.highlightsChanged.next();

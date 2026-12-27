@@ -156,6 +156,17 @@ describe('Moon+ sync warnings', () => {
       expect(text()).toContain('Moon+\'s highlight file Dune_12.epub.an can\'t be understood.');
     });
 
+    it('says why highlights weren\'t sent', async () => {
+      const waiting: MoonSyncWarning = {...NOT_READ, kind: 'HIGHLIGHTS_WAITING', result: 'NO_MOON_FILE', problem: null};
+      await show(MoonBookWarningsComponent, {
+        books: [waiting, {...waiting, id: 6, kind: 'HIGHLIGHT_BLOCKED', result: 'UNRESOLVABLE'}, {...NOT_SENT, id: 7, kind: 'HIGHLIGHTS_NOT_SENT'}],
+      }, {bookId: 3});
+
+      expect(text()).toContain('Make one highlight or bookmark in it on the phone and close the book there.');
+      expect(text()).toContain('because a bookmark or another highlight starts at the same character there.');
+      expect(text()).toContain('Couldn\'t send Grimmory\'s highlights to Moon+. The service account can only view this folder.');
+    });
+
     it('says why nothing was sent', async () => {
       await show(MoonBookWarningsComponent, {books: [NO_PLACE]}, {bookId: 3});
 

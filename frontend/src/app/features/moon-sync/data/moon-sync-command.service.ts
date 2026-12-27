@@ -17,7 +17,7 @@ import type {
 
 /** Whether a sync made or changed highlights in Grimmory. */
 export function changesHighlights(entries: readonly MoonSyncHistoryEntry[]): boolean {
-  return entries.some(entry => entry.kind === 'HIGHLIGHTS' && entry.result === 'APPLIED' && !entry.dryRun);
+  return entries.some(entry => entry.kind === 'HIGHLIGHTS' && entry.direction === 'TO_GRIMMORY' && entry.result === 'APPLIED' && !entry.dryRun);
 }
 
 @Service()
@@ -76,8 +76,8 @@ export class MoonSyncCommandService {
   }
 
   /**
-   * Takes over what is new in Moon+ for a book, or else sends Grimmory's position there. The answer says what was done or
-   * decided; it is empty for nothing new.
+   * Takes over what is new in Moon+ for a book, or else sends Grimmory's position there. Highlights go both ways, also with
+   * `pullOnly`. The answer says what was done or decided; it is empty for nothing new.
    */
   syncBook() {
     return mutationOptions({
@@ -121,10 +121,10 @@ export class MoonSyncCommandService {
     });
   }
 
-  /** Brings Moon+'s new and changed highlights to a file that the reader opens. The server says itself when that fails. */
-  pullHighlights() {
+  /** Syncs the highlights of a file that the reader opens, both ways. The server says itself when that fails. */
+  syncHighlights() {
     return mutationOptions({
-      mutationKey: moonSyncCommandKeys.pullHighlights(),
+      mutationKey: moonSyncCommandKeys.syncHighlights(),
       mutationFn: (file: MoonReaderFile) =>
         lastValueFrom(this.http.post<readonly MoonSyncHistoryEntry[]>(`${this.readerUrl(file)}/highlights`, null)),
       onSuccess: (entries, {bookId}, _onMutateResult, {client}) => void this.refresh(client, bookId, entries),

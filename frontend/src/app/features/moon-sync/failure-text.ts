@@ -4,9 +4,11 @@ import type {MoonSyncHistoryEntry, MoonSyncResult} from './data/moon-sync.models
 export function failureTextKey({kind, direction, result, problem}: Pick<MoonSyncHistoryEntry, 'kind' | 'direction' | 'problem'> & {
   readonly result: MoonSyncResult | null;
 }): string {
-  const texts = kind === 'HIGHLIGHTS' ? 'highlights' : direction === 'TO_MOON' ? 'toMoon' : 'result';
+  const isAboutHighlights = kind === 'HIGHLIGHTS';
   if (result === 'UNREADABLE') {
-    return `${texts}.UNREADABLE`;
+    return isAboutHighlights ? 'highlights.UNREADABLE' : 'result.UNREADABLE';
   }
-  return `${texts}.${problem ? 'FAILED' : 'FAILED_IN_GRIMMORY'}`;
+  const reading = isAboutHighlights ? 'highlights' : 'result';
+  const sending = isAboutHighlights ? 'highlights.toMoon' : 'toMoon';
+  return `${direction === 'TO_MOON' ? sending : reading}.${problem ? 'FAILED' : 'FAILED_IN_GRIMMORY'}`;
 }

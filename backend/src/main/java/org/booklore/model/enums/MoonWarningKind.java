@@ -15,20 +15,26 @@ public enum MoonWarningKind {
     /** Grimmory's position can't be given in Moon+. Until one can be sent, or there is nothing to send any more. */
     PUSH_SKIPPED,
     /** Moon+'s highlights couldn't be looked at. Until they can. */
-    HIGHLIGHTS_FAILED;
+    HIGHLIGHTS_FAILED,
+    /** Grimmory's highlights couldn't be written. Until they are, or there is nothing to send any more. */
+    HIGHLIGHTS_NOT_SENT,
+    /** Grimmory's highlights wait for Moon+ to make its highlight file of the book. Until it has, or there are none any more. */
+    HIGHLIGHTS_WAITING,
+    /** A highlight can't be sent because of a bookmark or another highlight that starts there in Moon+. Until none is in the way. */
+    HIGHLIGHT_BLOCKED;
 
     /** Whether it is about every book, not one. */
     public boolean isGeneral() {
         return this == FOLDER_UNAVAILABLE || this == SYNC_ALL_FAILED;
     }
 
-    /** Whether it is about sending Grimmory's position. */
+    /** Whether it is about sending Grimmory's position, or highlights. */
     public boolean isAboutSending() {
-        return this == PUSH_FAILED || this == PUSH_SKIPPED;
+        return this == PUSH_FAILED || this == PUSH_SKIPPED || isAboutHighlights() && this != HIGHLIGHTS_FAILED;
     }
 
     /** Whether it is about highlights, not progress. */
     public boolean isAboutHighlights() {
-        return this == HIGHLIGHTS_FAILED;
+        return this == HIGHLIGHTS_FAILED || this == HIGHLIGHTS_NOT_SENT || this == HIGHLIGHTS_WAITING || this == HIGHLIGHT_BLOCKED;
     }
 }

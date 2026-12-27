@@ -4918,14 +4918,14 @@
       },
       "highlights": {
         "title": "Highlights",
-        "description": "Highlights and their notes, in EPUB books. Only Moon+ to Grimmory is built yet: the other switches are remembered, but do nothing.",
+        "description": "Highlights and their notes, in EPUB books. The first two switches work. The others aren't built yet: they are remembered, but do nothing.",
         "toGrimmory": {
           "label": "Moon+ to Grimmory",
           "description": "Bring highlights made in Moon+ to Grimmory, with later changes to them, when a book or its page is opened. Turning it on syncs every linked book right away. Turn on Dry run first to only see what that would do."
         },
         "toMoon": {
           "label": "Grimmory to Moon+",
-          "description": "Add highlights made in Grimmory to Moon+."
+          "description": "Add highlights made here to Moon+, with later changes to them, about 2 minutes after the last one, or when a book or its page is opened. Moon+ must have made a highlight file for the book: one highlight or bookmark on the phone is enough. The folder must be shared as Editor. Turning it on syncs every linked book right away. Turn on Dry run first to only see what that would do."
         },
         "deleteInGrimmory": {
           "label": "Delete in Grimmory",
@@ -5037,6 +5037,8 @@
         "FOLDER_UNAVAILABLE": "Moon+ sync doesn't work right now.",
         "SYNC_ALL_FAILED": "Syncing all books with Moon+ failed. The server's log has the details.",
         "POSITION_SKIPPED": "Moon+'s position wasn't taken over. The book's page asks which one to keep.",
+        "HIGHLIGHTS_WAITING": "Highlights are waiting to be sent to Moon+, which has no highlight file for this book yet. Make one highlight or bookmark in it on the phone and close the book there.",
+        "HIGHLIGHT_BLOCKED": "A highlight wasn't sent to Moon+, because a bookmark or another highlight starts at the same character there. The sync history says which one. Delete one of the two.",
         "PUSH_SKIPPED": {
           "UNRESOLVABLE": "Grimmory's position wasn't sent to Moon+: its exact place there isn't known. Turn a page in Grimmory's reader and sync again. With a PDF, Moon+ can also be on a page that Grimmory's file doesn't have.",
           "NO_DEVICE_ID": "Grimmory's position wasn't sent to Moon+: Moon+ has written no position yet to borrow a device ID from."
@@ -5115,8 +5117,8 @@
         "FAILED_IN_GRIMMORY": "Couldn't send Grimmory's position to Moon+. The server's log has the details."
       },
       "highlights": {
-        "brought": "Highlights from Moon+:",
-        "wouldBring": "What would be done with highlights from Moon+:",
+        "done": "Highlights from Moon+:",
+        "would": "What would be done with highlights from Moon+:",
         "added": "{{count}} new",
         "changed": "{{count}} changed",
         "replaced": "{{count}} changed on both sides and later in Moon+",
@@ -5134,7 +5136,20 @@
         },
         "UNREADABLE": "Moon+'s highlight file {{file}}.an can't be understood.",
         "FAILED": "Couldn't read Moon+'s highlights.",
-        "FAILED_IN_GRIMMORY": "Couldn't bring Moon+'s highlights to Grimmory. The server's log has the details."
+        "FAILED_IN_GRIMMORY": "Couldn't bring Moon+'s highlights to Grimmory. The server's log has the details.",
+        "toMoon": {
+          "done": "Highlights sent to Moon+:",
+          "would": "What would be done with highlights for Moon+:",
+          "problem": {
+            "OTHER_TEXT": "Moon+ shows another text there.",
+            "NO_PLACE": "it goes over two parts of a chapter in Moon+, or its place there isn't known.",
+            "AMBIGUOUS": "several highlights here or in Moon+ could be the same one.",
+            "OCCUPIED": "a bookmark or another highlight starts at the same character in Moon+, which can't keep both."
+          },
+          "NO_MOON_FILE": "Highlights waiting to be sent to Moon+: {{count}}. It has no highlight file for this book yet. Make one highlight or bookmark in it on the phone and close the book there.",
+          "FAILED": "Couldn't send Grimmory's highlights to Moon+.",
+          "FAILED_IN_GRIMMORY": "Couldn't send Grimmory's highlights to Moon+. The server's log has the details."
+        }
       },
       "note": {
         "PERCENT_ONLY": "Its exact place wasn't found in Grimmory's file, so only the percentage was used.",
