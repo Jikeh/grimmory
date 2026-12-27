@@ -453,8 +453,9 @@ What Moon+ does with a downloaded `.an` [decompiled `BookDb.importNotesFromText`
 - **A `*DELETED*` record whose note has two lines is misread**, because Moon+ doesn't escape the line break: every
   field after it is one line off, so instead of a deletion Moon+ adds a note of length 0, with the first line as its note
   and the second as its text. Moon+ doesn't show it, but its next upload has it as a live record. A live record of
-  length 0 without a bookmark name is therefore not a highlight. A note of three lines ends the import instead. [not yet
-  seen on a device]
+  length 0 without a bookmark name is therefore not a highlight. A note of three lines ends the import instead, and what was
+  imported before it is only shown the next time that the book is opened. Grimmory leaves such a record out when it writes the file.
+  [not yet seen on a device]
 
 ## Text selection quirks (for the device driver and probe design)
 

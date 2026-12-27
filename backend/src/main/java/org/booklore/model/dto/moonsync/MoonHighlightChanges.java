@@ -18,9 +18,9 @@ import java.util.List;
  */
 public record MoonHighlightChanges(int added, int changed, int replaced, int kept, int paired, int leftOut, List<LeftOut> examples) {
 
-    /** To Moon+, where none had been changed. */
-    public static MoonHighlightChanges sent(int added, int changed, int leftOut, List<LeftOut> examples) {
-        return new MoonHighlightChanges(added, changed, 0, 0, 0, leftOut, examples);
+    /** To Moon+, once it has a file for them. */
+    public static MoonHighlightChanges waiting(int count) {
+        return new MoonHighlightChanges(0, 0, 0, 0, 0, count, List.of());
     }
 
     /** @param text the start of the highlighted text */

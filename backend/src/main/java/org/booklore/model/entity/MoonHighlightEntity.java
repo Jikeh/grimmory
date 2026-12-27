@@ -71,13 +71,17 @@ public class MoonHighlightEntity {
     private MoonSentHighlight sent;
 
     /**
-     * The time of Moon+'s highlight before Grimmory changed it there. Until the phone has seen the change it can upload the old one
-     * again, which still has this time: any change on the phone gives it another one. Null without {@link MoonSentHighlight#CHANGED}.
+     * The time in milliseconds that Moon+'s highlight got when Grimmory sent its colour and style. A change on the phone after that has a
+     * later one. Null when none was sent that no file of Moon+'s own had yet.
      */
-    @Column(name = "replaced_time")
-    private Long replacedTime;
+    @Column(name = "look_sent_time")
+    private Long lookSentTime;
 
-    /** The hashes of the colours and styles that Grimmory replaced there since then, by blanks: what the phone may still have. Null for none. */
+    /** The same of the note. */
+    @Column(name = "note_sent_time")
+    private Long noteSentTime;
+
+    /** The hashes of the colours and styles that Grimmory replaced there meanwhile, by blanks: what the phone may still have. Null for none. */
     @Column(name = "replaced_looks", columnDefinition = "TEXT")
     private String replacedLooks;
 

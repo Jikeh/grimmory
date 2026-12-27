@@ -253,7 +253,7 @@ export interface MoonHighlightChanges {
   readonly changed: number;
   /** The same, but someone had changed them on the other side, too, before that. */
   readonly replaced: number;
-  /** Changed on both sides, and here later. */
+  /** Changed on both sides, and on the other one later. */
   readonly kept: number;
   /** Were on both sides before they were ever synced. */
   readonly paired: number;

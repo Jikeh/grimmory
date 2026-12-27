@@ -30,6 +30,8 @@ import org.booklore.service.moonsync.store.MoonStoreException.Problem;
 import org.booklore.test.DatabaseTest;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
@@ -151,7 +153,7 @@ class MoonHighlightSendingDatabaseTest extends HighlightSyncDatabaseTest {
 
         MoonHighlightChanges changes = syncOne().highlights();
 
-        assertThat(changes).isEqualTo(MoonHighlightChanges.sent(1, 0, 2, List.of(new LeftOut("A text that isn\u2019t there", MoonHighlightProblem.OTHER_TEXT),
+        assertThat(changes).isEqualTo(new MoonHighlightChanges(1, 0, 0, 0, 0, 2, List.of(new LeftOut("A text that isn\u2019t there", MoonHighlightProblem.OTHER_TEXT),
                 new LeftOut(BLOODY, MoonHighlightProblem.NO_PLACE))));
         assertThat(notes().highlights()).extracting(MoonAnnotationRecord::text).containsExactly(CITIZEN);
         assertThat(sync()).as("they aren't tried again until something changes").isEmpty();
@@ -475,6 +477,80 @@ class MoonHighlightSendingDatabaseTest extends HighlightSyncDatabaseTest {
         assertThat(in(NAVY).noteText()).isEqualTo(tooLong);
     }
 
+    @Test
+    void aColourFromThePhoneOutlastsANoteThatWasWrittenHereLater() {
+        sent(NAVY, SOON);
+        MoonAnnotationRecord onThePhone = in(NAVY);
+        changeHere(annotations().getLast().getId(), UpdateAnnotationRequest.builder().note("mine").build(), TOMORROW);
+        syncOne();
+
+        moonHas(TOMORROW.plusSeconds(60), highlight(CITIZEN), at(LATER_ON, onThePhone.withColor(RED)));
+        sync();
+
+        assertThat(annotations().getLast()).extracting(AnnotationEntity::getNote, AnnotationEntity::getColor).containsExactly("mine", "#FF0000");
+        assertThat(in(NAVY)).extracting(MoonAnnotationRecord::noteText, MoonAnnotationRecord::color).containsExactly("mine", RED);
+    }
+
+    /** @param isSentBefore whether the colour from here is in Moon+'s file before the note from the phone is */
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void aNoteFromThePhoneOutlastsAColourThatWasChosenHereLater(boolean isSentBefore) {
+        sent(NAVY, SOON);
+        MoonAnnotationRecord onThePhone = at(LATER_ON, in(NAVY).withNoteText("the phone's"));
+        changeHere(annotations().getLast().getId(), UpdateAnnotationRequest.builder().color("#FF0000").build(), TOMORROW);
+        if (isSentBefore) {
+            syncOne();
+        }
+
+        moonHas(TOMORROW.plusSeconds(60), highlight(CITIZEN), onThePhone);
+        sync();
+
+        assertThat(annotations().getLast()).extracting(AnnotationEntity::getNote, AnnotationEntity::getColor).containsExactly("the phone's", "#FF0000");
+        assertThat(in(NAVY)).extracting(MoonAnnotationRecord::noteText, MoonAnnotationRecord::color).containsExactly("the phone's", RED);
+    }
+
+    /** What the phone got with the highlight, and changed there, isn't older than a colour that came to it later. */
+    @Test
+    void aNoteThatThePhoneChangedOutlastsAColourThatWasChosenHereLater() {
+        moonHas(NOW, highlight(NAVY));
+        link();
+        pull();
+        changeHere("first", SOON);
+        syncOne();
+        MoonAnnotationRecord onThePhone = at(LATER_ON, in(NAVY).withNoteText("the phone's"));
+        changeHere(only().getId(), UpdateAnnotationRequest.builder().color("#FF0000").build(), TOMORROW);
+        syncOne();
+
+        moonHas(TOMORROW.plusSeconds(60), onThePhone);
+        sync();
+
+        assertThat(only()).extracting(AnnotationEntity::getNote, AnnotationEntity::getColor).containsExactly("the phone's", "#FF0000");
+        assertThat(in(NAVY)).extracting(MoonAnnotationRecord::noteText, MoonAnnotationRecord::color).containsExactly("the phone's", RED);
+    }
+
+    /** With a blank more, it has another place in Grimmory, but none of its own in Moon+. */
+    @Test
+    void aPassageThatWasDeletedInMoonIsNotSentAsLongAsItsFirstHighlightIsHere() {
+        sent(BLOODY, SOON);
+        moonUploads(LATER_ON, notes().records().toArray(MoonAnnotationRecord[]::new));
+        sync();
+        moonHas(TOMORROW, highlight(CITIZEN));
+        sync();
+        long first = annotations().getLast().getId();
+        String withBlank = shown().substring(shown().indexOf(BLOODY), shown().indexOf(BLOODY) + BLOODY.length() + 1);
+        highlightHere(cfiOf(withBlank), withBlank, "#FACC15", null, TOMORROW.plusSeconds(60));
+
+        MoonSyncHistoryEntry entry = syncOne();
+
+        assertThat(entry).extracting(MoonSyncHistoryEntry::result, MoonSyncHistoryEntry::highlights)
+                .containsExactly(MoonSyncResult.UNRESOLVABLE, new MoonHighlightChanges(0, 0, 0, 0, 0, 1, List.of(new LeftOut(withBlank, MoonHighlightProblem.AMBIGUOUS))));
+        assertThat(notes().highlights()).extracting(MoonAnnotationRecord::text).containsExactly(CITIZEN);
+        assertThat(warnings()).isEmpty();
+
+        annotationService.deleteAnnotation(first);
+        assertThat(syncOne().highlights()).isEqualTo(sent(1, 0));
+    }
+
     // ---- What else is in Moon+'s file ----
 
     @Test
@@ -546,7 +622,7 @@ class MoonHighlightSendingDatabaseTest extends HighlightSyncDatabaseTest {
         highlightHere(cfiOf(CITIZEN), CITIZEN, "#FACC15", null, NOW);
 
         assertThat(syncOne()).extracting(MoonSyncHistoryEntry::direction, MoonSyncHistoryEntry::result, MoonSyncHistoryEntry::highlights)
-                .containsExactly(MoonSyncDirection.TO_MOON, MoonSyncResult.NO_MOON_FILE, MoonHighlightChanges.sent(0, 0, 2, List.of()));
+                .containsExactly(MoonSyncDirection.TO_MOON, MoonSyncResult.NO_MOON_FILE, MoonHighlightChanges.waiting(2));
         assertThat(store.find(NOTES)).isEmpty();
         assertThat(warnings()).extracting(MoonSyncWarning::kind).containsExactly(MoonWarningKind.HIGHLIGHTS_WAITING);
         assertThat(sync()).as("it is said once").isEmpty();
@@ -895,7 +971,7 @@ class MoonHighlightSendingDatabaseTest extends HighlightSyncDatabaseTest {
     }
 
     private static MoonHighlightChanges sent(int added, int changed) {
-        return MoonHighlightChanges.sent(added, changed, 0, List.of());
+        return new MoonHighlightChanges(added, changed, 0, 0, 0, 0, List.of());
     }
 
     /** Moon+ has another highlight, and got one of Grimmory's, too, but the phone hasn't seen it yet. */

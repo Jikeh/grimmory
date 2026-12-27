@@ -55,7 +55,7 @@ abstract class MoonHighlightScenariosDatabaseTest extends MoonSyncDatabaseTest {
     MoonStore folder;
     MoonBook onPhone;
     Passages passages;
-    private final List<MoonPassage> highlighted = new ArrayList<>();
+    final List<MoonPassage> highlighted = new ArrayList<>();
     private boolean bookmarked;
 
     abstract Path book();
@@ -324,7 +324,7 @@ abstract class MoonHighlightScenariosDatabaseTest extends MoonSyncDatabaseTest {
     }
 
     static MoonHighlightChanges sent(int added, int changed) {
-        return MoonHighlightChanges.sent(added, changed, 0, List.of());
+        return new MoonHighlightChanges(added, changed, 0, 0, 0, 0, List.of());
     }
 
     /** Of the only highlight on a passage in Moon+'s file. */

@@ -38,26 +38,10 @@ final class MoonHighlightSending {
     /**
      * One that Moon+'s file has as Grimmory does now.
      *
-     * @param lookHash as in {@link MoonHighlightEntity#getLookHash}, and so on
-     * @param known    what was known of it; null for nothing
+     * @param known what was known of it; null for nothing
+     * @param sent  what the phone hasn't seen of it yet
      */
-    record Sent(MoonHighlightKey key, String lookHash, String noteHash, long annotationId, @Nullable MoonHighlightEntity known, Unseen unseen) {
-    }
-
-    /**
-     * What the phone hasn't seen of a highlight yet, as in {@link MoonHighlightEntity#getSent}, and so on.
-     */
-    record Unseen(@Nullable MoonSentHighlight sent, @Nullable Long replacedTime, @Nullable String replacedLooks, @Nullable String replacedNotes) {
-
-        static final Unseen NOTHING = new Unseen(null, null, null, null);
-        static final Unseen ALL = new Unseen(MoonSentHighlight.NEW, null, null, null);
-
-        void putInto(MoonHighlightEntity known) {
-            known.setSent(sent);
-            known.setReplacedTime(replacedTime);
-            known.setReplacedLooks(replacedLooks);
-            known.setReplacedNotes(replacedNotes);
-        }
+    record Sent(MoonHighlightKey key, MoonHighlightPart look, MoonHighlightPart note, long annotationId, @Nullable MoonHighlightEntity known, MoonSentHighlight sent) {
     }
 
     private final MoonAnnotationFile file;
@@ -70,15 +54,18 @@ final class MoonHighlightSending {
     private final List<Sent> sent = new ArrayList<>();
     private final List<MoonHighlightEntity> deletedThere = new ArrayList<>();
     private final LeftOutHighlights leftOut = new LeftOutHighlights();
+    /** Of the highlights that both sides had once: one that is gone from Moon+ keeps its place there. */
+    private final Set<MoonHighlightKey> knownKeys;
     private final Set<Long> changedThere;
     private int added;
     private int replaced;
     private boolean exact = true;
 
-    private MoonHighlightSending(MoonAnnotationFile file, Set<Long> changedThere, Supplier<MoonCfiConverter> book) {
+    private MoonHighlightSending(MoonAnnotationFile file, List<MoonHighlightEntity> known, Set<Long> changedThere, Supplier<MoonCfiConverter> book) {
         this.file = file;
+        this.knownKeys = known.stream().map(MoonHighlightKey::of).collect(Collectors.toSet());
         this.changedThere = changedThere;
-        this.records = new ArrayList<>(file.records());
+        this.records = new ArrayList<>(file.records().stream().filter(record -> !stopsImport(record)).toList());
         this.book = book;
         this.template = template(file).orElseThrow();
     }
@@ -103,7 +90,7 @@ final class MoonHighlightSending {
      */
     static MoonHighlightSending of(MoonAnnotationFile file, List<MoonHighlightEntity> known, List<Annotation> annotations, Set<Long> unclear,
                                    Set<Long> changedThere, Supplier<MoonCfiConverter> book) {
-        MoonHighlightSending sending = new MoonHighlightSending(file, changedThere, book);
+        MoonHighlightSending sending = new MoonHighlightSending(file, known, changedThere, book);
         Map<Long, MoonHighlightEntity> byAnnotation = known.stream().collect(Collectors.toMap(MoonHighlightEntity::getAnnotationId, Function.identity()));
         annotations.stream().sorted(Comparator.comparing(Annotation::getId))
                 .forEach(annotation -> sending.send(annotation, byAnnotation.get(annotation.getId()), unclear.contains(annotation.getId())));
@@ -195,12 +182,11 @@ final class MoonHighlightSending {
             leftOut.add(annotation.getText(), MoonHighlightProblem.OCCUPIED);
             return;
         }
-        records.set(records.indexOf(there), wanted.putInto(there).withTime(Math.max(there.time(), changedAt(annotation))));
+        long time = Math.max(there.time(), changedAt(annotation));
+        records.set(records.indexOf(there), wanted.putInto(there).withTime(time));
         clearPlaceOf(there);
-        boolean isFirst = known.getSent() == null;
-        sent.add(new Sent(MoonHighlightKey.of(there), look.isNews() ? look.last() : look.ours(), note.isNews() ? note.last() : note.ours(), annotation.getId(), known,
-                new Unseen(isFirst ? MoonSentHighlight.CHANGED : known.getSent(), isFirst ? Long.valueOf(there.time()) : known.getReplacedTime(),
-                        look.isNews() ? look.replacedSoFar() : look.replacedOnceSent(), note.isNews() ? note.replacedSoFar() : note.replacedOnceSent())));
+        sent.add(new Sent(MoonHighlightKey.of(there), look.onceSent(time), note.onceSent(time), annotation.getId(), known,
+                known.getSent() == null ? MoonSentHighlight.CHANGED : known.getSent()));
         replaced += changedThere.contains(annotation.getId()) ? 1 : 0;
     }
 
@@ -224,9 +210,15 @@ final class MoonHighlightSending {
             leftOut.add(annotation.getText(), MoonHighlightProblem.OCCUPIED);
             return;
         }
+        MoonHighlightKey key = MoonHighlightKey.of(record);
+        if (known == null && knownKeys.contains(key)) {
+            leftOut.add(annotation.getText(), MoonHighlightProblem.AMBIGUOUS);
+            return;
+        }
         clearPlaceOf(record);
         records.add(record);
-        sent.add(new Sent(MoonHighlightKey.of(record), content.lookHash(), content.noteHash(), annotation.getId(), known, Unseen.ALL));
+        sent.add(new Sent(key, MoonHighlightPart.ofNew(content.lookHash(), record.time()), MoonHighlightPart.ofNew(content.noteHash(), record.time()),
+                annotation.getId(), known, MoonSentHighlight.NEW));
         exact &= passage.exact();
         added++;
     }
@@ -254,6 +246,14 @@ final class MoonHighlightSending {
      */
     private static boolean isRemains(MoonAnnotationRecord record) {
         return record.isDeleted() || record.isHighlight() && record.length() == 0;
+    }
+
+    /**
+     * Moon+ doesn't escape the line breaks of a deleted note. From three lines on it finds one of them where a number should be, and then
+     * takes nothing more from the file, nor shows what it took. So such a record is of no use, and would keep highlights from the phone.
+     */
+    private static boolean stopsImport(MoonAnnotationRecord record) {
+        return record.isDeleted() && record.note().lines().count() > 2;
     }
 
     private static long changedAt(Annotation annotation) {

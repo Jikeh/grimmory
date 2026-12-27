@@ -79,7 +79,7 @@ yet*.
 | Switch | Default | What it does | How to check it on a phone |
 |---|---|---|---|
 | Moon+ to Grimmory | off | Highlights made in Moon+, with their notes and colours, are added to Grimmory, and what you change about them there later on follows. It doesn't need *Sync progress*. **Turning it on syncs every linked book right away**; turn on **Dry run** first to only see in the history what that would do. | Highlight a sentence, close the book, open its page in Grimmory. Its history says *1 new*, and the highlight is there in Grimmory's reader. |
-| Grimmory to Moon+ | off | Highlights made in Grimmory, with their notes, are added to Moon+, and what you change about them here later on follows. Moon+ must have made a highlight file for the book, see [below](#how-highlights-are-synced), and the folder must be shared as **Editor**. It doesn't need *Sync progress*. **Turning it on syncs every linked book right away**; turn on **Dry run** first to only see in the history what that would do. | Take a book with a highlight or bookmark in Moon+, and close it there. Highlight in Grimmory and close the reader. After a few seconds the book's history says *Highlights sent to Moon+: 1 new*. Open the book on the phone: it is there. |
+| Grimmory to Moon+ | off | Highlights made in Grimmory, with their notes, are added to Moon+, and what you change about them here later on follows. Moon+ must have made a highlight file for the book, see [below](#how-highlights-are-synced), and the folder must be shared as **Editor**. It doesn't need *Sync progress*. **Turning it on syncs every linked book right away**; turn on **Dry run** first to only see in the history what that would do. | Take a book with a highlight or bookmark in Moon+, and close it there. Highlight in Grimmory. Two minutes later the book's history says *Highlights sent to Moon+: 1 new*. Open the book on the phone: it is there. |
 | Delete in Grimmory | off | A highlight deleted in Moon+ is deleted here. | Delete a synced highlight on the phone and close the book. |
 | Delete in Moon+ | off | A highlight deleted here is removed from Moon+'s file. Moon+ keeps its own copy of notes it already has. | Delete a synced highlight here and look at the book's `.an` file. |
 | Create highlight files (experimental) | off | Sends highlights for a book that has none in Moon+ yet. Moon+ only takes them when the phone has the same file. It will use up [spare files](#spare-files), too. Off, you make the first highlight on the phone. | Highlight in Grimmory in a book without highlights, then open it on the phone. |
@@ -357,7 +357,7 @@ new here. That happens
 
 - when a book is opened in Grimmory's reader, or its page is opened. The reader doesn't wait for it: Moon+'s highlights show up a moment
   after the book is open.
-- with *Grimmory to Moon+* on, about 2 minutes after you last made or changed a highlight here, or a few seconds after you closed the book.
+- with *Grimmory to Moon+* on, about 2 minutes after you last made or changed a highlight here, or a few seconds after you closed the reader, if you read for at least half a minute.
 - by **Sync now**, **Sync all** and the background sync.
 
 ### Both ways
@@ -402,14 +402,14 @@ new here. That happens
   of its page, so that mostly happens at the start of a chapter. Delete one of the two; on the phone, close the book afterwards.
 - **Not everything has a place in Moon+.** It cuts long chapters into parts, and can't highlight over two of them. Text that it doesn't show, or shows
   differently, isn't sent either. The history says so, also when a highlight was sent whose place in Moon+ isn't certain.
-- **The rest of Moon+'s file stays as it is**: bookmarks, and highlights that aren't here.
+- **The rest of Moon+'s file stays as it is**: bookmarks, and highlights that aren't here. Only what is left of a deleted highlight goes when it is in the way.
 - **Nothing is written over a change from the phone.** When Moon+ uploads its file while Grimmory works on it, Grimmory starts anew with
   that one. And when the book was open on the phone while a highlight was sent, the phone's next upload doesn't have it. Grimmory notices, and
   sends it again.
 - **With only *Grimmory to Moon+* on**, what you change in Moon+ stays there. It isn't replaced by what is here, unless you change that, too, later.
   The history says which of the two happened when both changed.
-- **A note that you delete on the phone can come back once**, if you delete it before Moon+ has ever uploaded the new highlight that it came with.
-  Grimmory can't tell that from a highlight of the same passage that you made on the phone, and rather keeps the note.
+- **A note that you delete on the phone can come back once**, if you delete it before Moon+ has uploaded the highlight with it, and the highlight
+  was new, too, or you also changed its color. Grimmory can't tell that from a phone that hasn't got the note yet, and rather keeps it.
 - **Moon+ makes one of two highlights** that have the same text and color and start within a few words (10 to 50 characters) of each other, as when you
   highlight the same word twice in a sentence. Grimmory's then comes back to Moon+'s file after each upload, and the history says *1 new* each time.
   Give one of them another color.
@@ -453,7 +453,7 @@ The linked user and admins are told what is wrong with sync, without reloading t
 | **The book's page**, at the top | Moon+'s highlights couldn't be read, or not be brought here. Not for single ones that were left out: those are in the history. | With the next sync of its highlights that works. |
 | **The book's page**, at the top | Grimmory's highlights couldn't be sent to Moon+: mostly because the folder is only shared as **Viewer**, or Google Drive couldn't be reached. | With the next sync of its highlights that works. |
 | **The book's page**, at the top | Highlights wait for Moon+'s highlight file, see [To Moon+](#to-moon). | With the next sync after Moon+ made the file. |
-| **The book's page**, at the top | A highlight wasn't sent, because a bookmark or another highlight starts at the same character in Moon+. | With the next sync after you deleted one of the two. |
+| **The book's page**, at the top | A highlight wasn't sent, because a bookmark or another highlight starts at the same character in Moon+. | With the next sync after you deleted one of the two. If the one in the way is on both sides, delete it in both. |
 | **The book's page**, at the top | Moon+'s position wasn't taken over. The two buttons choose a side, see [the rules](#the-rules). | When you choose, or read on in either. |
 | **Settings, Warnings** | All of these in one list. | With them. |
 

@@ -20,7 +20,6 @@ import org.booklore.model.enums.MoonWarningKind;
 import org.booklore.repository.MoonBookMatchRepository;
 import org.booklore.repository.MoonHighlightRepository;
 import org.booklore.service.book.AnnotationService;
-import org.booklore.service.moonsync.MoonHighlightSending.Unseen;
 import org.booklore.service.moonsync.MoonWarningService.Cause;
 import org.booklore.service.moonsync.position.epub.MoonCfiConverter;
 import org.booklore.service.moonsync.position.format.MoonAnnotationFile;
@@ -335,27 +334,32 @@ class MoonHighlightService {
          */
         private MoonHighlightEntity known(MoonHighlightPlan.Step step, long annotationId, boolean isOurs) {
             boolean staysUnseen = isOurs && step.known() != null && step.key().equals(MoonHighlightKey.of(step.known()));
-            MoonHighlightEntity known = known(step.known(), step.key(), annotationId, step.lookHash(), step.noteHash());
-            if (!staysUnseen) {
-                Unseen.NOTHING.putInto(known);
-            }
-            return known;
+            MoonHighlightEntity known = known(step.known(), step.key(), annotationId);
+            known.setLookHash(step.lookHash());
+            known.setNoteHash(step.noteHash());
+            return staysUnseen ? known : seen(known);
         }
 
-        private MoonHighlightEntity known(@Nullable MoonHighlightEntity before, MoonHighlightKey key, long annotationId, String lookHash, String noteHash) {
+        private MoonHighlightEntity known(@Nullable MoonHighlightEntity before, MoonHighlightKey key, long annotationId) {
             MoonHighlightEntity known = before == null ? new MoonHighlightEntity() : before;
             known.setMatchId(link.matchId());
             known.setAnnotationId(annotationId);
             key.putInto(known);
-            known.setLookHash(lookHash);
-            known.setNoteHash(noteHash);
+            return known;
+        }
+
+        private static MoonHighlightEntity seen(MoonHighlightEntity known) {
+            known.setSent(null);
+            known.setLookSentTime(null);
+            known.setNoteSentTime(null);
+            known.setReplacedLooks(null);
+            known.setReplacedNotes(null);
             return known;
         }
 
         /** Nothing that was sent about it is still on its way. */
         private void confirm(MoonHighlightEntity known) {
-            Unseen.NOTHING.putInto(known);
-            highlightRepository.save(known);
+            highlightRepository.save(seen(known));
         }
 
         /** Grimmory's side as it would be after the plan, to say in a dry run what would be sent. */
@@ -421,7 +425,7 @@ class MoonHighlightService {
                 if (!dryRun) {
                     rememberSent(sentHash(file, here), null);
                 }
-                return waiting > 0 ? addToHistory(entry(MoonSyncResult.NO_MOON_FILE).highlights(MoonHighlightChanges.sent(0, 0, waiting, List.of()))) : NO_ENTRY;
+                return waiting > 0 ? addToHistory(entry(MoonSyncResult.NO_MOON_FILE).highlights(MoonHighlightChanges.waiting(waiting))) : NO_ENTRY;
             }).ifPresent(entries::add);
         }
 
@@ -483,8 +487,10 @@ class MoonHighlightService {
         }
 
         private void remember(MoonHighlightSending.Sent sent) {
-            MoonHighlightEntity known = known(sent.known(), sent.key(), sent.annotationId(), sent.lookHash(), sent.noteHash());
-            sent.unseen().putInto(known);
+            MoonHighlightEntity known = known(sent.known(), sent.key(), sent.annotationId());
+            sent.look().putIntoLookOf(known);
+            sent.note().putIntoNoteOf(known);
+            known.setSent(sent.sent());
             highlightRepository.save(known);
         }
 

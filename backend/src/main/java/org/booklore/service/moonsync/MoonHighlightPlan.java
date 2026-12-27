@@ -21,7 +21,6 @@ import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.function.BiPredicate;
@@ -84,7 +83,7 @@ final class MoonHighlightPlan {
     private final BiPredicate<MoonAnnotationRecord, Annotation> isMoonNewer;
     private final Map<MoonHighlightKey, MoonAnnotationRecord> inMoon;
     private final Map<Long, MoonHighlightEntity> knownByAnnotation;
-    private final Source file;
+    private final Source source;
 
     private final List<Step> steps = new ArrayList<>();
     private final List<MoonHighlightEntity> arrived = new ArrayList<>();
@@ -98,8 +97,8 @@ final class MoonHighlightPlan {
     private boolean exact = true;
 
     private MoonHighlightPlan(long bookId, List<MoonAnnotationRecord> records, List<MoonHighlightEntity> known, List<Annotation> annotations,
-                              Supplier<MoonCfiConverter> book, BiPredicate<MoonAnnotationRecord, Annotation> isMoonNewer, Source file) {
-        this.file = file;
+                              Supplier<MoonCfiConverter> book, BiPredicate<MoonAnnotationRecord, Annotation> isMoonNewer, Source source) {
+        this.source = source;
         this.bookId = bookId;
         this.annotations = annotations;
         this.book = book;
@@ -117,8 +116,8 @@ final class MoonHighlightPlan {
      * @throws RuntimeException when the book can't be read
      */
     static MoonHighlightPlan of(long bookId, List<MoonAnnotationRecord> records, List<MoonHighlightEntity> known, List<Annotation> annotations,
-                                Supplier<MoonCfiConverter> book, BiPredicate<MoonAnnotationRecord, Annotation> isMoonNewer, Source file) {
-        MoonHighlightPlan plan = new MoonHighlightPlan(bookId, records, known, annotations, book, isMoonNewer, file);
+                                Supplier<MoonCfiConverter> book, BiPredicate<MoonAnnotationRecord, Annotation> isMoonNewer, Source source) {
+        MoonHighlightPlan plan = new MoonHighlightPlan(bookId, records, known, annotations, book, isMoonNewer, source);
         plan.work(known);
         return plan;
     }
@@ -174,7 +173,7 @@ final class MoonHighlightPlan {
                 update(key, highlight, before, byId.get(before.getAnnotationId()));
             }
         });
-        if (!unknown.isEmpty() && (file.bringsNew() || !annotations.stream().allMatch(this::isInMoon))) {
+        if (!unknown.isEmpty() && (source.bringsNew() || !annotations.stream().allMatch(this::isInMoon))) {
             MoonHighlightFinder finder = new MoonHighlightFinder(book.get());
             match(finder, place(finder, unknown));
         }
@@ -192,45 +191,29 @@ final class MoonHighlightPlan {
         MoonHighlightPart look = MoonHighlightPart.look(before, theirs, ours);
         MoonHighlightPart note = MoonHighlightPart.note(before, theirs, ours);
         if (!look.isNews() && !note.isNews()) {
-            if (before.getSent() != null && !file.isOurs()) {
+            if (before.getSent() != null && !source.isOurs()) {
                 arrived.add(before);
             }
             return;
         }
-        if (file.takesOver() && theirs.note().length() > LONGEST_TEXT) {
+        if (source.takesOver() && theirs.note().length() > LONGEST_TEXT) {
             leaveOut(highlight, MoonHighlightProblem.TOO_LONG);
             return;
         }
         boolean moonNewer = isMoonNewer.test(highlight, annotation);
-        boolean isNew = before.getSent() == MoonSentHighlight.NEW;
-        boolean isUntouched = Objects.equals(before.getReplacedTime(), highlight.time());
         // Someone can have highlighted the same passage on the phone before it got this one, and a note isn't lost to one without.
-        boolean lacksNote = isNew && theirs.note().isEmpty();
-        boolean isLookOld = isOldCopy(look, note, isUntouched, moonNewer);
-        boolean isNoteOld = lacksNote || isOldCopy(note, look, isUntouched, moonNewer);
-        // The phone needn't have seen what was sent. A new highlight it has, unless it made one of the same passage itself.
-        boolean isItsOwn = isNew && look.isNews() && note.isNews();
-        boolean takesLook = look.isNews() && !isLookOld && (!look.isSent() && !isItsOwn && !look.isChangedHere() || moonNewer);
-        boolean takesNote = note.isNews() && !isNoteOld && (!note.isSent() && !isItsOwn && !note.isChangedHere() || moonNewer);
+        boolean lacksNote = before.getSent() == MoonSentHighlight.NEW && theirs.note().isEmpty();
+        boolean takesLook = look.isTheirs(note, highlight.time(), moonNewer);
+        boolean takesNote = !lacksNote && note.isTheirs(look, highlight.time(), moonNewer);
         MoonHighlightContent wanted = (takesLook ? theirs : ours).withNote(takesNote ? theirs.note() : ours.note());
         if (takesLook && look.isConflicting() && look.isChangedHere() || takesNote && note.isConflicting() && note.isChangedHere()) {
             replaced++;
         } else if (!wanted.equals(ours)) {
             changed++;
-        } else if (look.isConflicting() && !isLookOld || note.isConflicting() && !isNoteOld) {
+        } else if (look.isConflicting() && !look.isOldCopy(note, highlight.time()) || note.isConflicting() && !lacksNote && !note.isOldCopy(look, highlight.time())) {
             kept.add(annotation.getId());
         }
         settle(key, theirs, ours, wanted, before, annotation);
-    }
-
-    /**
-     * Whether Moon+ only has what Grimmory had replaced there because the phone hasn't seen that yet. It has when it got the other part, or
-     * when nothing but this one can be what was changed on the phone since: then someone wanted the old one back.
-     */
-    private static boolean isOldCopy(MoonHighlightPart part, MoonHighlightPart other, boolean isUntouched, boolean moonNewer) {
-        boolean hasSeen = other.isSent() && !other.isNews();
-        boolean isOtherChanged = other.isNews() && !other.isReplaced();
-        return part.isReplaced() && (isUntouched || !hasSeen && (!moonNewer || isOtherChanged));
     }
 
     /**
@@ -241,10 +224,10 @@ final class MoonHighlightPlan {
      */
     private void settle(MoonHighlightKey key, MoonHighlightContent theirs, MoonHighlightContent ours, MoonHighlightContent wanted,
                         @Nullable MoonHighlightEntity known, Annotation annotation) {
-        boolean isLookSettled = file.takesOver() || wanted.lookHash().equals(ours.lookHash());
-        boolean isNoteSettled = file.takesOver() || wanted.note().equals(ours.note());
+        boolean isLookSettled = source.takesOver() || wanted.lookHash().equals(ours.lookHash());
+        boolean isNoteSettled = source.takesOver() || wanted.note().equals(ours.note());
         steps.add(new Step(key, (isLookSettled ? theirs : ours).lookHash(), (isNoteSettled ? theirs : ours).noteHash(), known, annotation.getId(), null,
-                !file.takesOver() || wanted.equals(ours) ? null : wanted));
+                !source.takesOver() || wanted.equals(ours) ? null : wanted));
     }
 
     // ---- New ones ----
@@ -254,7 +237,7 @@ final class MoonHighlightPlan {
         unknown.forEach((key, highlight) -> {
             Found found = finder.find(highlight);
             if (found.place() == null) {
-                if (file.bringsNew()) {
+                if (source.bringsNew()) {
                     leftOut.add(highlight.highlightedText(), found.failure());
                 }
             } else if (highlight.highlightedText().length() > LONGEST_TEXT || highlight.noteText().length() > LONGEST_TEXT
@@ -334,7 +317,7 @@ final class MoonHighlightPlan {
     }
 
     private void add(Placed found) {
-        if (!file.bringsNew()) {
+        if (!source.bringsNew()) {
             return;
         }
         MoonHighlightContent content = MoonHighlightContent.inMoon(found.highlight());
@@ -347,7 +330,7 @@ final class MoonHighlightPlan {
     }
 
     private void leaveOut(MoonAnnotationRecord highlight, MoonHighlightProblem problem) {
-        if (file.bringsNew()) {
+        if (source.bringsNew()) {
             leftOut.add(highlight.highlightedText(), problem);
         }
     }

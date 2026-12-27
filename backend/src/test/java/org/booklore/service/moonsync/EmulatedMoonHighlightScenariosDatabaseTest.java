@@ -5,6 +5,7 @@ import org.booklore.service.moonsync.emulator.MoonNote;
 import org.booklore.service.moonsync.emulator.MoonPage;
 import org.booklore.service.moonsync.emulator.MoonPassage;
 import org.booklore.service.moonsync.emulator.MoonReader;
+import org.booklore.service.moonsync.emulator.MoonReader.DeleteWay;
 import org.booklore.service.moonsync.emulator.MoonSettings;
 import org.booklore.service.moonsync.position.format.MoonPosition;
 import org.booklore.service.moonsync.store.MoonStore;
@@ -109,6 +110,30 @@ class EmulatedMoonHighlightScenariosDatabaseTest extends MoonHighlightScenariosD
             assertThat(note.length()).isEqualTo(passage.text().length());
             assertThat(note.note()).isEqualTo("a note");
         }));
+        phone.close();
+    }
+
+    /** Moon+ can't read its own record of that, and nothing that comes after it. */
+    @Test
+    void aDeletedNoteOfSeveralLinesDoesNotKeepHighlightsFromThePhone() {
+        sendToMoon();
+        onPhone(() -> {
+            highlight(first(), "");
+            highlight(second(), "one\ntwo\nthree");
+        });
+        link();
+        pull();
+        onPhone(() -> {
+            phone.deleteHighlight(second(), DeleteWay.TRASH_BIN);
+            highlighted.remove(second());
+        });
+        pull();
+        MoonPassage passage = book.spread().stream().map(place -> withoutBlankEnd(passageAt(place, 0, 60))).filter(one -> !isAt(one, first())).findFirst().orElseThrow();
+        highlightHere(passage, "a note");
+        assertThat(sentChanges()).isEqualTo(sent(1, 0));
+
+        phone.open(onPhone);
+        assertThat(((EmulatedMoonReader) phone).highlights()).extracting(MoonNote::original).contains(passage.text());
         phone.close();
     }
 
