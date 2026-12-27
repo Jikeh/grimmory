@@ -163,13 +163,67 @@ test.describe('opening a PDF while Moon+ is further', () => {
       });
     }
 
-    test('stays on its page when the document viewer\'s own menu puts pages side by side', async ({page}) => {
-      const requests = await openSlides(page, 20);
+    const openDocumentViewer = async (page: Page) => {
       await page.mouse.move(450, 1290);
       await page.locator('.toggle-doc').click();
       const viewer = page.frameLocator('iframe');
       await viewer.locator('[data-epdf-i="page-settings-button"]').click();
       await settled(page);
+      return viewer;
+    };
+
+    test('stays on its page when the window gets another width', async ({page}) => {
+      const requests = await openSlides(page, 20);
+      await page.mouse.click(450, 650);
+
+      await page.setViewportSize({width: 750, height: 1200});
+      await settled(page);
+      expect(requests.savedPages).toEqual([20]);
+    });
+
+    /** The button keeps the focus. */
+    test('saves pages turned with the keys after a click in the toolbar', async ({page}) => {
+      await page.setViewportSize({width: 1280, height: 720});
+      const requests = await openSlides(page, 5);
+      await page.mouse.move(450, 5);
+      await page.getByRole('button', {name: 'Zoom In'}).first().click();
+      await settled(page);
+
+      for (let turn = 0; turn < 4; turn++) {
+        await page.keyboard.press('ArrowRight');
+        await page.waitForTimeout(700);
+      }
+      expect(requests.savedPages.at(-1)).toBeGreaterThanOrEqual(9);
+    });
+
+    test('saves pages turned with the keys after a click in the document viewer\'s toolbar', async ({page}) => {
+      const requests = await openSlides(page, 5);
+      const viewer = await openDocumentViewer(page);
+      await viewer.locator('[data-epdf-i="page-settings-button"]').click();
+      await settled(page);
+
+      for (let turn = 0; turn < 4; turn++) {
+        await page.keyboard.press('ArrowRight');
+        await page.waitForTimeout(700);
+      }
+      expect(requests.savedPages.at(-1)).toBeGreaterThanOrEqual(9);
+    });
+
+    test('stays on its page when the document viewer\'s own menu changes the scroll direction', async ({page}) => {
+      const requests = await openSlides(page, 20);
+      const viewer = await openDocumentViewer(page);
+
+      await viewer.locator('[data-epdf-i="page-settings-menu"]').getByText('Horizontal').click();
+      await settled(page);
+      await page.mouse.move(450, 650);
+      await page.mouse.wheel(20, 0);
+      await settled(page);
+      expect([19, 20, 21]).toContain(requests.savedPages.at(-1));
+    });
+
+    test('stays on its page when the document viewer\'s own menu puts pages side by side', async ({page}) => {
+      const requests = await openSlides(page, 20);
+      const viewer = await openDocumentViewer(page);
 
       await viewer.locator('[data-epdf-i="spread:odd"]').click();
       await settled(page);

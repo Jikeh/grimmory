@@ -425,6 +425,13 @@
         registry.getPlugin('spread')?.provides()?.onSpreadChange(({ spreadMode }) =>
           parent.postMessage({ type: 'layoutChange', spread: spreadMode }, myOrigin));
         registry.getPlugin('rotate')?.provides()?.onRotateChange(() => parent.postMessage({ type: 'layoutChange' }, myOrigin));
+        let direction = null;
+        scrollPlugin?.onStateChange(({ strategy }) => {
+          if (direction && strategy !== direction) {
+            parent.postMessage({ type: 'layoutChange' }, myOrigin);
+          }
+          direction = strategy;
+        });
 
         parent.postMessage({ type: 'ready' }, myOrigin);
 

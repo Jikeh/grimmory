@@ -19,6 +19,7 @@ import { PdfBookmarkService } from './services/pdf-bookmark.service';
 import { PdfSidebarComponent, PdfAnnotationListItem } from './components/pdf-sidebar.component';
 import { parseStoredAnnotations, serializeAnnotations } from './utils/annotation-converter';
 import { pageAt, type PageSpread, percentageOf, turnedPage } from './utils/pdf-page';
+import { ViewerMoves } from './utils/viewer-moves';
 import { PdfProgressService } from './services/pdf-progress.service';
 import type { ReaderPlace } from '../../moon-sync/data/moon-sync.models';
 import { MoonJumpPromptComponent } from '../../moon-sync/reader/moon-jump-prompt.component';
@@ -45,7 +46,7 @@ type EmbedPdfMessage =
   | { type: 'pageChange'; pageNumber: number; totalPages: number }
   | { type: 'layoutChange'; spread?: PageSpread };
 
-/** Of both viewers. What is done there changes how pages are shown, not which. */
+/** Of both viewers. What is clicked there changes how pages are shown, not which. */
 const TOOLBARS = '.pdf-header-toolbar, .toolbar-overflow-menu, [data-epdf-i="main-toolbar"], [data-epdf-i$="-menu"]';
 
 @Component({
@@ -179,11 +180,8 @@ export class PdfReaderComponent implements OnInit, OnDestroy {
   private initialPage = 1;
   /** Where Moon+ is, if the book is to be opened there. It is only asked for once for a book. */
   private placeToOpen: Promise<ReaderPlace | null> = Promise.resolve(null);
-  /**
-   * Whether someone may have moved the viewer since it was sent to a page: they scrolled, or clicked or typed anywhere but in the toolbar.
-   * Until then the page it names isn't one that was read: of several in the window it can be another one than that it was sent to.
-   */
-  private wasMoved = false;
+  private readonly viewerMoves = new ViewerMoves();
+  private windowWidth = window.innerWidth;
   /** How often the viewer was sent to a page: what it named before that doesn't count any more. */
   private timesSent = 0;
   /** Set in the document viewer's own menu. */
@@ -550,7 +548,7 @@ export class PdfReaderComponent implements OnInit, OnDestroy {
       // Subscribe to page changes (outside zone, debounced). It is told at each scroll, too, which mustn't put off the page.
       this.embedPdfBook.pageChange$.pipe(
         takeUntilDestroyed(this.destroyRef),
-        filter(() => this.isMoved()),
+        filter(({pageNumber}) => this.isGoneTo(pageNumber)),
         map(({pageNumber}) => ({pageNumber, timesSent: this.timesSent})),
         distinctUntilChanged((a, b) => a.pageNumber === b.pageNumber && a.timesSent === b.timesSent),
         debounceTime(100),
@@ -1149,7 +1147,7 @@ export class PdfReaderComponent implements OnInit, OnDestroy {
           }
         }
         this.totalPages.set(msg.totalPages);
-        if (this.isMoved()) {
+        if (this.isGoneTo(msg.pageNumber)) {
           this.onPageChange(msg.pageNumber);
         }
         break;
@@ -1281,17 +1279,22 @@ export class PdfReaderComponent implements OnInit, OnDestroy {
   // --- Common viewer methods ---
 
   /** Whether the page that the viewer says it is on is one that someone went to. */
-  private isMoved(): boolean {
-    return this.wasMoved && !this.suppressProgressSave;
+  private isGoneTo(page: number): boolean {
+    return this.viewerMoves.isGoneTo(page) && !this.suppressProgressSave;
   }
 
   /** Anything that can move the pages, in a window: the one of the document viewer has events of its own. */
   private noticeMoves(target: Window): () => void {
     const moved = (event: Event) => {
-      // Zooming and the like can have the viewer name another page, too. In the document viewer that is in a shadow tree.
+      // Zooming and the like can have the viewer name another page. In the document viewer that is in a shadow tree. The button that was
+      // clicked keeps the focus, so keys that are pressed then are for the pages.
       // SAFETY: all is optional, as it can be the window; an element of the viewer's own window is no instance of this one's Element.
       const [on] = event.composedPath() as Partial<Element>[];
-      this.wasMoved = !on.closest?.(TOOLBARS);
+      if (event.type === 'pointerdown' && on.closest?.(TOOLBARS)) {
+        this.viewerMoves.sent();
+      } else {
+        this.viewerMoves.touched();
+      }
     };
     const events = ['wheel', 'touchmove', 'pointerdown', 'keydown'];
     events.forEach(event => target.addEventListener(event, moved, {capture: true, passive: true}));
@@ -1347,7 +1350,7 @@ export class PdfReaderComponent implements OnInit, OnDestroy {
   /** The viewer has opened its page. */
   private releaseProgressPersistence(): void {
     this.clearDocProgressReleaseTimer();
-    this.wasMoved = false;
+    this.viewerMoves.sent();
     this.suppressProgressSave = false;
     this.persistProgress(true);
   }
@@ -1390,6 +1393,7 @@ export class PdfReaderComponent implements OnInit, OnDestroy {
 
     document.removeEventListener('fullscreenchange', this.onFullscreenChange);
     this.movesCleanup?.();
+    this.viewerMoves.stop();
     this.mouseCleanup?.();
     this.documentClickCleanup?.();
     this.keydownCleanup?.();
@@ -1499,6 +1503,11 @@ export class PdfReaderComponent implements OnInit, OnDestroy {
   @HostListener('window:resize')
   onWindowResize(): void {
     this.visibilityManager.updateWindowHeight(window.innerHeight);
+    // A phone's browser changes only the height, while someone scrolls.
+    if (window.innerWidth !== this.windowWidth) {
+      this.windowWidth = window.innerWidth;
+      this.viewerMoves.sent();
+    }
     this.postSafeArea();
   }
 
@@ -1546,7 +1555,7 @@ export class PdfReaderComponent implements OnInit, OnDestroy {
   }
 
   private goToPage(page: number, behavior: 'instant' | 'smooth' = 'instant'): void {
-    this.wasMoved = false;
+    this.viewerMoves.sent();
     this.timesSent++;
     this.initialPage = page;
     if (this.pendingDocTargetPage !== null) {
