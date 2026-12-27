@@ -52,6 +52,7 @@ ADB = HERE / ".tools" / "platform-tools" / ("adb.exe" if os.name == "nt" else "a
 CAPTURES = HERE / "captures"
 STATE_FILE = CAPTURES / "reader-state.json"
 STYLE_FILE = CAPTURES / "highlight-style.json"
+STYLE_VALID_FOR = 3600  # seconds; the user can change it on the phone
 TEST_BOOKS_FILE = HERE / "test_books.txt"
 ENV_FILE = HERE / ".env"
 MOON_PACKAGE = "com.flyersoft.moonreaderp"
@@ -437,14 +438,14 @@ def save_highlight_style(nodes: list[Node]) -> None:
     does for the other styles, and with "last highlight as text selection" on (Moon+ 10.8, ActivityTxt.doHighlight2)."""
     checked = {n.rid for n in nodes if n.checked}
     keeps = ID + "radioButton1" not in checked or ID + "styleCb" in checked
-    STYLE_FILE.write_text(json.dumps({"keeps_color": keeps}), encoding="utf-8")
+    STYLE_FILE.write_text(json.dumps({"keeps_color": keeps, "seen": time.time()}), encoding="utf-8")
 
 
 def require_color_is_not_kept() -> None:
     style = json.loads(STYLE_FILE.read_text(encoding="utf-8")) if STYLE_FILE.exists() else {}
-    if style.get("keeps_color") is not False:
+    if style.get("keeps_color") is not False or time.time() - style.get("seen", 0) > STYLE_VALID_FOR:
         raise DriverError("a new color might become Moon+'s default, which is the user's to choose; the driver only knows that it "
-                          "doesn't after `add-highlight`, with the style Highlight and without \"last highlight as text selection\"")
+                          "doesn't within an hour of `add-highlight`, with the style Highlight and without \"last highlight as text selection\"")
 
 
 def set_note_text(p: Phone, note: str) -> None:

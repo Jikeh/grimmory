@@ -23,8 +23,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.BiPredicate;
 import java.util.function.Function;
-import java.util.function.Predicate;
 import java.util.function.Supplier;
 import java.util.stream.Collectors;
 
@@ -63,7 +63,7 @@ final class MoonHighlightPlan {
     private final long bookId;
     private final List<Annotation> annotations;
     private final Supplier<MoonCfiConverter> book;
-    private final Predicate<Annotation> isMoonNewer;
+    private final BiPredicate<MoonAnnotationRecord, Annotation> isMoonNewer;
     private final Map<MoonHighlightKey, MoonAnnotationRecord> inMoon;
     private final Map<Long, MoonHighlightEntity> knownByAnnotation;
 
@@ -77,7 +77,7 @@ final class MoonHighlightPlan {
     private boolean exact = true;
 
     private MoonHighlightPlan(long bookId, List<MoonAnnotationRecord> records, List<MoonHighlightEntity> known, List<Annotation> annotations,
-                              Supplier<MoonCfiConverter> book, Predicate<Annotation> isMoonNewer) {
+                              Supplier<MoonCfiConverter> book, BiPredicate<MoonAnnotationRecord, Annotation> isMoonNewer) {
         this.bookId = bookId;
         this.annotations = annotations;
         this.book = book;
@@ -91,11 +91,11 @@ final class MoonHighlightPlan {
      * @param known       of the last time
      * @param annotations Grimmory's of the book, with every one that is {@code known}
      * @param book        only read when there is a highlight that isn't known yet
-     * @param isMoonNewer whether Moon+'s file was written after one of Grimmory's was changed
+     * @param isMoonNewer whether a highlight was changed in Moon+ after one of Grimmory's was
      * @throws RuntimeException when the book can't be read
      */
     static MoonHighlightPlan of(long bookId, List<MoonAnnotationRecord> records, List<MoonHighlightEntity> known, List<Annotation> annotations,
-                                Supplier<MoonCfiConverter> book, Predicate<Annotation> isMoonNewer) {
+                                Supplier<MoonCfiConverter> book, BiPredicate<MoonAnnotationRecord, Annotation> isMoonNewer) {
         MoonHighlightPlan plan = new MoonHighlightPlan(bookId, records, known, annotations, book, isMoonNewer);
         plan.work(known);
         return plan;
@@ -145,9 +145,15 @@ final class MoonHighlightPlan {
 
     // ---- Known ones ----
 
+    /**
+     * The note is one thing, and the colour with the style another: only what was changed in Moon+ is taken over, so a new colour
+     * there leaves a note alone that only Grimmory has.
+     */
     private void update(MoonHighlightKey key, MoonAnnotationRecord highlight, MoonHighlightEntity before, Annotation annotation) {
         MoonHighlightContent now = MoonHighlightContent.inMoon(highlight);
-        if (now.hash().equals(before.getContentHash())) {
+        boolean isLookNew = !now.lookHash().equals(before.getLookHash());
+        boolean isNoteNew = !now.noteHash().equals(before.getNoteHash());
+        if (!isLookNew && !isNoteNew) {
             return;
         }
         if (now.note().length() > LONGEST_TEXT) {
@@ -155,18 +161,21 @@ final class MoonHighlightPlan {
             return;
         }
         MoonHighlightContent ours = MoonHighlightContent.inGrimmory(annotation);
-        MoonHighlightContent toChange = null;
-        if (!ours.equals(now)) {
-            boolean changedHere = !ours.hash().equals(before.getContentHash());
-            if (!changedHere || isMoonNewer.test(annotation)) {
-                toChange = now;
-                changed += changedHere ? 0 : 1;
-                replaced += changedHere ? 1 : 0;
-            } else {
-                kept++;
-            }
+        boolean isLookChangedHere = !ours.lookHash().equals(before.getLookHash());
+        boolean isNoteChangedHere = !ours.noteHash().equals(before.getNoteHash());
+        boolean onBothSides = isLookNew && isLookChangedHere && !ours.lookHash().equals(now.lookHash())
+                || isNoteNew && isNoteChangedHere && !ours.note().equals(now.note());
+        boolean moonNewer = isMoonNewer.test(highlight, annotation);
+        MoonHighlightContent look = isLookNew && (!isLookChangedHere || moonNewer) ? now : ours;
+        MoonHighlightContent wanted = look.withNote(isNoteNew && (!isNoteChangedHere || moonNewer) ? now.note() : ours.note());
+        if (wanted.equals(ours)) {
+            kept += onBothSides ? 1 : 0;
+        } else if (onBothSides && moonNewer) {
+            replaced++;
+        } else {
+            changed++;
         }
-        steps.add(new Step(key, now, before, annotation.getId(), null, toChange));
+        steps.add(new Step(key, now, before, annotation.getId(), null, wanted.equals(ours) ? null : wanted));
     }
 
     // ---- New ones ----
@@ -243,7 +252,7 @@ final class MoonHighlightPlan {
     private void pair(Placed found, Annotation annotation) {
         MoonHighlightContent theirs = MoonHighlightContent.inMoon(found.highlight());
         MoonHighlightContent ours = MoonHighlightContent.inGrimmory(annotation);
-        boolean moonNewer = isMoonNewer.test(annotation);
+        boolean moonNewer = isMoonNewer.test(found.highlight(), annotation);
         MoonHighlightContent wanted = moonNewer ? theirs.orNoteOf(ours) : ours.orNoteOf(theirs);
         if (ours.equals(theirs)) {
             paired++;

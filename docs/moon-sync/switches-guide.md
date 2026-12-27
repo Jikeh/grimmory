@@ -355,9 +355,9 @@ reader or its page is opened, by **Sync now**, and by **Sync all** and the backg
 show up a moment after the book is open. Only the linked user gets them.
 
 - **Moon+ uploads them when you close the book**, and only after you changed something about them.
-- **Changes follow**: another color, style or note in Moon+ changes the same highlight here. When both sides changed one since the last
-  sync, the newer change wins: the time of Moon+'s file against the time it was changed here. Moon+'s file has one time for all its
-  highlights, so any later change on the phone counts for each of them.
+- **Changes follow**: another color, style or note in Moon+ changes the same highlight here. The note is one thing, and color and style are
+  another: a new color on the phone leaves the note you wrote here alone. When both sides changed the same one since the last sync, the
+  newer change wins, by the phone's clock and Grimmory's.
 - **What Grimmory has already isn't added again**, whether you made it by hand or readsync brought it: one at the same place with the
   same text is taken for the same highlight. The newer one's color, style and note count then, but a note is never lost to a highlight without
   one. When several could be meant, none is touched and the history says so.
@@ -371,7 +371,8 @@ show up a moment after the book is open. Only the linked user gets them.
 - **Deleting isn't synced yet.** A highlight that you delete in Moon+ stays here. One that you delete here **comes back** the next
   time that you change any highlight of that book in Moon+: delete it there, too.
 - **One file per book.** Grimmory has highlights by book, not by file. When a book has several EPUB files, those of its primary file are
-  synced, or those of the first EPUB when that is another format.
+  synced, or those of the first EPUB when that is another format. When you move the file to another book, its highlights come there, too, and
+  those in the old book stay.
 - **Opacity is lost**, as Grimmory's highlights have none.
 
 ## Sync all and the background sync
@@ -509,7 +510,7 @@ The runs were on Moon+ 11.0 on a Galaxy S25, unless it says otherwise: those of 
 - `just api test-moon-phone` plays the progress scenarios with the phone: someone reads by turns there and in Grimmory, and after each
   step both have to be at the same passage, give or take the line at the top of the screen.
 - `just api test-moon-phone-highlights` plays the highlight scenarios: someone highlights on the phone, and finds the same passage
-  highlighted in Grimmory.
+  highlighted in Grimmory. Not run with a phone yet.
 
 All three only touch the test books. `tools/moon-device/README.md` says how to connect the phone. After an update of Moon+, run them.
 
@@ -585,6 +586,7 @@ None checked yet.
 | 4c | Write an `.an` without one of the phone's highlights. Open. | the highlight stays | same |
 | 4d | Bookmarks → ADD NEW BOOKMARK on a page that has a bookmark. Switch to another app and back. | the new one replaces the old one, and is gone after the switch; the `.an` has the new one live and the old one's `*DELETED*` record | `ActivityTxt.createBookmark`, `BookDb.importNotesFromText` |
 | 4e | Write an `.an` with only `*DELETED*` records and no header. Open. | nothing is deleted | `BookDb.importNotesFromText` |
+| 4f | Change the color of a highlight with a note. Close. | the `.an` has it once, with the new color, the note, and the time of the change | `ActivityTxt.doHighlight2`, `BookDb.insertNote` |
 
 ### 5. Display
 

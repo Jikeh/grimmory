@@ -41,10 +41,19 @@ record MoonHighlightContent(String color, String style, String note) {
 
     /** With the other's note if this has none. */
     MoonHighlightContent orNoteOf(MoonHighlightContent other) {
-        return note.isEmpty() ? new MoonHighlightContent(color, style, other.note) : this;
+        return note.isEmpty() ? withNote(other.note) : this;
     }
 
-    String hash() {
-        return MoonHighlightKey.hash(String.join("\n", color, style, note));
+    /** This colour and style, with a note. */
+    MoonHighlightContent withNote(String other) {
+        return new MoonHighlightContent(color, style, other);
+    }
+
+    String lookHash() {
+        return MoonHighlightKey.hash(color + "\n" + style);
+    }
+
+    String noteHash() {
+        return MoonHighlightKey.hash(note);
     }
 }

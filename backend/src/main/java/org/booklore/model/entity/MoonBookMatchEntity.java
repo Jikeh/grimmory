@@ -61,6 +61,10 @@ public class MoonBookMatchEntity {
     @Column(name = "highlights_md5", length = 32)
     private String highlightsMd5;
 
+    /** The ID of the book that the linked file was in then, and that has the highlights. */
+    @Column(name = "highlights_book_id")
+    private Long highlightsBookId;
+
     /** Grimmory's position when the file was last opened there without anyone reading on. While it is still there, that isn't news. */
     @Column(name = "opened_position", length = 1000)
     private String openedPosition;

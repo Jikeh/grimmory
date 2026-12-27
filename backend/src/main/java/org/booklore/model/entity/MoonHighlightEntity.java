@@ -52,11 +52,15 @@ public class MoonHighlightEntity {
     private String textHash;
 
     /**
-     * Of the colour, style and note that the highlight had in Moon+ when it was last looked at. Moon+'s has changed when it has
-     * others now, and Grimmory's when that has others than these.
+     * Of the colour and style that the highlight had in Moon+ when it was last looked at. Moon+'s have changed when they are
+     * others now, and Grimmory's when those are others than these.
      */
-    @Column(name = "content_hash", nullable = false, length = 64, columnDefinition = "CHAR(64)")
-    private String contentHash;
+    @Column(name = "look_hash", nullable = false, length = 64, columnDefinition = "CHAR(64)")
+    private String lookHash;
+
+    /** The same of the note. */
+    @Column(name = "note_hash", nullable = false, length = 64, columnDefinition = "CHAR(64)")
+    private String noteHash;
 
     @Override
     public final boolean equals(Object o) {

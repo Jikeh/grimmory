@@ -77,6 +77,8 @@ class TestColorsAreNotKept(unittest.TestCase):
         phone.tap.assert_not_called()
         md.save_highlight_style(self.dialog("radioButton1"))
         md.require_color_is_not_kept()
+        with mock.patch.object(md.time, "time", return_value=md.time.time() + 3601), self.assertRaisesRegex(md.DriverError, "default"):
+            md.require_color_is_not_kept()
 
     def test_taps_the_lower_row(self):
         phone = mock.Mock()

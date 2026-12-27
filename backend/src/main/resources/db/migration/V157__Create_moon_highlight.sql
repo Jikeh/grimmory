@@ -8,7 +8,8 @@ CREATE TABLE IF NOT EXISTS moon_highlight
     split         INT                   NOT NULL,
     position      BIGINT                NOT NULL,
     text_hash     CHAR(64)              NOT NULL,
-    content_hash  CHAR(64)              NOT NULL,
+    look_hash     CHAR(64)              NOT NULL,
+    note_hash     CHAR(64)              NOT NULL,
     CONSTRAINT pk_moon_highlight PRIMARY KEY (id),
     CONSTRAINT uk_moon_highlight_moon UNIQUE (match_id, chapter, split, position, text_hash),
     CONSTRAINT uk_moon_highlight_annotation UNIQUE (match_id, annotation_id),
@@ -16,9 +17,11 @@ CREATE TABLE IF NOT EXISTS moon_highlight
     CONSTRAINT fk_moon_highlight_annotation FOREIGN KEY (annotation_id) REFERENCES annotations (id) ON DELETE CASCADE
 );
 
--- The highlight file of a linked book that Grimmory looked at last, by its checksum: nothing is new while it stays the same.
+-- The highlight file of a linked book that Grimmory looked at last, by its checksum: nothing is new while it stays the same. And
+-- which book the highlights went to, as the file can be moved to another one, where they are missing then.
 ALTER TABLE moon_book_match
-    ADD COLUMN IF NOT EXISTS highlights_md5 VARCHAR(32) NULL;
+    ADD COLUMN IF NOT EXISTS highlights_md5 VARCHAR(32) NULL,
+    ADD COLUMN IF NOT EXISTS highlights_book_id BIGINT NULL;
 
 -- What a sync did with highlights: how many, and which ones it left out.
 ALTER TABLE moon_sync_history

@@ -42,7 +42,9 @@ import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.concurrent.locks.ReentrantLock;
+import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
 /** Highlights of EPUBs, with their notes: those made in Moon+ come to Grimmory, and so do changes to them. */
@@ -127,8 +129,12 @@ class MoonHighlightService {
         return found;
     }
 
-    /** Grimmory's highlights in the book, and what is known of those that Moon+ has, too. */
-    private record Here(List<Annotation> annotations, List<MoonHighlightEntity> known) {
+    /**
+     * Grimmory's highlights in the book, and what is known of those that Moon+ has, too.
+     *
+     * @param elsewhere what is known of highlights in another book, which the file was in before
+     */
+    private record Here(List<Annotation> annotations, List<MoonHighlightEntity> known, List<MoonHighlightEntity> elsewhere) {
     }
 
     /**
@@ -164,7 +170,8 @@ class MoonHighlightService {
         }
 
         private boolean isLastSeen(MoonFile file) {
-            return matchRepository.findById(link.matchId()).map(MoonBookMatchEntity::getHighlightsMd5).filter(file.md5()::equals).isPresent();
+            return matchRepository.findById(link.matchId()).filter(match -> file.md5().equals(match.getHighlightsMd5())
+                    && Long.valueOf(link.bookId()).equals(match.getHighlightsBookId())).isPresent();
         }
 
         /** Works it out outside a transaction, as that reads the book, and again if someone changed a highlight in Grimmory in the meantime. */
@@ -172,7 +179,7 @@ class MoonHighlightService {
             for (int attempt = 1; ; attempt++) {
                 Here here = transactionTemplate.execute(_ -> look());
                 MoonHighlightPlan plan = MoonHighlightPlan.of(link.bookId(), records, here.known(), here.annotations(), () -> book(records),
-                        annotation -> isNewer(file, annotation));
+                        (highlight, annotation) -> isNewer(file, highlight, annotation));
                 try {
                     Outcome commit = transactionTemplate.execute(_ -> commit(file, plan, here));
                     if (commit.done()) {
@@ -192,7 +199,11 @@ class MoonHighlightService {
         }
 
         private Here look() {
-            return new Here(annotationService.getAnnotationsForBook(link.userId(), link.bookId()), highlightRepository.findByMatchId(link.matchId()));
+            List<Annotation> annotations = annotationService.getAnnotationsForBook(link.userId(), link.bookId());
+            Set<Long> inBook = annotations.stream().map(Annotation::getId).collect(Collectors.toSet());
+            Map<Boolean, List<MoonHighlightEntity>> known = highlightRepository.findByMatchId(link.matchId()).stream()
+                    .collect(Collectors.partitioningBy(one -> inBook.contains(one.getAnnotationId())));
+            return new Here(annotations, known.get(true), known.get(false));
         }
 
         private MoonCfiConverter book(List<MoonAnnotationRecord> records) {
@@ -202,10 +213,15 @@ class MoonHighlightService {
             return book;
         }
 
-        /** The database keeps Grimmory's in seconds. */
-        private static boolean isNewer(MoonFile file, Annotation annotation) {
+        /**
+         * Moon+ gives a highlight the time of its last change ({@code BookDb.insertNote}). By a phone whose clock is ahead, that can be
+         * later than the file. The database keeps Grimmory's in seconds.
+         */
+        private static boolean isNewer(MoonFile file, MoonAnnotationRecord highlight, Annotation annotation) {
+            Instant changedThere = Instant.ofEpochMilli(highlight.time());
+            boolean isKnown = highlight.time() > 0 && changedThere.isBefore(file.modifiedAt());
             Instant changedHere = annotation.getUpdatedAt().atZone(ZoneId.systemDefault()).toInstant();
-            return changedHere.isBefore(file.modifiedAt().truncatedTo(ChronoUnit.SECONDS));
+            return changedHere.isBefore((isKnown ? changedThere : file.modifiedAt()).truncatedTo(ChronoUnit.SECONDS));
         }
 
         private Outcome commit(MoonFile file, MoonHighlightPlan plan, Here before) {
@@ -216,8 +232,9 @@ class MoonHighlightService {
                 return Outcome.OUTDATED;
             }
             if (!settings.getRunning().isDryRun()) {
+                highlightRepository.deleteAllInBatch(before.elsewhere());
                 plan.steps().forEach(this::take);
-                matchRepository.setHighlightsMd5(link.matchId(), link.moonFileName(), file.md5());
+                matchRepository.setHighlightsSeen(link.matchId(), link.moonFileName(), file.md5(), link.bookId());
             }
             MoonHighlightChanges changes = plan.changes();
             return new Outcome(true, result(changes).flatMap(result -> history.add(link.bookFileId(),
@@ -238,7 +255,8 @@ class MoonHighlightService {
             known.setMatchId(link.matchId());
             known.setAnnotationId(annotationId);
             step.key().putInto(known);
-            known.setContentHash(step.inMoon().hash());
+            known.setLookHash(step.inMoon().lookHash());
+            known.setNoteHash(step.inMoon().noteHash());
             highlightRepository.save(known);
         }
 

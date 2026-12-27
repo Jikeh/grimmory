@@ -23,6 +23,8 @@ import org.booklore.model.websocket.Topic;
 import org.booklore.repository.AnnotationRepository;
 import org.booklore.repository.MoonHighlightRepository;
 import org.booklore.service.book.AnnotationService;
+import org.booklore.service.book.BookFileAttachmentService;
+import org.booklore.service.book.BookFileDetachmentService;
 import org.booklore.service.moonsync.position.epub.MoonCfiConverter;
 import org.booklore.service.moonsync.position.epub.MoonChapterAssembly;
 import org.booklore.service.moonsync.position.epub.MoonChapterText;
@@ -76,6 +78,10 @@ class MoonHighlightDatabaseTest extends MoonSyncDatabaseTest {
     private MoonHighlightRepository highlightRepository;
     @Autowired
     private MoonSyncAll syncAll;
+    @Autowired
+    private BookFileDetachmentService detachmentService;
+    @Autowired
+    private BookFileAttachmentService attachmentService;
 
     private MoonChapterText chapter;
 
@@ -248,14 +254,14 @@ class MoonHighlightDatabaseTest extends MoonSyncDatabaseTest {
         synced(highlight(NAVY));
 
         changeHere("mine", SOON);
-        moonHas(LATER_ON, highlight(NAVY).withNoteText("the phone's"));
+        moonHas(LATER_ON, at(LATER_ON, highlight(NAVY).withNoteText("the phone's")));
         assertThat(pullOne()).satisfies(entry -> {
             assertThat(entry.result()).isEqualTo(MoonSyncResult.APPLIED);
             assertThat(entry.highlights()).isEqualTo(new MoonHighlightChanges(0, 0, 1, 0, 0, 0, List.of()));
         });
         assertThat(only().getNote()).isEqualTo("the phone's");
 
-        moonHas(LATER_ON.plusSeconds(10), highlight(NAVY).withNoteText("the phone's again"));
+        moonHas(LATER_ON.plusSeconds(10), at(LATER_ON.plusSeconds(10), highlight(NAVY).withNoteText("the phone's again")));
         changeHere("mine again", TOMORROW);
         assertThat(pullOne()).satisfies(entry -> {
             assertThat(entry.result()).isEqualTo(MoonSyncResult.GRIMMORY_NEWER);
@@ -264,9 +270,53 @@ class MoonHighlightDatabaseTest extends MoonSyncDatabaseTest {
         assertThat(only().getNote()).isEqualTo("mine again");
 
         // Decided: another highlight in Moon+'s file doesn't bring it up again.
-        moonHas(TOMORROW.plusSeconds(10), highlight(NAVY).withNoteText("the phone's again"), highlight(CITIZEN));
+        moonHas(TOMORROW.plusSeconds(10), at(LATER_ON.plusSeconds(10), highlight(NAVY).withNoteText("the phone's again")), highlight(CITIZEN));
         assertThat(pullOne().highlights()).isEqualTo(new MoonHighlightChanges(1, 0, 0, 0, 0, 0, List.of()));
         assertThat(annotations().getFirst().getNote()).isEqualTo("mine again");
+    }
+
+    /** Moon+'s file is newer than the change here then, but not that highlight in it. */
+    @Test
+    void anotherHighlightInMoonDoesNotMakeAnOlderChangeNewer() {
+        synced(highlight(NAVY));
+        changeHere("mine", LATER_ON);
+
+        moonHas(TOMORROW, at(SOON, highlight(NAVY).withNoteText("the phone's")), at(TOMORROW, highlight(CITIZEN)));
+        assertThat(pullOne().highlights()).isEqualTo(new MoonHighlightChanges(1, 0, 0, 1, 0, 0, List.of()));
+
+        assertThat(annotations().getFirst().getNote()).isEqualTo("mine");
+    }
+
+    /** That is when it was uploaded at the latest. */
+    @Test
+    void aPhoneWhoseClockIsAheadIsNotAlwaysNewer() {
+        synced(highlight(NAVY));
+        moonHas(SOON, at(TOMORROW, highlight(NAVY).withNoteText("the phone's")));
+        changeHere("mine", LATER_ON);
+
+        assertThat(pullOne().result()).isEqualTo(MoonSyncResult.GRIMMORY_NEWER);
+        assertThat(only().getNote()).isEqualTo("mine");
+    }
+
+    @Test
+    void anotherColourInMoonLeavesTheNoteFromGrimmory() {
+        synced(highlight(NAVY));
+        changeHere("mine", SOON);
+
+        moonHas(LATER_ON, at(LATER_ON, highlight(NAVY).withColor(RED)));
+        assertThat(pullOne().highlights()).isEqualTo(new MoonHighlightChanges(0, 1, 0, 0, 0, 0, List.of()));
+
+        assertThat(only()).extracting(AnnotationEntity::getNote, AnnotationEntity::getColor).containsExactly("mine", "#FF0000");
+    }
+
+    @Test
+    void aNoteThatIsTakenAwayInMoonGoesHereToo() {
+        synced(highlight(NAVY).withNoteText("old"));
+
+        moonHas(SOON, at(SOON, highlight(NAVY)));
+        pullOne();
+
+        assertThat(only().getNote()).isEmpty();
     }
 
     @Test
@@ -362,6 +412,34 @@ class MoonHighlightDatabaseTest extends MoonSyncDatabaseTest {
 
         assertThat(pullOne().highlights()).isEqualTo(new MoonHighlightChanges(0, 1, 0, 1, 0, 0, List.of()));
         assertThat(annotations()).extracting(AnnotationEntity::getNote).containsExactlyInAnyOrder("only here", "only in Moon+");
+
+        moonHas(LATER_ON, at(LATER_ON, highlight(NAVY).withColor(RED)), highlight(CITIZEN).withNoteText("only in Moon+"));
+        pullOne();
+        assertThat(annotations()).extracting(AnnotationEntity::getNote, AnnotationEntity::getColor)
+                .containsExactlyInAnyOrder(tuple("only here", "#FF0000"), tuple("only in Moon+", "#00AAFF"));
+    }
+
+    /** The highlights stay in the book that the file was in. */
+    @Test
+    void aFileThatMovesToAnotherBookBringsThemThere() {
+        addAnotherFile(BookFileType.MOBI);
+        synced(highlight(NAVY));
+        signIn(userId, true);
+        long newBook = detachmentService.detachBookFile(bookId, bookFileId, false).newBook().getId();
+        controller.pullBook(newBook);
+        assertThat(annotationRepository.findByBookIdAndUserIdOrderByCreatedAtDesc(newBook, userId)).extracting(AnnotationEntity::getText).containsExactly(NAVY);
+        assertThat(annotations()).hasSize(1);
+
+        moonHas(SOON, at(SOON, highlight(NAVY).withNoteText("later")));
+        controller.pullBook(newBook);
+        assertThat(annotationRepository.findByBookIdAndUserIdOrderByCreatedAtDesc(newBook, userId)).extracting(AnnotationEntity::getNote).containsExactly("later");
+        assertThat(only().getNote()).isNull();
+
+        // Back again, which deletes the other book with its highlights.
+        annotationService.deleteAnnotation(only().getId());
+        attachmentService.attachBookFiles(bookId, List.of(newBook), false);
+        pull();
+        assertThat(only().getNote()).isEqualTo("later");
     }
 
     @Test
