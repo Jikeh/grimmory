@@ -70,6 +70,8 @@ export interface EpubProgress {
 export interface PdfProgress {
   page: number;
   percentage: number;
+  /** How far the PDF was read, when its page isn't known. `percentage` can be that of another of the book's files. */
+  percentageInFile?: number | null;
 }
 
 export interface CbxProgress {

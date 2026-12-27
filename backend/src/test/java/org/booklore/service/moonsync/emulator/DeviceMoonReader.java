@@ -127,12 +127,12 @@ public final class DeviceMoonReader implements MoonReader {
         String name = requireBook().fileName();
         OptionalInt before = IntStream.iterate(page, from -> from >= 0, from -> from - 1).filter(from -> chapterTitles.apply(from) != null).findFirst();
         if (before.isPresent()) {
-            run("read-to", name, chapterTitles.apply(before.getAsInt()), String.valueOf(page - before.getAsInt()));
+            run("read-to", name, chapterTitles.apply(before.getAsInt()), String.valueOf(page - before.getAsInt()), String.valueOf(before.getAsInt() + 1));
             return;
         }
         int after = IntStream.range(page, page + LONGEST_FRONT_MATTER).filter(from -> chapterTitles.apply(from) != null).findFirst()
                 .orElseThrow(() -> new UnsupportedOperationException("No chapter near page " + page + " to turn to it from"));
-        run("read-to", name, chapterTitles.apply(after), "0");
+        run("read-to", name, chapterTitles.apply(after), "0", String.valueOf(after + 1));
         run("turn", name, String.valueOf(after - page), "prev");
     }
 

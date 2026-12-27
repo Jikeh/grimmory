@@ -89,6 +89,16 @@ public class ReadingProgressService {
         return userBookFileProgressRepository.findByUserIdAndBookFileId(userId, bookFileId);
     }
 
+    /** Without a page, says how far the PDF was read, for the reader to open it there: see {@link PdfProgress#getPercentageInFile}. */
+    public void addPercentageInPdf(Book book, Long userId) {
+        PdfProgress progress = book.getPdfProgress();
+        if (progress != null && progress.getPage() == null) {
+            userBookFileProgressRepository.findByUserIdAndBookFileBookId(userId, book.getId()).stream()
+                    .filter(file -> file.getBookFile().getBookType() == BookFileType.PDF && file.getPositionData() == null && file.getProgressPercent() != null)
+                    .findFirst().ifPresent(file -> progress.setPercentageInFile(roundToOneDecimal(file.getProgressPercent())));
+        }
+    }
+
     // ==================== Methods from BookProgressUtil ====================
 
     public void enrichBookWithProgress(Book book, UserBookProgressEntity progress) {

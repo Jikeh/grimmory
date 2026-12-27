@@ -264,9 +264,12 @@ mentions that it isn't synced.
   never about the first one.
 - **Going back to a page that was synced before** looks like an [old position](#the-rules), as a page is all there is to tell places by. The
   reader and the book's page ask about it then. Turning one more page on the phone settles it, unless that one was synced before, too.
-- **With pages side by side** in Grimmory's reader, the left one is sent, unless the book was opened at the right one and nobody read on.
+- **With several pages in the window**, the page that the book was opened at, or that you went to by its number or the slider, counts
+  until you scroll or turn pages. From then on it is the one that the reader names: of two side by side the left one.
 - **With *exact position in Grimmory* off** the reader opens the page that the percentage comes to. Up to about 1,000 pages that is the
   same page; in a longer PDF it can be a few pages off.
+- **After readsync** the first sync corrects the page: readsync gave Grimmory Moon+'s number, which counts from 0, so its PDFs opened
+  one page too early.
 - **A PDF that Grimmory can't open**, or that has fewer pages than the phone's, only gets Moon+'s percentage, and the history says so. The
   page is added once the file can be opened.
 - **Highlights in PDFs** aren't synced.
@@ -351,7 +354,7 @@ while Google Drive couldn't be reached or Grimmory was restarted.
   on or Grimmory was started, unless all books were synced less than an interval ago. **Sync all** starts the interval anew.
 - **All books are synced once** also when *Sync progress* or *Enable Moon+ sync* is turned on, and when the connection changes while
   both are on.
-- Books that the linked user can't open are left out, and so are formats that aren't synced yet.
+- Books that the linked user can't open are left out, and so are formats that Moon+ sync doesn't know.
 - **A place that was only opened here isn't sent**, unlike with **Sync now**, and doesn't win over Moon+'s, although it was saved
   later. That goes for a book that was opened at the place of a Kobo, of KOReader or of another of its files. If Moon+'s isn't newer
   than that, nothing is done until you read on, or press **Sync now**.

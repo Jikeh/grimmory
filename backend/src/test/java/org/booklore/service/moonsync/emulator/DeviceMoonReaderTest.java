@@ -134,8 +134,8 @@ class DeviceMoonReaderTest {
         reader.readTo(MoonPage.pdf(24, 338));
         reader.readTo(MoonPage.pdf(0, 338));
 
-        assertThat(commands).containsExactly("open " + pdf, "read-to " + pdf + " Chapter 1 0", "read-to " + pdf + " Chapter 1 2",
-                "read-to " + pdf + " Title Page 0", "turn " + pdf + " 2 prev");
+        assertThat(commands).containsExactly("open " + pdf, "read-to " + pdf + " Chapter 1 0 23", "read-to " + pdf + " Chapter 1 2 23",
+                "read-to " + pdf + " Title Page 0 3", "turn " + pdf + " 2 prev");
     }
 
     private JsonNode run(String command, List<String> arguments) {

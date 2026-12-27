@@ -13,7 +13,7 @@ interface; command names follow the Moon+ emulator actions (ticket 09) so ticket
 
     smoke | dump [name] | ui [name] | position
     open <book> | close | force-stop | restart <book>
-    read-to <book> <chapter title> [pages]
+    read-to <book> <chapter title> [pages] [page of a PDF's chapter]
     turn <book> [pages] [next|prev]
     select <book> <x1> <y1> <x2> <y2>
     add-highlight <book> <x1> <y1> <x2> <y2> [note]
@@ -597,8 +597,31 @@ def cmd_restart(p: Phone, book: str) -> dict:
     return cmd_open(p, book)
 
 
-def cmd_read_to(p: Phone, book: str, chapter: str, pages: str = "0") -> dict:
-    """Go to the start of a chapter (by its title in Moon+'s chapter list), then turn `pages` pages."""
+def chapter_entry(nodes: list[Node], chapter: str) -> Node | None:
+    return next((n for n in nodes if n.rid == ID + "chapter_list_tv" and n.text.rstrip(" √") == chapter), None)
+
+
+def find_by_page(p: Phone, chapter: str, page: int) -> Node | None:
+    """Find a chapter in a PDF's list, which can have hundreds of entries, by the page numbers it shows."""
+    for _ in range(40):
+        nodes = p.nodes()
+        entry = chapter_entry(nodes, chapter)
+        listed = [int(n.text) for n in nodes if n.rid == ID + "chapter_list_pageno" and n.text.isdigit()]
+        if entry or not listed:
+            return entry
+        x1, y1, x2, y2 = p.find(rid="chListView01", nodes=nodes).bounds
+        x, middle = (x1 + x2) // 2, (y1 + y2) // 2
+        back = page < listed[0] or page == listed[0] and page < listed[-1]
+        # A quick swipe goes on scrolling and can pass the entry; a slow one over half the list can't.
+        near = min(abs(page - listed[0]), abs(page - listed[-1])) <= 40
+        ends = (y1 + 150, middle if near else y2 - 150) if back else (y2 - 150, middle if near else y1 + 150)
+        p.drag(x, ends[0], x, ends[1], 1200 if near else 300)
+        time.sleep(0.6)
+    return None
+
+
+def cmd_read_to(p: Phone, book: str, chapter: str, pages: str = "0", page: str = "") -> dict:
+    """Go to the start of a chapter (by its title in Moon+'s chapter list), then turn `pages` pages. Of a PDF, give its `page`, too."""
     require_reader(p, book)
     dismiss_popups(p)
     open_more_operation(p, "Chapters in book")
@@ -607,7 +630,7 @@ def cmd_read_to(p: Phone, book: str, chapter: str, pages: str = "0") -> dict:
     p.step("chapters", 0.5)
     # The list opens at the current chapter; scroll to the top first so earlier chapters are found too.
     first = None
-    for _ in range(30):
+    for _ in range(0 if page else 30):
         nodes = p.nodes()
         titles = [n.text for n in nodes if n.rid == ID + "chapter_list_tv"]
         if titles and titles[0] == first:
@@ -616,11 +639,10 @@ def cmd_read_to(p: Phone, book: str, chapter: str, pages: str = "0") -> dict:
         x1, y1, x2, y2 = p.find(rid="chListView01", nodes=nodes).bounds
         p.drag((x1 + x2) // 2, y1 + 150, (x1 + x2) // 2, y2 - 150, 300)
         time.sleep(0.6)
-    entry = None
-    for _ in range(30):
+    entry = find_by_page(p, chapter, int(page)) if page else None
+    for _ in range(0 if page else 30):
         nodes = p.nodes()
-        entry = next((n for n in nodes if n.rid == ID + "chapter_list_tv"
-                      and n.text.rstrip(" √") == chapter), None)
+        entry = chapter_entry(nodes, chapter)
         if entry:
             break
         listing = p.find(rid="chListView01", nodes=nodes)

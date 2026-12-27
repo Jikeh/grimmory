@@ -15,4 +15,9 @@ public class PdfProgress {
     Integer page;
     @NotNull
     Float percentage;
+    /**
+     * Only sent by the server, for a book by itself and when no page is known: how far the PDF was read. {@code percentage} can be that of
+     * another of the book's files, which was read later.
+     */
+    Float percentageInFile;
 }

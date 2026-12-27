@@ -1,17 +1,6 @@
 import {describe, expect, it} from 'vitest';
 
-import {areSideBySide, pageAt, percentageOf} from './pdf-page';
-
-describe('areSideBySide', () => {
-  it.each([
-    [19, 20, 'odd', true], [20, 21, 'odd', false], [1, 2, 'odd', true],
-    [20, 21, 'even', true], [19, 20, 'even', false], [1, 2, 'even', false],
-    [19, 20, 'none', false], [20, 20, 'none', true],
-  ] as const)('%d and %d in %s spreads: %s', (a, b, spread, expected) => {
-    expect(areSideBySide(a, b, spread)).toBe(expected);
-    expect(areSideBySide(b, a, spread)).toBe(expected);
-  });
-});
+import {pageAt, percentageOf} from './pdf-page';
 
 describe('pageAt', () => {
   // The cases of the backend's PdfPlacesTest.

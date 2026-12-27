@@ -160,6 +160,7 @@ public class BookService {
         Book book = bookMapper.toBook(bookEntity);
         book.setShelves(filterShelvesByUserId(book.getShelves(), user.getId()));
         readingProgressService.enrichBookWithProgress(book, userProgress, fileProgress);
+        readingProgressService.addPercentageInPdf(book, user.getId());
 
         if (!withDescription) {
             book.getMetadata().setDescription(null);

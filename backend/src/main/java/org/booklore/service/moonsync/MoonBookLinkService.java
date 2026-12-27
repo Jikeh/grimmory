@@ -72,7 +72,7 @@ import java.util.stream.Stream;
 public class MoonBookLinkService {
 
     /** The formats both Moon+ and Grimmory read and that have positions to sync. */
-    private static final Set<BookFileType> SYNCABLE = EnumSet.of(BookFileType.EPUB, BookFileType.MOBI, BookFileType.AZW3, BookFileType.PDF);
+    static final Set<BookFileType> SYNCABLE = EnumSet.of(BookFileType.EPUB, BookFileType.MOBI, BookFileType.AZW3, BookFileType.PDF);
     /** As long as the column. File systems on phones allow 255. */
     private static final int LONGEST_NAME = 500;
 

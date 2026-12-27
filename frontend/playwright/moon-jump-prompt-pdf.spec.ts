@@ -40,7 +40,7 @@ test.describe('opening a PDF while Moon+ is further', () => {
 
   test('opens the page that a percentage comes to', async ({page}) => {
     const scenario = createPdfScenario();
-    scenario.pdfProgress = {page: null, percentage: 30};
+    scenario.pdfProgress = {page: null, percentage: 80, percentageInFile: 30};
     scenario.moon = {...scenario.moon, page: null};
     const requests = await openPdf(page, scenario);
 
@@ -67,6 +67,48 @@ test.describe('opening a PDF while Moon+ is further', () => {
     await settled(page);
     expect(requests.savedPages).toEqual([20]);
   });
+
+  /** Slides in a tall window: several are shown at once, and the viewer names another one than was opened. */
+  for (const [width, height] of [[412, 915], [900, 1300]] as const) {
+    test(`saves only the page that it opens when several fit in the window: ${width}x${height}`, async ({page}) => {
+      await page.setViewportSize({width, height});
+      const scenario = createPdfScenario();
+      scenario.pageSize = [960, 540];
+      const requests = await openPdf(page, scenario);
+
+      await page.getByRole('button', {name: 'Jump to page 20'}).click();
+
+      await expect.poll(() => requests.savedPages.length).toBeGreaterThan(0);
+      await settled(page);
+      expect(requests.savedPages).toEqual([20]);
+
+      await page.mouse.move(width / 2, height / 2);
+      await page.mouse.wheel(0, 2000);
+      await expect.poll(() => requests.savedPages.at(-1), 'reading on').toBeGreaterThan(20);
+    });
+
+    test(`takes over a place nearby when several pages fit in the window: ${width}x${height}`, async ({page}) => {
+      await page.setViewportSize({width, height});
+      const scenario = createPdfScenario();
+      scenario.pageSize = [960, 540];
+      scenario.sync.waitSeconds = 0;
+      scenario.moon = {...scenario.moon, ask: false, moonPlace: '3', page: 4, percent: 10};
+      let answer = () => {};
+      scenario.moonAnswers = new Promise(resolve => {
+        answer = resolve;
+      });
+      const requests = await openPdf(page, scenario);
+      await expect(page.locator('embedpdf-container')).toBeVisible();
+      await settled(page);
+      expect(requests.savedPages).toEqual([]);
+
+      answer();
+
+      await expect.poll(() => requests.savedPages.length).toBeGreaterThan(0);
+      await settled(page);
+      expect(requests.savedPages).toEqual([4]);
+    });
+  }
 
   /** Whichever of the two that are side by side the reader takes for the page: another one than was opened would be sent to Moon+. */
   for (const pageSpread of ['off', 'even', 'odd']) {

@@ -10,6 +10,7 @@ import org.booklore.service.moonsync.position.epub.MoonRendered;
 import org.booklore.service.moonsync.position.epub.Passages;
 import org.booklore.service.moonsync.position.epub.SyncedBooks;
 import org.grimmory.pdfium4j.PdfDocument;
+import org.grimmory.pdfium4j.model.Bookmark;
 import org.jspecify.annotations.Nullable;
 
 import java.io.IOException;
@@ -19,12 +20,11 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
-import java.util.Set;
+import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 import java.util.stream.Stream;
 
@@ -99,15 +99,23 @@ final class ScenarioBook {
         return String.valueOf(page + 1);
     }
 
-    /** What a PDF's table of contents calls the pages that its chapters start on, counted from 0: those whose name is no other's, too. */
+    /**
+     * What a PDF's table of contents calls the pages that its parts and chapters start on, counted from 0. Only pages with a single entry,
+     * whose name no other entry has: Moon+ says on the page which one it is in, and is sent there by the name.
+     */
     static Map<Integer, String> titlesByPage(Path pdf) {
         try (PdfDocument document = PdfDocument.open(pdf)) {
-            Map<Integer, String> titles = new HashMap<>();
-            Set<String> seen = new HashSet<>();
-            document.bookmarks().stream().filter(chapter -> chapter.pageIndex() >= 0 && chapter.title() != null && seen.add(chapter.title().strip()))
-                    .forEach(chapter -> titles.putIfAbsent(chapter.pageIndex(), chapter.title().strip()));
-            return titles;
+            List<Bookmark> all = document.bookmarks().stream().flatMap(ScenarioBook::withSections).filter(entry -> entry.title() != null).toList();
+            Map<Integer, Long> onPage = all.stream().collect(Collectors.groupingBy(Bookmark::pageIndex, Collectors.counting()));
+            Map<String, Long> named = all.stream().collect(Collectors.groupingBy(entry -> entry.title().strip(), Collectors.counting()));
+            return document.bookmarks().stream().flatMap(part -> Stream.concat(Stream.of(part), part.children().stream()))
+                    .filter(entry -> entry.title() != null && entry.pageIndex() >= 0 && onPage.get(entry.pageIndex()) == 1 && named.get(entry.title().strip()) == 1)
+                    .collect(Collectors.toMap(Bookmark::pageIndex, entry -> entry.title().strip()));
         }
+    }
+
+    private static Stream<Bookmark> withSections(Bookmark entry) {
+        return Stream.concat(Stream.of(entry), entry.children().stream().flatMap(ScenarioBook::withSections));
     }
 
     static ScenarioBook madeUp(Path directory) {

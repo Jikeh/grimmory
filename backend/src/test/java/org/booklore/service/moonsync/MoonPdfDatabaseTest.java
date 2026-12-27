@@ -3,6 +3,7 @@ package org.booklore.service.moonsync;
 import org.booklore.model.dto.moonsync.MoonReaderOpening;
 import org.booklore.model.dto.moonsync.MoonReaderPlace;
 import org.booklore.model.dto.moonsync.MoonSyncHistoryEntry;
+import org.booklore.model.dto.progress.PdfProgress;
 import org.booklore.model.enums.BookFileType;
 import org.booklore.model.enums.MoonSyncDirection;
 import org.booklore.model.enums.MoonSyncNote;
@@ -261,24 +262,72 @@ class MoonPdfDatabaseTest extends MoonSyncDatabaseTest {
         assertThat(inMoon()).endsWith("*23:7.1%");
     }
 
-    /** The PDF is the book's first file, so the book's percentage for PDFs is that of the EPUB, and the reader opens it there. */
+    /** The PDF is the book's first file, so the book's percentage for PDFs is that of the EPUB. The reader doesn't open it there. */
     @Test
-    void openingItWhereTheEpubWasReadIsNotReadingOn() {
+    void theEpubsPercentageIsNoPlaceInThePdf() {
+        settings.getProgress().getExactToGrimmory().setPdf(false);
+        sendToMoon();
+        planSyncs();
+        synced("22");
+        String before = inMoon();
+        grimmoryIsAt(addAnotherFile(BookFileType.EPUB), "epubcfi(/6/2!/4/2,/1:0,/3:5)", 80, SOON);
+        assertThat(bookProgress().getPdfProgressPercent()).isEqualTo(80);
+
+        PdfProgress opened = bookService.getBook(bookId, false).getPdfProgress();
+        assertThat(opened.getPage()).isNull();
+        assertThat(opened.getPercentageInFile()).as("where the reader opens the PDF").isEqualTo(6.8f);
+        assertThat(openReader(null, opened.getPercentageInFile())).isEmpty();
+
+        read(23);
+        assertThat(inMoon()).as("only opened").isEqualTo(before);
+    }
+
+    @Test
+    void openingAnUnreadPdfOfABookWhoseEpubWasReadIsNotReadingOn() {
         sendToMoon();
         planSyncs();
         moonIsAt("0", 0.2, YESTERDAY);
         link();
-        long epub = addAnotherFile(BookFileType.EPUB);
-        grimmoryIsAt(epub, "epubcfi(/6/2!/4/2,/1:0,/3:5)", 60, NOW);
-        assertThat(bookProgress().getPdfProgress()).isNull();
-        assertThat(bookProgress().getPdfProgressPercent()).isEqualTo(60);
+        grimmoryIsAt(addAnotherFile(BookFileType.EPUB), "epubcfi(/6/2!/4/2,/1:0,/3:5)", 60, NOW);
+        assertThat(bookService.getBook(bookId, false).getPdfProgress().getPercentageInFile()).isNull();
         String before = inMoon();
 
-        read(203); // 60% of 338
+        read(1);
 
         assertThat(inMoon()).isEqualTo(before);
-        read(204);
-        assertThat(inMoon()).endsWith("*203:60.3%");
+        read(2);
+        assertThat(inMoon()).endsWith("*1:0.5%");
+    }
+
+    // ---- After readsync ----
+
+    /** It gave Grimmory Moon+'s number, which counts from 0, with the percentage of the right page. */
+    @Test
+    void theFirstSyncCorrectsThePageThatReadsyncGave() {
+        sendToMoon();
+        grimmoryIsAt("22", 6.8f, TOMORROW);
+        moonIsAt("22", 6.8, NOW);
+        link();
+        String before = inMoon();
+
+        assertThat(sync()).extracting(MoonSyncHistoryEntry::direction, MoonSyncHistoryEntry::result)
+                .containsExactly(tuple(MoonSyncDirection.TO_GRIMMORY, MoonSyncResult.APPLIED));
+
+        assertThat(progress().getPositionData()).isEqualTo("23");
+        assertThat(inMoon()).isEqualTo(before);
+        assertThat(sync()).isEmpty();
+    }
+
+    /** Read in Grimmory's reader, which gives page 22 its own percentage. */
+    @Test
+    void thePageBeforeMoonsIsNotTakenForReadsyncs() {
+        sendToMoon();
+        grimmoryIsAt("22", 6.5f, TOMORROW);
+        moonIsAt("22", 6.8, NOW);
+        link();
+
+        assertThat(sync()).extracting(MoonSyncHistoryEntry::result).containsExactly(MoonSyncResult.GRIMMORY_NEWER, MoonSyncResult.APPLIED);
+        assertThat(inMoon()).endsWith("*21:6.5%");
     }
 
     /** Each of a book's files has a place of its own. */

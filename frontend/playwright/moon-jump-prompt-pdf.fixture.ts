@@ -5,19 +5,21 @@ import {type MoonRequests, type MoonScenario, routeReader} from './moon-jump-pro
 const PAGES = 40;
 
 type PdfScenario = MoonScenario & {
-  pdfProgress: {page: number | null; percentage: number};
+  pdfProgress: {page: number | null; percentage: number; percentageInFile?: number};
   pdfReaderSetting: Record<string, unknown>;
+  /** Of each page, as wide and as high. */
+  pageSize: [number, number];
 };
 
 /** What the reader did, for the test to look at. `savedPages` has each page that it saved, in that order. */
 type PdfRequests = MoonRequests & {savedPages: number[]};
 
 /** Blank pages. */
-function makePdf(pages: number): Buffer {
+function makePdf(pages: number, [width, height]: [number, number]): Buffer {
   const objects = [
     '<</Type/Catalog/Pages 2 0 R>>',
     `<</Type/Pages/Count ${pages}/Kids[${Array.from({length: pages}, (_, index) => `${index + 3} 0 R`).join(' ')}]>>`,
-    ...Array.from({length: pages}, () => '<</Type/Page/Parent 2 0 R/MediaBox[0 0 400 600]>>'),
+    ...Array.from({length: pages}, () => `<</Type/Page/Parent 2 0 R/MediaBox[0 0 ${width} ${height}]>>`),
   ];
   let file = '%PDF-1.4\n';
   const offsets = objects.map((object, index) => {
@@ -36,6 +38,7 @@ export function createPdfScenario(): PdfScenario {
   return {
     pdfProgress: {page: 5, percentage: 12.5},
     pdfReaderSetting: {},
+    pageSize: [400, 600],
     sync: {synced: true, waitSeconds: 30},
     moon: {
       ask: true,
@@ -64,7 +67,7 @@ export async function openPdf(page: Page, scenario: PdfScenario): Promise<PdfReq
       metadata: {bookId: 1, title: 'Blank'},
       pdfProgress: scenario.pdfProgress,
     },
-    file: {contentType: 'application/pdf', body: makePdf(PAGES)},
+    file: {contentType: 'application/pdf', body: makePdf(PAGES, scenario.pageSize)},
     userSettings: {perBookSetting: {pdf: 'Global'}, pdfReaderSetting: scenario.pdfReaderSetting},
     answers: {'GET /api/v1/pdf-annotations/book/1': null},
     save: ({pdfProgress}) => savedPages.push((pdfProgress as {page: number}).page),

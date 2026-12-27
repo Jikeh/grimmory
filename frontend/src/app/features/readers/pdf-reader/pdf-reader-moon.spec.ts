@@ -94,7 +94,7 @@ describe('PdfReaderComponent with Moon+', () => {
     }
   };
 
-  async function open(pdfProgress?: {page: number | null; percentage: number}): Promise<void> {
+  async function open(pdfProgress?: {page: number | null; percentage: number; percentageInFile?: number}): Promise<void> {
     TestBed.configureTestingModule({
       imports: [PdfReaderComponent, getTranslocoModule()],
       providers: [
@@ -169,7 +169,7 @@ describe('PdfReaderComponent with Moon+', () => {
   });
 
   it.each([
-    ['its own', {page: null, percentage: 6.8}, null, 23],
+    ['its own', {page: null, percentage: 80, percentageInFile: 6.8}, null, 23],
     ['Moon+\'s', {page: 1, percentage: 0.3}, {cfi: null, page: null, percent: 29.6}, 100],
   ])('opens the page that a percentage comes to when only that is known: %s', async (_, own, place, page) => {
     await open(own);
@@ -180,14 +180,40 @@ describe('PdfReaderComponent with Moon+', () => {
     expect(viewer.scrollToPage).toHaveBeenCalledWith(page, 'instant');
   });
 
-  it('opens a PDF that nobody read at its first page', async () => {
-    await open();
+  it.each([
+    ['nor another file of the book', undefined],
+    ['but another file of the book', {page: null, percentage: 80}],
+  ])('opens a PDF that nobody read at its first page: %s', async (_, progress) => {
+    await open(progress);
+    expect(moon.look).toHaveBeenCalledWith(expect.anything(), {cfi: null, page: null, percentage: null}, expect.anything());
     answer(null);
     await settle();
     await load();
 
     expect(viewer.scrollToPage).not.toHaveBeenCalled();
     expect(saved()).toEqual([[1, 0.3]]);
+  });
+
+  it('takes no page of the viewer\'s for one that was read before someone moves it', async () => {
+    await open({page: 23, percentage: 6.8});
+    answer(null);
+    await settle();
+    await load();
+    const viewerIsOn = async (pageNumber: number) => {
+      viewer.pageChange$.next({pageNumber, totalPages: PAGES});
+      await new Promise(resolve => setTimeout(resolve, 150));
+    };
+
+    await viewerIsOn(24);
+    expect(saved()).toEqual([[23, 6.8]]);
+
+    window.dispatchEvent(new Event('wheel'));
+    await viewerIsOn(25);
+    expect(saved().at(-1)).toEqual([25, 7.4]);
+
+    moon.lateJumps$.next({cfi: null, page: 100, percent: 29.6});
+    await viewerIsOn(101);
+    expect(saved().at(-1)).toEqual([100, 29.6]);
   });
 
   it('goes to a place that came late', async () => {

@@ -18,7 +18,7 @@ import type { AnnotationTransferItem } from '@embedpdf/snippet';
 import { PdfBookmarkService } from './services/pdf-bookmark.service';
 import { PdfSidebarComponent, PdfAnnotationListItem } from './components/pdf-sidebar.component';
 import { parseStoredAnnotations, serializeAnnotations } from './utils/annotation-converter';
-import { areSideBySide, pageAt, percentageOf } from './utils/pdf-page';
+import { pageAt, percentageOf } from './utils/pdf-page';
 import { PdfProgressService } from './services/pdf-progress.service';
 import type { ReaderPlace } from '../../moon-sync/data/moon-sync.models';
 import { MoonJumpPromptComponent } from '../../moon-sync/reader/moon-jump-prompt.component';
@@ -174,6 +174,11 @@ export class PdfReaderComponent implements OnInit, OnDestroy {
   private initialPage = 1;
   /** Where Moon+ is, if the book is to be opened there. It is only asked for once for a book. */
   private placeToOpen: Promise<ReaderPlace | null> = Promise.resolve(null);
+  /**
+   * Whether someone has moved the viewer since it was sent to a page. Until then the page it names isn't one that was read: of several
+   * in the window it can be another one than that it was sent to.
+   */
+  private wasMoved = false;
   private pendingDocTargetPage: number | null = null;
   private docProgressReleaseTimer?: ReturnType<typeof setTimeout>;
   private closeReaderPromise: Promise<void> | null = null;
@@ -183,6 +188,7 @@ export class PdfReaderComponent implements OnInit, OnDestroy {
   // Book mode state
   private bookViewerInitialized = false;
 
+  private movesCleanup?: () => void;
   private mouseCleanup?: () => void;
   private documentClickCleanup?: () => void;
   private keydownCleanup?: () => void;
@@ -264,6 +270,7 @@ export class PdfReaderComponent implements OnInit, OnDestroy {
 
     // Listen for mousemove outside Angular zone to avoid constant change detection
     this.ngZone.runOutsideAngular(() => {
+      this.movesCleanup = this.noticeMoves(window);
       const mouseMoveHandler = (e: MouseEvent) => this.visibilityManager.handleMouseMove(e.clientY);
       const mouseLeaveHandler = () => this.visibilityManager.handleMouseLeave();
       document.addEventListener('mousemove', mouseMoveHandler);
@@ -401,8 +408,8 @@ export class PdfReaderComponent implements OnInit, OnDestroy {
             }
             this.progress.initialize(this.bookId, this.bookFileId);
             if (this.bookFileId) {
-              const {page = null, percentage = null} = book.pdfProgress ?? {};
-              this.moonReader.look({bookId: this.bookId, bookFileId: this.bookFileId}, {cfi: null, page, percentage}, this.progress);
+              const {page = null, percentage = null, percentageInFile = null} = book.pdfProgress ?? {};
+              this.moonReader.look({bookId: this.bookId, bookFileId: this.bookFileId}, {cfi: null, page, percentage: page ? percentage : percentageInFile}, this.progress);
             }
 
             return forkJoin([
@@ -446,7 +453,7 @@ export class PdfReaderComponent implements OnInit, OnDestroy {
         this.spreadMode.set(spreadVal);
         this.scrollLayout.set(scrollLayoutVal);
         this.canPrint = myself.permissions.canDownload || myself.permissions.admin;
-        this.openAt(pdfMeta.pdfProgress?.page, pdfMeta.pdfProgress?.percentage);
+        this.openAt(pdfMeta.pdfProgress?.page, pdfMeta.pdfProgress?.percentageInFile);
         this.zoom.set(this.normalizeZoom(zoomVal));
         this.bookData = bookData;
         this.isInitialScrollDone.set(false);
@@ -537,10 +544,7 @@ export class PdfReaderComponent implements OnInit, OnDestroy {
         debounceTime(100)
       ).subscribe(ev => {
         this.ngZone.run(() => {
-          // The viewer names the left one of two pages side by side, also when the other one was opened. Nobody has read on then.
-          if (!areSideBySide(ev.pageNumber, this.page(), this.spreadMode())) {
-            this.onPageChange(ev.pageNumber);
-          }
+          this.onViewerPage(ev.pageNumber);
           this.totalPages.set(ev.totalPages);
         });
       });
@@ -666,6 +670,7 @@ export class PdfReaderComponent implements OnInit, OnDestroy {
 
   private bookOpened(): void {
     this.isInitialScrollDone.set(true);
+    this.wasMoved = false;
     this.releaseProgressPersistence();
     void this.moonReader.opened();
   }
@@ -969,10 +974,7 @@ export class PdfReaderComponent implements OnInit, OnDestroy {
 
   onSidebarNavigateToPage(pageNumber: number): void {
     this.sidebarOpen.set(false);
-    if (this.viewerMode() === 'book') {
-      this.embedPdfBook.scrollToPage(pageNumber);
-    }
-    this.onPageChange(pageNumber);
+    this.goToPage(pageNumber, 'smooth');
   }
 
   // --- Viewer mode switching ---
@@ -1066,6 +1068,11 @@ export class PdfReaderComponent implements OnInit, OnDestroy {
 
       this.embedPdfIframe = iframe;
       this.pendingPdfBuffer = pdfBuffer;
+      this.wasMoved = false;
+      if (iframe.contentWindow) {
+        // Gone with the frame.
+        this.noticeMoves(iframe.contentWindow);
+      }
 
       iframe.contentWindow!.postMessage({
         type: 'init',
@@ -1126,7 +1133,7 @@ export class PdfReaderComponent implements OnInit, OnDestroy {
             this.releaseProgressPersistence();
           }
         }
-        this.onPageChange(msg.pageNumber);
+        this.onViewerPage(msg.pageNumber);
         this.totalPages.set(msg.totalPages);
         break;
     }
@@ -1252,6 +1259,23 @@ export class PdfReaderComponent implements OnInit, OnDestroy {
 
   // --- Common viewer methods ---
 
+  /** The page that the viewer says it is on. */
+  private onViewerPage(page: number): void {
+    if (this.wasMoved) {
+      this.onPageChange(page);
+    }
+  }
+
+  /** Anything that can move the pages, in a window: the one of the document viewer has events of its own. */
+  private noticeMoves(target: Window): () => void {
+    const moved = () => {
+      this.wasMoved = true;
+    };
+    const events = ['wheel', 'touchmove', 'pointerdown', 'keydown'];
+    events.forEach(event => target.addEventListener(event, moved, {capture: true, passive: true}));
+    return () => events.forEach(event => target.removeEventListener(event, moved, {capture: true}));
+  }
+
   onPageChange(page: number | undefined): void {
     if (page == null || page === this.page() || !this.isInitialScrollDone()) {
       return;
@@ -1342,6 +1366,7 @@ export class PdfReaderComponent implements OnInit, OnDestroy {
     this.destroyDocViewerIframe();
 
     document.removeEventListener('fullscreenchange', this.onFullscreenChange);
+    this.movesCleanup?.();
     this.mouseCleanup?.();
     this.documentClickCleanup?.();
     this.keydownCleanup?.();
@@ -1469,12 +1494,7 @@ export class PdfReaderComponent implements OnInit, OnDestroy {
   // --- Footer page navigation ---
 
   goToFirstPage(): void {
-    if (this.viewerMode() === 'book') {
-      this.embedPdfBook.scrollToPage(1);
-    } else if (this.embedPdfIframe?.contentWindow) {
-      this.embedPdfIframe.contentWindow.postMessage({ type: 'scrollToPage', pageNumber: 1 }, location.origin);
-    }
-    this.onPageChange(1);
+    this.goToPage(1, 'smooth');
   }
 
   goToPreviousPage(): void {
@@ -1505,22 +1525,17 @@ export class PdfReaderComponent implements OnInit, OnDestroy {
   }
 
   goToLastPage(): void {
-    const total = this.totalPages();
-    if (this.viewerMode() === 'book') {
-      this.embedPdfBook.scrollToPage(total);
-    } else if (this.embedPdfIframe?.contentWindow) {
-      this.embedPdfIframe.contentWindow.postMessage({ type: 'scrollToPage', pageNumber: total }, location.origin);
-    }
-    this.onPageChange(total);
+    this.goToPage(this.totalPages(), 'smooth');
   }
 
   onSliderChange(event: Event): void {
     this.goToPage(+(event.target as HTMLInputElement).value);
   }
 
-  private goToPage(page: number): void {
+  private goToPage(page: number, behavior: 'instant' | 'smooth' = 'instant'): void {
+    this.wasMoved = false;
     if (this.viewerMode() === 'book') {
-      this.embedPdfBook.scrollToPage(page, 'instant');
+      this.embedPdfBook.scrollToPage(page, behavior);
     } else if (this.embedPdfIframe?.contentWindow) {
       this.embedPdfIframe.contentWindow.postMessage({ type: 'scrollToPage', pageNumber: page }, location.origin);
     }
@@ -1529,14 +1544,8 @@ export class PdfReaderComponent implements OnInit, OnDestroy {
 
   onGoToPage(): void {
     const input = this.goToPageInput();
-    const total = this.totalPages();
-    if (input && input >= 1 && input <= total) {
-      if (this.viewerMode() === 'book') {
-        this.embedPdfBook.scrollToPage(input);
-      } else if (this.embedPdfIframe?.contentWindow) {
-        this.embedPdfIframe.contentWindow.postMessage({ type: 'scrollToPage', pageNumber: input }, location.origin);
-      }
-      this.onPageChange(input);
+    if (input && input >= 1 && input <= this.totalPages()) {
+      this.goToPage(input, 'smooth');
       this.goToPageInput.set(null);
     }
   }
