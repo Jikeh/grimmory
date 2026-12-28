@@ -125,7 +125,8 @@ public final class MoonBookMatcher {
     private void decide(MoonBookFile book) {
         List<GrimmoryBookFile> named = filesNamed(book.name());
         if (named.isEmpty()) {
-            unmatched.put(book.name(), Reason.NO_CANDIDATE);
+            // One made here can have the name that the book had until its title was changed.
+            unmatched.put(book.name(), isLeftOver(book) ? Reason.LEFT_OVER : Reason.NO_CANDIDATE);
             return;
         }
         MoonNameMatch best = bestMatch(book.name());
@@ -148,7 +149,7 @@ public final class MoonBookMatcher {
         }
         if (book.madeHere()) {
             candidates = candidates.stream().filter(file -> book.madeFor().equals(file.bookFileId())).toList();
-            if (candidates.isEmpty() || found.containsKey(book.madeFor()) || known.containsKey(book.madeFor())) {
+            if (candidates.isEmpty() || isLeftOver(book)) {
                 unmatched.put(book.name(), Reason.LEFT_OVER);
                 return;
             }
@@ -171,6 +172,11 @@ public final class MoonBookMatcher {
             addOtherCopy(before.name(), bookFileId);
         }
         found.put(bookFileId, new MoonMatch(book.name(), bookFileId, by));
+    }
+
+    /** Whether the book that Grimmory made a file for has another one. Those made here come last, so that is known by then. */
+    private boolean isLeftOver(MoonBookFile book) {
+        return book.madeHere() && (found.containsKey(book.madeFor()) || known.containsKey(book.madeFor()));
     }
 
     /** Every file that can have a name on the phone. */

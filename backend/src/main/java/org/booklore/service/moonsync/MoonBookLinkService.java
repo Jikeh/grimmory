@@ -584,13 +584,14 @@ public class MoonBookLinkService {
     }
 
     /**
-     * {@link #filesToLink}, by the name that the phone has to know each by: the one that Moon+ gave it when it downloaded it from
-     * Grimmory's catalog, or else its own. Without those that Moon+ gave a long name, as only its beginning is known.
+     * {@link #filesToLink}, by the name that the phone has to know each by: the one that Moon+ gives it when it downloads it from
+     * Grimmory's catalog, as that is where it is expected to come from. What can't come from there has its own. Without those that Moon+
+     * gives a long name, as only its beginning is known.
      */
     List<MoonLinkedFile> filesToStart(long bookId, MoonSyncSettings settings) {
         return filesNotLinked(bookId, settings, file -> {
-            Optional<String> downloadedAs = downloads.of(settings.getConnection().getLinkedUserId(), file.getId());
-            return downloadedAs.isPresent() ? downloadedAs.filter(MoonDownloadName::isWhole) : Optional.of(file.getFileName());
+            Optional<String> asDownload = downloads.of(settings.getConnection().getLinkedUserId(), file.getId()).or(() -> MoonDownloads.nameNow(file));
+            return asDownload.isPresent() ? asDownload.filter(MoonDownloadName::isWhole) : Optional.of(file.getFileName());
         });
     }
 

@@ -89,7 +89,8 @@ class MoonDownloads {
         return Stream.concat(nameNow(file).stream(), downloadedAs.stream()).collect(Collectors.toUnmodifiableSet());
     }
 
-    private static Optional<String> nameNow(BookFileEntity file) {
+    /** What Moon+ would call a file if it downloaded it now, by {@link MoonDownloadName#of}. */
+    static Optional<String> nameNow(BookFileEntity file) {
         BookMetadataEntity metadata = file.getBook().getMetadata();
         if (metadata == null) {
             return Optional.empty();

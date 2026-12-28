@@ -386,6 +386,7 @@ class MoonSyncAllDatabaseTest extends MoonSyncDatabaseTest {
     /** Reviewed: it only got one when it wasn't opened again before. */
     @Test
     void aBookThatGotNoFileForLackOfASpareOneGetsItAlsoWhenItWasOpenedSince() {
+        String startedAs = "Ulysses -.epub"; // as a download from the catalog
         settings.getProgress().setStartInMoon(true);
         saveSettings();
         store.spareFiles = 0;
@@ -394,12 +395,12 @@ class MoonSyncAllDatabaseTest extends MoonSyncDatabaseTest {
         readPage(userId, bookFileId, cfi(LATER), percent(LATER));
         runPlanned(MoonReadingListener.AFTER_LAST_PAGE);
         open(bookFileId, LATER);
-        assertThat(store.find(POSITION)).isEmpty();
+        assertThat(store.list()).isEmpty();
 
         store.spareFiles = 1;
         syncAll();
 
-        assertThat(placeInMoon()).isEqualTo(LATER);
+        assertThat(placeInMoon(startedAs + ".po")).isEqualTo(LATER);
         assertThat(warnings()).isEqualTo(MoonSyncWarnings.NONE);
     }
 
@@ -573,7 +574,7 @@ class MoonSyncAllDatabaseTest extends MoonSyncDatabaseTest {
         runPlanned(MoonReadingListener.AFTER_LAST_PAGE);
 
         assertThat(toldThatItFailed("pulling")).isEqualTo(
-                new MoonSyncFailure("Ulysses.epub", MoonSyncKind.PROGRESS, MoonSyncDirection.TO_MOON, MoonSyncResult.FAILED, Problem.UNREACHABLE, "Ulysses.epub"));
+                new MoonSyncFailure("Ulysses -.epub", MoonSyncKind.PROGRESS, MoonSyncDirection.TO_MOON, MoonSyncResult.FAILED, Problem.UNREACHABLE, "Ulysses -.epub"));
         assertThat(warnings().general()).extracting(MoonSyncWarning::problem).containsExactly(Problem.UNREACHABLE);
     }
 
@@ -603,7 +604,11 @@ class MoonSyncAllDatabaseTest extends MoonSyncDatabaseTest {
     }
 
     private String placeInMoon() {
-        return MoonPlace.keyOf((MoonPosition.Epub) MoonPosition.parse(new String(store.read(POSITION).orElseThrow(), UTF_8)));
+        return placeInMoon(POSITION);
+    }
+
+    private String placeInMoon(String positionName) {
+        return MoonPlace.keyOf((MoonPosition.Epub) MoonPosition.parse(new String(store.read(positionName).orElseThrow(), UTF_8)));
     }
 
     private MoonSyncAllRun syncAll() {

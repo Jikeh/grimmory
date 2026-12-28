@@ -155,7 +155,8 @@ Close every book in Moon+ first, also one behind another app; the driver refuses
 Grimmory in these tests is their own, with an empty database; your running one isn't involved. When a test fails, its message
 names the capture of the phone's screen. The phone stays where the last test left it.
 
-`aBookStartedHereGoesOnOnAPhoneThatNeverHadItOpen` is skipped for a book that has a `.po` already, so for those of the list. To
+`aBookStartedHereGoesOnOnAPhoneThatNeverHadItOpen` is skipped for a book that has a `.po` already, so for those of the list. The test gives the book the title
+and author that make the name of its file on the phone, as if it came from the catalog. To
 play it, copy an EPUB under a new name that starts with `TEST - `, put that name in `test_books.txt`, copy the book to the phone
 (`push-test-books`), and name it: `just api test-moon-phone '<file name>' aBookStartedHere*`. It uses up one spare file.
 

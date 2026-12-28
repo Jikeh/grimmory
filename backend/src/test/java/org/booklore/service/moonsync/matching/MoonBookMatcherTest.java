@@ -543,6 +543,26 @@ class MoonBookMatcherTest {
         });
     }
 
+    /** Then the file has a name that is no book's any more. */
+    @Test
+    void aFileMadeHereIsLeftOverAlsoWhenItsBookWasRenamed() {
+        GrimmoryBookFile dune = file(1, "Dune (1965).epub", "Dune, Book One - Frank Herbert.epub");
+        List<MoonBookFile> moonBooks = List.of(madeHere("Dune - Frank Herbert.epub", MONDAY), moon("Dune, Book One - Frank Herbert.epub", TUESDAY));
+
+        MoonMatches matches = MoonBookMatcher.match(moonBooks, List.of(dune), List.of(new MoonMatch("Dune - Frank Herbert.epub", 1, MoonNameMatch.DOWNLOAD)));
+
+        assertThat(matches.found()).containsExactly(new MoonMatch("Dune, Book One - Frank Herbert.epub", 1, MoonNameMatch.DOWNLOAD));
+        assertThat(matches.unmatched()).containsExactly(Map.entry("Dune - Frank Herbert.epub", Reason.LEFT_OVER));
+        assertThat(match(moonBooks, dune).unmatched()).as("later").containsExactly(Map.entry("Dune - Frank Herbert.epub", Reason.LEFT_OVER));
+    }
+
+    /** The book it was made for isn't there any more, or never got another. */
+    @Test
+    void aFileMadeHereWhoseNameIsNoBooksAndWhoseBookHasNoOtherIsUnknown() {
+        assertThat(match(List.of(madeHere("Dune.epub", MONDAY)), file(1, "Renamed.epub")).unmatched())
+                .containsExactly(Map.entry("Dune.epub", Reason.NO_CANDIDATE));
+    }
+
     @Test
     void aBookStartedHereStaysLinkedWhileThePhoneHasNothing() {
         MoonMatches matches = MoonBookMatcher.match(List.of(madeHere("Dune.epub", MONDAY)), List.of(file(1, "Dune.epub")),

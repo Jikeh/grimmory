@@ -68,7 +68,7 @@ first what it would do, turn on **Dry run** before you update.
 | Sync progress | off | Moon+'s progress comes to Grimmory when a book is opened in Grimmory's reader, when its page is opened or **Sync now** is pressed there, and, with *Exact position in Moon+* on for the book's format, after reading here if it is the newer one. It goes on to KOReader and Hardcover like any other progress. Grimmory's goes back for the formats chosen under *Exact position in Moon+*. **Turning it on syncs every linked book right away**, by [the rules](#the-rules); turn on **Dry run** first to only see in the history what that would do. | Read on the phone, close the book, open its page in Grimmory: the progress follows. |
 | Exact position in Grimmory: EPUB, MOBI and AZW3, PDF | off | Grimmory opens the book where Moon+ left off. Off for a format, only the percentage is updated, and the reader opens there, which can be some pages off. Turned on later, the exact place of the last position is added when the book or its page is opened, unless the book was opened in Grimmory's reader, or read on a Kobo or in KOReader, since: then it stays there until you read on in Moon+. | Close a book in the middle of a page you recognize and open it in Grimmory's reader. |
 | Exact position in Moon+: EPUB, MOBI and AZW3, PDF | off | Grimmory's position goes to Moon+. Off for a format, **nothing** is sent for it: a percentage alone would leave Moon+'s old position in the file and send the phone back to it. Needs the folder shared as **Editor**. | Read a few pages in Grimmory and go back to the book's page. When its history, opened again after about 2 minutes, says *Sent Grimmory's position to Moon+*, open the book on the phone: Moon+ asks whether to jump, and goes to the first line of the page you were on, or in a PDF to the page. |
-| Start books in Moon+ | off | A book that you read here first, and that Moon+ doesn't know yet, gets its position file once you read on in it, and is linked. Moon+ then asks whether to go there when you first open the book on the phone. Only for the formats with *Exact position in Moon+* on, and not in a dry run. Each book uses up one [spare file](#spare-files), and a second one if Moon+ downloads it from [Grimmory's catalog](#books-from-grimmorys-catalog-opds) afterwards. | Read a few pages here in a book that was never open on the phone. About 2 minutes later its page says *Linked*. Open it on the phone: Moon+ asks whether to jump. |
+| Start books in Moon+ | off | A book that you read here first, and that Moon+ doesn't know yet, gets its position file once you read on in it, and is linked. Moon+ then asks whether to go there when you first open the book on the phone. Only for the formats with *Exact position in Moon+* on, and not in a dry run. It goes by the name that Moon+ gives a download from [Grimmory's catalog](#books-from-grimmorys-catalog-opds), so get the book from there. Each book uses up one [spare file](#spare-files). | Read a few pages here in a book that was never open on the phone. About 2 minutes later its page says *Linked*. Open it on the phone: Moon+ asks whether to jump. |
 | Device ID in written positions | Grimmory's own | Which device a position sent to Moon+ says it is from. Grimmory's own is a number that it makes once and keeps. Moon+ ignores a position with its own ID when it opens a book, so *borrowed* only works with Moon+'s own *Sync from cloud*. It is there to compare with readsync, and takes the ID of the book's last position, or else of the newest one in the folder. As long as Moon+ has written none, nothing is sent. | See [check 1](#1-device-id-does-moon-take-a-position-that-carries-its-own), settled on Moon+ 11.0. |
 
 ## Highlights
@@ -290,25 +290,25 @@ here, or a few seconds after you close the reader. From then on it is linked and
 
 - **Only books you read.** Opening one isn't reading. A book you read here before the switch was on gets its file once you read
   on in it, never the whole library at once.
-- **It goes by the name of the file, and Grimmory can't see the phone.** If Moon+ downloaded the file from
-  [Grimmory's catalog](#books-from-grimmorys-catalog-opds), the book is started under the name that Moon+ gave it then, and otherwise
-  under the name that the file has here, extension included. When the phone has it under another name, Moon+ doesn't find the position
-  and opens the book at its start.
-- **Read here first, downloaded afterwards:** when Moon+ downloads a book that you had started here already, Grimmory starts it anew under the name that
-  the phone has now, right after the download, so that Moon+ asks when you first open it. That uses up a second spare file. If you open it within a second or two, Moon+ can be
+- **Get the book from [Grimmory's catalog](#books-from-grimmorys-catalog-opds), before or after you read here.** Grimmory can't see the phone, and Moon+ goes
+  by the name of its file. So the book is started under the name that Moon+ gives it when it downloads it from there, by its title and authors:
+  `Dune - Frank Herbert.epub.po`, whatever the file is called here. An AZW3 file and a book without a title are started under the name that the
+  file has here, extension included. When the phone has the book under another name, Moon+ doesn't find the position and opens the book at its start.
+- **Change the title or the authors before you read, or after the download.** When they changed in between, the phone gets another name than Grimmory had
+  expected. Grimmory then starts the book anew under that one, right after the download, so that Moon+ asks when you first open it. That uses up a second
+  spare file, and the first one is left over. So does a book that Grimmory started before it went by the catalog, when you download it now. If you open it within a second or two, Moon+ can be
   faster, and opens it at the start without asking. Your place here isn't lost. Close the book on the phone, press **Sync now** on its page here, and open it on the
   phone again: then it asks. If you read on there and are still more than 1% behind, the page here asks which place to keep.
-- **When the phone turns out to have it under the other of these two names,** the link goes to Moon+'s own file as soon as you have opened and closed the
+- **When you copied the file to the phone yourself,** and it has the name there that it has here, the link goes to Moon+'s own file as soon as you have opened and closed the
   book on the phone, and open it or its page here, or all books are synced. Your place here isn't lost: as long as Moon+ is in the first 1% of the book, yours
   is kept and goes to the phone with the next sync that sends. If you read on there meanwhile, but are still more than 1% behind, you are asked which place to
   keep. Otherwise the newer one counts. That goes until the phone has got your place, or you have decided. The file that Grimmory made is
   left over, and its spare file is used up. **Linked books** says so, and you can delete it in Google Drive.
-- **Any other name is never found.** Then both the link and the spare file are wasted. That goes for a number at the
-  end, too: when the phone's is `Dune_230.epub`, Grimmory takes that for another volume from then on, as Moon+'s folder now has a
-  `Dune.epub`. To link the phone's after all, delete `Dune.epub.po` in Google Drive and press **Sync all**.
-- **A download with a long name isn't started**: Moon+ cuts a name of more than 100 characters and adds a random number, which Grimmory can't
+- **Any other name is never found,** apart from [a number at the end](#which-books-are-linked). Then both the link and the spare file are wasted.
+- **A book with a long title and authors isn't started**: Moon+ cuts a name of more than 100 characters and adds a random number, which Grimmory can't
   know. It is linked once you opened and closed it on the phone.
-- **Nothing is made when the name isn't clear,** because several books here have a file of that name.
+- **Nothing is made when the name isn't clear:** when several books here have the same title and authors, or another book's file has exactly that name. Of several
+  with the same title and authors, the one that you download with Moon+ is started when you read on in it here after that.
 - If you opened the book on the phone in the meantime, Grimmory finds Moon+'s own file and links that. Which place counts then
   goes by [the rules](#the-rules), as in any first sync.
 - If Google Drive can't be reached before the book is linked, a message says so, and it stays *Not linked*, without a word in the

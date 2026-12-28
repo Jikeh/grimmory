@@ -68,17 +68,18 @@ abstract class EmulatedPhoneScenariosDatabaseTest extends MoonScenariosDatabaseT
         assertThatThePhoneAsks(mode, true);
     }
 
-    /** Read here first, and then fetched from the catalog: it was started under another name than the phone gives it. */
+    /** Read here first, and then fetched from the catalog: the place is there already, under the name that the phone gives it. */
     @Test
     void aBookThatIsDownloadedAfterItWasReadHereGoesOnThere() {
         String downloaded = nameLikeADownload();
         readHere(book.at(20));
         readHere(book.at(60));
         stopReadingHere();
-        assertThat(folder.find(MoonFile.positionName(downloaded))).isEmpty();
+        MoonFile started = folder.find(MoonFile.positionName(downloaded)).orElseThrow();
 
         download();
         runPlanned(Duration.ZERO);
+        assertThat(folder.find(MoonFile.positionName(downloaded))).as("nothing had to be made anew").contains(started);
         nameOnPhone(downloaded);
         timePasses();
         phone.open(onPhone);
@@ -90,15 +91,15 @@ abstract class EmulatedPhoneScenariosDatabaseTest extends MoonScenariosDatabaseT
         assertThat(sync()).isEmpty();
     }
 
-    /** As one that was copied to the phone under that name: Moon+ can't ask the first time, and does the second time. */
+    /** As one that was copied to the phone with the name that its file has here: Moon+ can't ask the first time, and does the second time. */
     @Test
     void aBookThatThePhoneHasUnderTheOtherNameGoesOnThereOnceItWasOpened() {
-        String downloaded = nameLikeADownload();
+        nameLikeADownload();
         readHere(book.at(20));
         readHere(book.at(60));
         stopReadingHere();
         String read = progress().getPositionData();
-        nameOnPhone(downloaded);
+        nameOnPhone(fileNameHere());
         timePasses();
         phone.open(onPhone);
         assertThat(phone.isPromptShown()).isFalse();

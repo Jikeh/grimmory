@@ -173,6 +173,10 @@ abstract class MoonScenariosDatabaseTest extends MoonSyncDatabaseTest {
     /** Grimmory makes the file that Moon+ would have made, and Moon+ asks about it the first time that it opens the book. */
     @Test
     void aBookStartedHereGoesOnOnAPhoneThatNeverHadItOpen() {
+        if (SyncedBooks.typeOf(file) != BookFileType.AZW3) {
+            // It is started under the name that the phone gives a download. An AZW3 can only be copied there, and keeps its name.
+            nameOnPhone(nameLikeADownload());
+        }
         assumeThat(folder.find(positionName())).as("Moon+'s file of %s", book).isEmpty();
         settings.getProgress().setStartInMoon(true);
         saveSettings();
@@ -569,6 +573,10 @@ abstract class MoonScenariosDatabaseTest extends MoonSyncDatabaseTest {
     /** What a file is called on the phone, when that isn't its name in Grimmory. */
     void nameOnPhone(String name) {
         onPhone = RealPhone.onPhone(name);
+    }
+
+    String fileNameHere() {
+        return transactionTemplate.execute(_ -> em.find(BookFileEntity.class, bookFileId).getFileName());
     }
 
     /** Grimmory's file and its metadata. */

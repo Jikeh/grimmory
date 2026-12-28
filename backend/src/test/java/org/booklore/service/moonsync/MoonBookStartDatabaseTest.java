@@ -4,6 +4,7 @@ import org.assertj.core.groups.Tuple;
 import org.booklore.model.dto.moonsync.MoonBookLink;
 import org.booklore.model.dto.moonsync.MoonLinkState;
 import org.booklore.model.dto.moonsync.MoonSyncHistoryEntry;
+import org.booklore.model.entity.AuthorEntity;
 import org.booklore.model.entity.BookEntity;
 import org.booklore.model.entity.BookFileEntity;
 import org.booklore.model.entity.BookMetadataEntity;
@@ -20,6 +21,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 
@@ -31,7 +33,8 @@ import static org.assertj.core.api.Assertions.tuple;
 @DatabaseTest
 class MoonBookStartDatabaseTest extends MoonSyncDatabaseTest {
 
-    private static final String POSITION = "Ulysses.epub.po";
+    /** The name of a download from Grimmory's catalog. The book has no author. */
+    private static final String STARTED = "Ulysses -.epub";
 
     @Autowired
     private MoonBookMatchRepository matchRepository;
@@ -54,7 +57,43 @@ class MoonBookStartDatabaseTest extends MoonSyncDatabaseTest {
         assertThat(store.spareFiles).isEqualTo(99);
         assertThat(entries()).containsExactly(tuple(MoonSyncDirection.TO_MOON, MoonSyncResult.APPLIED, null));
         assertThat(controller.getBookLinks(bookId)).extracting(MoonBookLink::state, MoonBookLink::moonFileName)
-                .containsExactly(tuple(MoonLinkState.LINKED, "Ulysses.epub"));
+                .containsExactly(tuple(MoonLinkState.LINKED, STARTED));
+    }
+
+    /** As the phone calls it when it downloads it from the catalog, so that it finds the place. */
+    @Test
+    void itIsStartedUnderTheNameOfItsTitleAndAuthors() {
+        transactionTemplate.executeWithoutResult(_ -> {
+            AuthorEntity author = AuthorEntity.builder().name("James Joyce").build();
+            em.persist(author);
+            em.find(BookMetadataEntity.class, bookId).setAuthors(new ArrayList<>(List.of(author)));
+        });
+        read(PLACE);
+        read(LATER);
+        stopReading();
+
+        assertThat(store.list()).extracting(MoonFile::name).containsExactly("Ulysses - James Joyce.epub.po");
+    }
+
+    @Test
+    void withoutATitleItIsStartedUnderItsOwnName() {
+        setTitle(null);
+        read(PLACE);
+        read(LATER);
+        stopReading();
+
+        assertThat(store.list()).extracting(MoonFile::name).containsExactly("Ulysses.epub.po");
+    }
+
+    /** Moon+ adds a random number to it. */
+    @Test
+    void nothingIsStartedUnderANameThatIsTooLongToKnow() {
+        setTitle("x".repeat(150));
+        read(PLACE);
+        read(LATER);
+        stopReading();
+
+        assertNothingDone();
     }
 
     @Test
@@ -63,7 +102,7 @@ class MoonBookStartDatabaseTest extends MoonSyncDatabaseTest {
         read(LATER);
         stopReading();
 
-        moonIsAt(EVEN_LATER, 35.7, SOON);
+        moonIsAt(STARTED, EVEN_LATER, 35.7, SOON);
         assertThat(pullOne().result()).isEqualTo(MoonSyncResult.APPLIED);
         assertThat(progress().getPositionData()).isEqualTo(cfi(EVEN_LATER));
 
@@ -155,7 +194,7 @@ class MoonBookStartDatabaseTest extends MoonSyncDatabaseTest {
         read(PLACE);
         read(LATER);
         stopReading();
-        store.remove(POSITION);
+        store.remove(STARTED + ".po");
         read(EVEN_LATER);
         stopReading();
 
@@ -179,7 +218,7 @@ class MoonBookStartDatabaseTest extends MoonSyncDatabaseTest {
     /** Books are only linked when sync is turned on, so this one could have been opened on the phone since. */
     @Test
     void aBookThatThePhoneHasByNowIsLinkedToItsFile() {
-        moonIsAt(EVEN_LATER, 35.7, YESTERDAY);
+        moonIsAt(STARTED, EVEN_LATER, 35.7, YESTERDAY);
         read(PLACE);
         read(LATER);
         stopReading();
@@ -195,7 +234,7 @@ class MoonBookStartDatabaseTest extends MoonSyncDatabaseTest {
     void whatWasReadOnThePhoneMeanwhileWins() {
         read(PLACE);
         read(LATER);
-        moonIsAt(EVEN_LATER, 35.7, TOMORROW);
+        moonIsAt(STARTED, EVEN_LATER, 35.7, TOMORROW);
         stopReading();
 
         assertThat(progress().getPositionData()).isEqualTo(cfi(EVEN_LATER));
@@ -216,21 +255,24 @@ class MoonBookStartDatabaseTest extends MoonSyncDatabaseTest {
 
     /** The phone's file of that name could be the other one's. */
     @Test
-    void nothingIsStartedWhenTwoBooksHaveAFileOfThatName() {
-        transactionTemplate.executeWithoutResult(_ -> {
-            LibraryEntity library = em.find(LibraryEntity.class, libraryId);
-            BookEntity twin = BookEntity.builder().library(library).libraryPath(library.getLibraryPaths().getFirst()).addedOn(Instant.now()).deleted(false)
-                    .bookFiles(new HashSet<>()).build();
-            em.persist(twin);
-            em.persist(BookMetadataEntity.builder().book(twin).bookId(twin.getId()).title("Ulysses, again").build());
-            em.persist(BookFileEntity.builder().book(twin).fileName(bookFileName()).fileSubPath("again").isBookFormat(true)
-                    .bookType(BookFileType.EPUB).fileSizeKb(0L).initialHash("twin").currentHash("twin").addedOn(Instant.now()).build());
-        });
+    void nothingIsStartedWhenTwoBooksWouldHaveThatName() {
+        persistTwin("Ulysses (1922).epub", "Ulysses");
         read(PLACE);
         read(LATER);
         stopReading();
 
         assertNothingDone();
+    }
+
+    /** What the files are called here doesn't matter in the catalog. */
+    @Test
+    void anotherBookWithAFileOfTheSameNameIsNoObstacle() {
+        persistTwin(bookFileName(), "Ulysses, again");
+        read(PLACE);
+        read(LATER);
+        stopReading();
+
+        assertThat(placeInMoon()).isEqualTo(LATER);
     }
 
     @Test
@@ -245,6 +287,23 @@ class MoonBookStartDatabaseTest extends MoonSyncDatabaseTest {
     }
 
     // ---- Steps ----
+
+    private void setTitle(String title) {
+        transactionTemplate.executeWithoutResult(_ -> em.find(BookMetadataEntity.class, bookId).setTitle(title));
+    }
+
+    /** Another book in the same library. */
+    private void persistTwin(String fileName, String title) {
+        transactionTemplate.executeWithoutResult(_ -> {
+            LibraryEntity library = em.find(LibraryEntity.class, libraryId);
+            BookEntity twin = BookEntity.builder().library(library).libraryPath(library.getLibraryPaths().getFirst()).addedOn(Instant.now()).deleted(false)
+                    .bookFiles(new HashSet<>()).build();
+            em.persist(twin);
+            em.persist(BookMetadataEntity.builder().book(twin).bookId(twin.getId()).title(title).build());
+            em.persist(BookFileEntity.builder().book(twin).fileName(fileName).fileSubPath("again").isBookFormat(true)
+                    .bookType(BookFileType.EPUB).fileSizeKb(0L).initialHash("twin").currentHash("twin").addedOn(Instant.now()).build());
+        });
+    }
 
     private void read(String place) {
         readPage(userId, bookFileId, cfi(place), percent(place));
@@ -269,7 +328,7 @@ class MoonBookStartDatabaseTest extends MoonSyncDatabaseTest {
     }
 
     private String placeInMoon() {
-        String position = new String(store.read(POSITION).orElseThrow(), UTF_8);
+        String position = new String(store.read(STARTED + ".po").orElseThrow(), UTF_8);
         return position.substring(position.indexOf('*') + 1, position.indexOf(':'));
     }
 
