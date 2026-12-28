@@ -27,7 +27,7 @@ section (`.scratch/moon-sync/spec.md`).
 
 ## 2. Hard rules
 
-- **Test books only** (`test_books.txt`). Moon+ uploads to the user's real Drive folder. Every new command
+- **Test books only** (`test_books.txt`, or a list of copies made for one run: README, "Random places on the phone"). Moon+ uploads to the user's real Drive folder. Every new command
   calls `require_test_book` / `require_reader` first and is listed in `BOOK_COMMANDS` and in
   `test_safety.py`'s `ARGS`. The driver never writes to Drive; the backend's tests write
   the `.po` files of test books (README, "The backend's scenarios on the phone"), which needs the user's OK. The highlight

@@ -4,8 +4,9 @@ Connects through adb (wireless debugging) and uiautomator2. Moon+ is a third-par
 observe and operate its UI and app lifecycle, we never modify it.
 
 Safety: Moon+ on the phone uploads to the real Drive sync folder, so every action and every Drive
-fetch only touches books listed in test_books.txt (see require_test_book), and in-reader actions
-also check that the reader in front is the one `open` started for that book (see require_reader).
+fetch only touches books listed in test_books.txt, or in the list of copies that MOON_TEST_BOOKS
+names for one run (see require_test_book), and in-reader actions also check that the reader in front
+is the one `open` started for that book (see require_reader).
 
 Every command prints one JSON object ({"ok": ..., "steps": [...captures...], ...}) and exits 0 on
 success, 1 on failure (with "error" and a "failure_capture" path). See README.md for the full

@@ -6,7 +6,7 @@
 // and MOBI book of the folder, and writes down what Grimmory would save there, with the text that the browser has at the place. Then it opens the
 // places in <book>.places.json, if RandomPlacesTest wrote one into the output folder, and says where the reader is at another text or page.
 
-import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { chromium } from 'playwright-core';
 import { booksIn, serve } from './reader.mjs';
@@ -99,8 +99,8 @@ async function readBook({ name, count, seed, places }) {
   const documentOf = (index) => view.renderer.getContents().find((content) => content.index === index)?.doc;
   /** A passage on the page, as someone would select it. */
   const select = (doc, index, page) => {
-    const places = texts(doc).flatMap((node) => [...node.data].length === node.data.length
-      ? Array.from(node.data, (c, i) => [node, i, c]).filter(([, i, c]) => seen.test(c) && page.comparePoint(node, i) === 0) : []);
+    const places = texts(doc).flatMap((node) => Array.from({ length: node.data.length }, (_, i) => [node, i, node.data[i]])
+      .filter(([, i, c]) => seen.test(c) && !/\p{Cs}/u.test(c) && page.comparePoint(node, i) === 0)); // not in the middle of a character
     if (places.length < 2) {
       return null;
     }
@@ -166,7 +166,7 @@ async function readBook({ name, count, seed, places }) {
       (place.exact ? wrong : off).push({ ...place, problem: `covers "${found.toString()}"` });
     }
   }
-  return { pages, opened: places.length, wrong, off: off.length };
+  return { pages, opened: places.length, wrong, off };
 }
 
 const server = await serve(foliate, books);
@@ -176,12 +176,14 @@ const problems = [];
 let done = 0;
 let pagesDone = 0;
 let opened = 0;
-let off = 0;
+const uncertain = [];
 async function work() {
   for (let name = todo.shift(); name; name = todo.shift()) {
     const number = [...name].reduce((hash, c) => (Math.imul(hash, 31) + c.codePointAt(0)) | 0, Number(seed));
     const page = await browser.newPage({ viewport: WINDOWS[Math.abs(number) % WINDOWS.length] });
     const placesFile = join(out, `${name}.places.json`);
+    const pagesFile = join(out, `${name}.pages.json`);
+    rmSync(pagesFile, { force: true }); // of an earlier run, in case this one fails
     try {
       await page.goto(server.url);
       const places = existsSync(placesFile) ? JSON.parse(readFileSync(placesFile, 'utf8')) : [];
@@ -189,10 +191,10 @@ async function work() {
         page.evaluate(readBook, { name, count: Number(count), seed: number, places }),
         new Promise((_, reject) => { setTimeout(() => reject(new Error('takes too long')), TOO_LONG).unref(); }),
       ]);
-      writeFileSync(join(out, `${name}.pages.json`), `[\n${result.pages.map((each) => JSON.stringify(each)).join(',\n')}\n]\n`);
+      writeFileSync(pagesFile, `[\n${result.pages.map((each) => JSON.stringify(each)).join(',\n')}\n]\n`);
       pagesDone += result.pages.length;
       opened += result.opened;
-      off += result.off;
+      uncertain.push(...result.off.map((each) => `uncertain: ${name}: ${each.cfi} ${each.problem}`));
       problems.push(...result.wrong.map((each) => `${name}: ${each.cfi} ${each.problem}, not "${(each.text ?? each.after).slice(0, 80)}"`));
     } catch (error) {
       problems.push(`${name}: ${String(error).split('\n')[0]}`);
@@ -205,6 +207,6 @@ async function work() {
 await Promise.all(Array.from({ length: AT_ONCE }, work));
 await browser.close();
 server.close();
-problems.sort().forEach((problem) => console.log(problem));
-console.log(`${done} books, ${pagesDone} pages written, ${opened} places opened, ${problems.length} problems, ${off} off that Java wasn't certain of`);
+[...uncertain.sort(), ...problems.sort()].forEach((problem) => console.log(problem));
+console.log(`${done} books, ${pagesDone} pages written, ${opened} places opened, ${problems.length} problems, ${uncertain.length} off that Java wasn't certain of`);
 process.exitCode = problems.length > 0 ? 1 : 0;

@@ -79,7 +79,7 @@ test-moon-random:
     if [[ -n "${MOON_RANDOM_OUT:-}" ]]; then mkdir -p "$MOON_RANDOM_OUT"; out=/moon-random-out; args+=(-v "$(cd "$MOON_RANDOM_OUT" && (pwd -W 2>/dev/null || pwd)):$out" -e MOON_RANDOM_OUT=$out); fi; \
     if [[ -n "${MOON_RANDOM_BOOKS:-}" ]]; then args+=(-v "$(cd "$MOON_RANDOM_BOOKS" && (pwd -W 2>/dev/null || pwd)):/moon-random-books:ro" -e MOON_RANDOM_BOOKS=/moon-random-books); fi; \
     MSYS_NO_PATHCONV=1 docker compose -f ../dev.docker-compose.yml run --rm --no-deps -T "${args[@]}" backend \
-      sh -c 'cd /backend && ./gradlew test --no-daemon --build-cache --rerun --tests "org.booklore.service.moonsync.position.epub.RandomPlacesTest" --tests "org.booklore.service.moonsync.position.epub.ReaderPagesTest" --tests "org.booklore.service.moonsync.EveryPdfPageTest"; result=$?; cat '"$out"'/report.txt '"$out"'/reader-pages.txt; exit $result'
+      sh -c 'cd /backend && ./gradlew test --no-daemon --build-cache --rerun --tests "org.booklore.service.moonsync.position.epub.RandomPlacesTest" --tests "org.booklore.service.moonsync.position.epub.ReaderPagesTest" --tests "org.booklore.service.moonsync.EveryPdfPageTest"; result=$?; cat '"$out"'/report.txt '"$out"'/reader-pages.txt '"$out"'/pdf.txt; exit $result'
 
 # Run the Google Drive store against a real Drive folder made for it, never Moon+'s own. Needs MOON_SANDBOX_KEY_FILE (the service account's key file) and MOON_SANDBOX_FOLDER_ID; docs/moon-sync/switches-guide.md, "Drive sandbox", has the set-up.
 test-moon-drive-sandbox:

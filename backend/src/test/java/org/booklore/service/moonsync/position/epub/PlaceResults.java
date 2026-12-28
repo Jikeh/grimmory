@@ -10,6 +10,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.OptionalInt;
 import java.util.TreeMap;
+import java.util.stream.Stream;
 
 /** What became of the places in one book that were brought from one side to the other, and a report over many books. */
 final class PlaceResults {
@@ -51,6 +52,7 @@ final class PlaceResults {
     /** Why places are uncertain, or there are none, with how many. */
     private final Map<String, Integer> reasons = new TreeMap<>();
     private final List<String> notes = new ArrayList<>();
+    private final List<String> problems = new ArrayList<>();
     /** In Grimmory's reader, for that to open. */
     private final List<ReaderPlace> readerPlaces = new ArrayList<>();
     private @Nullable String unsupported;
@@ -88,14 +90,14 @@ final class PlaceResults {
             reasons.merge((same ? "uncertain, but right: " : "uncertain, and off: ") + why, 1, Integer::sum);
         }
         if (!same) {
-            notes.add("%s %s: %s off: %s".formatted(outcome, way.text, distance.isPresent() ? distance.getAsInt() : "far", what));
+            note(outcome, "%s: %s off: %s".formatted(way.text, distance.isPresent() ? distance.getAsInt() : "far", what));
         }
     }
 
     void is(Way way, Outcome outcome, String what) {
         add(way, outcome);
         if (outcome != Outcome.SAME) {
-            notes.add(outcome + " " + way.text + ": " + what);
+            note(outcome, way.text + ": " + what);
         }
     }
 
@@ -110,12 +112,20 @@ final class PlaceResults {
     void noPlace(Way way, String why, String what) {
         add(way, Outcome.NO_PLACE);
         reasons.merge("no place: " + why, 1, Integer::sum);
-        notes.add("NO_PLACE " + way.text + " (" + why + "): " + what);
+        note(Outcome.NO_PLACE, way.text + " (" + why + "): " + what);
     }
 
-    void failed(String what, RuntimeException problem) {
-        add(Way.PLACE_TO_GRIMMORY, Outcome.ERROR);
-        notes.add("ERROR " + what + ": " + problem);
+    void failed(Way way, String what, Exception problem) {
+        add(way, Outcome.ERROR);
+        note(Outcome.ERROR, way.text + ": " + what + ": " + problem);
+    }
+
+    private void note(Outcome outcome, String what) {
+        String note = outcome + " " + what;
+        notes.add(note);
+        if (outcome == Outcome.WRONG || outcome == Outcome.ERROR) {
+            problems.add(note);
+        }
     }
 
     private void add(Way way, Outcome outcome) {
@@ -130,12 +140,17 @@ final class PlaceResults {
         return counts.getOrDefault(way, Map.of()).getOrDefault(outcome, 0);
     }
 
+    /** How many are at the same passage, whether or not that is certain. */
+    int right(Way way) {
+        return Stream.of(Outcome.SAME, Outcome.SAME_WITHOUT_HIDDEN, Outcome.SAME_THOUGH_UNCERTAIN).mapToInt(outcome -> count(way, outcome)).sum();
+    }
+
     int total() {
         return counts.values().stream().flatMap(each -> each.values().stream()).mapToInt(Integer::intValue).sum();
     }
 
     List<String> problems() {
-        return notes.stream().filter(note -> note.startsWith(Outcome.WRONG.name()) || note.startsWith(Outcome.ERROR.name())).toList();
+        return problems;
     }
 
     @Override

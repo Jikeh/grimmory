@@ -47,6 +47,25 @@ class PassagesTest {
         assertThat(passages.distance("epubcfi(/6/4!/4/2/1:1)", 1, 0, 0, 0)).isEmpty();
     }
 
+    /** Text that Moon+ hides is left out on both sides. But a place at an end of a chapter has nothing after it, or before, that could be another text. */
+    @Test
+    void aPlaceBeforeOrAfterHiddenTextIsTheSameButNotOneInAnotherChapter(@TempDir Path directory) {
+        String filler = "<p>" + "Some more words here. ".repeat(20) + "</p>";
+        Path book = TestEpubs.epub(directory, TestEpubs.opf(true, "one.xhtml"),
+                TestEpubs.ncx(TestEpubs.navPoint("1", "One", "one.xhtml") + TestEpubs.navPoint("2", "Two", "one.xhtml#two") + TestEpubs.navPoint("3", "Three", "one.xhtml#three")),
+                Map.of("one.xhtml", "<html><body><p>The first chapter.</p>" + filler + "<p style=\"display:none\">* * *</p><h2 id=\"two\">Another one</h2>" + filler
+                        + "<h2 id=\"three\">The last one</h2>" + filler + "</body></html>"));
+        Passages passages = Passages.of(book);
+        String hidden = "epubcfi(/6/2!/4/6/1:0)";
+        int endOfFirst = passages.chapter(0).orElseThrow().rendered(0).text().length();
+
+        assertThat(passages.isSameWithoutHidden(hidden, 1, 0, 0)).isTrue();
+        assertThat(passages.isSameWithoutHidden(hidden, 0, 0, endOfFirst)).as("the end of the chapter before").isFalse();
+        assertThat(passages.isSameWithoutHidden("epubcfi(/6/2!/4/14/1:50)", 0, 0, endOfFirst)).as("far on").isFalse();
+        assertThat(passages.isSameWithoutHidden("epubcfi(/6/2!/4/2/1:4)", 2, 0, 0)).as("far back").isFalse();
+        assertThat(passages.coveredInMoon("epubcfi(/6/2!/4,/2/1:4,/8/1:7)")).endsWith("Somemorewordshere.Another");
+    }
+
     @Test
     void doesNotFindItAnywhereElse() {
         assertThat(passages.distance(cfi, 15, 0, PAGE_13 + 1, 0)).isEmpty();

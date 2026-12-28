@@ -2,6 +2,7 @@ package org.booklore.service.moonsync;
 
 import org.booklore.service.moonsync.BookPlaces.InMoon;
 import org.booklore.service.moonsync.BookPlaces.InReader;
+import org.booklore.service.moonsync.position.epub.CampaignSettings;
 import org.booklore.service.moonsync.position.format.MoonPosition;
 import org.grimmory.pdfium4j.PdfDocument;
 import org.junit.jupiter.api.Test;
@@ -12,9 +13,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Locale;
 import java.util.Optional;
-import java.util.stream.Stream;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -41,7 +40,7 @@ class EveryPdfPageTest {
             }
             assertThat(pdf.toMoon(String.valueOf(count + 1), null)).as("after the last page of %s", file.getFileName()).isEmpty();
         }
-        System.out.printf("%d PDFs, %d pages, %d wrong%n", pdfs.size(), pages, wrong.size());
+        Files.writeString(CampaignSettings.out().resolve("pdf.txt"), "%d PDFs, %d pages, %d wrong%n".formatted(pdfs.size(), pages, wrong.size()));
         assertThat(wrong).isEmpty();
     }
 
@@ -74,12 +73,7 @@ class EveryPdfPageTest {
         for (int pages : new int[]{1, 2, 3, 7, MadeUpPdf.PAGES, 3000}) {
             pdfs.add(MadeUpPdf.write(dir.resolve("made-up-" + pages + ".pdf"), pages));
         }
-        String folder = System.getenv("MOON_RANDOM_BOOKS");
-        if (folder != null && !folder.isBlank()) {
-            try (Stream<Path> files = Files.walk(Path.of(folder))) {
-                files.filter(file -> file.toString().toLowerCase(Locale.ROOT).endsWith(".pdf")).sorted().forEach(pdfs::add);
-            }
-        }
+        pdfs.addAll(CampaignSettings.books("pdf"));
         return pdfs;
     }
 }

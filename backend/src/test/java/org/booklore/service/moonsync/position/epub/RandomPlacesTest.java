@@ -18,9 +18,7 @@ import tools.jackson.databind.json.JsonMapper;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.util.ArrayList;
 import java.util.List;
-import java.util.Locale;
 import java.util.Optional;
 import java.util.Random;
 import java.util.stream.Stream;
@@ -40,39 +38,23 @@ class RandomPlacesTest {
 
     /** With an error, in each book and way. */
     private static final int TRIED = 30;
+    private static final List<Way> WAYS = List.of(Way.PLACE_TO_GRIMMORY, Way.PLACE_TO_MOON, Way.HIGHLIGHT_TO_GRIMMORY, Way.HIGHLIGHT_TO_MOON);
     private static final JsonMapper JSON = JsonMapper.builder().build();
     private static final List<Path> OWN = List.of(TestEpubs.resource("moonsync/books/ulysses.epub"), TestEpubs.resource("moonsync/books/alice-azw.azw"));
 
     @Test
     void randomPlacesAreAtTheSamePassageOnBothSides() throws IOException {
-        List<PlaceResults> books = books().parallelStream().map(path -> RandomPlaces.check(path, number("MOON_RANDOM_PLACES", 50), number("MOON_RANDOM_SEED", 1))).toList();
+        List<Path> paths = Stream.concat(OWN.stream(), CampaignSettings.books("epub|mobi|azw3?").stream()).toList();
+        List<PlaceResults> books = paths.parallelStream().map(path -> RandomPlaces.check(path, CampaignSettings.number("MOON_RANDOM_PLACES", 50), CampaignSettings.number("MOON_RANDOM_SEED", 1))).toList();
 
-        Files.writeString(out().resolve("report.txt"), PlaceResults.report("Random places, seed " + number("MOON_RANDOM_SEED", 1), books), UTF_8);
+        Files.writeString(CampaignSettings.out().resolve("report.txt"), PlaceResults.report("Random places, seed " + CampaignSettings.number("MOON_RANDOM_SEED", 1), books), UTF_8);
         for (PlaceResults book : books) {
-            JSON.writeValue(out().resolve(book + ".places.json"), book.readerPlaces());
+            JSON.writeValue(CampaignSettings.out().resolve(book + ".places.json"), book.readerPlaces());
         }
         assertThat(books).allSatisfy(book -> assertThat(book.problems()).as("%s", book).isEmpty());
-    }
-
-    /** Where the reports go, and what {@code tools/reader-cfi} reads and writes: {@code MOON_RANDOM_OUT}, if that is set. */
-    static Path out() throws IOException {
-        String folder = System.getenv("MOON_RANDOM_OUT");
-        return Files.createDirectories(folder == null || folder.isBlank() ? Path.of("build", "reports", "moon-random") : Path.of(folder));
-    }
-
-    static List<Path> books() throws IOException {
-        List<Path> books = new ArrayList<>(OWN);
-        String folder = System.getenv("MOON_RANDOM_BOOKS");
-        if (folder != null && !folder.isBlank()) {
-            try (Stream<Path> files = Files.walk(Path.of(folder))) {
-                files.filter(file -> file.toString().toLowerCase(Locale.ROOT).matches(".*\\.(epub|mobi|azw3?)")).sorted().forEach(books::add);
-            }
-        }
-        return books;
-    }
-
-    private static int number(String variable, int otherwise) {
-        return Integer.parseInt(Optional.ofNullable(System.getenv(variable)).filter(value -> !value.isBlank()).orElse(String.valueOf(otherwise)));
+        // Of other books, the report counts those that aren't supported, and places that the other side doesn't have.
+        assertThat(books.subList(0, OWN.size())).allSatisfy(book -> assertThat(WAYS).allSatisfy(way ->
+                assertThat(book.right(way)).as("%s in %s", way, book).isGreaterThanOrEqualTo(book.total() / WAYS.size() * 8 / 10).isPositive()));
     }
 
     /**
@@ -98,15 +80,14 @@ class RandomPlacesTest {
         SyncedBook book = SyncedBooks.read(path);
         PlaceResults results = new PlaceResults(path.getFileName().toString());
         new RandomPlaces(book, Passages.of(path), mistake.in(new Real(book)), results).check(TRIED, new Random(1));
-        for (Way way : List.of(Way.PLACE_TO_GRIMMORY, Way.PLACE_TO_MOON, Way.HIGHLIGHT_TO_GRIMMORY, Way.HIGHLIGHT_TO_MOON)) {
-            int right = Stream.of(Outcome.SAME, Outcome.SAME_WITHOUT_HIDDEN, Outcome.SAME_THOUGH_UNCERTAIN).mapToInt(outcome -> results.count(way, outcome)).sum();
-            assertThat(right).as("%s taken for right, %s", way, path.getFileName()).isLessThan(TRIED * 3 / 10);
+        for (Way way : WAYS) {
+            assertThat(results.right(way)).as("%s taken for right, %s", way, path.getFileName()).isLessThan(TRIED * 3 / 10);
+            assertThat(results.count(way, Outcome.WRONG)).as("%s noticed, %s", way, path.getFileName()).isGreaterThan(TRIED * 3 / 10);
         }
-        assertThat(results.count(Outcome.WRONG)).isGreaterThan(2 * TRIED);
     }
 
     /** Everything a few characters further on, or some chapters. */
-    private record Off(Real real, int characters, int chapters) implements Conversions {
+    record Off(Real real, int characters, int chapters) implements Conversions {
 
         @Override
         public Optional<ReaderPosition> toReader(int chapter, int split, int offset) {

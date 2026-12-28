@@ -102,7 +102,7 @@ final class RandomPlaces {
         } catch (MobiContentException | EpubContentException e) {
             results.unsupported(e.getMessage());
         } catch (RuntimeException e) {
-            results.failed("the book", e);
+            results.failed(Way.PLACE_TO_GRIMMORY, "the book", e);
         }
         return results;
     }
@@ -128,13 +128,13 @@ final class RandomPlaces {
             int[] place = randomPlace(texts, random);
             if (place != null) {
                 Chunk chunk = chunks.get(place[0]);
-                attempt(at(chunk, place[1]), () -> placeToReader(chunk, place[1]));
+                attempt(Way.PLACE_TO_GRIMMORY, at(chunk, place[1]), () -> placeToReader(chunk, place[1]));
             }
             int[] start = randomPlace(texts, random);
             if (start != null) {
                 Chunk chunk = chunks.get(start[0]);
                 int end = randomEnd(chunk.text(), start[1], random);
-                attempt("highlight " + at(chunk, start[1]), () -> highlightToReader(chunk, start[1], end));
+                attempt(Way.HIGHLIGHT_TO_GRIMMORY, at(chunk, start[1]), () -> highlightToReader(chunk, start[1], end));
             }
         }
     }
@@ -146,7 +146,7 @@ final class RandomPlaces {
     private void placeToReader(Chunk chunk, int offset) {
         ReaderPosition place = conversions.toReader(chunk.chapter(), chunk.split(), offset).orElse(null);
         if (place == null) {
-            results.noPlace(Way.PLACE_TO_GRIMMORY, whyNot(chunk), at(chunk, offset) + describe(chunk, offset));
+            results.noPlace(Way.PLACE_TO_GRIMMORY, whyNot(chunk, offset), at(chunk, offset) + describe(chunk, offset));
             return;
         }
         results.opensAt(new ReaderPlace(place.cfi(), passages.beforeOnPhone(chunk.chapter(), chunk.split(), offset),
@@ -177,7 +177,7 @@ final class RandomPlaces {
         String there = passages.onPhone(passage.chapter(), passage.split(), passage.offset(), passage.text().length());
         OptionalInt start = passages.distance(cfi, passage.chapter(), passage.split(), passage.offset(), AROUND);
         boolean startsThere = !isOff(start) || passages.isSameWithoutHidden(cfi, passage.chapter(), passage.split(), passage.offset());
-        if (startsThere && (isOff(start) || !here.equals(there)) && hasOnlyHiddenMore(here, there)) {
+        if (startsThere && (isOff(start) || !here.equals(there)) && passages.coveredInMoon(cfi).equals(there)) {
             results.is(way, Outcome.SAME_WITHOUT_HIDDEN, cfi + " \"" + here + "\" | \"" + there + "\"");
             return;
         }
@@ -185,18 +185,6 @@ final class RandomPlaces {
         OptionalInt distance = here.equals(there) ? start : start.stream().filter(d -> d != 0).findFirst();
         results.compared(way, distance, passage.exact(), whyUncertain(passage.chapter(), passage.split(), passage.offset() + passage.text().length() - 1),
                 describe(cfi, passage.chapter(), passage.split(), passage.offset()) + " \"" + here + "\" | \"" + there + "\"");
-    }
-
-    /** Whether a text has all of another one, from its first to its last character, and maybe something in between. */
-    private static boolean hasOnlyHiddenMore(String text, String shown) {
-        if (shown.isEmpty() || text.isEmpty() || text.charAt(text.length() - 1) != shown.charAt(shown.length() - 1)) {
-            return false;
-        }
-        int found = 0;
-        for (int i = 0; i < text.length() && found < shown.length(); i++) {
-            found += text.charAt(i) == shown.charAt(found) ? 1 : 0;
-        }
-        return found == shown.length();
     }
 
     private static String visible(String text) {
@@ -210,13 +198,13 @@ final class RandomPlaces {
             int[] place = randomPlace(texts, random);
             if (place != null) {
                 String cfi = EpubCfi.write(book.cfi(place[0]), new ChapterCfi(sections.get(place[0])).point(place[1]).orElseThrow());
-                attempt(cfi, () -> placeToMoon(cfi));
+                attempt(Way.PLACE_TO_MOON, cfi, () -> placeToMoon(cfi));
             }
             int[] start = randomPlace(texts, random);
             if (start != null) {
                 int end = randomEnd(texts.get(start[0]), start[1], random);
                 String cfi = EpubCfi.write(book.cfi(start[0]), new ChapterCfi(sections.get(start[0])).selection(start[1], end - 1).orElseThrow());
-                attempt("highlight " + cfi, () -> highlightToMoon(cfi, texts.get(start[0]).substring(start[1], end)));
+                attempt(Way.HIGHLIGHT_TO_MOON, cfi, () -> highlightToMoon(cfi, texts.get(start[0]).substring(start[1], end)));
             }
         }
     }
@@ -253,11 +241,11 @@ final class RandomPlaces {
         compareHighlight(Way.HIGHLIGHT_TO_MOON, cfi, found.passage());
     }
 
-    void attempt(String what, Runnable conversion) {
+    void attempt(Way way, String what, Runnable conversion) {
         try {
             conversion.run();
         } catch (RuntimeException e) {
-            results.failed(what, e);
+            results.failed(way, what, e);
         }
     }
 
@@ -294,9 +282,9 @@ final class RandomPlaces {
         return text.isExactCharacter(offset) ? "the reader's text of the file, or text that only one side has" : text.inexactReason().orElseThrow();
     }
 
-    /** Of text on the phone. Without a file it is Moon+'s own, or in one that the reader doesn't show. */
-    private String whyNot(Chunk chunk) {
-        return passages.isOfBook(chunk.chapter()) ? "the reader has other text there" : "Moon+'s own text, as the title of an empty chapter";
+    /** Of a place on the phone. */
+    private String whyNot(Chunk chunk, int offset) {
+        return String.valueOf(reasons.trace(chunk.chapter(), chunk.split(), offset).failure());
     }
 
     private String whyNot(String cfi) {

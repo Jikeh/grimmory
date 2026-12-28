@@ -55,7 +55,7 @@ Disturb, and set both back afterwards (`PLAYBOOK.md`, "Hard rules"): a notificat
 ## Safety: test books only
 
 On the phone, Moon+ uploads to its real Drive sync folder, so device runs only ever touch **test books**:
-the allowlist `test_books.txt` (all names start with `TEST - `; the same names as the files in Grimmory's
+the allowlist `test_books.txt`, or for one run another list of copies that `MOON_TEST_BOOKS` names (all names start with `TEST - `, or the driver refuses the whole list; the same names as the files in Grimmory's
 TEST library, see `tools/grimmory-api/README.md`). Pride and Prejudice was renamed from
 `TEST - Pride  Prejudice.epub` (double space) to `TEST - Pride Prejudice.epub` because Grimmory collapses
 repeated spaces in file names; the device fixtures and Drive files captured before that keep the old name. The driver refuses any book not on the list before connecting to the
@@ -138,7 +138,7 @@ every result in Drive (about 5 minutes):
 The backend's Moon+ tests can use the phone instead of their emulated Moon+. They run in Docker, so `serve-for` passes their
 commands on: it listens on this computer only, for as long as the tests run, and wants a token that it makes for them. They
 read and write Moon+'s Drive folder themselves, with the key of `.env`, but only the `.po` and `.an` files of the books in
-`test_books.txt`, and of those they only write the `.po`,
+`test_books.txt` (or the list in `MOON_TEST_BOOKS`), and of those they only write the `.po`,
 and in the highlight scenarios the `.an` of `TEST - Pride Prejudice.epub` (`TestBooksStore`). The key needs **Editor** rights on the folder for that.
 
 ```
@@ -176,7 +176,9 @@ places, highlights there and compares what Moon+ writes down. It leaves highligh
 3. `export MOON_TEST_BOOKS=<the file> MOON_PHONE_BOOKS=<the folder>` and run `just api test-moon-phone-places '<name>|<name>'`. The driver and the backend's
    tests then only touch the books in that file, and refuse one with a name that doesn't start with `TEST - `. Moon+ makes the `.po` and `.an`
    files itself.
-4. Afterwards delete the copies on the phone, and their `.po` and `.an` files in Moon+'s Drive folder.
+   Use another `MOON_RANDOM_SEED` for a second run on the same copies.
+4. Afterwards **show the user the list and ask** before anything is deleted: the copies on the phone, and their `.po` and `.an` files in Moon+'s Drive folder.
+   Delete exactly the names in your file. Not with `remove-test-books`: that deletes the whole folder, with the test books that stay.
 
 `TEST - Rendering rules.epub` is made by `make_rendering_book.py`; its copy in the repo is
 `backend/src/test/resources/moonsync/device/rendering-rules.epub`.

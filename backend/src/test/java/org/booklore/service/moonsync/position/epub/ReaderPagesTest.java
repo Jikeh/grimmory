@@ -3,6 +3,8 @@ package org.booklore.service.moonsync.position.epub;
 import org.booklore.service.moonsync.position.epub.MoonCfiConverter.MoonPoint;
 import org.booklore.service.moonsync.position.epub.PlaceResults.Outcome;
 import org.booklore.service.moonsync.position.epub.PlaceResults.Way;
+import org.booklore.service.moonsync.position.epub.RandomPlaces.Conversions;
+import org.booklore.service.moonsync.position.epub.RandomPlaces.Real;
 import org.booklore.service.moonsync.position.mobi.MobiContentException;
 import org.junit.jupiter.api.Test;
 import tools.jackson.databind.JsonNode;
@@ -17,6 +19,7 @@ import java.util.Map;
 import java.util.OptionalDouble;
 import java.util.OptionalInt;
 import java.util.TreeMap;
+import java.util.function.Function;
 
 import static java.nio.charset.StandardCharsets.UTF_8;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -34,65 +37,95 @@ class ReaderPagesTest {
     private static final JsonMapper JSON = JsonMapper.builder().build();
     private static final List<String> OWN = List.of("ulysses.epub", "alice-azw.azw", "edge-cases.epub", "edge-cases-kf8.azw3", "edge-cases-mobi6.mobi",
             "edge-cases-mobi6-valid.mobi");
+    /** Ulysses and Alice. The others are made to be odd. */
+    private static final int REAL = 2;
     private static final int AROUND = 3000;
 
-    /** @param percentOff by how many percentage points the reader gives another percentage for the page, by book */
-    private record Checked(PlaceResults results, double percentOff) {
+    /**
+     * @param percentOff     by how many percentage points the reader gives another percentage for a page of the book, at most
+     * @param withoutPercent how many pages Grimmory's sync gives none for
+     */
+    private record Checked(PlaceResults results, double percentOff, int withoutPercent) {
     }
 
     @Test
     void theReadersPagesAreAtTheSamePassageInMoon() throws IOException {
         List<Checked> books = new ArrayList<>();
         for (String name : OWN) {
-            books.add(check(TestEpubs.resource("moonsync/books/" + name), TestEpubs.resource("moonsync/reader/pages/" + name + ".pages.json")));
+            books.add(checkOwn(name, Real::new));
         }
-        Path out = RandomPlacesTest.out();
-        List<Path> others = RandomPlacesTest.books().stream().filter(book -> Files.exists(pagesOf(out, book))).toList();
-        books.addAll(others.parallelStream().map(book -> check(book, pagesOf(out, book))).toList());
+        Path out = CampaignSettings.out();
+        List<Path> others = CampaignSettings.books("epub|mobi|azw3?");
+        books.addAll(others.parallelStream().filter(book -> Files.exists(pagesOf(out, book))).map(book -> check(book, pagesOf(out, book), Real::new)).toList());
 
-        Files.writeString(out.resolve("reader-pages.txt"), report(books), UTF_8);
+        Files.writeString(out.resolve("reader-pages.txt"), "%d of %d books have pages%n".formatted(books.size() - OWN.size(), others.size()) + report(books), UTF_8);
         assertThat(books).extracting(Checked::results).allSatisfy(book -> assertThat(book.problems()).as("%s", book).isEmpty());
         assertThat(books.stream().limit(OWN.size()).mapToInt(book -> book.results().count(Outcome.SAME)).sum()).as("in the committed books").isGreaterThan(30);
+        // In a real book, the reader and Grimmory's sync give a place about the same percentage. Not where pictures take up most pages of a file.
+        assertThat(books.subList(0, REAL)).allSatisfy(book -> {
+            assertThat(book.results().right(Way.PAGE_TO_MOON)).as("%s", book.results()).isEqualTo(10);
+            assertThat(book.percentOff()).as("%s", book.results()).isLessThan(10);
+        });
+    }
+
+    @Test
+    void noticesPagesThatAreOff() throws IOException {
+        for (String name : OWN.subList(0, REAL)) {
+            PlaceResults results = checkOwn(name, book -> new RandomPlacesTest.Off(new Real(book), 200, 0)).results();
+            assertThat(results.right(Way.PAGE_TO_MOON)).as(name).isZero();
+            assertThat(results.count(Way.PAGE_TO_MOON, Outcome.WRONG)).as(name).isGreaterThan(3);
+        }
+    }
+
+    private static Checked checkOwn(String name, Function<SyncedBook, Conversions> conversions) throws IOException {
+        return check(TestEpubs.resource("moonsync/books/" + name), TestEpubs.resource("moonsync/reader/pages/" + name + ".pages.json"), conversions);
     }
 
     private static Path pagesOf(Path folder, Path book) {
         return folder.resolve(book.getFileName() + ".pages.json");
     }
 
-    private static Checked check(Path path, Path pages) {
+    private static Checked check(Path path, Path pages, Function<SyncedBook, Conversions> conversions) {
         PlaceResults results = new PlaceResults(path.getFileName().toString());
         double percentOff = 0;
+        int withoutPercent = 0;
         try {
             SyncedBook book = SyncedBooks.read(path);
             Passages passages = Passages.of(path);
             if (passages.unsupportedReason().isPresent()) {
                 results.unsupported(passages.unsupportedReason().get());
-                return new Checked(results, 0);
+                return new Checked(results, 0, 0);
             }
             MoonCfiConverter converter = new MoonCfiConverter(book, MoonRenderMode.DEFAULT);
-            RandomPlaces places = new RandomPlaces(book, passages, new RandomPlaces.Real(book), results);
+            Conversions tested = conversions.apply(book);
+            RandomPlaces places = new RandomPlaces(book, passages, tested, results);
             for (JsonNode page : JSON.readTree(Files.readString(pages))) {
                 String cfi = page.get("cfi").asString();
-                places.attempt(cfi, () -> toMoon(page, cfi, converter, passages, places, results));
-                percentOff = Math.max(percentOff, percentOff(page, converter.fraction(cfi)));
+                places.attempt(Way.PAGE_TO_MOON, cfi, () -> toMoon(page, cfi, tested, converter, passages, places, results));
+                OptionalDouble fraction = converter.fraction(cfi);
+                if (fraction.isPresent()) {
+                    percentOff = Math.max(percentOff, percentOff(page, fraction.getAsDouble()));
+                } else {
+                    withoutPercent++;
+                }
                 JsonNode selection = page.get("selection");
                 if (!selection.isNull() && !selection.get("text").asString().isEmpty()) {
-                    places.attempt(selection.toString(), () -> places.highlightToMoon(selection.get("cfi").asString(), selection.get("text").asString()));
+                    places.attempt(Way.HIGHLIGHT_TO_MOON, selection.toString(), () -> places.highlightToMoon(selection.get("cfi").asString(), selection.get("text").asString()));
                 }
             }
         } catch (MobiContentException | EpubContentException e) {
             results.unsupported(e.getMessage());
         } catch (IOException | RuntimeException e) {
-            results.failed("the book", new IllegalStateException(e));
+            results.failed(Way.PAGE_TO_MOON, "the book", e);
         }
-        return new Checked(results, percentOff);
+        return new Checked(results, percentOff, withoutPercent);
     }
 
-    private static void toMoon(JsonNode page, String cfi, MoonCfiConverter converter, Passages passages, RandomPlaces places,
+    private static void toMoon(JsonNode page, String cfi, Conversions tested, MoonCfiConverter converter, Passages passages, RandomPlaces places,
                                PlaceResults results) {
         String before = page.get("before").asString();
         String after = page.get("after").asString();
-        MoonPoint point = converter.startInMoon(cfi, MoonCfiConverter.NO_CHAPTER).orElse(null);
+        MoonPoint point = tested.toMoon(cfi).orElse(null);
         if (point == null) {
             results.noPlace(Way.PAGE_TO_MOON, converter.leadsToAPlace(cfi) ? "Moon+ doesn't have the text" : "the CFI only names a picture, or the whole file",
                     cfi + " \"" + after + "\"");
@@ -100,9 +133,8 @@ class ReaderPagesTest {
         }
         String what = "%s \"%s\" | %d@%d#%d \"%s\"".formatted(cfi, after, point.chapter(), point.split(), point.offset(),
                 passages.onPhone(point.chapter(), point.split(), point.offset()));
-        if (page.get("picture").asBoolean() && passages.isPictureOnPhone(point.chapter(), point.split(), point.offset())) {
-            boolean same = isEndOfOther(before, passages.beforeOnPhone(point.chapter(), point.split(), point.offset()));
-            results.is(Way.PAGE_TO_MOON, same ? Outcome.SAME : Outcome.WRONG, "a picture, " + what);
+        if (page.get("picture").asBoolean() && passages.isSamePicture(before, after, point.chapter(), point.split(), point.offset())) {
+            results.is(Way.PAGE_TO_MOON, Outcome.SAME, what);
             return;
         }
         if (before.isEmpty() && after.isEmpty()) {
@@ -118,21 +150,17 @@ class ReaderPagesTest {
         results.compared(Way.PAGE_TO_MOON, distance, point.exact(), places.whyUncertain(point.chapter(), point.split(), point.offset()), what);
     }
 
-    /** Of the text before a place: a file or a chapter can start in it. */
-    private static boolean isEndOfOther(String a, String b) {
-        return a.endsWith(b) || b.endsWith(a);
-    }
-
     /** From the page's start and end, between which the place of its first character has to be. */
-    private static double percentOff(JsonNode page, OptionalDouble fraction) {
-        return fraction.isEmpty() ? 0 : 100 * Math.max(0, Math.max(page.get("from").asDouble() - fraction.getAsDouble(), fraction.getAsDouble() - page.get("to").asDouble()));
+    private static double percentOff(JsonNode page, double fraction) {
+        return 100 * Math.max(0, Math.max(page.get("from").asDouble() - fraction, fraction - page.get("to").asDouble()));
     }
 
     private static String report(List<Checked> books) {
         Map<Integer, Integer> off = new TreeMap<>();
         books.forEach(book -> off.merge((int) Math.ceil(book.percentOff()), 1, Integer::sum));
         StringBuilder report = new StringBuilder(PlaceResults.report("Pages of the reader", books.stream().map(Checked::results).toList()));
-        report.append("Percentages, at most so many points off in a page of the book: number of books\n").append(off).append('\n');
+        report.append("Percentages, at most so many points off in a page of the book: number of books\n").append(off).append('\n')
+                .append(books.stream().mapToInt(Checked::withoutPercent).sum()).append(" pages without a percentage\n");
         books.stream().filter(book -> book.percentOff() > 1).forEach(book -> report.append("%s: %.1f%n".formatted(book.results(), book.percentOff())));
         return report.toString();
     }
