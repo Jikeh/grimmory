@@ -180,7 +180,8 @@ again.
 - **Only what changed counts.** Grimmory remembers where both sides were when it last compared them. Moon+ writing its
   position again without anyone having read, or a book that was only opened in Grimmory, isn't a change.
 - **When both changed, the newer one wins**: the time of Moon+'s file against the time Grimmory saved its progress. That goes
-  for going back, too, however far. With *exact position in Grimmory* off, opening a book here can't be told from reading on
+  for going back, too, however far. There is one exception, for a book that you [started here](#books-you-start-here): the first time that the phone
+  uploads its place, and is more than 1% behind, you are asked, as it can have opened the book before yours was there. With *exact position in Grimmory* off, opening a book here can't be told from reading on
   by a page, so it counts as that when Moon+ went back.
 - **The first sync of a book** goes by these times alone, except for the start of the book, see below, and for a book that you [started here](#books-you-start-here)
   and that the phone had under another name. Opening a book in Grimmory's reader
@@ -507,7 +508,7 @@ Google Drive.
 `Naruto.epub`, that link is undone the next time books are linked.
 
 - When several books that the linked user can open have a file of that name, or would get it as a download, none is linked, and **Linked books** says why. When one book has several,
-  in different folders, its primary file is taken, or else the oldest.
+  in different folders or as downloads, the one that Moon+ is known to have downloaded is taken, or else the primary file, or the oldest.
 - When Moon+'s folder has several numbered copies of one file, the one read last is linked, also when another was linked before.
   A link by the exact name stays while Moon+ has the file. One by the name of a download gives way to it: when the phone has both, the file
   with exactly the name of Grimmory's is linked.
@@ -551,7 +552,8 @@ knows that rule, so there is nothing to rename.
   Grimmory remembers that, it is that one. Otherwise Grimmory can't tell which one the phone has, so neither is linked. Give one of them
   another title, or the phone's file exactly the name of Grimmory's, and press **Sync all**: opening the book looks again only after 10 minutes.
 - **The last download counts.** When you download another edition with the same name, Moon+ writes over the first one, and Grimmory links the new one. If you had started the
-  first one here, and never opened it on the phone, that only happens once you opened and closed the new one there and open it here.
+  first one here, and never opened it on the phone, that only happens once you opened and closed the new one there and open it here. Until then, Moon+
+  can offer the first one's place in the new one: answer *Cancel*.
 - **A file with exactly the name always wins**, when the book is linked. A link that is there stays, also when such a file is added later. When one edition is called `Dune - Frank Herbert.epub` here, it is linked also when the one that Moon+
   downloaded, and gave that name, was `Dune - Frank Herbert (1992).epub`. It gets the other one's place then. Rename the first one here, or give one of
   them another title, before you download it.

@@ -17,6 +17,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
@@ -93,7 +94,7 @@ class MoonDownloads {
         if (metadata == null) {
             return Optional.empty();
         }
-        List<String> authors = metadata.getAuthors() == null ? List.of() : metadata.getAuthors().stream().map(AuthorEntity::getName).toList();
+        List<String> authors = metadata.getAuthors() == null ? List.of() : metadata.getAuthors().stream().map(AuthorEntity::getName).filter(Objects::nonNull).toList();
         return MoonDownloadName.of(metadata.getTitle(), authors, file.getBookType());
     }
 }
