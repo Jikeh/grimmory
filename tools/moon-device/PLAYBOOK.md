@@ -45,7 +45,8 @@ section (`.scratch/moon-sync/spec.md`).
   "Squiggly" in the highlight-style dialog; Cancel kept the user's style.)
 - **Don't delete or uninstall anything on the phone.** Cleanup is ticket 23. Keep a list of what you leave
   behind (current leftovers: the bookmarks "Driver bookmark" in chapter 1 and "Driver bookmark 2" in
-  chapter 2 of Pride and Prejudice).
+  chapter 2 of Pride and Prejudice). The one exception: copies of books that you put there yourself, by name from the list you kept
+  of them, once the user has seen that list and said yes. Never with `remove-test-books`, which takes the permanent test books, too.
 
 ## 3. The loop that works
 

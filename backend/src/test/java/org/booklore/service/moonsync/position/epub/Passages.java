@@ -1,6 +1,9 @@
 package org.booklore.service.moonsync.position.epub;
 
 import org.booklore.service.moonsync.position.epub.MoonPlaceTrace.Failure;
+import org.booklore.service.moonsync.position.format.MoonAnnotationRecord;
+
+import org.jspecify.annotations.Nullable;
 
 import java.nio.file.Path;
 import java.util.HashMap;
@@ -8,6 +11,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.OptionalInt;
+import java.util.Random;
 import java.util.Set;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
@@ -23,9 +27,7 @@ public final class Passages {
 
     /** In visible characters: long enough that it isn't found by chance in the line before or after. */
     private static final int COMPARED = 40;
-    /** Where a file or a chunk ends, there can be less to compare. With less than this, what comes before the place counts as well. */
-    private static final int ENOUGH = 10;
-
+    private static final int TRIES = 20;
     /** In characters of a file: how much is looked through for text that isn't hidden. */
     private static final int FAR = 1500;
     private static final Set<Failure> NOT_IN_LIST = Set.of(Failure.NO_CHAPTER, Failure.BOOK_UNSUPPORTED);
@@ -88,7 +90,82 @@ public final class Passages {
         return at(cfi).after();
     }
 
-    /** Whether Moon+ has the section that a CFI is in, or a part of it, in any chapter. */
+    /**
+     * At a visible character with at least {@code room} characters after it.
+     *
+     * @return which text, by their lengths, and where in it; null when there is none
+     */
+    static int @Nullable [] randomPlace(List<String> texts, int room, Random random) {
+        long total = texts.stream().mapToLong(String::length).sum();
+        for (int i = 0; total > 0 && i < TRIES; i++) {
+            long at = random.nextLong(total);
+            int text = 0;
+            while (at >= texts.get(text).length()) {
+                at -= texts.get(text++).length();
+            }
+            if (isVisible(texts.get(text).charAt((int) at)) && texts.get(text).length() - at > room) {
+                return new int[]{text, (int) at};
+            }
+        }
+        return null;
+    }
+
+    /** A place in the reader with at least so many characters after it in the file. Empty when the book has hardly any. */
+    public Optional<String> randomCfi(int room, Random random) {
+        List<ChapterText> sections = sections();
+        int[] place = randomPlace(sections.stream().map(Passages::textOf).toList(), room, random);
+        return Optional.ofNullable(place).map(at -> EpubCfi.write(book.cfi(at[0]), new ChapterCfi(sections.get(at[0])).point(at[1]).orElseThrow()));
+    }
+
+    /** The reader's. One that can't be read has no text. */
+    List<ChapterText> sections() {
+        return IntStream.range(0, book.sectionCount()).mapToObj(i -> book.section(i).map(SyncedBook.Section::text).orElseGet(() -> ChapterText.of(""))).toList();
+    }
+
+    /** Whether the library is certain of Moon+'s text of a passage, and of the reader's text of the section that a CFI is in. */
+    public boolean isCertain(String cfi, int chapter, int split, long offset, int length) {
+        MoonRendered text = rendered(chapter, split);
+        return (text.inexactReason().isEmpty() || offset + length <= text.exactLength())
+                && book.section(sectionOf(EpubCfi.parse(cfi).orElseThrow())).orElseThrow().exact();
+    }
+
+    /** Whether both ends of a CFI are at a text that the library has of the reader's file, or the library says itself that it isn't certain of the file, or can't read it. */
+    boolean isKnownOrUncertain(String cfi) {
+        EpubCfi parsed = EpubCfi.parse(cfi).orElseThrow();
+        return hasPlaces(parsed) || book.section(sectionOf(parsed)).filter(SyncedBook.Section::exact).isEmpty();
+    }
+
+    boolean hasPlaces(String cfi) {
+        return hasPlaces(EpubCfi.parse(cfi).orElseThrow());
+    }
+
+    private boolean hasPlaces(EpubCfi cfi) {
+        if (book.section(sectionOf(cfi)).isEmpty()) {
+            return false;
+        }
+        ChapterCfi places = new ChapterCfi(fileOf(cfi));
+        return places.offset(cfi.start()).isPresent() && places.offset(cfi.end()).isPresent();
+    }
+
+    /** Whether some chapter of Moon+'s shows the first visible character from where a CFI starts. */
+    public boolean isStartInMoon(String cfi) {
+        EpubCfi parsed = EpubCfi.parse(cfi).orElseThrow();
+        String text = textOf(fileOf(parsed));
+        return IntStream.range(new ChapterCfi(fileOf(parsed)).offset(parsed.start()).orElseThrow(), text.length()).filter(i -> isVisible(text.charAt(i))).limit(1)
+                .anyMatch(i -> isInMoon(sectionOf(parsed), i));
+    }
+
+    /** Whether some chapter of Moon+'s shows the last visible character that the CFI of a range covers. */
+    boolean isEndInMoon(String cfi) {
+        EpubCfi parsed = EpubCfi.parse(cfi).orElseThrow();
+        String text = textOf(fileOf(parsed));
+        ChapterCfi cfis = new ChapterCfi(fileOf(parsed));
+        int start = cfis.offset(parsed.start()).orElseThrow();
+        return IntStream.iterate(cfis.offset(parsed.end()).orElseThrow() - 1, i -> i >= start, i -> i - 1).filter(i -> isVisible(text.charAt(i))).limit(1)
+                .anyMatch(i -> isInMoon(sectionOf(parsed), i));
+    }
+
+    /** Whether some chapter of Moon+'s has the section that a CFI is in, or a part of it. */
     boolean isInAChapter(String cfi) {
         return !assembly.chaptersWith(sectionOf(EpubCfi.parse(cfi).orElseThrow())).isEmpty();
     }
@@ -114,17 +191,16 @@ public final class Passages {
         }
 
         /**
-         * Whether all is the same that both have: a file or a chapter can end anywhere, and a chapter can be a single word. But where the reader's file
-         * goes on, Moon+'s chapter mustn't have ended before the place already.
+         * Whether all is the same that both have, before the place and after it: a file or a chapter can end anywhere, and a chapter can be a single word.
+         * But where the reader's file goes on, Moon+'s chapter mustn't have ended before the place already.
          *
          * @param other on the phone
          */
         boolean isSame(Around other) {
             int after = Math.min(after().length(), other.after().length());
             int before = Math.min(before().length(), other.before().length());
-            return after().regionMatches(0, other.after(), 0, after) && (after >= ENOUGH || after + before > 0
-                    && (after > 0 || after().isEmpty())
-                    && before().regionMatches(before().length() - before, other.before(), other.before().length() - before, before));
+            return after + before > 0 && (after > 0 || after().isEmpty()) && after().regionMatches(0, other.after(), 0, after)
+                    && before().regionMatches(before().length() - before, other.before(), other.before().length() - before, before);
         }
     }
 
@@ -223,10 +299,23 @@ public final class Passages {
                 .mapToObj(i -> String.valueOf(text.charAt(i))).collect(Collectors.joining());
     }
 
+    /** Whether a CFI covers what a highlight of Moon+'s does, but for what only one side shows. */
+    public boolean isSamePassage(String cfi, MoonAnnotationRecord highlight) {
+        String there = onPhone(highlight.chapter(), highlight.split(), (int) highlight.offset(), highlight.length());
+        return coveredInMoon(cfi).equals(there);
+    }
+
     /** Whether the first thing from a place on that Moon+ shows is a picture. */
     private boolean isPictureOnPhone(int chapter, int split, int offset) {
         String text = rendered(chapter, split).text();
         return text.substring(Math.min(offset, text.length())).stripLeading().startsWith(String.valueOf(MoonRender.OBJECT_REPLACEMENT));
+    }
+
+    /** Whether there is a picture right before a place on the phone, but for blanks. */
+    boolean isAfterPicture(int chapter, int split, int offset) {
+        MoonRendered text = rendered(chapter, split);
+        return IntStream.iterate(Math.min(offset, text.text().length()) - 1, i -> i >= 0, i -> i - 1)
+                .filter(i -> isShown(text, i) || text.text().charAt(i) == MoonRender.OBJECT_REPLACEMENT).limit(1).anyMatch(i -> !isShown(text, i));
     }
 
     /**
@@ -284,6 +373,7 @@ public final class Passages {
         return visible.toString();
     }
 
+    /** The same as the library's {@link HighlightText#isVisible}. Not that one, as an error in it wouldn't show here then. */
     static boolean isVisible(char c) {
         return !Character.isWhitespace(c) && !Character.isSpaceChar(c) && c != MoonRender.OBJECT_REPLACEMENT && Character.getType(c) != Character.FORMAT;
     }

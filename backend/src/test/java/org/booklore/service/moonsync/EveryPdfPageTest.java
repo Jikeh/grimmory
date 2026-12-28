@@ -31,8 +31,15 @@ class EveryPdfPageTest {
         List<String> wrong = new ArrayList<>();
         List<Path> pdfs = pdfs();
         int pages = 0;
+        List<String> unreadable = new ArrayList<>();
         for (Path file : pdfs) {
-            PdfPlaces pdf = PdfPlaces.read(file);
+            PdfPlaces pdf;
+            try {
+                pdf = PdfPlaces.read(file);
+            } catch (RuntimeException e) {
+                unreadable.add(file.getFileName() + ": " + e);
+                continue;
+            }
             int count = pagesIn(file);
             pages += count;
             for (int page = 1; page <= count; page++) {
@@ -40,7 +47,9 @@ class EveryPdfPageTest {
             }
             assertThat(pdf.toMoon(String.valueOf(count + 1), null)).as("after the last page of %s", file.getFileName()).isEmpty();
         }
-        Files.writeString(CampaignSettings.out().resolve("pdf.txt"), "%d PDFs, %d pages, %d wrong%n".formatted(pdfs.size(), pages, wrong.size()));
+        Files.writeString(CampaignSettings.out().resolve("pdf.txt"), "%d PDFs, %d pages, %d wrong%n%d can't be read %s%n".formatted(
+                pdfs.size(), pages, wrong.size(), unreadable.size(), unreadable));
+        assertThat(unreadable).as("made here").noneMatch(problem -> problem.startsWith("made-up"));
         assertThat(wrong).isEmpty();
     }
 

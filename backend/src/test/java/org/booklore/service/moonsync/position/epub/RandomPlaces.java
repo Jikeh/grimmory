@@ -17,6 +17,7 @@ import java.util.List;
 import java.util.Optional;
 import java.util.OptionalInt;
 import java.util.Random;
+import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 
 /**
@@ -71,9 +72,9 @@ final class RandomPlaces {
 
     /** In characters: a passage is looked for this far around, to say how wrong a place is. */
     private static final int AROUND = 3000;
-    /** Of visible text after a place, so that there is something to compare. */
-    private static final int ENOUGH = 40;
-    private static final int TRIES = 20;
+    /** One place in so many is at the start or the end of a file or of a part of Moon+'s, however short that is. */
+    private static final int EDGES = 5;
+    private static final String TITLE = "the title from the table of contents, which Moon+ shows for a chapter without a text";
     /** Of a highlight, in characters. Half of them are shorter than {@link #SHORT}. */
     private static final int LONGEST = 800;
     private static final int SHORT = 60;
@@ -117,13 +118,18 @@ final class RandomPlaces {
         fromGrimmory(count, random);
     }
 
-    private record Chunk(int chapter, int split, String text) {
+    private record Chunk(int chapter, int split, MoonRendered shown) {
+
+        /** With blanks for what Moon+ adds itself, which is nowhere in the book. */
+        String ofTheBook() {
+            return IntStream.range(0, shown.text().length()).mapToObj(i -> shown.isFromSource(i) ? shown.text().substring(i, i + 1) : " ").collect(Collectors.joining());
+        }
     }
 
     private void fromMoon(int count, Random random) {
         List<Chunk> chunks = IntStream.range(0, passages.chapterLimit()).boxed().flatMap(chapter -> passages.chapter(chapter).stream()
-                .flatMap(text -> IntStream.range(0, text.chunkCount()).mapToObj(split -> new Chunk(chapter, split, text.rendered(split).text())))).toList();
-        List<String> texts = chunks.stream().map(Chunk::text).toList();
+                .flatMap(text -> IntStream.range(0, text.chunkCount()).mapToObj(split -> new Chunk(chapter, split, text.rendered(split))))).toList();
+        List<String> texts = chunks.stream().map(Chunk::ofTheBook).toList();
         for (int i = 0; i < count; i++) {
             int[] place = randomPlace(texts, random);
             if (place != null) {
@@ -133,7 +139,7 @@ final class RandomPlaces {
             int[] start = randomPlace(texts, random);
             if (start != null) {
                 Chunk chunk = chunks.get(start[0]);
-                int end = randomEnd(chunk.text(), start[1], random);
+                int end = randomEnd(texts.get(start[0]), start[1], random);
                 attempt(Way.HIGHLIGHT_TO_GRIMMORY, at(chunk, start[1]), () -> highlightToReader(chunk, start[1], end));
             }
         }
@@ -145,8 +151,13 @@ final class RandomPlaces {
 
     private void placeToReader(Chunk chunk, int offset) {
         ReaderPosition place = conversions.toReader(chunk.chapter(), chunk.split(), offset).orElse(null);
+        if (place == null && isTitle(chunk, offset)) {
+            results.noPlace(Way.PLACE_TO_GRIMMORY, TITLE, at(chunk, offset) + describe(chunk, offset));
+            return;
+        }
         if (place == null) {
-            results.noPlace(Way.PLACE_TO_GRIMMORY, whyNot(chunk, offset), at(chunk, offset) + describe(chunk, offset));
+            // All else that Moon+ shows of the book is in the reader's file, too.
+            results.wrong(Way.PLACE_TO_GRIMMORY, "no place (" + whyNot(chunk, offset) + "): " + at(chunk, offset) + describe(chunk, offset));
             return;
         }
         results.opensAt(new ReaderPlace(place.cfi(), passages.beforeOnPhone(chunk.chapter(), chunk.split(), offset),
@@ -155,10 +166,17 @@ final class RandomPlaces {
     }
 
     private void highlightToReader(Chunk chunk, int start, int end) {
-        MoonAnnotationRecord highlight = record(chunk.chapter(), chunk.split(), start, chunk.text().substring(start, end));
+        MoonAnnotationRecord highlight = record(chunk.chapter(), chunk.split(), start, chunk.shown().text().substring(start, end));
         Found found = conversions.toReader(highlight);
         if (found.place() == null) {
-            results.noPlace(Way.HIGHLIGHT_TO_GRIMMORY, found.failure() + whyNot(chunk, start, end - 1), at(chunk, start) + "+" + (end - start) + describe(chunk, start));
+            String what = at(chunk, start) + "+" + (end - start) + describe(chunk, start);
+            if (isTitle(chunk, start)) {
+                results.noPlace(Way.HIGHLIGHT_TO_GRIMMORY, TITLE, what);
+            } else if (goesOverTwoFiles(chunk, start, end - 1)) {
+                results.noPlace(Way.HIGHLIGHT_TO_GRIMMORY, found.failure() + ", as it goes over two files", what);
+            } else {
+                results.wrong(Way.HIGHLIGHT_TO_GRIMMORY, "no place (" + found.failure() + "): " + what);
+            }
             return;
         }
         results.opensAt(new ReaderPlace(found.place().cfi(), null, null, passages.onPhone(chunk.chapter(), chunk.split(), start, end - start),
@@ -175,15 +193,18 @@ final class RandomPlaces {
     private void compareHighlight(Way way, String cfi, MoonPassage passage) {
         String here = visible(passages.covered(cfi));
         String there = passages.onPhone(passage.chapter(), passage.split(), passage.offset(), passage.text().length());
+        // Not whether the finder is certain: it also says that it isn't when the texts differ, which is an error here.
+        boolean certain = passages.isCertain(cfi, passage.chapter(), passage.split(), passage.offset(), passage.text().length());
+        String why = whyUncertain(passage.chapter(), passage.split(), passage.offset() + passage.text().length() - 1);
         OptionalInt start = passages.distance(cfi, passage.chapter(), passage.split(), passage.offset(), AROUND);
         boolean startsThere = !isOff(start) || passages.isSameWithoutHidden(cfi, passage.chapter(), passage.split(), passage.offset());
         if (startsThere && (isOff(start) || !here.equals(there)) && passages.coveredInMoon(cfi).equals(there)) {
-            results.is(way, Outcome.SAME_WITHOUT_HIDDEN, cfi + " \"" + here + "\" | \"" + there + "\"");
+            results.right(way, Outcome.SAME_WITHOUT_HIDDEN, certain, why, cfi + " \"" + here + "\" | \"" + there + "\"");
             return;
         }
         // One that starts at the right place can still end at the wrong one.
         OptionalInt distance = here.equals(there) ? start : start.stream().filter(d -> d != 0).findFirst();
-        results.compared(way, distance, passage.exact(), whyUncertain(passage.chapter(), passage.split(), passage.offset() + passage.text().length() - 1),
+        results.compared(way, distance, certain, why,
                 describe(cfi, passage.chapter(), passage.split(), passage.offset()) + " \"" + here + "\" | \"" + there + "\"");
     }
 
@@ -192,8 +213,8 @@ final class RandomPlaces {
     }
 
     private void fromGrimmory(int count, Random random) {
-        List<ChapterText> sections = IntStream.range(0, book.sectionCount()).mapToObj(i -> book.section(i).map(SyncedBook.Section::text).orElse(null)).toList();
-        List<String> texts = sections.stream().map(section -> section == null ? "" : Passages.textOf(section)).toList();
+        List<ChapterText> sections = passages.sections();
+        List<String> texts = sections.stream().map(Passages::textOf).toList();
         for (int i = 0; i < count; i++) {
             int[] place = randomPlace(texts, random);
             if (place != null) {
@@ -212,7 +233,7 @@ final class RandomPlaces {
     private void placeToMoon(String cfi) {
         MoonPoint point = conversions.toMoon(cfi).orElse(null);
         if (point == null) {
-            results.noPlace(Way.PLACE_TO_MOON, whyNot(cfi), cfi + " \"" + passages.inReader(cfi) + "\"");
+            noPlace(Way.PLACE_TO_MOON, passages.isStartInMoon(cfi), whyNot(cfi), cfi + " \"" + passages.inReader(cfi) + "\"");
             return;
         }
         compare(Way.PLACE_TO_MOON, cfi, point);
@@ -221,7 +242,8 @@ final class RandomPlaces {
     private void compare(Way way, String cfi, MoonPoint point) {
         OptionalInt distance = passages.distance(cfi, point.chapter(), point.split(), point.offset(), AROUND);
         if (isOff(distance) && passages.isSameWithoutHidden(cfi, point.chapter(), point.split(), point.offset())) {
-            results.is(way, Outcome.SAME_WITHOUT_HIDDEN, describe(cfi, point.chapter(), point.split(), point.offset()));
+            results.right(way, Outcome.SAME_WITHOUT_HIDDEN, point.exact(), whyUncertain(point.chapter(), point.split(), point.offset()),
+                    describe(cfi, point.chapter(), point.split(), point.offset()));
             return;
         }
         results.compared(way, distance, point.exact(), whyUncertain(point.chapter(), point.split(), point.offset()),
@@ -235,10 +257,24 @@ final class RandomPlaces {
     void highlightToMoon(String cfi, String text) {
         FoundInMoon found = conversions.toMoon(cfi, text);
         if (found.passage() == null) {
-            results.noPlace(Way.HIGHLIGHT_TO_MOON, found.failure() + whyNoPassage(cfi), cfi + " \"" + visible(text) + "\"");
+            if (!passages.hasPlaces(cfi)) {
+                noPlace(Way.HIGHLIGHT_TO_MOON, !passages.isKnownOrUncertain(cfi), "the reader's text of the file isn't certain", cfi + " \"" + visible(text) + "\"");
+                return;
+            }
+            boolean hasEnds = passages.isStartInMoon(cfi) && passages.isEndInMoon(cfi);
+            noPlace(Way.HIGHLIGHT_TO_MOON, hasEnds && !goesOverTwoParts(cfi), found.failure() + (hasEnds ? ", as it goes over two chapters or parts of Moon+'s"
+                    : ", as Moon+ doesn't show one of its ends"), cfi + " \"" + visible(text) + "\"");
             return;
         }
         compareHighlight(Way.HIGHLIGHT_TO_MOON, cfi, found.passage());
+    }
+
+    void noPlace(Way way, boolean shouldHave, String why, String what) {
+        if (shouldHave) {
+            results.wrong(way, "no place, though both sides show it: " + what);
+        } else {
+            results.noPlace(way, why, what);
+        }
     }
 
     void attempt(Way way, String what, Runnable conversion) {
@@ -249,21 +285,14 @@ final class RandomPlaces {
         }
     }
 
-    /** @return which text, by their lengths, and where in it: at a visible character with enough after it. Null when there is none */
+    /** As {@link Passages#randomPlace}, but some of them where most errors would be. */
     private static int @Nullable [] randomPlace(List<String> texts, Random random) {
-        long total = texts.stream().mapToLong(String::length).sum();
-        for (int i = 0; total > 0 && i < TRIES; i++) {
-            long at = random.nextLong(total);
-            int text = 0;
-            while (at >= texts.get(text).length()) {
-                at -= texts.get(text++).length();
-            }
-            String rest = texts.get(text).substring((int) at);
-            if (Passages.isVisible(rest.charAt(0)) && rest.chars().filter(c -> Passages.isVisible((char) c)).limit(ENOUGH).count() == ENOUGH) {
-                return new int[]{text, (int) at};
-            }
+        if (texts.isEmpty() || random.nextInt(EDGES) > 0) {
+            return Passages.randomPlace(texts, 0, random);
         }
-        return null;
+        int text = random.nextInt(texts.size());
+        int[] visible = IntStream.range(0, texts.get(text).length()).filter(i -> Passages.isVisible(texts.get(text).charAt(i))).toArray();
+        return visible.length == 0 ? null : new int[]{text, visible[random.nextBoolean() ? 0 : visible.length - 1]};
     }
 
     /** After a visible character, as someone would select it. */
@@ -291,21 +320,21 @@ final class RandomPlaces {
         return passages.isInAChapter(cfi) ? "Moon+ doesn't show the text in the file's chapters" : "Moon+ has the file in no chapter";
     }
 
+    /** That is all there is in the chapter then. */
+    private boolean isTitle(Chunk chunk, int offset) {
+        return passages.chapter(chunk.chapter()).orElseThrow().toSpine(chunk.split(), offset).isEmpty();
+    }
+
     /** Of a highlight on the phone. */
-    private String whyNot(Chunk chunk, int first, int last) {
-        Integer from = reasons.toCfi(chunk.chapter(), chunk.split(), first).flatMap(at -> reasons.sectionOf(at.cfi())).orElse(null);
-        Integer to = reasons.toCfi(chunk.chapter(), chunk.split(), last).flatMap(at -> reasons.sectionOf(at.cfi())).orElse(null);
-        return from != null && to != null && !from.equals(to) ? ", as it goes over two files" : ", but not known why";
+    private boolean goesOverTwoFiles(Chunk chunk, int first, int last) {
+        MoonChapterText chapter = passages.chapter(chunk.chapter()).orElseThrow();
+        return chapter.toSpine(chunk.split(), first).orElseThrow().spineIndex() != chapter.toSpine(chunk.split(), last).orElseThrow().spineIndex();
     }
 
     /** Of a highlight in the reader. */
-    private String whyNoPassage(String cfi) {
+    private boolean goesOverTwoParts(String cfi) {
         MoonCfiConverter.MoonRange range = reasons.toMoon(cfi).orElse(null);
-        if (range == null) {
-            return ", as Moon+ doesn't have one of its ends";
-        }
-        boolean inOne = range.start().chapter() == range.end().chapter() && range.start().split() == range.end().split();
-        return inOne ? ", but not known why" : ", as it goes over two chapters or parts of Moon+'s";
+        return range != null && (range.start().chapter() != range.end().chapter() || range.start().split() != range.end().split());
     }
 
     private String describe(Chunk chunk, int offset) {

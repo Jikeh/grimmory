@@ -40,6 +40,7 @@ class ReaderPagesTest {
     /** Ulysses and Alice. The others are made to be odd. */
     private static final int REAL = 2;
     private static final int AROUND = 3000;
+    private static final double ROUNDING = 1e-6;
 
     /**
      * @param percentOff     by how many percentage points the reader gives another percentage for a page of the book, at most
@@ -104,6 +105,10 @@ class ReaderPagesTest {
                 places.attempt(Way.PAGE_TO_MOON, cfi, () -> toMoon(page, cfi, tested, converter, passages, places, results));
                 OptionalDouble fraction = converter.fraction(cfi);
                 if (fraction.isPresent()) {
+                    if (!isInSection(page, fraction.getAsDouble())) {
+                        results.wrong(Way.PAGE_TO_MOON, "%s: %.2f%% of the book, and its file goes from %.2f%% to %.2f%%".formatted(cfi, fraction.getAsDouble() * 100,
+                                page.get("sectionFrom").asDouble() * 100, page.get("sectionTo").asDouble() * 100));
+                    }
                     percentOff = Math.max(percentOff, percentOff(page, fraction.getAsDouble()));
                 } else {
                     withoutPercent++;
@@ -127,27 +132,38 @@ class ReaderPagesTest {
         String after = page.get("after").asString();
         MoonPoint point = tested.toMoon(cfi).orElse(null);
         if (point == null) {
-            results.noPlace(Way.PAGE_TO_MOON, converter.leadsToAPlace(cfi) ? "Moon+ doesn't have the text" : "the CFI only names a picture, or the whole file",
+            boolean named = converter.leadsToAPlace(cfi);
+            places.noPlace(Way.PAGE_TO_MOON, named && passages.isStartInMoon(cfi), named ? "Moon+ doesn't have the text" : "the CFI only names a picture, or the whole file",
                     cfi + " \"" + after + "\"");
             return;
         }
         String what = "%s \"%s\" | %d@%d#%d \"%s\"".formatted(cfi, after, point.chapter(), point.split(), point.offset(),
                 passages.onPhone(point.chapter(), point.split(), point.offset()));
+        String why = places.whyUncertain(point.chapter(), point.split(), point.offset());
         if (page.get("picture").asBoolean() && passages.isSamePicture(before, after, point.chapter(), point.split(), point.offset())) {
-            results.is(Way.PAGE_TO_MOON, Outcome.SAME, what);
+            results.right(Way.PAGE_TO_MOON, Outcome.SAME, point.exact(), why, what);
             return;
         }
         if (before.isEmpty() && after.isEmpty()) {
-            results.is(Way.PAGE_TO_MOON, Outcome.NO_TEXT, what);
+            results.right(Way.PAGE_TO_MOON, Outcome.NO_TEXT, true, why, what);
+            return;
+        }
+        if (page.get("picture").asBoolean() && passages.isAfterPicture(point.chapter(), point.split(), point.offset())) {
+            results.compared(Way.PAGE_TO_MOON, OptionalInt.empty(), point.exact(), why, "after the picture that the page starts with, " + what);
             return;
         }
         OptionalInt distance = passages.distance(before, after, point.chapter(), point.split(), point.offset(), AROUND);
         // The browser said what it hides, so this is text that only Moon+ does: it goes to what comes after it.
         if (!distance.equals(OptionalInt.of(0)) && passages.isSameWithoutHidden(cfi, point.chapter(), point.split(), point.offset())) {
-            results.is(Way.PAGE_TO_MOON, Outcome.SAME_WITHOUT_HIDDEN, what);
+            results.right(Way.PAGE_TO_MOON, Outcome.SAME_WITHOUT_HIDDEN, point.exact(), why, what);
             return;
         }
-        results.compared(Way.PAGE_TO_MOON, distance, point.exact(), places.whyUncertain(point.chapter(), point.split(), point.offset()), what);
+        results.compared(Way.PAGE_TO_MOON, distance, point.exact(), why, what);
+    }
+
+    /** By the reader's own sizes of the files. Within one, the two count differently: the reader by its pages, Grimmory's sync by the characters. */
+    private static boolean isInSection(JsonNode page, double fraction) {
+        return fraction >= page.get("sectionFrom").asDouble() - ROUNDING && fraction <= page.get("sectionTo").asDouble() + ROUNDING;
     }
 
     /** From the page's start and end, between which the place of its first character has to be. */

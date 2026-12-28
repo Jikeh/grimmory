@@ -136,6 +136,8 @@ async function readBook({ name, count, seed, places }) {
       // How much of the book comes before the page, and before its end.
       from: (partsBefore + fraction * sizes[index]) / total,
       to: (partsBefore + (fraction + size) * sizes[index]) / total,
+      sectionFrom: partsBefore / total,
+      sectionTo: (partsBefore + sizes[index]) / total,
       ...around(doc, start), // empty when there are only pictures
       picture: startsWithPicture(doc, start),
       selection: select(doc, index, start),
@@ -155,9 +157,10 @@ async function readBook({ name, count, seed, places }) {
       const { before, after } = around(doc, found);
       const length = Math.min(after.length, place.after.length);
       const earlier = Math.min(before.length, place.before.length);
-      const sameBefore = earlier === 0 || before.slice(-earlier) === place.before.slice(-earlier);
-      // Where a file or a part of Moon+'s ends, what comes before the place counts as well. As Passages does it.
-      if (after.slice(0, length) !== place.after.slice(0, length) || length < 10 && (length + earlier === 0 || !sameBefore)) {
+      const same = after.slice(0, length) === place.after.slice(0, length) && (earlier === 0 || before.slice(-earlier) === place.before.slice(-earlier));
+      // All that both have, as a file or a part of Moon+'s can end anywhere. But Moon+'s mustn't have ended at the place where the reader's goes on. As
+      // Passages does it.
+      if (!same || length + earlier === 0 || length === 0 && after.length > 0) {
         (place.exact ? wrong : off).push({ ...place, problem: `is at "${after}"` });
       } else if (shown.range && shown.range.comparePoint(found.startContainer, found.startOffset) !== 0) {
         (place.exact ? wrong : off).push({ ...place, problem: 'is not on the page that opens' });

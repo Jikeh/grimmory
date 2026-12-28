@@ -33,8 +33,9 @@ just reader-cfi pages /path/to/books /path/to/out [pages per book] [seed]
 
 turns to random pages of every book in the reader, set up as in Grimmory, in windows of three sizes, and writes `<book>.pages.json` (the book's whole file
 name). Per page: the CFI that Grimmory would save, the section, how much of the book comes before the page and before its end (`from`, `to`), 40 characters
-before the page and from its start on, whether it starts with a picture, and a passage selected on it, as for a highlight. Blanks and what a stylesheet
-hides are left out. `ReaderPagesTest` brings these to Moon+; those of the committed books are in `moonsync/reader/pages/` (`just reader-cfi fixtures`).
+before the page and from its start on, whether it starts with a picture, and a passage selected on it, as for a highlight. `sectionFrom` and `sectionTo` are
+as `from` and `to`, of the whole section. Blanks and what a stylesheet hides are left out of `before` and `after`, but not of the selection's text, which is
+as the browser gives it. `ReaderPagesTest` brings these to Moon+; those of the committed books are in `moonsync/reader/pages/` (`just reader-cfi fixtures`).
 
 The other way round, it opens every CFI of `<book>.places.json` in the output folder, and fails where the reader is at another text or shows another page. Those that Java itself wasn't certain of are only listed.
 `RandomPlacesTest` writes these. So for a folder of your own books, both ways:

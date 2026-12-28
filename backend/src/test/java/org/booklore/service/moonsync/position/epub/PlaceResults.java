@@ -41,7 +41,7 @@ final class PlaceResults {
         NO_TEXT,
         /** It has no place, and says so. */
         NO_PLACE,
-        /** The converter was certain. */
+        /** It was certain: the converter for a place, the library's two texts for a highlight. */
         WRONG,
         ERROR
     }
@@ -87,15 +87,23 @@ final class PlaceResults {
         Outcome outcome = same ? exact ? Outcome.SAME : Outcome.SAME_THOUGH_UNCERTAIN : exact ? Outcome.WRONG : Outcome.OFF_BUT_UNCERTAIN;
         add(way, outcome);
         if (!exact) {
-            reasons.merge((same ? "uncertain, but right: " : "uncertain, and off: ") + why, 1, Integer::sum);
+            uncertain(same, why);
         }
         if (!same) {
             note(outcome, "%s: %s off: %s".formatted(way.text, distance.isPresent() ? distance.getAsInt() : "far", what));
         }
     }
 
-    void is(Way way, Outcome outcome, String what) {
+    private void uncertain(boolean right, String why) {
+        reasons.merge((right ? "uncertain, but right: " : "uncertain, and off: ") + why, 1, Integer::sum);
+    }
+
+    /** At the passage, but not as {@link #compared} tells. The other arguments are as there. */
+    void right(Way way, Outcome outcome, boolean exact, String why, String what) {
         add(way, outcome);
+        if (!exact) {
+            uncertain(true, why);
+        }
         if (outcome != Outcome.SAME) {
             note(outcome, way.text + ": " + what);
         }
@@ -107,6 +115,12 @@ final class PlaceResults {
 
     List<ReaderPlace> readerPlaces() {
         return readerPlaces;
+    }
+
+    /** Not at the passage, or without a place though the other side has the text, and nothing says why. */
+    void wrong(Way way, String what) {
+        add(way, Outcome.WRONG);
+        note(Outcome.WRONG, way.text + ": " + what);
     }
 
     void noPlace(Way way, String why, String what) {

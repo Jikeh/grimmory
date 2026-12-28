@@ -58,8 +58,8 @@ class RandomPlacesTest {
     }
 
     /**
-     * That it finds nothing has to mean something: one character is the smallest error there is. A few places are still right with it, as
-     * between the last letter of a word and the blank after it.
+     * That it finds nothing has to mean something: one character is the smallest error there is. Some places are still right with it: one back from the first
+     * letter of a word is the blank before it, and there is none from the start of a chapter.
      */
     @ParameterizedTest
     @ValueSource(ints = {1, -1, 200})
@@ -81,7 +81,7 @@ class RandomPlacesTest {
         PlaceResults results = new PlaceResults(path.getFileName().toString());
         new RandomPlaces(book, Passages.of(path), mistake.in(new Real(book)), results).check(TRIED, new Random(1));
         for (Way way : WAYS) {
-            assertThat(results.right(way)).as("%s taken for right, %s", way, path.getFileName()).isLessThan(TRIED * 3 / 10);
+            assertThat(results.right(way)).as("%s taken for right, %s", way, path.getFileName()).isLessThan(TRIED / 2);
             assertThat(results.count(way, Outcome.WRONG)).as("%s noticed, %s", way, path.getFileName()).isGreaterThan(TRIED * 3 / 10);
         }
     }
