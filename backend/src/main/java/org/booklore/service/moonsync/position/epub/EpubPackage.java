@@ -23,6 +23,7 @@ import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.Deque;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -92,6 +93,7 @@ public final class EpubPackage {
     private final List<NavTocEntry> navTocEntries;
     private final boolean navUnreadable;
     private final boolean navTruncated;
+    private final Map<Integer, String> printPageNames;
 
     private EpubPackage(BookFiles files, boolean mobi, String opfDir, List<SpineItem> spine, @Nullable List<NavPoint> navPoints,
                         boolean moonNavDocument, @Nullable String ncxEntry, @Nullable String moonNcx, int moonNavPoints,
@@ -109,6 +111,7 @@ public final class EpubPackage {
         this.navTocEntries = nav.entries();
         this.navUnreadable = nav.unreadable();
         this.navTruncated = nav.truncated();
+        this.printPageNames = nav.printPageNames();
     }
 
     /**
@@ -156,7 +159,7 @@ public final class EpubPackage {
         String moonNcx = moonNcxEntry(names);
         int moonNavPoints = moonNcx == null ? 0 : countNavPointTags(files.read(moonNcx));
         return new EpubPackage(files, mobi, opfDir, spine, read.navPoints(), nav != null, ncx, moonNcx, moonNavPoints,
-                read.irregular(), nav == null ? new NavRead(List.of(), false, false) : readNavToc(files.read(nav), names));
+                read.irregular(), nav == null ? NavRead.NONE : readNavToc(files.read(nav), names));
     }
 
     /** Whether it is what Moon+ makes of a MOBI-family book, which it treats a bit differently from an EPUB. */
@@ -332,8 +335,18 @@ public final class EpubPackage {
         return navTruncated;
     }
 
-    /** A nav's entries; whether it failed to parse; whether an {@code a} without {@code href} ended the read. */
-    private record NavRead(List<NavTocEntry> entries, boolean unreadable, boolean truncated) {
+    /**
+     * What Moon+ calls the pages of the printed book, by the first number in their names: from the nav's {@code page-list}
+     * ({@code Epub.pages}), which it reads even when it takes the chapters from the NCX.
+     */
+    Map<Integer, String> printPageNames() {
+        return printPageNames;
+    }
+
+    /** A nav's entries; whether it failed to parse; whether an {@code a} without {@code href} ended the read; its printed pages. */
+    private record NavRead(List<NavTocEntry> entries, boolean unreadable, boolean truncated, Map<Integer, String> printPageNames) {
+
+        static final NavRead NONE = new NavRead(List.of(), false, false, Map.of());
     }
 
     /**
@@ -402,31 +415,47 @@ public final class EpubPackage {
         try {
             nav = parseXml(document, PLAIN_XML);
         } catch (SAXException e) {
-            return new NavRead(List.of(), true, false);
+            return new NavRead(List.of(), true, false, Map.of());
         }
         NodeList navs = nav.getElementsByTagName("nav");
         if (navs.getLength() == 0) {
-            return new NavRead(List.of(), false, false);
+            return NavRead.NONE;
         }
-        Element toc = (Element) navs.item(0);
-        if (navs.getLength() > 1) {
-            for (int i = 0; i < navs.getLength(); i++) {
-                Element candidate = (Element) navs.item(i);
-                if (!candidate.hasAttribute("epub:type")) {
-                    break; // Moon+'s getNamedItem(...).getNodeValue() throws, and it falls back to the first nav
-                }
-                if (candidate.getAttribute("epub:type").contains("toc")) {
-                    toc = candidate;
-                    break;
-                }
+        Element toc = navs.getLength() > 1 ? navOfType(navs, "toc") : null;
+        List<NavTocEntry> entries = new ArrayList<>();
+        boolean truncated = !readNav(toc != null ? toc : (Element) navs.item(0), names, entries);
+        List<NavTocEntry> pages = new ArrayList<>();
+        Element pageList = truncated ? null : navOfType(navs, "page-list");
+        if (pageList != null) {
+            readNav(pageList, names, pages);
+        }
+        Map<Integer, String> pageNames = new HashMap<>();
+        pages.forEach(page -> pageNames.putIfAbsent(MoonRender.firstNumber(page.label()), page.label()));
+        return new NavRead(List.copyOf(entries), false, truncated, Map.copyOf(pageNames));
+    }
+
+    /** The first {@code nav} whose {@code epub:type} has {@code type}; none when one before it has no {@code epub:type}, as Moon+ fails there. */
+    private static @Nullable Element navOfType(NodeList navs, String type) {
+        for (int i = 0; i < navs.getLength(); i++) {
+            Element nav = (Element) navs.item(i);
+            if (!nav.hasAttribute("epub:type")) {
+                return null;
+            }
+            if (nav.getAttribute("epub:type").contains(type)) {
+                return nav;
             }
         }
-        List<NavTocEntry> entries = new ArrayList<>();
-        boolean truncated = false;
-        for (Node ol = toc.getFirstChild(); ol != null && !truncated; ol = ol.getNextSibling()) {
-            truncated = "ol".equals(ol.getNodeName()) && !navListItems(ol, 0, names, entries);
+        return null;
+    }
+
+    /** False as {@link #navListItems}. */
+    private static boolean readNav(Element nav, List<String> zipNames, List<NavTocEntry> entries) {
+        for (Node ol = nav.getFirstChild(); ol != null; ol = ol.getNextSibling()) {
+            if ("ol".equals(ol.getNodeName()) && !navListItems(ol, 0, zipNames, entries)) {
+                return false;
+            }
         }
-        return new NavRead(List.copyOf(entries), false, truncated);
+        return true;
     }
 
     /**

@@ -54,6 +54,26 @@ class MoonChapterTextTest {
         assertThat(text.toMoon(0, 6)).contains(new ChunkPosition(0, 10, true));
     }
 
+    /** {@code Epub.getPageListTitle}: by the number in the page's name, not by where it leads. */
+    @Test
+    void aPrintPageIsCalledAsInTheListOfPages() {
+        String nav = """
+                <html xmlns="http://www.w3.org/1999/xhtml" xmlns:epub="http://www.idpf.org/2007/ops"><body>
+                <nav epub:type="toc"><ol><li><a href="a.xhtml">One</a></li><li><a href="b.xhtml">Two</a></li></ol></nav>
+                <nav epub:type="page-list"><ol><li><a href="a.xhtml#x">iv</a></li><li><a href="a.xhtml#y"> p. 5 </a></li>
+                <li><a href="gone.xhtml">6</a></li><li><a href="b.xhtml">p. 5 again</a></li></ol></nav></body></html>""";
+        Map<String, String> files = Map.of("a.xhtml", "<html><body><p>one</p><a id=\"page5\"></a><p>two</p><a id=\"page6\"></a></body></html>",
+                "b.xhtml", "<html><body><p>three</p></body></html>", "nav.xhtml", nav);
+        String opf = TestEpubs.opf(true, "a.xhtml", "b.xhtml").replace("</manifest>",
+                "<item id=\"nav\" href=\"nav.xhtml\" properties=\"nav\" media-type=\"application/xhtml+xml\"/></manifest>");
+        String ncx = TestEpubs.ncx(TestEpubs.navPoint("1", "One", "a.xhtml") + TestEpubs.navPoint("2", "Two", "b.xhtml"));
+
+        EpubPackage epub = EpubPackage.read(TestEpubs.epub(dir, opf, ncx, files));
+
+        assertThat(MoonChapterText.of(MoonChapterAssembly.of(epub).chapter(0).orElseThrow(), epub, MoonRenderMode.DEFAULT).rendered(0).text())
+                .startsWith("one\n\np. 5 \ntwo\n\nPage 6");
+    }
+
     private MoonChapterText partTwo() {
         return chapter(1, Map.of("chapter1.xhtml", BODY), TestEpubs.navPoint("1", "One", "chapter1.xhtml")
                 + TestEpubs.navPoint("2", "Two", "chapter1.xhtml#part2"));
@@ -99,7 +119,7 @@ class MoonChapterTextTest {
                 "<html><body><p>abc</p><p><a id=\"page12\"></a>def</p></body></html>"), "");
         assertThat(text.rendered(0).exactLength()).isEqualTo(4);
         assertThat(text.toMoon(0, 2)).contains(new ChunkPosition(0, 2, true));
-        assertThat(text.toMoon(0, 3)).contains(new ChunkPosition(0, 4, false)); // Moon+ inserts the number before it
+        assertThat(text.toMoon(0, 3)).contains(new ChunkPosition(0, "abc\n\nPage 12 \n".length(), false));
         assertThat(text.toSpine(0, 4)).contains(new SpinePosition(0, 3, true)); // the number stands before "def"
     }
 

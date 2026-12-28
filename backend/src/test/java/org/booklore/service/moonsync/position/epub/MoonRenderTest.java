@@ -4,6 +4,8 @@ import org.booklore.service.moonsync.position.epub.MoonRender.Rules;
 import org.jsoup.nodes.Element;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 
 import java.util.List;
 import java.util.Optional;
@@ -406,6 +408,33 @@ class MoonRenderTest {
             assertThat(rendered.exactLength()).isEqualTo("abc\n".length());
         }
 
+        /** On the phone (Moon+ 11.0, "EPUB page numbers" on), text after 17 marks like the second was 188 characters further on than without. */
+        @ParameterizedTest
+        @CsvSource(delimiter = '|', value = {
+                "<p>abc</p><span epub:type='pagebreak' id='page12'></span><p>d</p> | abc//Page 12 /d",
+                "<p>abc</p><div><a id='page106'></a></div><p>d</p>                | abc//Page 106 /d",
+                "<p>abc <a id='page_7'></a>def</p>                                | abc //Page 7 /def",
+                "<a id='page1'></a><p>abc</p>                                     | Page 1 /abc",
+                "<p>abc</p><a id='pagexii'></a><p>d</p>                           | abc//pagexii /d",
+                "<p>abc</p><a id='page-12'></a><p>d</p>                           | abc//page-12 /d",
+                "<p>abc</p><a id='page0'></a><p>d</p>                             | abc//page0 /d",
+                "<p>abc</p><a id='page99999999999'></a><p>d</p>                   | abc//page99999999999 /d",
+                "<p>abc</p><a id='page1' href='#x'></a><p>d</p>                   | abc/d",
+                "<p>abc</p><a id='page1'>1</a><p>d</p>                            | abc/1/d",
+                "<p>abc</p><a id='p1'></a><p>d</p>                                | abc/d"})
+        void aPageBreakShowsItsPrintPageNumber(String html, String shown) {
+            assertThat(moon(html).text()).isEqualTo(shown.replace('/', '\n'));
+        }
+
+        @Test
+        void aPrintPageNumberIsNotPlainText() {
+            MoonRendered rendered = moon("<p>abc</p><div><a id=\"page106\"></a></div><p>def</p>");
+            assertThat(rendered.toMoon(3)).isEqualTo(rendered.text().indexOf("def"));
+            assertThat(rendered.toSource(rendered.text().indexOf("def") + 1)).isEqualTo(4);
+            assertThat(rendered.toSource(rendered.text().indexOf("106"))).isEqualTo(3);
+            assertThat(rendered.isFromSource(rendered.text().indexOf("106"))).isFalse();
+        }
+
         @Test
         void softHyphensAndNewlinesAtTagsAreCleanedAway() {
             MoonRendered rendered = moon("<p>\nab\u00ADc\n</p>\n<p>d</p>");
@@ -454,7 +483,7 @@ class MoonRenderTest {
         @Test
         void aSelfClosedElementEndsAtOnce() {
             MoonRendered anchor = moon("<p>a</p><p><a id=\"page12\"/>Text</p>");
-            assertThat(anchor.text()).isEqualTo("a\nText");
+            assertThat(anchor.text()).isEqualTo("a\n\nPage 12 \nText");
             assertThat(anchor.exactLength()).isEqualTo(2);
             assertThat(moon("<p>a</p><p><a id=\"page12\">x</a>Text</p>").inexactReason()).isEmpty();
             assertThat(moon("<h2/>a").text()).isEqualTo("\na");
@@ -790,7 +819,7 @@ class MoonRenderTest {
         @Test
         void theLastOpenLinkDecidesAboutAPageNumberWhicheverEnds() {
             assertThat(moon("<p>x</p><a id=\"page3\"><nav hidden=\"hidden\"><a><nav></nav></a></nav></a>").exactLength())
-                    .isEqualTo(moon("<p>x</p>").text().length());
+                    .isEqualTo("x\n".length());
             assertThat(moon("<p>x</p><a id=\"page3\"><nav hidden=\"hidden\"><a><nav></nav></a></nav></a>").inexactReason())
                     .isPresent();
             assertThat(moon("<p>x</p><a><nav hidden=\"hidden\"><a id=\"page3\"><nav></nav></a></nav></a>").inexactReason())

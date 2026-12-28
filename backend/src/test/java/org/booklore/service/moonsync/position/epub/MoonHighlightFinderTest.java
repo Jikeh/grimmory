@@ -251,10 +251,13 @@ class MoonHighlightFinderTest {
         assertThat(book.findInMoon("epubcfi(/6/2!/4,/4/1:2,/6/1:5)", "* *Three").failure()).as("starts in it").isEqualTo(Failure.OTHER_TEXT);
     }
 
+    /** The print page number, and what is written in the file without being shown by the reader. */
     @Test
-    void doesNotGoOverTextThatOnlyMoonShows() {
+    void goesOverWhatOnlyMoonShows() {
+        assertThat(book("<p>One two.</p><div><a id=\"page6\"></a></div><p>Three four.</p>").findInMoon("epubcfi(/6/2!/4,/2/1:4,/6/1:5)", "two.Three"))
+                .isEqualTo(new FoundInMoon(new MoonPassage(0, 0, 4, "two.\n\nPage 6 \nThree", false), null));
         assertThat(book("<p>One two.</p><script>var x = 1;</script><p>Three four.</p>").findInMoon("epubcfi(/6/2!/4,/2/1:4,/6/1:5)", "two.Three"))
-                .isEqualTo(new FoundInMoon(null, Failure.OTHER_TEXT));
+                .extracting(FoundInMoon::failure).isNull();
     }
 
     @Test

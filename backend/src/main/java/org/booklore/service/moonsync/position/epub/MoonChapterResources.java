@@ -65,6 +65,12 @@ final class MoonChapterResources implements MoonRender.Resources {
         this.imageOnlyChapter = imageOnlyChapter;
     }
 
+    @Override
+    public String printPageName(int number) {
+        String listed = epub.printPageNames().get(number);
+        return listed != null ? listed : MoonRender.Resources.super.printPageName(number);
+    }
+
     /** The stylesheets of the chapter's files ({@link ChapterHtml#usedFiles}), which may not be all its text is from. */
     static MoonChapterResources of(ChapterHtml chapter, EpubPackage epub) {
         List<String> links = new ArrayList<>();

@@ -17,6 +17,8 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.function.IntUnaryOperator;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 /**
  * The text Moon+ renders for one chunk of a chapter (its {@code Spanned} buffer), whose character positions are the
@@ -44,12 +46,13 @@ import java.util.function.IntUnaryOperator;
  *
  * <p>Not reproduced, so the text is reported exact only up to where they start ({@link MoonRendered#exactLength()}):
  * a table whose first-column cells Moon+ pads with no-break spaces to the widest one's measured width
- * ({@code dealTableContent}: depends on the screen's font metrics), print page numbers inserted for EPUB 3 page
- * breaks ({@code addEpub3PrintEditionNumbers}, a setting that is on by default), ruby annotations (these make the
+ * ({@code dealTableContent}: depends on the screen's font metrics), ruby annotations (these make the
  * whole chunk uncertain), an image that may
  * or may not get its own line (wider than a third of the page or not) where that changes the text, floated images,
  * the label Moon+ puts after an image on the web, and, without trimming, paragraphs and empty elements with a margin,
  * padding, border, background or (with "indent paragraph" off) an indent.
+ * The numbers of the printed book's pages are in the text ({@code addEpub3PrintEditionNumbers}), but not certain either: a
+ * setting, on by default, can turn them off.
  * The same goes for markup that TagSoup and the HTML parser behind the plain offsets read differently, for text only
  * TagSoup reads (a CDATA section's), and for text in a table outside its cells: an HTML parser puts it in front of the
  * table, so nothing is certain from the table's first text on.
@@ -95,6 +98,11 @@ public final class MoonRender {
         /** Whether the chapter is one image, with one character of text at most: nothing in it gets a line of its own. */
         default boolean imageOnlyChapter() {
             return false;
+        }
+
+        /** What Moon+ calls a page of the printed book ({@code Epub.getPageListTitle}). */
+        default String printPageName(int number) {
+            return "Page " + number;
         }
 
         /** No stylesheets and no images: {@code style} attributes only. */
@@ -144,7 +152,8 @@ public final class MoonRender {
     static final char HR_CHARACTER = '\u2500';
     private static final String HR_TEXT = String.valueOf(HR_CHARACTER).repeat(3) + "\n";
     private static final String CELL_END = "\u3000 ";
-    private static final String PAGE_BREAK = "an EPUB 3 page break (Moon+ inserts its print page number)";
+    private static final String PAGE_BREAK = "a print page number (Moon+ shows them unless that is turned off)";
+    private static final Pattern FIRST_NUMBER = Pattern.compile("-[0-9]*|[0-9]+");
     private static final String UNKNOWN_IMAGE = "an image that has its own line on a narrow enough page only";
     private static final String FLOATED_IMAGE = "a floated image";
 
@@ -648,7 +657,7 @@ public final class MoonRender {
     private @Nullable MoonCssStyle startCss(String tag, Element element) {
         if ((tag.equals("span") || tag.equals("div")) && element.id().startsWith("page")
                 && element.attr("epub:type").toLowerCase(Locale.ROOT).contains("pagebreak")) {
-            markInexact(out.length(), PAGE_BREAK);
+            appendPrintPageNumber(element.id());
         }
         openTags.add(tag);
         openClasses.add(attribute(element, "class"));
@@ -1059,8 +1068,35 @@ public final class MoonRender {
         if (link == null || link.element == null || link.element.hasAttr("href") || !link.element.id().startsWith("page")) {
             return;
         }
-        if (link.start == out.length() || startsAfterUnknownImage(link.start)) {
+        if (link.start == out.length()) {
+            appendPrintPageNumber(link.element.id());
+        } else if (startsAfterUnknownImage(link.start)) {
             markInexact(out.length(), PAGE_BREAK);
+        }
+    }
+
+    /**
+     * {@code addEpub3PrintEditionNumbers}. Uncertain from here on, as the setting "EPUB page numbers" may be off: it is on by
+     * default, and nothing in Moon+'s files tells.
+     */
+    private void appendPrintPageNumber(String id) {
+        markInexact(out.length(), PAGE_BREAK);
+        if (!out.isEmpty()) {
+            handleBrDouble();
+            handleBrDouble();
+        }
+        int number = firstNumber(id);
+        appendMoonText((number > 0 ? resources.printPageName(number) : id) + " ");
+        handleBrSingle();
+    }
+
+    /** {@code T.string2Int}: the first number in a text, which a hyphen makes a negative one; 0 without one, or when it is too large. */
+    static int firstNumber(String text) {
+        Matcher number = FIRST_NUMBER.matcher(text);
+        try {
+            return number.find() ? Integer.parseInt(number.group()) : 0;
+        } catch (NumberFormatException _) {
+            return 0;
         }
     }
 
@@ -1222,6 +1258,12 @@ public final class MoonRender {
 
     private void handleBrSingle() {
         if (out.isEmpty() || lastChar() != '\n') {
+            handleBr2();
+        }
+    }
+
+    private void handleBrDouble() {
+        if (out.length() < 2 || lastChar() != '\n' || out.charAt(out.length() - 2) != '\n') {
             handleBr2();
         }
     }

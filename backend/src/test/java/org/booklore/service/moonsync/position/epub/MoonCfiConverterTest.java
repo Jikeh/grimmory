@@ -10,6 +10,7 @@ import org.booklore.service.moonsync.position.format.MoonAnnotationRecord;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.NullAndEmptySource;
 import org.junit.jupiter.params.provider.ValueSource;
 import tools.jackson.databind.JsonNode;
@@ -172,6 +173,21 @@ class MoonCfiConverterTest {
         assertThat(converter.startInMoon("epubcfi(/6/2!/4,/4,/8/1:4)", MoonCfiConverter.NO_CHAPTER)).contains(new MoonPoint(1, 0, 0, true));
         assertThat(converter.startInMoon("epubcfi(/6/2!/4,/4,/8/1:4)", 0)).as("also while Moon+ is in the chapter before").contains(new MoonPoint(1, 0, 0, true));
         assertThat(converter.startInMoon("epubcfi(/6/2!/4,/2/1:5,/8/1:4)", MoonCfiConverter.NO_CHAPTER)).contains(new MoonPoint(0, 0, 5, true));
+    }
+
+    /** Its picture comes before its text. */
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', value = {
+            "<h2 id='part2'><img src='a.png'/></h2><p>Text</p>",
+            "<h2 id='part2'> <img src='a.png'/> </h2> <p>Text</p>",
+            "<h2 id='part2'><img src='a.png'/></h2> <h2 id='part3'>Part three</h2>"})
+    void aPageThatStartsWithABlankBeforeAChapterWithAPictureIsAtThePicture(String partTwo) {
+        MoonCfiConverter converter = book(Map.of("a.xhtml", page("<p>Part one text.</p><p> </p>" + partTwo)),
+                TestEpubs.navPoint("1", "One", "a.xhtml") + TestEpubs.navPoint("2", "Two", "a.xhtml#part2")
+                        + (partTwo.contains("part3") ? TestEpubs.navPoint("3", "Three", "a.xhtml#part3") : ""));
+        MoonPoint start = converter.startInMoon("epubcfi(/6/2!/4,/4,/8/1:1)", MoonCfiConverter.NO_CHAPTER).orElseThrow();
+        assertThat(start.chapter()).isEqualTo(1);
+        assertThat(converter.textInMoon(1, 0).orElseThrow().substring(start.offset())).startsWith("\uFFFC");
     }
 
     /** Neither app shows the stars, so the page's text is the heading here, too. */
