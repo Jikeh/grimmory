@@ -140,7 +140,9 @@ public final class MoonRender {
     static final char OBJECT_REPLACEMENT = '\uFFFC';
     /** {@code characters}: blank text shorter than this right after a line break is dropped (trimming on). */
     private static final int SHORT_BLANK_TEXT = 5;
-    private static final String HR_TEXT = "\u2500\u2500\u2500\n";
+    /** Moon+ draws an {@code <hr>} with it. */
+    static final char HR_CHARACTER = '\u2500';
+    private static final String HR_TEXT = String.valueOf(HR_CHARACTER).repeat(3) + "\n";
     private static final String CELL_END = "\u3000 ";
     private static final String PAGE_BREAK = "an EPUB 3 page break (Moon+ inserts its print page number)";
     private static final String UNKNOWN_IMAGE = "an image that has its own line on a narrow enough page only";

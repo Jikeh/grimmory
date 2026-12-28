@@ -96,7 +96,7 @@ public final class MoonHighlightFinder {
 
     /**
      * Where Moon+ has a highlight of Grimmory's. Only where it shows the same text: a highlight on other words would be wrong there, and
-     * come back as another one.
+     * come back as another one. Text in between that is hidden doesn't count: the reader has it in what someone selects, but shows it as little.
      */
     public FoundInMoon findInMoon(String cfi, String text) {
         ReaderSelection place = find(cfi, text).orElse(null);
@@ -110,7 +110,8 @@ public final class MoonHighlightFinder {
         if (passage == null) {
             return new FoundInMoon(null, Failure.NO_PLACE);
         }
-        return isSameText(passage.text(), text) ? new FoundInMoon(passage, null) : new FoundInMoon(null, Failure.OTHER_TEXT);
+        return isSameText(passage.text(), text) || converter.isAllThatIsShownOf(place, passage) ? new FoundInMoon(passage, null)
+                : new FoundInMoon(null, Failure.OTHER_TEXT);
     }
 
     private Optional<ReaderSelection> onlyPassage(String cfi, int section, String text) {

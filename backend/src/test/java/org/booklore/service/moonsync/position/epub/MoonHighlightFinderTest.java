@@ -229,6 +229,34 @@ class MoonHighlightFinderTest {
         assertThat(book.findInMoon("epubcfi(/6/2!/4,/2/1:3,/4/1:6)", " two.\n\nThree ").passage()).isEqualTo(new MoonPassage(0, 0, 4, "two.\nThree", true));
     }
 
+    /** The line that Moon+ draws there isn't in the book. */
+    @Test
+    void goesOverAnHr() {
+        MoonHighlightFinder book = book("<p>One two.</p><hr/><p>Three four.</p>");
+        String shown = "two.\n\u2500\u2500\u2500\nThree";
+        assertThat(book.findInMoon("epubcfi(/6/2!/4,/2/1:4,/6/1:5)", "two.Three")).isEqualTo(new FoundInMoon(new MoonPassage(0, 0, 4, shown, true), null));
+        assertThat(cfi(book.find(highlight(4, shown.replace("\n", "<BR>"))))).isEqualTo("epubcfi(/6/2!/4,/2/1:4,/6/1:5)");
+        assertThat(cfi(book.find(highlight(5000, shown.replace("\n", "<BR>"))))).as("by its text").isEqualTo("epubcfi(/6/2!/4,/2/1:4,/6/1:5)");
+    }
+
+    /**
+     * As the stars that stand for a picture between two scenes in some books. Neither app shows them, but the reader has them in the text of what
+     * someone selects.
+     */
+    @Test
+    void goesOverTextThatIsHidden() {
+        MoonHighlightFinder book = book("<p>One two.</p><p style=\"display:none\">* * *</p><p>Three four.</p>");
+        assertThat(book.findInMoon("epubcfi(/6/2!/4,/2/1:4,/6/1:5)", "two.* * *Three")).isEqualTo(new FoundInMoon(new MoonPassage(0, 0, 4, "two.\nThree", true), null));
+        assertThat(book.findInMoon("epubcfi(/6/2!/4,/2/1:4,/4/1:3)", "two.* *").failure()).as("ends in it").isEqualTo(Failure.OTHER_TEXT);
+        assertThat(book.findInMoon("epubcfi(/6/2!/4,/4/1:2,/6/1:5)", "* *Three").failure()).as("starts in it").isEqualTo(Failure.OTHER_TEXT);
+    }
+
+    @Test
+    void doesNotGoOverTextThatOnlyMoonShows() {
+        assertThat(book("<p>One two.</p><script>var x = 1;</script><p>Three four.</p>").findInMoon("epubcfi(/6/2!/4,/2/1:4,/6/1:5)", "two.Three"))
+                .isEqualTo(new FoundInMoon(null, Failure.OTHER_TEXT));
+    }
+
     @Test
     void isOnlyWhereMoonShowsTheSameText() {
         assertThat(book("<p>Hello world.</p>").findInMoon("epubcfi(/6/2!/4/2,/1:6,/1:11)", "another")).isEqualTo(new FoundInMoon(null, Failure.OTHER_TEXT));

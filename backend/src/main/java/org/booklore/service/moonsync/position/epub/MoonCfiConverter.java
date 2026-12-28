@@ -296,6 +296,34 @@ public final class MoonCfiConverter {
         });
     }
 
+    /**
+     * Whether a passage of Moon+'s has the first and the last visible character of one in the reader, and only characters of it, in their order, but for
+     * the line that Moon+ draws. What it doesn't have in between is text that Moon+ hides, as a stylesheet says.
+     */
+    boolean isAllThatIsShownOf(ReaderSelection place, MoonPassage passage) {
+        HighlightText wanted = HighlightText.of(textOf(place));
+        MoonChapterText chapter = chapter(passage.chapter()).orElseThrow();
+        MoonRendered shown = chapter.rendered(passage.split());
+        String text = sectionText(place.section()).orElseThrow();
+        int first = place.start() + wanted.placeOf(0);
+        int last = place.start() + wanted.placeOf(wanted.visible().length() - 1);
+        int before = -1;
+        for (int i = passage.offset(); i < passage.offset() + passage.text().length(); i++) {
+            char c = shown.text().charAt(i);
+            if (!HighlightText.isVisible(c) || c == MoonRender.HR_CHARACTER && !shown.isFromSource(i)) {
+                continue;
+            }
+            // Not of the book when Moon+ added it, as the text of a script.
+            int at = !shown.isFromSource(i) ? -1 : chapter.toSpine(passage.split(), i).filter(there -> there.spineIndex() == place.section())
+                    .map(SpinePosition::offset).orElse(-1);
+            if (at <= before || before < 0 && at != first || text.charAt(at) != c) {
+                return false;
+            }
+            before = at;
+        }
+        return before == last;
+    }
+
     /** Text that Moon+ doesn't show, as that of a hidden element, is at the character after it, which at the end is none. */
     private MoonPassage passage(MoonPoint from, MoonPoint to) {
         String shown = chapter(from.chapter()).orElseThrow().rendered(from.split()).text();
@@ -452,7 +480,29 @@ public final class MoonCfiConverter {
         return place(spine, steps).flatMap(place -> moonPoint(place, lastChapter));
     }
 
+    /**
+     * The reader names the first element on a page, which can be an empty paragraph above a heading. Where that is the end of a chapter, Moon+ would
+     * show the chapter's last page. So the text after it is meant, which starts the next one.
+     */
     private Optional<MoonPoint> moonPoint(SpinePosition place, int lastChapter) {
+        Optional<MoonPoint> point = pointOf(place, lastChapter);
+        return point.filter(this::isAfterAllThatIsShown).flatMap(_ -> nextShown(place)).flatMap(shown -> pointOf(shown, lastChapter)).or(() -> point);
+    }
+
+    private boolean isAfterAllThatIsShown(MoonPoint point) {
+        MoonRendered text = chapter(point.chapter()).orElseThrow().rendered(point.split());
+        return IntStream.range(point.offset(), text.text().length()).noneMatch(i -> text.text().charAt(i) == MoonRender.OBJECT_REPLACEMENT
+                || text.isFromSource(i) && !ChapterText.isBlank(text.text().charAt(i)));
+    }
+
+    /** The first character after a blank; empty when there is none in the file, or the place is at one. */
+    private Optional<SpinePosition> nextShown(SpinePosition place) {
+        String text = content.section(place.spineIndex()).orElseThrow().written().text();
+        return IntStream.range(place.offset(), text.length()).filter(i -> !ChapterText.isBlank(text.charAt(i))).boxed().findFirst()
+                .filter(offset -> offset > place.offset()).map(offset -> new SpinePosition(place.spineIndex(), offset, place.exact()));
+    }
+
+    private Optional<MoonPoint> pointOf(SpinePosition place, int lastChapter) {
         // One chapter after the other: preparing all of a file with hundreds takes seconds.
         List<Integer> withFile = content.assembly().chaptersWith(place.spineIndex());
         if (withFile.contains(lastChapter) && holds(lastChapter, place)) {

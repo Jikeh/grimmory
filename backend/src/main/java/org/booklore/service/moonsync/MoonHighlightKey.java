@@ -16,7 +16,7 @@ import java.util.HexFormat;
 record MoonHighlightKey(int chapter, int split, long position, String textHash) {
 
     static MoonHighlightKey of(MoonAnnotationRecord highlight) {
-        return new MoonHighlightKey(highlight.chapter(), highlight.split(), highlight.offset(), hash(HighlightText.key(highlight.text())));
+        return new MoonHighlightKey(highlight.chapter(), highlight.split(), highlight.offset(), hash(HighlightText.keyInMoon(highlight.text())));
     }
 
     static MoonHighlightKey of(MoonHighlightEntity known) {

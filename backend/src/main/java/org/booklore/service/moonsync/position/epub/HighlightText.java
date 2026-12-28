@@ -5,8 +5,8 @@ import java.util.regex.Pattern;
 
 /**
  * A text without what can differ between Moon+ and Grimmory's reader for one passage: blanks, as only Moon+ has line breaks
- * between paragraphs, the characters that show nothing, what marks a picture, and letter case. Knows where each of its
- * characters was.
+ * between paragraphs, the characters that show nothing, what marks a picture, the line that Moon+ draws for an {@code <hr>}, and
+ * letter case. Knows where each of its characters was.
  *
  * <p>For comparing only, like readsync's {@code normalize_text}, which keeps one blank for several: a passage over two
  * paragraphs is another text to it in each app.
@@ -25,11 +25,15 @@ public final class HighlightText {
     }
 
     static HighlightText of(String text) {
+        return of(text, false);
+    }
+
+    private static HighlightText of(String text, boolean withDrawnLines) {
         StringBuilder visible = new StringBuilder(text.length());
         int[] places = new int[text.length()];
         for (int i = 0; i < text.length(); i++) {
             char c = text.charAt(i);
-            if (isVisible(c)) {
+            if (isVisible(c) && (withDrawnLines || c != MoonRender.HR_CHARACTER)) {
                 places[visible.length()] = i;
                 visible.append(Character.toLowerCase(c));
             }
@@ -42,7 +46,19 @@ public final class HighlightText {
      * highlight can lack it where Grimmory's has it (readsync found two).
      */
     public static String key(String text) {
-        String visible = of(LINE_BREAK.matcher(text).replaceAll(" ")).visible;
+        return key(text, false);
+    }
+
+    /**
+     * As {@link #key}, for a highlight of Moon+'s among its others only. Hashes of it are kept in the database, so it has to stay as it is: it has
+     * the lines that Moon+ draws, too.
+     */
+    public static String keyInMoon(String text) {
+        return key(text, true);
+    }
+
+    private static String key(String text, boolean withDrawnLines) {
+        String visible = of(LINE_BREAK.matcher(text).replaceAll(" "), withDrawnLines).visible;
         return visible.length() > 1 && ".!?".indexOf(visible.charAt(visible.length() - 1)) >= 0 ? visible.substring(0, visible.length() - 1) : visible;
     }
 
@@ -55,7 +71,7 @@ public final class HighlightText {
         return places[offset];
     }
 
-    private static boolean isVisible(char c) {
+    static boolean isVisible(char c) {
         return !Character.isWhitespace(c) && !Character.isSpaceChar(c) && c != MoonRender.OBJECT_REPLACEMENT && Character.getType(c) != Character.FORMAT;
     }
 }

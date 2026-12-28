@@ -160,6 +160,36 @@ class MoonCfiConverterTest {
         assertThat(converter.toMoon("epubcfi(/6/2!/4/4[part2])")).as("where one ends and the next starts").contains(at(1, 0, 0));
     }
 
+    /**
+     * The reader names the first element on a page, which can be an empty paragraph above a heading. Moon+ has that at the end of the chapter before,
+     * and would show the last page of it. Found with {@code tools/reader-cfi pages} in a MOBI book.
+     */
+    @Test
+    void aPageThatStartsWithABlankIsWhereItsTextIs() {
+        String body = "<p>Part one text.</p><p> <a></a> </p><h2 id=\"part2\">Part two</h2><p>Part two text.</p>";
+        MoonCfiConverter converter = book(Map.of("a.xhtml", page(body)),
+                TestEpubs.navPoint("1", "One", "a.xhtml") + TestEpubs.navPoint("2", "Two", "a.xhtml#part2"));
+        assertThat(converter.startInMoon("epubcfi(/6/2!/4,/4,/8/1:4)", MoonCfiConverter.NO_CHAPTER)).contains(new MoonPoint(1, 0, 0, true));
+        assertThat(converter.startInMoon("epubcfi(/6/2!/4,/4,/8/1:4)", 0)).as("also while Moon+ is in the chapter before").contains(new MoonPoint(1, 0, 0, true));
+        assertThat(converter.startInMoon("epubcfi(/6/2!/4,/2/1:5,/8/1:4)", MoonCfiConverter.NO_CHAPTER)).contains(new MoonPoint(0, 0, 5, true));
+    }
+
+    @Test
+    void aPageThatStartsWithABlankBeforeTheNextChunkIsInThatChunk() {
+        MoonCfiConverter converter = book(Map.of("a.xhtml", longPage()));
+        int first = converter.toCfi(0, 1, 0).map(place -> Integer.parseInt(place.cfi().replaceAll(".*/4/(\\d+)/1:0\\)", "$1"))).orElseThrow();
+        MoonCfiConverter spaced = book(Map.of("a.xhtml", longPage().replace(".</p>", ".</p> ")));
+        MoonPoint start = spaced.startInMoon("epubcfi(/6/2!/4/" + (first - 1) + ":0)", MoonCfiConverter.NO_CHAPTER).orElseThrow();
+        assertThat(spaced.toCfi(start.chapter(), start.split(), start.offset()).orElseThrow().cfi()).isEqualTo("epubcfi(/6/2!/4/" + first + "/1:0)");
+    }
+
+    @Test
+    void aPageThatStartsWithAPictureAtTheEndOfAChapterStaysThere() {
+        MoonCfiConverter converter = book(Map.of("a.xhtml", page("<p>Part one text.</p><p><img src=\"a.png\"/> </p><h2 id=\"part2\">Part two</h2>")),
+                TestEpubs.navPoint("1", "One", "a.xhtml") + TestEpubs.navPoint("2", "Two", "a.xhtml#part2"));
+        assertThat(converter.startInMoon("epubcfi(/6/2!/4,/4,/6/1:4)", MoonCfiConverter.NO_CHAPTER)).map(MoonPoint::chapter).contains(0);
+    }
+
     /** The reader opens a CFI in the blank after the last paragraph at the start of the file. */
     @Test
     void theEndOfAChapterIsAfterItsLastCharacter() {

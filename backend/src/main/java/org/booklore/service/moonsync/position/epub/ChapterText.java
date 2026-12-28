@@ -95,7 +95,7 @@ public final class ChapterText {
                 .filter(segment -> isBlank(segment.node().getWholeText().charAt(offset - segment.start()))).isPresent();
     }
 
-    private static boolean isBlank(int c) {
+    static boolean isBlank(int c) {
         return Character.isWhitespace(c) || Character.isSpaceChar(c);
     }
 

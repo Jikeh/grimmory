@@ -43,6 +43,13 @@ class MoonHighlightKeyTest {
         assertThat(highlight.text()).isEqualTo("<BR>hi<BR>");
     }
 
+    /** Its hash is in the database: were it another one for the same text some day, highlights known since long would be new ones. */
+    @Test
+    void staysTheSameForever() {
+        assertThat(key(0, 0, 0, "One.<BR>\u2500\u2500\u2500<BR>Two").textHash()).isEqualTo(MoonHighlightKey.hash("one.\u2500\u2500\u2500two"));
+        assertThat(key(0, 0, 0, "Some highlighted text.").textHash()).isEqualTo(MoonHighlightKey.hash("somehighlightedtext"));
+    }
+
     /** Not in readsync, which leaves out the part of the chapter. */
     @Test
     void differsForAnotherPartOfTheChapterAndAnotherText() {

@@ -46,6 +46,13 @@ class HighlightTextTest {
         assertThat(HighlightText.key("\uFFFCsoft\u00ADhyphen\u200B\u00A0here")).isEqualTo("softhyphenhere");
     }
 
+    /** Moon+ draws it for an {@code <hr>}, and Grimmory's reader has no character there. */
+    @Test
+    void theLineThatMoonDrawsDoesNotCount() {
+        assertThat(HighlightText.key("Before.\n\u2500\u2500\u2500\nAfter")).isEqualTo(HighlightText.key("Before.After"));
+        assertThat(HighlightText.keyInMoon("Before.\n\u2500\u2500\u2500\nAfter.")).isEqualTo("before.\u2500\u2500\u2500after");
+    }
+
     @Test
     void aHighlightOfASingleSignKeepsIt() {
         assertThat(HighlightText.key("?")).isEqualTo("?");
