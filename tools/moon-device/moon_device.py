@@ -59,6 +59,8 @@ MOON_PACKAGE = "com.flyersoft.moonreaderp"
 READER = f"{MOON_PACKAGE}/.ActivityTxt"
 MAIN_ACTIVITY = "com.flyersoft.moonreaderp.ActivityMain"
 PHONE_TEST_DIR = "/storage/emulated/0/Books/MoonReader/TEST"
+# Where Moon+ puts what it downloads from a catalog.
+PHONE_DOWNLOAD_DIR = "/storage/emulated/0/eBooks/MoonReader"
 MIME_TYPES = {
     ".epub": "application/epub+zip",
     ".mobi": "application/x-mobipocket-ebook",
@@ -554,9 +556,10 @@ def cmd_open(p: Phone, book: str) -> dict:
     in 10.8, clears its in-memory deleted-notes list."""
     require_test_book(book)
     p.ensure_awake()
-    path = f"{PHONE_TEST_DIR}/{book}"
-    if p.d.shell(["ls", path]).exit_code != 0:
-        raise DriverError(f"not on the phone: {path}")
+    paths = [f"{folder}/{book}" for folder in (PHONE_TEST_DIR, PHONE_DOWNLOAD_DIR)]
+    path = next((each for each in paths if p.d.shell(["ls", each]).exit_code == 0), None)
+    if path is None:
+        raise DriverError(f"not on the phone: {' or '.join(paths)}")
     require_no_other_reader(p)
     if p.in_reader():
         cmd_close(p)

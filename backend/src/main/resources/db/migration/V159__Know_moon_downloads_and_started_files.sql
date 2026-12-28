@@ -6,7 +6,6 @@ CREATE TABLE IF NOT EXISTS moon_download
     user_id        BIGINT                                                      NOT NULL,
     book_file_id   BIGINT                                                      NOT NULL,
     moon_file_name VARCHAR(500) CHARACTER SET utf8mb4 COLLATE utf8mb4_nopad_bin NOT NULL,
-    downloaded_at  DATETIME(3)                                                 NOT NULL,
     CONSTRAINT pk_moon_download PRIMARY KEY (id),
     CONSTRAINT uk_moon_download_file UNIQUE (user_id, book_file_id),
     CONSTRAINT fk_moon_download_user FOREIGN KEY (user_id) REFERENCES users (id) ON DELETE CASCADE,
@@ -28,7 +27,8 @@ CREATE TABLE IF NOT EXISTS moon_started_file
     CONSTRAINT fk_moon_started_file_book_file FOREIGN KEY (book_file_id) REFERENCES book_file (id) ON DELETE CASCADE
 );
 
--- Those made until now: Grimmory sent a position to a linked book without ever having looked at one of Moon+'s there.
+-- Those made until now, as far as it can be told: Grimmory sent a position to a linked book without ever having taken up or decided about
+-- one of Moon+'s. Moon+ can have written the same place again since, which left no trace; its next change corrects that.
 INSERT IGNORE INTO moon_started_file (user_id, book_file_id, moon_file_name, md5)
 SELECT m.user_id, m.book_file_id, m.moon_file_name, s.moon_md5
 FROM moon_book_match m

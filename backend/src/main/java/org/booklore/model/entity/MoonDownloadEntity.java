@@ -11,7 +11,6 @@ import lombok.NoArgsConstructor;
 import lombok.Setter;
 import org.hibernate.Hibernate;
 
-import java.time.Instant;
 import java.util.Objects;
 
 /** A book file that a user's Moon+ downloaded from the OPDS catalog, the last time that it did. */
@@ -36,9 +35,6 @@ public class MoonDownloadEntity {
     /** The name that Moon+ gave it, by the title and authors at that time. Of a long name only the beginning is known. */
     @Column(name = "moon_file_name", nullable = false, length = 500)
     private String moonFileName;
-
-    @Column(name = "downloaded_at", nullable = false)
-    private Instant downloadedAt;
 
     @Override
     public final boolean equals(Object o) {

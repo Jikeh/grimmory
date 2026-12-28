@@ -154,6 +154,11 @@ class MoonLinkIfFoundDatabaseTest extends MoonSyncDatabaseTest {
         assertThat(pull()).isEmpty();
 
         assertThat(controller.getWarnings().general()).extracting(MoonSyncWarning::kind).containsExactly(MoonWarningKind.FOLDER_UNAVAILABLE);
+
+        factory().failure = null;
+        folderListing.forget();
+        pull();
+        assertThat(controller.getWarnings().general()).as("once it answers again, also without the book").isEmpty();
     }
 
     // ---- Highlighting, and reading ----
@@ -302,6 +307,37 @@ class MoonLinkIfFoundDatabaseTest extends MoonSyncDatabaseTest {
         assertThat(pullOne().result()).isEqualTo(MoonSyncResult.APPLIED);
 
         assertThat(progress().getPositionData()).isEqualTo(cfi(EVEN_LATER));
+        assertThat(placeInMoon(DOWNLOADED)).isEqualTo(EVEN_LATER);
+    }
+
+    /** Someone leafed on a bit there, without having been asked about their place. */
+    @Test
+    void aPlaceFarBehindOnThePhoneIsAskedAboutWhenItCouldNotKnowTheOther() {
+        readOnTo(LATER);
+        String read = progress().getPositionData();
+        moonIsAt(DOWNLOADED, FAR_BACK, 6, TOMORROW);
+
+        assertThat(pullOne().result()).isEqualTo(MoonSyncResult.BACKWARDS);
+
+        assertThat(progress().getPositionData()).isEqualTo(read);
+        assertThat(controller.getBookChoices(bookId).skipped()).hasSize(1);
+    }
+
+    /** Its link is there then, but no file of its name. Opening the book on the phone is what the message says to do. */
+    @Test
+    void aBookThatCouldNotBeStartedGoesToMoonsOwnFileAndNothingIsMade() {
+        store.spareFiles = 0;
+        readOnTo(LATER);
+        assertThat(linkedTo()).containsExactly("Ulysses.epub");
+        assertThat(store.list()).isEmpty();
+        store.spareFiles = 1;
+        moonIsAt(DOWNLOADED, START, 0, YESTERDAY);
+
+        readOnTo(EVEN_LATER);
+
+        assertThat(linkedTo()).containsExactly(DOWNLOADED);
+        assertThat(store.list()).extracting(MoonFile::name).containsExactly(DOWNLOADED + ".po");
+        assertThat(store.spareFiles).isEqualTo(1);
         assertThat(placeInMoon(DOWNLOADED)).isEqualTo(EVEN_LATER);
     }
 

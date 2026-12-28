@@ -294,7 +294,8 @@ here, or a few seconds after you close the reader. From then on it is linked and
   and opens the book at its start.
 - **When the phone has it under the other of these two names,** the link goes to Moon+'s own file as soon as you have opened and closed the
   book on the phone, and open it or its page here, or all books are synced. Your place here isn't lost: as long as Moon+ is in the first 1% of the book, yours
-  is kept and goes to the phone with the next sync that sends. If you read on there meanwhile, the newer place counts. The file that Grimmory made is
+  is kept and goes to the phone with the next sync that sends. If you read on there meanwhile, but are still more than 5% behind, you are asked which place to
+  keep. Otherwise the newer one counts. The file that Grimmory made is
   left over, and its spare file is used up. **Linked books** says so, and you can delete it in Google Drive.
 - **Any other name is never found.** Then both the link and the spare file are wasted. That goes for a number at the
   end, too: when the phone's is `Dune_230.epub`, Grimmory takes that for another volume from then on, as Moon+'s folder now has a
@@ -542,7 +543,7 @@ knows that rule, so there is nothing to rename.
 - **By the title and authors now, or when it was downloaded.** Grimmory remembers which files the Moon+ of a user downloaded and what it called them, so you can
   change both afterwards. It has to be an OPDS account of the linked user.
 - **Two editions with the same title and authors** get the same name, and so do titles that only differ in what is left out. Grimmory can't tell which one the phone
-  has, so neither is linked. Give one of them another title, or the phone's file exactly the name of Grimmory's.
+  has, so neither is linked. That also goes when one of them has exactly that name here, and Moon+ downloaded the other. Give one of them another title, or the phone's file exactly the name of Grimmory's.
 - **AZW3 files can't be used this way:** Moon+ takes them for DjVu files, by the type that the catalog gives them. Copy them to the phone, or download another format.
 - In the phone's browser, a download keeps its name.
 
@@ -647,7 +648,8 @@ that was sent (2026-12-27), in landscape up to 118 (2026-12-26). Grimmory allows
 | 2g | PDF: the same. | opens at the phone's own page and asks again | same | `ActivityTxt.pdfLoadLastPositionHandler` |
 | 2h | Start an EPUB here that the phone never opened, so that Grimmory makes its `.po` from a [spare file](#spare-files). Open. (Not checked with a MOBI book.) | asks; OK goes there | same, by `aBookStartedHere…` of `test-moon-phone` | `ActivityTxt.showHintForCloudPositionSync` |
 | 2i | The same with a file that another app added to the folder, also when it signed in as the owner. | not modelled | **doesn't ask**, and makes a second `.po` on closing, by hand | `Gdrive.getGoogleDriveService` asks for `drive.file` only |
-| 2j | Start a book here that the phone downloaded from Grimmory's catalog and never opened. Open. | asks; OK goes there | not checked yet, by `aBookThatThePhoneDownloaded…` of `test-moon-phone` | `NetBookInfo.getDownloadTo` |
+| 2j | Start a book here that the phone downloaded from Grimmory's catalog and never opened. Open. | asks; OK goes there | same, 2026-12-28, by `aBookThatThePhoneDownloaded…` of `test-moon-phone`, with a file that Moon+ had downloaded by hand | `NetBookInfo.getDownloadTo` |
+| 2k | Download *TEST - Pinocchio's Café & Friends* by Carlo Collodi and J. R. Tolkien from Grimmory's catalog. | `TEST - Pinocchios CaféFriends - Carlo CollodiJ. R. Tolkien.epub` | same, 2026-12-28 | `T.deleteSpecialChar`, `OpdsEntries` |
 
 After 2f the phone may show Moon+'s shelf first: stopped with a book open, it doesn't open that book by itself the next time.
 

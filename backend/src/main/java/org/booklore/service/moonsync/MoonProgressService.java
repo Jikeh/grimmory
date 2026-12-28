@@ -584,7 +584,7 @@ class MoonProgressService {
             if (file == null || last != null && isLastSeen(file)) {
                 return null;
             }
-            startedFiles.read(link, file);
+            startedFiles.forgetIfMoonWrote(link, file);
             MoonPosition position = read().orElse(null);
             if (position == null) {
                 file = null;
@@ -1016,7 +1016,8 @@ class MoonProgressService {
                 return same.get();
             }
             // Before the check for an old place: Moon+ was at the start of any book once, and an old place can be written over.
-            if (isAtStart(moon) && isFurther(grimmory, moon) && !isGrimmoryNewer(moon, grimmory)) {
+            // So was one that couldn't know Grimmory's place, and someone may have leafed on from there.
+            if ((isAtStart(moon) || isUnaware()) && isFurther(grimmory, moon) && !isGrimmoryNewer(moon, grimmory)) {
                 return MoonSyncResult.BACKWARDS;
             }
             if (state != null && !isLastPlace(moon.position()) && !finishesFromNearby(moon, grimmory)
@@ -1047,11 +1048,14 @@ class MoonProgressService {
             // Never synced and at the start: that is where the reader opens a book, later than anything that was read in Moon+.
             boolean competing = state == null ? !places.isAtStart(reached)
                     : hasChanged(reached) || mayHaveReadOn(reached) && places.percentBehind(moon, reached) > 0;
-            // Grimmory's place waited in a file of another name, so Moon+ opened the book at its start without knowing it.
-            boolean unknownToMoon = state == null && isAtStart(moon) && startedFiles.hasLeftOver(link);
             // The database keeps Grimmory's in seconds.
             return competing && reached.readAt() != null
-                    && (unknownToMoon || !reached.readAt().isBefore(file.modifiedAt().truncatedTo(ChronoUnit.SECONDS)));
+                    && (isAtStart(moon) && isUnaware() || !reached.readAt().isBefore(file.modifiedAt().truncatedTo(ChronoUnit.SECONDS)));
+        }
+
+        /** Whether Grimmory's place waited in a file of another name, so that Moon+ opened the book at its start without knowing it. */
+        private boolean isUnaware() {
+            return state == null && startedFiles.hasLeftOver(link);
         }
 
         private static boolean isAtStart(MoonPlace moon) {

@@ -4988,7 +4988,7 @@
     },
     "links": {
       "title": "Linked books",
-      "description": "Books are linked when sync is turned on or the connection changes, by Sync all and the background sync, and with Start books in Moon+ on also when you read on in one here. A link stays until its file is deleted or replaced. One that ignored a number at the end of the phone's file name can also give way to another file.",
+      "description": "A book is linked when you open it here, read on in it or highlight in it and Moon+ has it by then. All are linked when sync is turned on or the connection changes, and by Sync all and the background sync. A link stays until its file is deleted or replaced. One by a download's name, by a name with a number at its end, or to a file that Grimmory made can also give way to another file.",
       "loading": "Loading linked books…",
       "linking": "Linking Moon+'s books…",
       "loadError": "Couldn't load the linked books.",

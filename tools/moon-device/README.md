@@ -159,6 +159,11 @@ names the capture of the phone's screen. The phone stays where the last test lef
 play it, copy an EPUB under a new name that starts with `TEST - `, put that name in `test_books.txt`, copy the book to the phone
 (`push-test-books`), and name it: `just api test-moon-phone '<file name>' aBookStartedHere*`. It uses up one spare file.
 
+The same goes for `aBookThatThePhoneDownloadedFromTheCatalogGoesOnThere`, the scenario of a book from Grimmory's OPDS catalog. To play it with a real
+download: give a book of the TEST library a title that starts with `TEST - ` and that no download had yet, download it in Moon+ without opening it, and
+put the title back. Moon+ saves it in `eBooks/MoonReader`, where `open` finds it, too. Put the name that it has there in `test_books.txt`, and a copy of the
+book under that name in `MOON_PHONE_BOOKS`.
+
 `TEST - Rendering rules.epub` is made by `make_rendering_book.py`; its copy in the repo is
 `backend/src/test/resources/moonsync/device/rendering-rules.epub`.
 

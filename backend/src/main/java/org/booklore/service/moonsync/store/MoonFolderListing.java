@@ -19,7 +19,6 @@ public class MoonFolderListing {
     /** A failure takes a while to happen, with all its retries: pages opened right after don't wait for it again. */
     private static final Duration KEEP_FAILURE = Duration.ofSeconds(30);
 
-
     private record Listing(List<MoonFile> files, MoonStoreException failure, Instant readAt) {
     }
 

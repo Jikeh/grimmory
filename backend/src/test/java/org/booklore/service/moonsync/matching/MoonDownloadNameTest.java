@@ -47,6 +47,13 @@ class MoonDownloadNameTest {
                 .contains("Good Omens - Terry PratchettNeil Gaiman.epub");
     }
 
+    /** All of it at once, as seen on a phone with 11.0. */
+    @Test
+    void isWhatAPhoneCalledIt() {
+        assertThat(MoonDownloadName.of("TEST - Pinocchio's Café & Friends", List.of("Carlo Collodi", "J. R. Tolkien"), BookFileType.EPUB))
+                .contains("TEST - Pinocchios CaféFriends - Carlo CollodiJ. R. Tolkien.epub");
+    }
+
     @Test
     void endsInTheHyphenWithoutAnAuthor() {
         assertThat(MoonDownloadName.of("Beowulf", List.of(), BookFileType.PDF)).contains("Beowulf -.pdf");

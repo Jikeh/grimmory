@@ -28,7 +28,8 @@ import java.util.stream.Collectors;
  *             another volume: a {@code Dune_230.epub} in Grimmory, or a {@code Dune.epub} in Moon+'s folder. A match made before is
  *             undone then.</li>
  *       </ul></li>
- *   <li>A name that several books have is not matched, unless the linked user can open only one of them.</li>
+ *   <li>A name that several books have is not matched, unless the linked user can open only one of them. The same goes for a name that
+ *       one file has, and that Moon+ gave another when it downloaded it.</li>
  *   <li>A file the linked user can't open is never matched, but it keeps the Moon+ book of its name: volume 2 isn't
  *       volume 1 because it is in another library.</li>
  *   <li>Of several copies of one file, the one with the newer {@code .po} wins.</li>
@@ -116,7 +117,7 @@ public final class MoonBookMatcher {
             return;
         }
         // Of two books with one name, the one in a library of theirs is the user's.
-        List<GrimmoryBookFile> candidates = onePerBook(sameName.stream().filter(GrimmoryBookFile::accessible).toList());
+        List<GrimmoryBookFile> candidates = onePerBook(book.name(), sameName.stream().filter(GrimmoryBookFile::accessible).toList());
         if (by == MoonNameMatch.NUMBER_IGNORED && isOtherVolume(book.name())) {
             unmatched.put(book.name(), Reason.OTHER_COPY);
             if (candidates.size() == 1) {
@@ -129,6 +130,10 @@ public final class MoonBookMatcher {
             return;
         }
         long bookFileId = candidates.getFirst().bookFileId();
+        if (by == MoonNameMatch.EXACT && isDownloadOfAnother(book.name(), bookFileId)) {
+            unmatched.put(book.name(), Reason.AMBIGUOUS);
+            return;
+        }
         if (book.madeHere() && (found.containsKey(bookFileId) || known.containsKey(bookFileId))) {
             unmatched.put(book.name(), Reason.LEFT_OVER);
             return;
@@ -159,6 +164,16 @@ public final class MoonBookMatcher {
         otherCopies.put(moonFileName, bookFileId);
     }
 
+    /** Whether the phone is known to have got another file under this name, so that it can be either. */
+    private boolean isDownloadOfAnother(String moonFileName, long bookFileId) {
+        return bookFilesByDownloadName.getOrDefault(MoonDownloadName.known(moonFileName), List.of()).stream()
+                .anyMatch(file -> file.accessible() && file.bookFileId() != bookFileId && isDownloadedAs(moonFileName, file));
+    }
+
+    private static boolean isDownloadedAs(String moonFileName, GrimmoryBookFile file) {
+        return MoonDownloadName.known(moonFileName).equals(file.downloadedAs());
+    }
+
     private static String withoutNumber(String fileName) {
         return COPY_NUMBER.matcher(fileName).replaceFirst("");
     }
@@ -168,11 +183,15 @@ public final class MoonBookMatcher {
         return bookFilesByName.containsKey(moonFileName) || moonBooks.containsKey(withoutNumber(moonFileName));
     }
 
-    /** Two files of one book can have one name, in different folders. The primary one stands for the book, or else the oldest. */
-    private static List<GrimmoryBookFile> onePerBook(List<GrimmoryBookFile> files) {
+    /**
+     * Two files of one book can have one name, in different folders, or as downloads. The one that was downloaded under it stands for
+     * the book, or else the primary one, or the oldest.
+     */
+    private static List<GrimmoryBookFile> onePerBook(String moonFileName, List<GrimmoryBookFile> files) {
+        Comparator<GrimmoryBookFile> order = Comparator.<GrimmoryBookFile, Boolean>comparing(file -> !isDownloadedAs(moonFileName, file)).thenComparing(FILE_ORDER);
         Map<Long, GrimmoryBookFile> byBook = new LinkedHashMap<>();
         for (GrimmoryBookFile file : files) {
-            byBook.merge(file.bookId(), file, (a, b) -> FILE_ORDER.compare(a, b) <= 0 ? a : b);
+            byBook.merge(file.bookId(), file, (a, b) -> order.compare(a, b) <= 0 ? a : b);
         }
         return List.copyOf(byBook.values());
     }

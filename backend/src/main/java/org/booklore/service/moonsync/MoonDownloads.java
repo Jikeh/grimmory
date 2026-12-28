@@ -14,7 +14,6 @@ import org.springframework.context.event.EventListener;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionTemplate;
 
-import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -57,7 +56,6 @@ class MoonDownloads {
         download.setUserId(event.userId());
         download.setBookFileId(event.bookFileId());
         download.setMoonFileName(moonFileName);
-        download.setDownloadedAt(Instant.now());
         repository.save(download);
     }
 
