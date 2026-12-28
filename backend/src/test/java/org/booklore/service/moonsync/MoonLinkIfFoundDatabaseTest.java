@@ -370,6 +370,36 @@ class MoonLinkIfFoundDatabaseTest extends MoonSyncDatabaseTest {
         assertThat(downloadRepository.findByUserId(userId)).hasSize(2);
     }
 
+    /** Reviewed: it already had the right name, so nothing was done, and Moon+ opened it at its start. */
+    @Test
+    void aBookThatCouldNotBeStartedIsStartedWhenItIsDownloaded() {
+        store.spareFiles = 0;
+        readOnTo(LATER);
+        assertThat(linkedTo()).containsExactly(DOWNLOADED);
+        store.spareFiles = 1;
+
+        download(MOON);
+        runPlanned(Duration.ZERO);
+
+        assertThat(placeInMoon(DOWNLOADED)).isEqualTo(LATER);
+        assertThat(linkedTo()).containsExactly(DOWNLOADED);
+    }
+
+    /** Then Moon+ makes the file, and knew nothing of the place here. */
+    @ParameterizedTest
+    @CsvSource({DOWNLOADED + ", 0@0#0, 0, GRIMMORY_NEWER", DOWNLOADED + ", 5@0#0, 6, BACKWARDS", OWN + ", 5@0#0, 6, BACKWARDS"})
+    void aBookThatCouldNotBeStartedKeepsItsPlaceWhenThePhoneOpensIt(String name, String place, double percent, MoonSyncResult result) {
+        store.spareFiles = 0;
+        readOnTo(EVEN_LATER);
+        String read = progress().getPositionData();
+        moonIsAt(name, place, percent, TOMORROW);
+
+        assertThat(pullOne().result()).isEqualTo(result);
+
+        assertThat(linkedTo()).containsExactly(name);
+        assertThat(progress().getPositionData()).isEqualTo(read);
+    }
+
     /** Then the place goes to the right name with the next reading, without a file under the other. */
     @Test
     void aBookThatCouldNotBeStartedAndIsDownloadedThenIsStartedUnderThatName() {

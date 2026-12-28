@@ -47,7 +47,6 @@ import java.util.Set;
 import java.util.function.BiFunction;
 import java.util.function.BooleanSupplier;
 import java.util.function.Function;
-import java.util.function.Predicate;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
@@ -385,7 +384,7 @@ public class MoonSyncService {
                     .forEach(file -> linkToStart(file, settings, () -> progressService.isToBeStarted(file, settings, firstRead.get(file.bookFileId()))));
         }
         // It was read on in before, so its place goes there whatever was done with it now.
-        List<MoonSyncHistoryEntry> startedAnew = startAnew(bookId, _ -> true, settings);
+        List<MoonSyncHistoryEntry> startedAnew = startAnew(bookId, linkService.filesToStartAnew(bookId, settings), settings);
         linkService.linkIfFound(bookId, file -> firstRead.containsKey(file.getId()) && MoonProgressService.isSent(file.getBookType(), settings), settings);
         Map<Boolean, List<MoonLinkedFile>> bySent = linkService.filesToSync(bookId, settings).stream()
                 .filter(link -> firstRead.containsKey(link.bookFileId()) && MoonProgressService.isSynced(link.type(), settings))
@@ -398,22 +397,23 @@ public class MoonSyncService {
 
     /**
      * Moon+ has downloaded a file from the catalog. If it was started before that, under a name that the phone doesn't have then, it is started
-     * anew under the one that it has, so that Moon+ asks when it is first opened there. Without anyone being logged in, and only for the linked user.
+     * anew under the one that it has, so that Moon+ asks when it is first opened there. If it couldn't be started, that is tried again. Without anyone
+     * being logged in, and only for the linked user.
      */
     void syncAfterDownload(long userId, long bookId, long bookFileId) {
         MoonSyncSettings settings = currentSettings();
         if (!isLinked(userId, settings)) {
             return;
         }
-        List<MoonSyncHistoryEntry> entries = startAnew(bookId, file -> file.bookFileId() == bookFileId, settings);
+        List<MoonSyncHistoryEntry> entries = startAnew(bookId,
+                linkService.filesToStartOnDownload(bookId, settings).stream().filter(file -> file.bookFileId() == bookFileId).toList(), settings);
         // Moon+ can have had another edition under that name, and has this one now.
         linkService.linkIfFound(bookId, file -> file.getId() == bookFileId, settings);
         usernameOf(userId).ifPresent(username -> tellOfFailure(username, entries));
     }
 
     /** Files of a book that Moon+ has downloaded since they were started, under the name that the phone has. */
-    private List<MoonSyncHistoryEntry> startAnew(long bookId, Predicate<MoonLinkedFile> which, MoonSyncSettings settings) {
-        List<MoonLinkedFile> downloaded = linkService.filesToStartAnew(bookId, settings).stream().filter(which).toList();
+    private List<MoonSyncHistoryEntry> startAnew(long bookId, List<MoonLinkedFile> downloaded, MoonSyncSettings settings) {
         if (downloaded.isEmpty()) {
             return List.of();
         }

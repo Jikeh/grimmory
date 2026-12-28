@@ -4908,7 +4908,7 @@
         },
         "startInMoon": {
           "label": "Start books in Moon+",
-          "description": "When you read on here in a book that Moon+ doesn't know yet, make its position file, so that Moon+ asks to go there when you first open it. Only for the formats with Exact position in Moon+ on. Get the book from Grimmory's catalog (OPDS), before or after: Moon+ finds the place by the name that it gives the file then. Each book uses up one spare file. You upload them with Moon+ beforehand; the switches guide says how."
+          "description": "When you read on here in a book that Moon+ doesn't know yet, make its position file, so that Moon+ asks to go there when you first open it. Only for the formats with Exact position in Moon+ on. Get the book from Grimmory's catalog (OPDS), before or after: Moon+ finds the place by the name that it gives the file then. Copy an AZW3 file to the phone instead, as Moon+ can't use it from there. Each book uses up one spare file. You upload them with Moon+ beforehand; the switches guide says how."
         },
         "format": {
           "epub": "EPUB",
