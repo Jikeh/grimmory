@@ -295,8 +295,8 @@ here, or a few seconds after you close the reader. From then on it is linked and
   and opens the book at its start.
 - **Read here first, downloaded afterwards:** when Moon+ downloads a book that you had started here already, Grimmory starts it anew under the name that
   the phone has now, right after the download, so that Moon+ asks when you first open it. That uses up a second spare file. If you open it within a second or two, Moon+ can be
-  faster, and opens it at the start without asking. Then close it without reading on, and open it again. If you do read on there, that counts as the newer place, and
-  **Undo** on the book's page here brings yours back.
+  faster, and opens it at the start without asking. Your place here isn't lost. Close the book on the phone, press **Sync now** on its page here, and open it on the
+  phone again: then it asks. If you read on there and are still more than 1% behind, the page here asks which place to keep.
 - **When the phone turns out to have it under the other of these two names,** the link goes to Moon+'s own file as soon as you have opened and closed the
   book on the phone, and open it or its page here, or all books are synced. Your place here isn't lost: as long as Moon+ is in the first 1% of the book, yours
   is kept and goes to the phone with the next sync that sends. If you read on there meanwhile, but are still more than 1% behind, you are asked which place to
@@ -660,7 +660,7 @@ that was sent (2026-12-27), in landscape up to 118 (2026-12-26). Grimmory allows
 | 2h | Start an EPUB here that the phone never opened, so that Grimmory makes its `.po` from a [spare file](#spare-files). Open. (Not checked with a MOBI book.) | asks; OK goes there | same, by `aBookStartedHere…` of `test-moon-phone` | `ActivityTxt.showHintForCloudPositionSync` |
 | 2i | The same with a file that another app added to the folder, also when it signed in as the owner. | not modelled | **doesn't ask**, and makes a second `.po` on closing, by hand | `Gdrive.getGoogleDriveService` asks for `drive.file` only |
 | 2j | Start a book here that the phone downloaded from Grimmory's catalog and never opened. Open. | asks; OK goes there | same, 2026-12-28, by `aBookThatThePhoneDownloaded…` of `test-moon-phone`, with a file that Moon+ had downloaded by hand | `NetBookInfo.getDownloadTo` |
-| 2k | Download *TEST - Pinocchio's Café & Friends* by Carlo Collodi and J. R. Tolkien from Grimmory's catalog. | `TEST - Pinocchios CaféFriends - Carlo CollodiJ. R. Tolkien.epub` | same, 2026-12-28 | `T.deleteSpecialChar`, `OpdsEntries` |
+| 2k | Download *TEST - Pinocchio's Café & Friends* by Carlo Collodi and J. R. Tolkien from Grimmory's catalog. | `TEST - Pinocchios CaféFriends - Carlo CollodiJ. R. Tolkien.epub` | same, 2026-12-28, by hand | `T.deleteSpecialChar`, `OpdsEntries` |
 
 After 2f the phone may show Moon+'s shelf first: stopped with a book open, it doesn't open that book by itself the next time.
 

@@ -23,8 +23,9 @@ public interface MoonStartedFileRepository extends JpaRepository<MoonStartedFile
 
     Optional<MoonStartedFileEntity> findByUserIdAndMoonFileName(Long userId, String moonFileName);
 
+    /** @return how many that were: one or none */
     @Transactional
     @Modifying
     @Query("DELETE FROM MoonStartedFileEntity f WHERE f.userId = :userId AND f.moonFileName = :moonFileName AND f.md5 <> :md5")
-    void deleteOfOtherContent(@Param("userId") Long userId, @Param("moonFileName") String moonFileName, @Param("md5") String md5);
+    int deleteOfOtherContent(@Param("userId") Long userId, @Param("moonFileName") String moonFileName, @Param("md5") String md5);
 }

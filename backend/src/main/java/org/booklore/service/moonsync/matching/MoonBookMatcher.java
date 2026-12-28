@@ -73,11 +73,10 @@ public final class MoonBookMatcher {
         this.moonBooks = moonBooks.stream().collect(Collectors.toMap(MoonBookFile::name, Function.identity()));
         this.bookFilesByName = bookFiles.stream().collect(Collectors.groupingBy(GrimmoryBookFile::fileName));
         bookFiles.forEach(file -> file.downloadNames().forEach(name -> bookFilesByDownloadName.computeIfAbsent(name, _ -> new ArrayList<>()).add(file)));
-        Map<Long, String> namesById = bookFiles.stream().collect(Collectors.toMap(GrimmoryBookFile::bookFileId, GrimmoryBookFile::fileName));
         Map<Long, GrimmoryBookFile> filesById = bookFiles.stream().collect(Collectors.toMap(GrimmoryBookFile::bookFileId, Function.identity()));
         Map<Boolean, List<MoonMatch>> byWrong = known.stream()
                 // Renamed since, the book file can have exactly this name by now.
-                .map(match -> match.moonFileName().equals(namesById.get(match.bookFileId()))
+                .map(match -> filesById.containsKey(match.bookFileId()) && match.moonFileName().equals(filesById.get(match.bookFileId()).fileName())
                         ? new MoonMatch(match.moonFileName(), match.bookFileId(), MoonNameMatch.EXACT) : match)
                 .collect(Collectors.partitioningBy(match -> switch (match.by()) {
                     case EXACT -> false;
@@ -143,7 +142,7 @@ public final class MoonBookMatcher {
             }
             return;
         }
-        if (best == MoonNameMatch.DOWNLOAD && candidates.size() > 1) {
+        if (best == MoonNameMatch.DOWNLOAD && candidates.size() > 1 && isWholeName(book.name())) {
             List<GrimmoryBookFile> downloaded = candidates.stream().filter(file -> isDownloadedAs(book.name(), file)).toList();
             candidates = downloaded.isEmpty() ? candidates : downloaded;
         }
@@ -192,8 +191,13 @@ public final class MoonBookMatcher {
 
     /** Whether Moon+ has downloaded another file under the name since, which is the one that the phone has now. */
     private boolean isReplacedByAnotherDownload(String moonFileName, @Nullable GrimmoryBookFile linked) {
-        return linked != null && !isDownloadedAs(moonFileName, linked)
+        return isWholeName(moonFileName) && linked != null && !isDownloadedAs(moonFileName, linked)
                 && filesNamed(moonFileName).stream().anyMatch(file -> file.accessible() && isDownloadedAs(moonFileName, file));
+    }
+
+    /** Whether the phone can have only one download of the name. Long ones get a random number, so it can have several that Grimmory can't tell apart. */
+    private static boolean isWholeName(String moonFileName) {
+        return MoonDownloadName.isWhole(MoonDownloadName.withoutRandomNumber(moonFileName));
     }
 
     private static boolean isDownloadedAs(String moonFileName, GrimmoryBookFile file) {

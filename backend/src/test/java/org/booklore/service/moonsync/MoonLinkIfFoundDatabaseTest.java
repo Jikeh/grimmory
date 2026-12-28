@@ -309,6 +309,43 @@ class MoonLinkIfFoundDatabaseTest extends MoonSyncDatabaseTest {
         assertThat(linkedTo()).as("it doesn't go back").containsExactly(DOWNLOADED);
     }
 
+    /** Moon+ was faster than Grimmory: it opened the book at its start, and uploaded that over the place on closing. */
+    @ParameterizedTest
+    @CsvSource({"0@0#0, 0, GRIMMORY_NEWER", "5@0#0, 6, BACKWARDS"})
+    void aBookThatIsOpenedBeforeItsPlaceIsThereKeepsIt(String onPhone, double percent, MoonSyncResult result) {
+        readOnTo(LATER);
+        String read = progress().getPositionData();
+        download(MOON);
+        runPlanned(Duration.ZERO);
+        moonIsAt(DOWNLOADED, onPhone, percent, TOMORROW);
+
+        assertThat(pullOne().result()).isEqualTo(result);
+
+        assertThat(progress().getPositionData()).isEqualTo(read);
+        if (result == MoonSyncResult.GRIMMORY_NEWER) {
+            sync();
+            assertThat(placeInMoon(DOWNLOADED)).isEqualTo(LATER);
+        }
+    }
+
+    /** With long names, the phone has both. */
+    @Test
+    void downloadingAnotherBookWithTheSameLongBeginningLeavesTheFirstOnesLink() {
+        setTitle("x".repeat(150));
+        download(MOON);
+        moonIsAt("x".repeat(100) + "42.epub", PLACE, 33.8, NOW);
+        pull();
+        long other = transactionTemplate.execute(_ -> persistTwin("Other.epub", "x".repeat(150)));
+        long otherFile = transactionTemplate.execute(_ -> em.createQuery("SELECT f.id FROM BookFileEntity f WHERE f.book.id = :id", Long.class)
+                .setParameter("id", other).getSingleResult());
+
+        eventPublisher.publishEvent(new OpdsDownloadEvent(userId, otherFile, MOON));
+        runPlanned(Duration.ZERO);
+
+        assertThat(linkedTo()).containsExactly("x".repeat(100) + "42.epub");
+        assertThat(downloadRepository.findByUserId(userId)).hasSize(2);
+    }
+
     /** Then the place goes to the right name with the next reading, without a file under the other. */
     @Test
     void aBookThatCouldNotBeStartedAndIsDownloadedThenIsStartedUnderThatName() {
@@ -522,7 +559,8 @@ class MoonLinkIfFoundDatabaseTest extends MoonSyncDatabaseTest {
     @Test
     void onceThePhoneHasReadTheStartedFileItStaysLinked() {
         readOnTo(LATER);
-        moonIsAt(EVEN_LATER, 35.7, SOON);
+        // Whatever the clocks say: nobody read on here since.
+        moonIsAt(EVEN_LATER, 35.7, YESTERDAY);
         assertThat(pullOne().result()).isEqualTo(MoonSyncResult.APPLIED);
         assertThat(startedFileRepository.findOfBooksThatAreThere(userId)).isEmpty();
 

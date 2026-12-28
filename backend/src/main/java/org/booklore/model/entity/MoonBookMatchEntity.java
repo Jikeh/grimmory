@@ -55,8 +55,8 @@ public class MoonBookMatchEntity {
     private MoonNameMatch matchedBy;
 
     /**
-     * Whether Moon+ opened the book without knowing Grimmory's place, as that waited in a file that Grimmory had made under another name. Until
-     * the place is there, or both sides agree.
+     * Whether Moon+ opened the book without knowing Grimmory's place, or may have: that waited in a file that Grimmory had made under another
+     * name, or came only after the book was opened. Until the place is there, or both sides agree.
      */
     @Column(name = "place_unknown", nullable = false)
     private boolean placeUnknown;

@@ -7,6 +7,7 @@ import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
 import java.util.Optional;
@@ -32,9 +33,10 @@ public interface MoonBookMatchRepository extends JpaRepository<MoonBookMatchEnti
                    @Param("percent") Float percent, @Param("unsent") boolean unsent);
 
     /** Only that, and not if another of Moon+'s files was linked meanwhile, as {@link #setOpened}. */
+    @Transactional
     @Modifying
-    @Query("UPDATE MoonBookMatchEntity m SET m.placeUnknown = false WHERE m.id = :id AND m.moonFileName = :moonFileName AND m.placeUnknown = true")
-    void setPlaceKnown(@Param("id") Long id, @Param("moonFileName") String moonFileName);
+    @Query("UPDATE MoonBookMatchEntity m SET m.placeUnknown = :unknown WHERE m.id = :id AND m.moonFileName = :moonFileName AND m.placeUnknown <> :unknown")
+    void setPlaceUnknown(@Param("id") Long id, @Param("moonFileName") String moonFileName, @Param("unknown") boolean unknown);
 
     /** Only that, and not if another of Moon+'s files was linked meanwhile, as {@link #setOpened}. */
     @Modifying

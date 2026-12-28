@@ -55,8 +55,12 @@ class MoonStartedFiles {
         repository.save(started);
     }
 
-    /** When someone else wrote to the file since, Moon+ knows the book by this name. */
-    void forgetIfMoonWrote(MoonLinkedFile link, MoonFile file) {
-        repository.deleteOfOtherContent(link.userId(), link.moonFileName(), file.md5());
+    /**
+     * When someone else wrote to the file since, Moon+ knows the book by this name.
+     *
+     * @return whether that is so, and is news
+     */
+    boolean forgetIfMoonWrote(MoonLinkedFile link, MoonFile file) {
+        return repository.deleteOfOtherContent(link.userId(), link.moonFileName(), file.md5()) > 0;
     }
 }

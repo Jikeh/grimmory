@@ -490,7 +490,23 @@ class MoonBookMatcherTest {
         assertThat(matches.undone()).isEmpty();
     }
 
-    /** Moon+ writes over a file of the same name. */
+    /** They have random numbers, so the phone has both. */
+    @Test
+    void aMatchOfALongDownloadStaysWhenAnotherOneIsDownloaded() {
+        String beginning = "x".repeat(100);
+        GrimmoryBookFile before = file(1, "one.epub", beginning + ".epub");
+        GrimmoryBookFile since = new GrimmoryBookFile(2, 2, true, true, "two.epub", Set.of(beginning + ".epub"), beginning + ".epub");
+        MoonMatch linked = new MoonMatch(beginning + "42.epub", 1, MoonNameMatch.DOWNLOAD);
+
+        MoonMatches later = MoonBookMatcher.match(List.of(moon(beginning + "42.epub")), List.of(before, since), List.of(linked));
+        MoonMatches first = match(List.of(moon(beginning + "42.epub")), before, since);
+
+        assertThat(later.undone()).isEmpty();
+        assertThat(later.found()).isEmpty();
+        assertThat(first.unmatched()).containsExactly(Map.entry(beginning + "42.epub", Reason.AMBIGUOUS));
+    }
+
+    /** Moon+ writes over a file of the same name: 10.8's {@code BookDownloadService.createDownloadFinishNotification}, {@code T.renameFile}. */
     @Test
     void aMatchOfADownloadGoesToTheEditionThatWasDownloadedSince() {
         String download = "Dune - Frank Herbert.epub";

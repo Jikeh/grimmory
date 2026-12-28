@@ -62,8 +62,10 @@ class MoonDownloads {
     }
 
     private void remember(OpdsDownloadEvent event, String moonFileName) {
-        // Moon+ writes over a file of the same name, so the phone has only this one.
-        repository.deleteOthers(event.userId(), moonFileName, event.bookFileId());
+        if (MoonDownloadName.isWhole(moonFileName)) {
+            // Moon+ writes over a file of the same name, so the phone has only this one. Long names differ by their random numbers.
+            repository.deleteOthers(event.userId(), moonFileName, event.bookFileId());
+        }
         MoonDownloadEntity download = repository.findByUserIdAndBookFileId(event.userId(), event.bookFileId()).orElseGet(MoonDownloadEntity::new);
         download.setUserId(event.userId());
         download.setBookFileId(event.bookFileId());

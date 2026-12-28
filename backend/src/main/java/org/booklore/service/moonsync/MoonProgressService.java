@@ -584,7 +584,10 @@ class MoonProgressService {
             if (file == null || last != null && isLastSeen(file)) {
                 return null;
             }
-            startedFiles.forgetIfMoonWrote(link, file);
+            if (startedFiles.forgetIfMoonWrote(link, file)) {
+                // It can have opened the book before the file was there, and then written its own place over it.
+                matchRepository.setPlaceUnknown(link.matchId(), link.moonFileName(), true);
+            }
             MoonPosition position = read().orElse(null);
             if (position == null) {
                 file = null;
@@ -594,6 +597,7 @@ class MoonProgressService {
             boolean finished = last != null && last.percent() < 100 && position.percent() == 100;
             if ((isLastPlace(position) || isWhereItWasSent(position)) && !finished) {
                 remember(position);
+                markPlaceKnown();
                 return null;
             }
             return convert(position);
@@ -1046,15 +1050,20 @@ class MoonProgressService {
 
         private boolean isGrimmoryNewer(MoonPlace moon, GrimmoryPlace grimmory) {
             GrimmoryPlace reached = reached(grimmory);
+            if (reached.readAt() == null) {
+                return false;
+            }
+            if (isAtStart(moon) && !places.isAtStart(reached) && isUnaware()) {
+                return true;
+            }
             // Never synced and at the start: that is where the reader opens a book, later than anything that was read in Moon+.
-            boolean competing = state == null || isUnaware() ? !places.isAtStart(reached)
+            boolean competing = state == null ? !places.isAtStart(reached)
                     : hasChanged(reached) || mayHaveReadOn(reached) && places.percentBehind(moon, reached) > 0;
             // The database keeps Grimmory's in seconds.
-            return competing && reached.readAt() != null
-                    && (isAtStart(moon) && isUnaware() || !reached.readAt().isBefore(file.modifiedAt().truncatedTo(ChronoUnit.SECONDS)));
+            return competing && !reached.readAt().isBefore(file.modifiedAt().truncatedTo(ChronoUnit.SECONDS));
         }
 
-        /** Whether Moon+ opened the book without knowing Grimmory's place, and hasn't got it since: {@link MoonBookMatchEntity#isPlaceUnknown}. */
+        /** Whether Moon+ may have opened the book without knowing Grimmory's place, and hasn't got it since: {@link MoonBookMatchEntity#isPlaceUnknown}. */
         private boolean isUnaware() {
             return matchRepository.findById(link.matchId()).filter(MoonBookMatchEntity::isPlaceUnknown).isPresent();
         }
@@ -1232,7 +1241,7 @@ class MoonProgressService {
 
         private void markPlaceKnown() {
             if (!dryRun) {
-                matchRepository.setPlaceKnown(link.matchId(), link.moonFileName());
+                matchRepository.setPlaceUnknown(link.matchId(), link.moonFileName(), false);
             }
         }
 
