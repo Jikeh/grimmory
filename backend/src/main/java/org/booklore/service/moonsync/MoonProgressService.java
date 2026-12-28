@@ -1047,16 +1047,20 @@ class MoonProgressService {
         private boolean isGrimmoryNewer(MoonPlace moon, GrimmoryPlace grimmory) {
             GrimmoryPlace reached = reached(grimmory);
             // Never synced and at the start: that is where the reader opens a book, later than anything that was read in Moon+.
-            boolean competing = state == null ? !places.isAtStart(reached)
+            boolean competing = state == null || isUnaware() ? !places.isAtStart(reached)
                     : hasChanged(reached) || mayHaveReadOn(reached) && places.percentBehind(moon, reached) > 0;
             // The database keeps Grimmory's in seconds.
             return competing && reached.readAt() != null
                     && (isAtStart(moon) && isUnaware() || !reached.readAt().isBefore(file.modifiedAt().truncatedTo(ChronoUnit.SECONDS)));
         }
 
-        /** Whether Grimmory's place waited in a file of another name, so that Moon+ opened the book at its start without knowing it. */
+        /**
+         * Whether Grimmory's place waited in a file of another name, so that Moon+ opened the book at its start without knowing it. That stays
+         * so until the place is sent there, or someone has decided.
+         */
         private boolean isUnaware() {
-            return state == null && startedFiles.hasLeftOver(link);
+            boolean isOpen = state == null || state.isOverwriteMoon() || state.getSkippedPlace() != null;
+            return isOpen && startedFiles.hasLeftOver(link);
         }
 
         private static boolean isAtStart(MoonPlace moon) {

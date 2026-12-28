@@ -20,7 +20,7 @@ public final class MoonDownloadName {
     private static final Pattern PART_ENDS = Pattern.compile("[&<>\"'\\r\\n]");
     /** Moon+ cuts a longer name, extension not counted, and adds a random number from 0 to 99. */
     private static final int LONGEST = 100;
-    private static final Pattern CUT = Pattern.compile("\\A(.{" + LONGEST + "})\\d{1,2}(\\.[^.]*)\\z", Pattern.DOTALL);
+    private static final Pattern RANDOM_NUMBER = Pattern.compile("\\d{1,2}");
 
     private MoonDownloadName() {
     }
@@ -53,7 +53,9 @@ public final class MoonDownloadName {
 
     /** The name of a file on the phone without what Grimmory can't know of it, if it is a long one of these. */
     public static String withoutRandomNumber(String moonFileName) {
-        return CUT.matcher(moonFileName).replaceFirst("$1$2");
+        int end = moonFileName.lastIndexOf('.');
+        boolean isCut = end > LONGEST && RANDOM_NUMBER.matcher(moonFileName.substring(LONGEST, end)).matches();
+        return isCut ? moonFileName.substring(0, LONGEST) + moonFileName.substring(end) : moonFileName;
     }
 
     /** Whether a name {@link #withoutRandomNumber} is the whole one. One that is just as long as Moon+ allows is taken for a cut one. */

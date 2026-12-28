@@ -47,6 +47,14 @@ class MoonDownloadNameTest {
                 .contains("Good Omens - Terry PratchettNeil Gaiman.epub");
     }
 
+    /** Moon+ counts it as two characters. */
+    @Test
+    void aLongNameWithAnEmojiIsRecognizedToo() {
+        String known = MoonDownloadName.of("\uD83D\uDCD6" + "x".repeat(120), List.of("A"), BookFileType.EPUB).orElseThrow();
+
+        assertThat(MoonDownloadName.withoutRandomNumber("\uD83D\uDCD6" + "x".repeat(98) + "42.epub")).isEqualTo(known);
+    }
+
     /** All of it at once, as seen on a phone with 11.0. */
     @Test
     void isWhatAPhoneCalledIt() {

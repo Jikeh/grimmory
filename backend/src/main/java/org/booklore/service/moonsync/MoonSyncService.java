@@ -47,6 +47,7 @@ import java.util.Set;
 import java.util.function.BiFunction;
 import java.util.function.BooleanSupplier;
 import java.util.function.Function;
+import java.util.function.Predicate;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
@@ -378,15 +379,16 @@ public class MoonSyncService {
         if (settings.getProgress().isStartInMoon()) {
             linkService.filesToStart(bookId, settings).stream().filter(file -> firstRead.containsKey(file.bookFileId()))
                     .forEach(file -> linkToStart(file, settings, () -> progressService.isToBeStarted(file, settings, firstRead.get(file.bookFileId()))));
-            linkService.filesToStartAnew(bookId, settings).forEach(file -> linkToStart(file, settings, () -> true));
         }
+        // It was read on in before, so its place goes there whatever was done with it now.
+        List<MoonSyncHistoryEntry> startedAnew = startAnew(bookId, _ -> true, settings);
         linkService.linkIfFound(bookId, file -> firstRead.containsKey(file.getId()) && MoonProgressService.isSent(file.getBookType(), settings), settings);
         Map<Boolean, List<MoonLinkedFile>> bySent = linkService.filesToSync(bookId, settings).stream()
                 .filter(link -> firstRead.containsKey(link.bookFileId()) && MoonProgressService.isSynced(link.type(), settings))
                 .collect(Collectors.partitioningBy(link -> MoonProgressService.isSent(link.type(), settings)));
         bySent.get(false).forEach(link -> progressService.noteReading(link, settings, firstRead.get(link.bookFileId())));
-        List<MoonSyncHistoryEntry> entries = bySent.get(true).stream()
-                .flatMap(link -> progressService.syncAfterReading(link, settings, firstRead.get(link.bookFileId())).stream()).toList();
+        List<MoonSyncHistoryEntry> entries = Stream.concat(startedAnew.stream(), bySent.get(true).stream()
+                .flatMap(link -> progressService.syncAfterReading(link, settings, firstRead.get(link.bookFileId())).stream())).toList();
         usernameOf(userId).ifPresent(username -> tellOfFailure(username, entries));
     }
 
@@ -399,13 +401,21 @@ public class MoonSyncService {
         if (!Objects.equals(settings.getConnection().getLinkedUserId(), userId)) {
             return;
         }
-        List<MoonLinkedFile> downloaded = linkService.filesToStartAnew(bookId, settings).stream().filter(file -> file.bookFileId() == bookFileId).toList();
+        List<MoonSyncHistoryEntry> entries = startAnew(bookId, file -> file.bookFileId() == bookFileId, settings);
+        usernameOf(userId).ifPresent(username -> tellOfFailure(username, entries));
+    }
+
+    /** Files of a book that Moon+ has downloaded since they were started, under the name that the phone has. */
+    private List<MoonSyncHistoryEntry> startAnew(long bookId, Predicate<MoonLinkedFile> which, MoonSyncSettings settings) {
+        List<MoonLinkedFile> downloaded = linkService.filesToStartAnew(bookId, settings).stream().filter(which).toList();
+        if (downloaded.isEmpty()) {
+            return List.of();
+        }
         downloaded.forEach(file -> linkToStart(file, settings, () -> true));
         Set<String> names = downloaded.stream().map(MoonLinkedFile::moonFileName).collect(Collectors.toSet());
         // Not when it couldn't be linked to that name.
-        List<MoonSyncHistoryEntry> entries = linkService.filesToSync(bookId, settings).stream().filter(link -> names.contains(link.moonFileName()))
+        return linkService.filesToSync(bookId, settings).stream().filter(link -> names.contains(link.moonFileName()))
                 .flatMap(link -> progressService.sync(link, settings).stream()).toList();
-        usernameOf(userId).ifPresent(username -> tellOfFailure(username, entries));
     }
 
     private Optional<String> usernameOf(long userId) {

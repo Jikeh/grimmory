@@ -235,10 +235,15 @@ public class MoonBookLinkService {
             if (found.isEmpty() || inVain.getIfPresent(look) != null) {
                 return;
             }
-            // Looks at every book, as another one can have the better claim to the file.
-            linkNewBooks(settings);
-            if (!unmatched.containsValue(MoonMatches.Reason.BUSY) && findUnfound(bookId, which, settings).equals(unfound)) {
-                inVain.put(look, true);
+            linking.lock();
+            try {
+                // Looks at every book, as another one can have the better claim to the file.
+                linkNewBooks(settings);
+                if (!unmatched.containsValue(MoonMatches.Reason.BUSY) && findUnfound(bookId, which, settings).equals(unfound)) {
+                    inVain.put(look, true);
+                }
+            } finally {
+                linking.unlock();
             }
         } catch (MoonStoreException e) {
             log.warn("Moon+ sync: can't look for the files of book {} ({}): {}", bookId, e.getProblem(), e.getMessage());

@@ -310,6 +310,36 @@ class MoonLinkIfFoundDatabaseTest extends MoonSyncDatabaseTest {
         assertThat(placeInMoon(DOWNLOADED)).isEqualTo(EVEN_LATER);
     }
 
+    /** As when Drive couldn't be reached right after the download. */
+    @Test
+    void aBookThatCouldNotBeStartedAnewIsThatAlsoWhenItIsOnlyOpened() {
+        readOnTo(LATER);
+        download(MOON);
+        assertThat(linkedTo()).containsExactly("Ulysses.epub");
+
+        readPage(userId, bookFileId, cfi(LATER), percent(LATER));
+        runPlanned(MoonReadingListener.AFTER_LAST_PAGE);
+
+        assertThat(linkedTo()).containsExactly(DOWNLOADED);
+        assertThat(placeInMoon(DOWNLOADED)).isEqualTo(LATER);
+    }
+
+    /** Moved while Grimmory wasn't watching, a book comes back as another one. */
+    @Test
+    void aFileMadeForABookThatIsGoneIsForTheOneThatHasItsNameNow() {
+        readOnTo(LATER);
+        long again = transactionTemplate.execute(_ -> {
+            BookEntity book = em.find(BookEntity.class, bookId);
+            book.setDeleted(true);
+            em.persist(book);
+            return persistTwin("Ulysses.epub", "Ulysses, again");
+        });
+
+        link();
+
+        assertThat(controller.getBookLinks(again)).extracting(MoonBookLink::moonFileName).containsExactly("Ulysses.epub");
+    }
+
     @Test
     void downloadingABookThatThePhoneHasReadLeavesItsLink() {
         readOnTo(LATER);
@@ -421,13 +451,33 @@ class MoonLinkIfFoundDatabaseTest extends MoonSyncDatabaseTest {
         assertThat(placeInMoon(DOWNLOADED)).isEqualTo(EVEN_LATER);
     }
 
+    /** Its page only looked, so the phone still doesn't know, and someone read a bit there from the start. */
+    @Test
+    void thePlaceIsKeptUntilThePhoneKnowsItAlsoWhenTheOtherWasLookedAtBefore() {
+        readOnTo(EVEN_LATER);
+        String read = progress().getPositionData();
+        moonIsAt(DOWNLOADED, START, 0, SOON);
+        assertThat(pullOne().result()).isEqualTo(MoonSyncResult.GRIMMORY_NEWER);
+
+        moonIsAt(DOWNLOADED, FAR_BACK, 6, LATER_ON);
+        assertThat(pullOne().result()).isEqualTo(MoonSyncResult.BACKWARDS);
+        moonIsAt(DOWNLOADED, "6@0#0", 8, TOMORROW);
+        assertThat(pullOne().result()).as("and nobody has answered").isEqualTo(MoonSyncResult.BACKWARDS);
+        assertThat(progress().getPositionData()).isEqualTo(read);
+
+        controller.keepGrimmory(bookId, controller.getBookChoices(bookId).skipped().getFirst().id());
+        assertThat(placeInMoon(DOWNLOADED)).isEqualTo(EVEN_LATER);
+        moonIsAt(DOWNLOADED, LATER, 34.3, TOMORROW.plusSeconds(60));
+        assertThat(pullOne().result()).as("once it knows, going back there counts").isEqualTo(MoonSyncResult.APPLIED);
+    }
+
     /** Then the name was right, and the other file is a second one. */
     @Test
     void onceThePhoneHasReadTheStartedFileItStaysLinked() {
         readOnTo(LATER);
         moonIsAt(EVEN_LATER, 35.7, SOON);
         assertThat(pullOne().result()).isEqualTo(MoonSyncResult.APPLIED);
-        assertThat(startedFileRepository.findByUserId(userId)).isEmpty();
+        assertThat(startedFileRepository.findOfBooksThatAreThere(userId)).isEmpty();
 
         moonIsAt(DOWNLOADED, START, 0, TOMORROW);
         link();
@@ -451,6 +501,10 @@ class MoonLinkIfFoundDatabaseTest extends MoonSyncDatabaseTest {
     @Test
     void theUpgradeKnowsWhichFilesWereMadeHere() throws IOException {
         readOnTo(LATER);
+        factory().failure = Problem.UNREACHABLE;
+        assertThat(pullOne().result()).as("says nothing about Moon+'s file").isEqualTo(MoonSyncResult.FAILED);
+        factory().failure = null;
+        folderListing.forget();
         startedFileRepository.deleteAll();
         String migration;
         try (InputStream file = getClass().getResourceAsStream("/db/migration/V159__Know_moon_downloads_and_started_files.sql")) {
@@ -464,7 +518,7 @@ class MoonLinkIfFoundDatabaseTest extends MoonSyncDatabaseTest {
             }
         }
 
-        assertThat(startedFileRepository.findByUserId(userId)).extracting(MoonStartedFileEntity::getMoonFileName).containsExactly("Ulysses.epub");
+        assertThat(startedFileRepository.findOfBooksThatAreThere(userId)).extracting(MoonStartedFileEntity::getMoonFileName).containsExactly("Ulysses.epub");
         assertThat(matchRepository.findAll()).extracting(MoonBookMatchEntity::getMatchedBy).containsExactly(MoonNameMatch.NUMBER_IGNORED);
         moonIsAt(DOWNLOADED, START, 0, TOMORROW);
         pull();
@@ -474,16 +528,7 @@ class MoonLinkIfFoundDatabaseTest extends MoonSyncDatabaseTest {
     /** Two books have the name, so the whole library needn't be gone through each time. */
     @Test
     void whatWasLookedForInVainIsNotLookedForAgainUntilSomethingChanges() {
-        long other = transactionTemplate.execute(_ -> {
-            BookEntity book = em.find(BookEntity.class, bookId);
-            BookEntity twin = BookEntity.builder().library(book.getLibrary()).libraryPath(book.getLibraryPath()).addedOn(Instant.now()).deleted(false)
-                    .bookFiles(new HashSet<>()).build();
-            em.persist(twin);
-            em.persist(BookMetadataEntity.builder().book(twin).bookId(twin.getId()).title("Ulysses").build());
-            em.persist(BookFileEntity.builder().book(twin).fileName("Other.epub").fileSubPath("").isBookFormat(true).bookType(BookFileType.EPUB)
-                    .fileSizeKb(0L).initialHash("twin").currentHash("twin").addedOn(Instant.now()).build());
-            return twin.getId();
-        });
+        long other = transactionTemplate.execute(_ -> persistTwin("Other.epub", "Ulysses"));
         moonIsAt(DOWNLOADED, PLACE, 33.8, NOW);
         pull();
         folderListing.forget();
@@ -502,6 +547,18 @@ class MoonLinkIfFoundDatabaseTest extends MoonSyncDatabaseTest {
 
     private void download(String userAgent) {
         eventPublisher.publishEvent(new OpdsDownloadEvent(userId, bookFileId, userAgent));
+    }
+
+    /** Another book in the same library. Within a transaction. */
+    private long persistTwin(String fileName, String title) {
+        BookEntity book = em.find(BookEntity.class, bookId);
+        BookEntity twin = BookEntity.builder().library(book.getLibrary()).libraryPath(book.getLibraryPath()).addedOn(Instant.now()).deleted(false)
+                .bookFiles(new HashSet<>()).build();
+        em.persist(twin);
+        em.persist(BookMetadataEntity.builder().book(twin).bookId(twin.getId()).title(title).build());
+        em.persist(BookFileEntity.builder().book(twin).fileName(fileName).fileSubPath("twin").isBookFormat(true).bookType(BookFileType.EPUB)
+                .fileSizeKb(0L).initialHash("twin").currentHash("twin").addedOn(Instant.now()).build());
+        return twin.getId();
     }
 
     private void setTitle(String title) {

@@ -48,7 +48,8 @@ WHERE EXISTS (SELECT 1
                     AND h.book_file_id = m.book_file_id
                     AND h.created_at >= m.matched_at
                     AND h.kind = 'PROGRESS'
-                    AND h.direction = 'TO_GRIMMORY');
+                    AND h.direction = 'TO_GRIMMORY'
+                    AND h.result NOT IN ('FAILED', 'UNREADABLE'));
 
 -- How the name on the phone is the book file's: EXACT, DOWNLOAD (the name of a download from the OPDS catalog) or NUMBER_IGNORED.
 ALTER TABLE moon_book_match

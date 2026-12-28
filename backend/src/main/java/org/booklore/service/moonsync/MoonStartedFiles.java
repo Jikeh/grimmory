@@ -24,7 +24,7 @@ class MoonStartedFiles {
 
     /** The book file that a position file was made for, as long as it is still as Grimmory made it, or wrote it since; null for any other. */
     Function<MoonFile, @Nullable Long> madeFor(long userId) {
-        Map<String, MoonStartedFileEntity> started = repository.findByUserId(userId).stream()
+        Map<String, MoonStartedFileEntity> started = repository.findOfBooksThatAreThere(userId).stream()
                 .collect(Collectors.toMap(file -> MoonFile.positionName(file.getMoonFileName()), Function.identity()));
         return file -> Optional.ofNullable(started.get(file.name())).filter(made -> made.getMd5().equals(file.md5()))
                 .map(MoonStartedFileEntity::getBookFileId).orElse(null);
