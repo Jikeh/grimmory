@@ -249,7 +249,8 @@ class PhoneRandomPlacesTest {
             expect(here.equals(highlight.highlightedText()), certain, "Moon+ has " + describe(highlight) + ", and the library \"" + shorten(here) + "\"");
             ReaderSelection found = finder.find(highlight).place();
             if (found == null) {
-                expect(false, certain, "in Grimmory it is nowhere");
+                boolean overTwo = passages.goesOverTwoFiles(highlight.chapter(), highlight.split(), (int) highlight.offset(), end - 1);
+                expect(overTwo, certain, "in Grimmory it is nowhere" + (overTwo ? ", as it goes over two files" : ""));
                 return;
             }
             // Without what only Moon+ shows or only the file has, and not whether the finder is certain: it isn't when it is at another text.

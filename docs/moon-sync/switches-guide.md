@@ -618,8 +618,10 @@ The runs were on Moon+ 11.0 on a Galaxy S25, unless it says otherwise: those of 
   step both have to be at the same passage, give or take the line at the top of the screen.
 - `just api test-moon-phone-highlights` plays the highlight scenarios: someone highlights on the phone, and finds the same passage
   highlighted in Grimmory, or highlights in Grimmory, and finds it on the phone. All of them passed on 2026-12-28.
+- `just api test-moon-phone-places` goes to random places in copies of many books, and highlights there: whether Moon+ has the text that Grimmory says it
+  has. See [section 8](#8-random-places-in-many-books).
 
-All three only touch the test books. `tools/moon-device/README.md` says how to connect the phone. After an update of Moon+, run them.
+All four only touch the test books. `tools/moon-device/README.md` says how to connect the phone. After an update of Moon+, run them.
 
 To check something by hand, use only the test books (`tools/moon-device/test_books.txt`), with Moon+'s sync set to automatic. "Write a
 `.po`" means having Grimmory push, or uploading a new version of the same file in Drive ("Manage versions"). Don't

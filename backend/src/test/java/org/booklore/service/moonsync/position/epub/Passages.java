@@ -332,6 +332,13 @@ public final class Passages {
         return chapter(chapter).orElseThrow().toSpine(split, offset).map(at -> OptionalInt.of(at.spineIndex())).orElse(OptionalInt.empty());
     }
 
+    /** Whether a passage of Moon+'s has its first and its last character in two of the reader's files: then no CFI can cover it. */
+    public boolean goesOverTwoFiles(int chapter, int split, int first, int last) {
+        OptionalInt from = sectionOnPhone(chapter, split, first);
+        OptionalInt to = sectionOnPhone(chapter, split, last);
+        return from.isPresent() && to.isPresent() && !from.equals(to);
+    }
+
     /** Why this library has no text for a chapter that Moon+ has. */
     String whyMissing(int chapter) {
         return String.valueOf(assembly.whyMissing(chapter).failure());

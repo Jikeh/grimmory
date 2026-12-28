@@ -176,7 +176,7 @@ final class RandomPlaces {
             String what = at(chunk, start) + "+" + (end - start) + describe(chunk, start);
             if (passages.isOnlyTitle(chunk.chapter())) {
                 results.noPlace(Way.HIGHLIGHT_TO_GRIMMORY, TITLE, what);
-            } else if (goesOverTwoFiles(chunk, start, end - 1)) {
+            } else if (passages.goesOverTwoFiles(chunk.chapter(), chunk.split(), start, end - 1)) {
                 results.noPlace(Way.HIGHLIGHT_TO_GRIMMORY, found.failure() + ", as it goes over two files", what);
             } else {
                 results.wrong(Way.HIGHLIGHT_TO_GRIMMORY, "no place (" + found.failure() + "): " + what);
@@ -326,13 +326,6 @@ final class RandomPlaces {
         return passages.isInAChapter(cfi) ? "Moon+ doesn't show the text in the file's chapters" : "Moon+ has the file in no chapter";
     }
 
-
-    /** Of a highlight on the phone. */
-    private boolean goesOverTwoFiles(Chunk chunk, int first, int last) {
-        OptionalInt from = passages.sectionOnPhone(chunk.chapter(), chunk.split(), first);
-        OptionalInt to = passages.sectionOnPhone(chunk.chapter(), chunk.split(), last);
-        return from.isPresent() && to.isPresent() && !from.equals(to);
-    }
 
     private String describe(Chunk chunk, int offset) {
         return " \"" + passages.onPhone(chunk.chapter(), chunk.split(), offset) + "\"";
