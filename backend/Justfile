@@ -73,6 +73,13 @@ test-moon-scenarios:
     MSYS_NO_PATHCONV=1 docker compose -f ../dev.docker-compose.yml run --rm --no-deps -T -v /var/run/docker.sock:/var/run/docker.sock ${args[@]+"${args[@]}"} backend \
       sh -c '{{ on_hosts_docker }} ./gradlew databaseTest --no-daemon --build-cache --rerun --tests "org.booklore.service.moonsync.EmulatedMoonScenariosDatabaseTest" --tests "org.booklore.service.moonsync.EmulatedMoonHighlightScenariosDatabaseTest"; result=$?; sed -n "s/.*\[\(Not used: .*\)\].*/\1/p" build/test-results/databaseTest/*EmulatedMoonScenarios*.xml | sort -u; exit $result'
 
+# Convert random places all over many books both ways, and compare what is written there on each side. MOON_RANDOM_BOOKS is a folder with EPUB and MOBI-family books, subfolders included; without it, only Ulysses and Alice. MOON_RANDOM_PLACES (50) is per book and way, MOON_RANDOM_SEED (1) picks others. The report is printed.
+test-moon-random:
+    args=(-e MOON_RANDOM_PLACES -e MOON_RANDOM_SEED); \
+    if [[ -n "${MOON_RANDOM_BOOKS:-}" ]]; then args+=(-v "$(cd "$MOON_RANDOM_BOOKS" && (pwd -W 2>/dev/null || pwd)):/moon-random-books:ro" -e MOON_RANDOM_BOOKS=/moon-random-books); fi; \
+    MSYS_NO_PATHCONV=1 docker compose -f ../dev.docker-compose.yml run --rm --no-deps -T "${args[@]}" backend \
+      sh -c 'cd /backend && ./gradlew test --no-daemon --build-cache --rerun --tests "org.booklore.service.moonsync.position.epub.RandomPlacesTest"; result=$?; cat build/reports/moon-random/report.txt; exit $result'
+
 # Run the Google Drive store against a real Drive folder made for it, never Moon+'s own. Needs MOON_SANDBOX_KEY_FILE (the service account's key file) and MOON_SANDBOX_FOLDER_ID; docs/moon-sync/switches-guide.md, "Drive sandbox", has the set-up.
 test-moon-drive-sandbox:
     : "${MOON_SANDBOX_KEY_FILE:?set it to the path of the service account key file}" "${MOON_SANDBOX_FOLDER_ID:?set it to the ID of the sandbox folder}"; \

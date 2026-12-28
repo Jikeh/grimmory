@@ -105,7 +105,7 @@ public final class Passages {
         return length >= ENOUGH && a.regionMatches(0, b, 0, length);
     }
 
-    private static String textOf(ChapterText text) {
+    static String textOf(ChapterText text) {
         List<ChapterText.Segment> segments = text.segments();
         return segments.stream().map(segment -> segment.node().getWholeText()).collect(Collectors.joining());
     }
@@ -121,7 +121,7 @@ public final class Passages {
         return visible.toString();
     }
 
-    private static boolean isVisible(char c) {
+    static boolean isVisible(char c) {
         return !Character.isWhitespace(c) && !Character.isSpaceChar(c) && c != MoonRender.OBJECT_REPLACEMENT && Character.getType(c) != Character.FORMAT;
     }
 }
