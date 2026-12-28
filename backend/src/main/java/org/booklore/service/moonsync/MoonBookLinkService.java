@@ -237,6 +237,10 @@ public class MoonBookLinkService {
             }
             linking.lock();
             try {
+                if (inVain.getIfPresent(look) != null || !findUnfound(bookId, which, settings).equals(unfound)) {
+                    // The reader's two requests come at the same time, and the other one was first.
+                    return;
+                }
                 // Looks at every book, as another one can have the better claim to the file.
                 linkNewBooks(settings);
                 if (!unmatched.containsValue(MoonMatches.Reason.BUSY) && findUnfound(bookId, which, settings).equals(unfound)) {
@@ -389,6 +393,7 @@ public class MoonBookLinkService {
         Optional<MoonMatches.Reason> failure = change(found, bookFile -> {
             // The same row for a book file that had another Moon+ file: a new one would break the unique key.
             MoonBookMatchEntity match = matchRepository.findByUserIdAndBookFileId(userId, found.bookFileId()).orElseGet(MoonBookMatchEntity::new);
+            match.setPlaceUnknown(match.getId() != null && startedFiles.isUnread(userId, match.getMoonFileName()));
             if (match.getId() != null) {
                 // All are about the other file.
                 stateRepository.deleteById(match.getId());

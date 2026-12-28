@@ -91,7 +91,7 @@ yet*.
 | Dry run | off | Everything is worked out and recorded, but nothing in Grimmory or on Drive changes. Books are still linked. Turned off, the next sync of a book does what the dry run only reported. | The history has entries marked as dry run, and the progress in Grimmory stays as it was. |
 | Background sync | off | Does what **Sync all** does at an interval, not only when a book is opened or closed, see [Sync all and the background sync](#sync-all-and-the-background-sync). | Read a book on the phone and close it, without opening it in Grimmory. After the interval its progress here has followed, and **Linked books** in the settings says when the last run was. |
 | Background sync interval | 60 minutes | From 5 minutes to 7 days, from the start of one run to that of the next. | The time of the last run, under **Linked books**. |
-| Wait before opening a book | 3 seconds | How long Grimmory's reader waits for Moon+'s position before it opens anyway. From 0 to 30 seconds. An answer that comes later is still shown. With 0 the book always opens first, and the question comes then. | With the server cut off from the internet, a book opens after this long at the latest. |
+| Wait before opening a book | 3 seconds | How long Grimmory's reader waits for Moon+'s position before it opens anyway. A book that you started here, and that the phone hasn't opened yet, can take a little longer than others, as Grimmory looks through the folder for it first. From 0 to 30 seconds. An answer that comes later is still shown. With 0 the book always opens first, and the question comes then. | With the server cut off from the internet, a book opens after this long at the latest. |
 
 ## How progress is synced
 
@@ -294,7 +294,8 @@ here, or a few seconds after you close the reader. From then on it is linked and
   under the name that the file has here, extension included. When the phone has it under another name, Moon+ doesn't find the position
   and opens the book at its start.
 - **Read here first, downloaded afterwards:** when Moon+ downloads a book that you had started here already, Grimmory starts it anew under the name that
-  the phone has now, right after the download, so that Moon+ asks when you first open it. That uses up a second spare file.
+  the phone has now, right after the download, so that Moon+ asks when you first open it. That uses up a second spare file. If you open it within a second or two, Moon+ can be
+  faster, and opens it at the start. Then the next point applies.
 - **When the phone turns out to have it under the other of these two names,** the link goes to Moon+'s own file as soon as you have opened and closed the
   book on the phone, and open it or its page here, or all books are synced. Your place here isn't lost: as long as Moon+ is in the first 1% of the book, yours
   is kept and goes to the phone with the next sync that sends. If you read on there meanwhile, but are still more than 1% behind, you are asked which place to
@@ -509,7 +510,7 @@ Google Drive.
 - When Moon+'s folder has several numbered copies of one file, the one read last is linked, also when another was linked before.
   A link by the exact name stays while Moon+ has the file. One by the name of a download gives way to it: when the phone has both, the file
   with exactly the name of Grimmory's is linked.
-- When the linked user can't open any book with a file of that name, nothing is linked.
+- When the linked user can't open any book with a file of that name, nothing is linked, unless their Moon+ is known to have downloaded another one under it.
 - A link stays when the title or the authors change, when Grimmory renames the file, and when a watched library sees it being renamed.
   Renamed while Grimmory isn't watching, the file comes back as a new book with the next scan, without its link.
 - A link goes when the file in Grimmory is deleted or its content is replaced from outside Grimmory. Metadata that
@@ -522,7 +523,7 @@ Google Drive.
 Books are linked by themselves:
 
 - when you open a book's page, or the book in Grimmory's reader. The reader doesn't wait for it. If Moon+ has the book by now, it is linked and synced
-  right away. **Nothing is made in Moon+ by opening a book**: that takes reading on in it, see [Books you start here](#books-you-start-here).
+  right away. **A book isn't started in Moon+ by opening it**: that takes reading on in it, see [Books you start here](#books-you-start-here).
 - about 2 minutes after you last highlighted in it here, or read in it with *exact position in Moon+* on for its format, or a few seconds after you closed
   the reader, if you read for at least half a minute.
 - all at once when sync is turned on, when the connection changes, and by **Sync all** and the background sync.
@@ -548,7 +549,8 @@ knows that rule, so there is nothing to rename.
 - **Two editions with the same title and authors** get the same name, and so do titles that only differ in what is left out. If Moon+ downloaded one of them since
   Grimmory remembers that, it is that one. Otherwise Grimmory can't tell which one the phone has, so neither is linked. Give one of them
   another title, or the phone's file exactly the name of Grimmory's, and press **Sync all**: opening the book looks again only after 10 minutes.
-- **A file with exactly the name always wins.** When one edition is called `Dune - Frank Herbert.epub` here, it is linked also when the one that Moon+
+- **The last download counts.** When you download another edition with the same name, Moon+ writes over the first one, and Grimmory links the new one.
+- **A file with exactly the name always wins**, when the book is linked. A link that is there stays, also when such a file is added later. When one edition is called `Dune - Frank Herbert.epub` here, it is linked also when the one that Moon+
   downloaded, and gave that name, was `Dune - Frank Herbert (1992).epub`. It gets the other one's place then. Rename the first one here, or give one of
   them another title, before you download it.
 - **AZW3 files can't be used this way:** Moon+ takes them for DjVu files, by the type that the catalog gives them. Copy them to the phone, or download another format.
@@ -597,7 +599,7 @@ The sync tests run against an emulated Moon+ (`EmulatedMoonReader` in the backen
 Moon+ 10.8 (11.0 is the same) and from device runs; `EmulatedMoonReaderTest` names the source of each. This list holds what the
 emulator says and what a phone did, the device ID first. *Not checked* means that only Moon+'s code says so.
 
-The runs were on Moon+ 11.0 on a Galaxy S25, unless it says otherwise: those of 2026-12-23 by hand, those of 2026-12-26 and 2026-12-27 by the tests.
+The runs were on Moon+ 11.0 on a Galaxy S25, unless it says otherwise: those of 2026-12-23 by hand, those of 2026-12-26 to 2026-12-28 by the tests.
 
 - `just api test-moon-phone-checks` repeats the checks marked **[test]**. The same tests run with the emulator in every build.
 - `just api test-moon-phone` plays the progress scenarios with the phone: someone reads by turns there and in Grimmory, and after each

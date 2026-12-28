@@ -59,9 +59,4 @@ class MoonStartedFiles {
     void forgetIfMoonWrote(MoonLinkedFile link, MoonFile file) {
         repository.deleteOfOtherContent(link.userId(), link.moonFileName(), file.md5());
     }
-
-    /** Whether Grimmory had started the book under another name, so that Moon+ opened it without knowing Grimmory's place. */
-    boolean hasLeftOver(MoonLinkedFile link) {
-        return repository.existsByUserIdAndBookFileIdAndMoonFileNameNot(link.userId(), link.bookFileId(), link.moonFileName());
-    }
 }

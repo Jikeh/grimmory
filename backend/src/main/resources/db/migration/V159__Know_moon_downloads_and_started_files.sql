@@ -51,6 +51,11 @@ WHERE EXISTS (SELECT 1
                     AND h.direction = 'TO_GRIMMORY'
                     AND h.result NOT IN ('FAILED', 'UNREADABLE'));
 
+-- Whether Grimmory's place waited in a file that it had made under another name, so that Moon+ opened the book without knowing it. Until the place is
+-- there, or both sides agree.
+ALTER TABLE moon_book_match
+    ADD COLUMN IF NOT EXISTS place_unknown BOOLEAN NOT NULL DEFAULT FALSE;
+
 -- How the name on the phone is the book file's: EXACT, DOWNLOAD (the name of a download from the OPDS catalog) or NUMBER_IGNORED.
 ALTER TABLE moon_book_match
     ADD COLUMN IF NOT EXISTS matched_by VARCHAR(20) NOT NULL DEFAULT 'EXACT';

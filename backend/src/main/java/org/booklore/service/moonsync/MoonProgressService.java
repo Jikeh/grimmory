@@ -1054,13 +1054,9 @@ class MoonProgressService {
                     && (isAtStart(moon) && isUnaware() || !reached.readAt().isBefore(file.modifiedAt().truncatedTo(ChronoUnit.SECONDS)));
         }
 
-        /**
-         * Whether Grimmory's place waited in a file of another name, so that Moon+ opened the book at its start without knowing it. That stays
-         * so until the place is sent there, or someone has decided.
-         */
+        /** Whether Moon+ opened the book without knowing Grimmory's place, and hasn't got it since: {@link MoonBookMatchEntity#isPlaceUnknown}. */
         private boolean isUnaware() {
-            boolean isOpen = state == null || state.isOverwriteMoon() || state.getSkippedPlace() != null;
-            return isOpen && startedFiles.hasLeftOver(link);
+            return matchRepository.findById(link.matchId()).filter(MoonBookMatchEntity::isPlaceUnknown).isPresent();
         }
 
         private static boolean isAtStart(MoonPlace moon) {
@@ -1229,6 +1225,15 @@ class MoonProgressService {
             known.setOverwriteMoon(result == MoonSyncResult.GRIMMORY_NEWER || result == MoonSyncResult.KEPT);
             known.setSkippedPlace(result == MoonSyncResult.BACKWARDS ? moon.key() : null);
             replaceState(known);
+            if (known.isInStep()) {
+                placeIsKnown();
+            }
+        }
+
+        private void placeIsKnown() {
+            if (!dryRun) {
+                matchRepository.setPlaceKnown(link.matchId(), link.moonFileName());
+            }
         }
 
         private MoonSyncStateEntity newState(MoonFile seen, MoonPosition position, GrimmoryPlace grimmory) {
@@ -1463,6 +1468,7 @@ class MoonProgressService {
                     MoonSyncStateEntity known = newState(written, position, grimmory);
                     known.setInStep(true);
                     replaceState(known);
+                    placeIsKnown();
                 }
                 startedFiles.written(link, file, written);
                 return history.add(link.bookFileId(), sent);

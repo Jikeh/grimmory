@@ -490,6 +490,20 @@ class MoonBookMatcherTest {
         assertThat(matches.undone()).isEmpty();
     }
 
+    /** Moon+ writes over a file of the same name. */
+    @Test
+    void aMatchOfADownloadGoesToTheEditionThatWasDownloadedSince() {
+        String download = "Dune - Frank Herbert.epub";
+        GrimmoryBookFile before = file(1, "Dune (1965).epub", download);
+        GrimmoryBookFile since = new GrimmoryBookFile(2, 2, true, true, "Dune (1992).epub", Set.of(download), download);
+        MoonMatch linked = new MoonMatch(download, 1, MoonNameMatch.DOWNLOAD);
+
+        MoonMatches matches = MoonBookMatcher.match(List.of(moon(download)), List.of(before, since), List.of(linked));
+
+        assertThat(matches.undone()).containsExactly(linked);
+        assertThat(matches.found()).containsExactly(new MoonMatch(download, 2, MoonNameMatch.DOWNLOAD));
+    }
+
     // --- files that Grimmory made
 
     @ParameterizedTest

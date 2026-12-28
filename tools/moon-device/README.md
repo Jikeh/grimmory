@@ -213,7 +213,8 @@ resource id or text.
 
 Test books live in `/storage/emulated/0/Books/MoonReader/TEST/`. At the end (ticket 23):
 
-1. `just device remove-test-books` — deletes the phone's `TEST` folder and Moon+'s cached covers for those books.
+1. `just device remove-test-books` — deletes the phone's `TEST` folder and Moon+'s cached covers for those books. What Moon+ downloaded from a
+   catalog is in `eBooks/MoonReader`: delete the `TEST - ` files there by hand.
 2. In Moon+: remove the test books from the Recent list / shelf (long-press → remove) so they don't linger in history.
 3. In the Moon+ Drive sync folder: delete `TEST - *.po` and `TEST - *.an` (only files whose names start with `TEST - `).
 4. `just device uninstall-helper` — removes uiautomator2's helper apps.

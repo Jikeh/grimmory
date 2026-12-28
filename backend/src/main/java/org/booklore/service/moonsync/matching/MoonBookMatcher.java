@@ -36,6 +36,7 @@ import java.util.stream.Stream;
  *       volume 1 because it is in another library.</li>
  *   <li>Of several copies of one file, the one with the newer {@code .po} wins.</li>
  *   <li>A match by the exact name stays while its Moon+ file is there, whatever the book file is called later.</li>
+ *   <li>A match by the name of a download stays, too, unless Moon+ has downloaded another file under that name since.</li>
  *   <li>A file that Grimmory made, and Moon+ never wrote to, only keeps its match until the phone turns out to have the book under
  *       another name.</li>
  * </ul>
@@ -73,13 +74,18 @@ public final class MoonBookMatcher {
         this.bookFilesByName = bookFiles.stream().collect(Collectors.groupingBy(GrimmoryBookFile::fileName));
         bookFiles.forEach(file -> file.downloadNames().forEach(name -> bookFilesByDownloadName.computeIfAbsent(name, _ -> new ArrayList<>()).add(file)));
         Map<Long, String> namesById = bookFiles.stream().collect(Collectors.toMap(GrimmoryBookFile::bookFileId, GrimmoryBookFile::fileName));
-        Map<Boolean, List<MoonMatch>> byOtherVolume = known.stream()
+        Map<Long, GrimmoryBookFile> filesById = bookFiles.stream().collect(Collectors.toMap(GrimmoryBookFile::bookFileId, Function.identity()));
+        Map<Boolean, List<MoonMatch>> byWrong = known.stream()
                 // Renamed since, the book file can have exactly this name by now.
                 .map(match -> match.moonFileName().equals(namesById.get(match.bookFileId()))
                         ? new MoonMatch(match.moonFileName(), match.bookFileId(), MoonNameMatch.EXACT) : match)
-                .collect(Collectors.partitioningBy(match -> match.by() == MoonNameMatch.NUMBER_IGNORED && isOtherVolume(match.moonFileName())));
-        this.undone = byOtherVolume.get(true);
-        this.known = byOtherVolume.get(false).stream().collect(Collectors.toMap(MoonMatch::bookFileId, Function.identity()));
+                .collect(Collectors.partitioningBy(match -> switch (match.by()) {
+                    case EXACT -> false;
+                    case DOWNLOAD -> isReplacedByAnotherDownload(match.moonFileName(), filesById.get(match.bookFileId()));
+                    case NUMBER_IGNORED -> isOtherVolume(match.moonFileName());
+                }));
+        this.undone = byWrong.get(true);
+        this.known = byWrong.get(false).stream().collect(Collectors.toMap(MoonMatch::bookFileId, Function.identity()));
     }
 
     /**
@@ -182,6 +188,12 @@ public final class MoonBookMatcher {
     private void addOtherCopy(String moonFileName, long bookFileId) {
         unmatched.put(moonFileName, Reason.OTHER_COPY);
         otherCopies.put(moonFileName, bookFileId);
+    }
+
+    /** Whether Moon+ has downloaded another file under the name since, which is the one that the phone has now. */
+    private boolean isReplacedByAnotherDownload(String moonFileName, @Nullable GrimmoryBookFile linked) {
+        return linked != null && !isDownloadedAs(moonFileName, linked)
+                && filesNamed(moonFileName).stream().anyMatch(file -> file.accessible() && isDownloadedAs(moonFileName, file));
     }
 
     private static boolean isDownloadedAs(String moonFileName, GrimmoryBookFile file) {

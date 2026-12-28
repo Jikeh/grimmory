@@ -33,6 +33,11 @@ public interface MoonBookMatchRepository extends JpaRepository<MoonBookMatchEnti
 
     /** Only that, and not if another of Moon+'s files was linked meanwhile, as {@link #setOpened}. */
     @Modifying
+    @Query("UPDATE MoonBookMatchEntity m SET m.placeUnknown = false WHERE m.id = :id AND m.moonFileName = :moonFileName AND m.placeUnknown = true")
+    void setPlaceKnown(@Param("id") Long id, @Param("moonFileName") String moonFileName);
+
+    /** Only that, and not if another of Moon+'s files was linked meanwhile, as {@link #setOpened}. */
+    @Modifying
     @Query("UPDATE MoonBookMatchEntity m SET m.highlightsMd5 = :md5, m.highlightsBookId = :bookId WHERE m.id = :id AND m.moonFileName = :moonFileName")
     void setHighlightsSeen(@Param("id") Long id, @Param("moonFileName") String moonFileName, @Param("md5") String md5, @Param("bookId") Long bookId);
 

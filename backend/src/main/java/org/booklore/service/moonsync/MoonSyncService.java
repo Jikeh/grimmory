@@ -277,7 +277,7 @@ public class MoonSyncService {
      */
     void syncAfterHighlighting(long userId, long bookId) {
         MoonSyncSettings settings = currentSettings();
-        if (!Objects.equals(settings.getConnection().getLinkedUserId(), userId)) {
+        if (!isLinked(userId, settings)) {
             return;
         }
         linkService.linkIfFound(bookId, settings);
@@ -354,7 +354,11 @@ public class MoonSyncService {
     }
 
     private boolean isLinkedUser(MoonSyncSettings settings) {
-        return Objects.equals(authenticationService.getAuthenticatedUser().getId(), settings.getConnection().getLinkedUserId());
+        return isLinked(authenticationService.getAuthenticatedUser().getId(), settings);
+    }
+
+    private static boolean isLinked(Long userId, MoonSyncSettings settings) {
+        return Objects.equals(userId, settings.getConnection().getLinkedUserId());
     }
 
     /** The files that whoever asks may sync. What was chosen about one of them does nothing for the others. */
@@ -373,7 +377,7 @@ public class MoonSyncService {
      */
     void syncAfterReading(long userId, long bookId, Map<Long, BookReadEvent> firstRead) {
         MoonSyncSettings settings = currentSettings();
-        if (!Objects.equals(settings.getConnection().getLinkedUserId(), userId)) {
+        if (!isLinked(userId, settings)) {
             return;
         }
         if (settings.getProgress().isStartInMoon()) {
@@ -398,10 +402,12 @@ public class MoonSyncService {
      */
     void syncAfterDownload(long userId, long bookId, long bookFileId) {
         MoonSyncSettings settings = currentSettings();
-        if (!Objects.equals(settings.getConnection().getLinkedUserId(), userId)) {
+        if (!isLinked(userId, settings)) {
             return;
         }
         List<MoonSyncHistoryEntry> entries = startAnew(bookId, file -> file.bookFileId() == bookFileId, settings);
+        // Moon+ can have had another edition under that name, and has this one now.
+        linkService.linkIfFound(bookId, file -> file.getId() == bookFileId, settings);
         usernameOf(userId).ifPresent(username -> tellOfFailure(username, entries));
     }
 

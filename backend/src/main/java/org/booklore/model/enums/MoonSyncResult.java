@@ -9,7 +9,10 @@ public enum MoonSyncResult {
     GRIMMORY_NEWER,
     /** Not sent: a highlight that was changed in Grimmory changed in Moon+, too, and later. It stays there as it is. */
     MOON_NEWER,
-    /** Left alone: Moon+ is back at the start of the book, as after a reset, and Grimmory is well into it. */
+    /**
+     * Left alone: Moon+ is back at the start of the book, as after a reset, and Grimmory is well into it. Or Moon+ is behind and had opened the
+     * book without knowing Grimmory's place.
+     */
     BACKWARDS,
     /**
      * Left alone: Moon+ was there before and has moved on since, so it uploaded an old position. To Moon+: Grimmory is back

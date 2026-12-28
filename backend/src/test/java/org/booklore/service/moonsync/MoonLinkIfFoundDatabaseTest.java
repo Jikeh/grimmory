@@ -471,6 +471,40 @@ class MoonLinkIfFoundDatabaseTest extends MoonSyncDatabaseTest {
         assertThat(pullOne().result()).as("once it knows, going back there counts").isEqualTo(MoonSyncResult.APPLIED);
     }
 
+    /** Long after that, the left-over file says nothing about what the phone knows. */
+    @Test
+    void onceThePhoneKnowsThePlaceTheUsualRulesHoldAgain() {
+        readOnTo(EVEN_LATER);
+        moonIsAt(DOWNLOADED, START, 0, SOON);
+        pullOne();
+        sync();
+        assertThat(placeInMoon(DOWNLOADED)).isEqualTo(EVEN_LATER);
+
+        moonIsAt(DOWNLOADED, START, 0.5, LATER_ON);
+        assertThat(pullOne().result()).as("it may have been reset").isEqualTo(MoonSyncResult.BACKWARDS);
+        moonIsAt(DOWNLOADED, FAR_BACK, 6, TOMORROW);
+        assertThat(pullOne().result()).as("someone reads it again").isEqualTo(MoonSyncResult.APPLIED);
+    }
+
+    /** They have the same title, and so the same name on the phone. */
+    @Test
+    void downloadingAnotherEditionMovesTheLinkToIt() {
+        download(MOON);
+        moonIsAt(DOWNLOADED, PLACE, 33.8, NOW);
+        pull();
+        assertThat(linkedTo()).containsExactly(DOWNLOADED);
+        long other = transactionTemplate.execute(_ -> persistTwin("Other.epub", "Ulysses"));
+        long otherFile = transactionTemplate.execute(_ -> em.createQuery("SELECT f.id FROM BookFileEntity f WHERE f.book.id = :id", Long.class)
+                .setParameter("id", other).getSingleResult());
+
+        eventPublisher.publishEvent(new OpdsDownloadEvent(userId, otherFile, MOON));
+        runPlanned(Duration.ZERO);
+
+        assertThat(linkedTo()).containsExactly((String) null);
+        assertThat(controller.getBookLinks(other)).extracting(MoonBookLink::moonFileName).containsExactly(DOWNLOADED);
+        assertThat(downloadRepository.findByUserId(userId)).hasSize(1);
+    }
+
     /** Then the name was right, and the other file is a second one. */
     @Test
     void onceThePhoneHasReadTheStartedFileItStaysLinked() {

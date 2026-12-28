@@ -4908,7 +4908,7 @@
         },
         "startInMoon": {
           "label": "Start books in Moon+",
-          "description": "When you read on here in a book that Moon+ doesn't know yet, make its position file, so that Moon+ asks to go there when you first open it. Only for the formats with Exact position in Moon+ on. Each book uses up one spare file, which you upload with Moon+ beforehand; the switches guide says how."
+          "description": "When you read on here in a book that Moon+ doesn't know yet, make its position file, so that Moon+ asks to go there when you first open it. Only for the formats with Exact position in Moon+ on. Each book uses up one spare file, and a second one if Moon+ downloads it from Grimmory's catalog (OPDS) afterwards. You upload them with Moon+ beforehand; the switches guide says how."
         },
         "format": {
           "epub": "EPUB",
@@ -5009,7 +5009,7 @@
         "NO_CANDIDATE": "No book file in Grimmory has this name. It has to be exactly the same, or the one that Moon+ gives a download from Grimmory's catalog (OPDS): title - author. Only a number at the end of the phone's name, like _2, is ignored. Only EPUB, MOBI, AZW3 and PDF files are linked.",
         "AMBIGUOUS": "Several books have a file with this name, or would get it when Moon+ downloads them from Grimmory's catalog (OPDS), by title and author and without special characters.",
         "OTHER_COPY": "Another file on the phone comes first: the one without the number, the one already linked, or the copy read last.",
-        "LEFT_OVER": "Grimmory made this file when you started the book here, but the phone has the book under another name, which is linked now. Nothing reads this one any more: you can delete it in Google Drive.",
+        "LEFT_OVER": "Grimmory made this file for a book that you started here, and that isn't linked to it any more, as when the phone has the book under another name. Nothing reads it now: you can delete it in Google Drive.",
         "NO_ACCESS": "The linked user can't open the book with this file name, or its file is missing.",
         "BUSY": "Grimmory was changing its book. To try again, press Sync all.",
         "NOT_CHECKED": "Not checked. To check it, press Sync all. If that doesn't help, the server's log says why."
