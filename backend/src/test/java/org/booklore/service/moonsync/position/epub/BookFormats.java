@@ -1,0 +1,53 @@
+package org.booklore.service.moonsync.position.epub;
+
+import org.booklore.model.enums.BookFileType;
+
+import java.io.IOException;
+import java.io.UncheckedIOException;
+import java.nio.ByteBuffer;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipFile;
+
+import static java.nio.charset.StandardCharsets.ISO_8859_1;
+import static java.nio.charset.StandardCharsets.UTF_8;
+
+/** Which format a book has, more exactly than its file name says, to count books by it. */
+final class BookFormats {
+
+    private static final Pattern VERSION = Pattern.compile("<(?:\\w+:)?package\\b[^>]*\\bversion=[\"'](\\d)");
+    /** In the header of a Palm database: where its first record is. */
+    private static final int FIRST_RECORD = 78;
+    /** In that record. */
+    private static final int MOBI_VERSION = 36;
+    private static final int KF8 = 8;
+
+    private BookFormats() {
+    }
+
+    static String of(Path book) {
+        try {
+            return SyncedBooks.typeOf(book) == BookFileType.EPUB ? epub(book) : mobi(Files.readAllBytes(book));
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+    }
+
+    private static String epub(Path book) throws IOException {
+        try (ZipFile zip = new ZipFile(book.toFile())) {
+            ZipEntry opf = zip.stream().filter(entry -> entry.getName().endsWith(".opf")).findFirst().orElse(null);
+            Matcher version = VERSION.matcher(opf == null ? "" : new String(zip.getInputStream(opf).readAllBytes(), UTF_8));
+            return version.find() ? "EPUB " + version.group(1) : "EPUB";
+        }
+    }
+
+    private static String mobi(byte[] book) {
+        ByteBuffer bytes = ByteBuffer.wrap(book);
+        int version = bytes.getInt(bytes.getInt(FIRST_RECORD) + MOBI_VERSION);
+        // The record between the two halves of a joint file.
+        return version == KF8 ? "KF8" : new String(book, ISO_8859_1).contains("BOUNDARY") ? "MOBI6 and KF8" : "MOBI6";
+    }
+}

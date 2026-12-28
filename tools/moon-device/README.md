@@ -180,8 +180,8 @@ places, highlights there and compares what Moon+ writes down. It leaves highligh
    tests then only touch the books in that file, and refuse one with a name that doesn't start with `TEST - `. Moon+ makes the `.po` and `.an`
    files itself.
    It can be stopped at any time, and goes on where it was when you run it again: what it found is in the report at once (`build/reports/moon-random/phone.txt`,
-   in the backend's Docker volume), and what is in there isn't done again. More `MOON_PHONE_PLACES`, or another `MOON_RANDOM_SEED`, add to it. After stopping
-   it, put the phone's settings back (PLAYBOOK.md, 2).
+   in the backend's Docker volume), and what is in there isn't done again. More `MOON_PHONE_PLACES`, or another `MOON_RANDOM_SEED`, add to it. A place that was
+   wrong stays so in the report; `MOON_PHONE_AGAIN=1` goes to the same one again, as after a fix. After stopping it, put the phone's settings back (PLAYBOOK.md, 2).
 4. Afterwards **show the user the list and ask** before anything is deleted: the copies on the phone, and their `.po` and `.an` files in Moon+'s Drive folder.
    Delete exactly the names in your file. Not with `remove-test-books`: that deletes the whole folder, with the test books that stay.
 

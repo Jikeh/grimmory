@@ -38,7 +38,8 @@ made for it and never Moon+'s own: `just api test-moon-drive-sandbox`.
 
 ### Differential harness against readsync
 
-To check the Java Moon+ position library against readsync (the reference), use `tools/moon-harness/` (read its
+readsync was not reliable itself, so it is no benchmark: what counts is Moon+ on the phone, its decompiled code, and Grimmory's
+reader in Chromium. To see where the Java Moon+ position library differs from readsync, use `tools/moon-harness/` (read its
 `README.md`): `just harness run` builds readsync from its source tree in Docker, runs both sides on the same
 inputs and fails on any difference.
 

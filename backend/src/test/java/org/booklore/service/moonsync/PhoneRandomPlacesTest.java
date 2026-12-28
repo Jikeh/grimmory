@@ -105,20 +105,29 @@ class PhoneRandomPlacesTest {
         }));
     }
 
-    /** Another place than in a run that was stopped there: the highlights of that one can be in the book already. */
+    /**
+     * Another place than in a run that was stopped there: the highlights of that one can be in the book already. But one that was wrong is the same again, if
+     * {@code MOON_PHONE_AGAIN} is 1.
+     */
     private List<String> check(RealPhone real, DeviceMoonReader phone, String name, String place) {
-        if (reported().contains(place + WRONG)) {
+        boolean wasWrong = reported().stream().filter(line -> line.startsWith(place + ":")).reduce((_, last) -> last).filter((place + WRONG)::equals).isPresent();
+        if (wasWrong && CampaignSettings.number("MOON_PHONE_AGAIN", 0) == 0) {
             return List.of(place + WRONG + " in an earlier run");
         }
-        long tried = reported().stream().filter(line -> line.startsWith(place + ", try ")).count();
+        long tried = reported().stream().filter(line -> line.startsWith(place + ", try ")).count() - (wasWrong ? 1 : 0);
         report(place + ", try " + (tried + 1));
         Random random = new Random((place + tried).hashCode());
-        List<String> problems;
+        // What is found wrong stays so, whatever fails after it.
+        List<String> problems = new ArrayList<>();
         try {
             start(real, phone, name);
-            problems = SyncedBooks.typeOf(real.fileOf(name)) == BookFileType.PDF ? checkPdf(real, phone, name, random) : new Ebook(real, phone, name).check(random);
+            if (SyncedBooks.typeOf(real.fileOf(name)) == BookFileType.PDF) {
+                problems.addAll(checkPdf(real, phone, name, random));
+            } else {
+                new Ebook(real, phone, name, problems).check(random);
+            }
         } catch (RuntimeException | AssertionError e) {
-            problems = notChecked(e.toString());
+            problems.addAll(notChecked(e.toString()));
             phone.forceStop();
         }
         report(place + (problems.isEmpty() ? CHECKED : problems.stream().anyMatch(problem -> problem.startsWith("WRONG")) ? WRONG : ": not checked"));
@@ -154,7 +163,7 @@ class PhoneRandomPlacesTest {
         report.stream().map(RESULT::matcher).filter(Matcher::matches).forEach(line -> counts.merge(line.group(1) + (line.group(2) == null ? "" : line.group(2))
                 + (line.group(3) == null ? "" : ", uncertain: " + line.group(3)), 1, Integer::sum));
         return "So far: %d places checked, %d wrong. Compared there: %s".formatted(report.stream().filter(line -> line.startsWith(PLACE) && line.endsWith(CHECKED)).count(),
-                report.stream().filter(line -> line.startsWith(PLACE) && line.endsWith(WRONG)).distinct().count(), counts);
+                report.stream().filter(line -> line.startsWith(PLACE) && line.endsWith(WRONG) && !report.contains(line.replace(WRONG, CHECKED))).distinct().count(), counts);
     }
 
     /**
@@ -219,9 +228,11 @@ class PhoneRandomPlacesTest {
         private final Passages passages;
         private final MoonCfiConverter converter;
         private final MoonHighlightFinder finder;
-        private final List<String> problems = new ArrayList<>();
+        private final List<String> problems;
 
-        private Ebook(RealPhone real, DeviceMoonReader phone, String name) {
+        /** @param problems where to put them */
+        private Ebook(RealPhone real, DeviceMoonReader phone, String name, List<String> problems) {
+            this.problems = problems;
             this.real = real;
             this.phone = phone;
             this.name = name;
@@ -231,18 +242,19 @@ class PhoneRandomPlacesTest {
             this.finder = new MoonHighlightFinder(converter);
         }
 
-        private List<String> check(Random random) {
+        private void check(Random random) {
             // Moon+ doesn't show all that is in the files.
             String cfi = Stream.generate(() -> passages.randomCfi(ROOM, random)).limit(TRIES).flatMap(Optional::stream).filter(passages::isStartInMoon).findFirst().orElse(null);
             if (cfi == null) {
-                return notChecked("no text");
+                problems.addAll(notChecked("no text"));
+                return;
             }
             MoonPoint sent = converter.startInMoon(cfi, MoonCfiConverter.NO_CHAPTER).orElse(null);
             if (sent == null) {
                 expect(false, null, OptionalInt.empty(), cfi + " has no place in Moon+");
-                return problems;
+                return;
             }
-            Set<String> before = highlights(real, name).stream().map(PhoneRandomPlacesTest::key).collect(Collectors.toSet());
+            Set<String> before = highlights(real, name).stream().map(PhoneRandomPlacesTest::made).collect(Collectors.toSet());
             send(real, name, MoonPlace.keyOf(sent), converter.fraction(cfi).orElseThrow() * 100);
             openAtSentPlace(phone, name);
             int first = highlight();
@@ -268,13 +280,17 @@ class PhoneRandomPlacesTest {
             // With one missing, nobody knows which page the other is on.
             if (!isMoons || first == NONE || second == NONE || made.size() != 2) {
                 problems.addAll(notChecked("Moon+ uploaded " + made.size() + " new highlights and " + (isMoons ? "its place" : "no place")));
-                return problems;
+                return;
             }
             expect(isInLine(first, sent.chapter(), sent.split(), sent.offset(), made.getFirst(), shown(sent.chapter(), sent.split())), whySent, OptionalInt.empty(),
                     "the page that opens has in line " + first + " " + describe(made.getFirst()));
-            expect(isInLine(second, last.chapter(), last.split(), last.offset(), made.getLast(), shown(last.chapter(), last.split())), null, OptionalInt.empty(),
+            expect(isKnown(last.chapter(), last.split()) && isInLine(second, last.chapter(), last.split(), last.offset(), made.getLast(), shown(last.chapter(), last.split())), null, OptionalInt.empty(),
                     "the last page has in line " + second + " " + describe(made.getLast()));
-            return problems;
+        }
+
+        /** Whether the library has a part of a chapter that Moon+ gives a place in. */
+        private boolean isKnown(int chapter, int split) {
+            return passages.chapter(chapter).filter(text -> split < text.chunkCount()).isPresent();
         }
 
         private String whyUncertain(int chapter, int split) {
@@ -287,7 +303,7 @@ class PhoneRandomPlacesTest {
 
         /** By the time they were made. */
         private List<MoonAnnotationRecord> newHighlights(Set<String> before) {
-            return highlights(real, name).stream().filter(each -> !before.contains(key(each))).sorted(Comparator.comparingLong(MoonAnnotationRecord::time)).toList();
+            return highlights(real, name).stream().filter(each -> !before.contains(made(each))).sorted(Comparator.comparingLong(MoonAnnotationRecord::time)).toList();
         }
 
         /** @return the line in which there was text, or {@link #NONE} */
@@ -306,6 +322,10 @@ class PhoneRandomPlacesTest {
 
         /** Whether Moon+ has the text at its place that the library says it has, and Grimmory gets the same passage. */
         private void checkHighlight(MoonAnnotationRecord highlight) {
+            if (!isKnown(highlight.chapter(), highlight.split())) {
+                expect(false, null, OptionalInt.empty(), "Moon+ has " + describe(highlight) + ", and the library has no such part of a chapter");
+                return;
+            }
             MoonRendered text = passages.chapter(highlight.chapter()).orElseThrow().rendered(highlight.split());
             int end = (int) highlight.offset() + highlight.length();
             boolean certain = text.inexactReason().isEmpty() || end <= text.exactLength();
@@ -332,7 +352,11 @@ class PhoneRandomPlacesTest {
 
         /** Whether Grimmory opens at the passage of the place that Moon+ gives. */
         private void checkPosition(MoonPosition.Epub last) {
-            ReaderPosition place = converter.toCfi(last.chapter(), last.split(), (int) last.offset()).orElseThrow();
+            ReaderPosition place = converter.toCfi(last.chapter(), last.split(), (int) last.offset()).orElse(null);
+            if (place == null || !isKnown(last.chapter(), last.split())) {
+                expect(false, null, OptionalInt.empty(), last.serialize() + " has no place in Grimmory");
+                return;
+            }
             report("   Moon+ says %s%%, Grimmory %.1f%%".formatted(last.percentText(), converter.fraction(place.cfi()).orElse(Double.NaN) * 100));
             expect(passages.distance(place.cfi(), last.chapter(), last.split(), last.offset(), AROUND), place.exact() ? null : whyUncertain(last.chapter(), last.split()),
                     "%s is \"%s\", in Grimmory %s \"%s\"".formatted(last.serialize(), passages.onPhone(last.chapter(), last.split(), last.offset()), place.cfi(),
@@ -377,6 +401,11 @@ class PhoneRandomPlacesTest {
             Thread.currentThread().interrupt();
             throw new IllegalStateException(e);
         }
+    }
+
+    /** One made again at the same place is a new one. */
+    private static String made(MoonAnnotationRecord highlight) {
+        return key(highlight) + " " + highlight.time();
     }
 
     private static String key(MoonAnnotationRecord highlight) {

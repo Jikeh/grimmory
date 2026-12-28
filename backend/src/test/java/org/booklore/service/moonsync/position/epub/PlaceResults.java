@@ -73,10 +73,9 @@ final class PlaceResults {
     record ReaderPlace(String cfi, @Nullable String before, @Nullable String after, boolean startsFile, boolean endsFile, @Nullable String text, boolean exact) {
     }
 
-    PlaceResults(String name) {
-        this.name = name;
-        // What a name ends with says where a book is from: "pg98-epub3.epub".
-        this.kind = SyncedBooks.typeOf(Path.of(name)) + (name.contains("-") ? " " + name.substring(name.lastIndexOf('-') + 1) : "");
+    PlaceResults(Path book) {
+        this.name = book.getFileName().toString();
+        this.kind = BookFormats.of(book);
     }
 
     void unsupported(String reason) {

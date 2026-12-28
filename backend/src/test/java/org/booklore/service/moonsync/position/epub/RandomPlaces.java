@@ -97,7 +97,7 @@ final class RandomPlaces {
 
     /** @param count of places and of highlights, each way */
     static PlaceResults check(Path path, int count, long seed) {
-        PlaceResults results = new PlaceResults(path.getFileName().toString());
+        PlaceResults results = new PlaceResults(path);
         try {
             SyncedBook book = SyncedBooks.read(path);
             new RandomPlaces(book, Passages.of(path), new Real(book), results).check(count, new Random(seed * 31 + results.toString().hashCode()));

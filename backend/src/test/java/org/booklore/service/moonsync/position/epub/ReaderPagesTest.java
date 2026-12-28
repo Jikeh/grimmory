@@ -88,7 +88,7 @@ class ReaderPagesTest {
     }
 
     private static Checked check(Path path, Path pages, Function<SyncedBook, Conversions> conversions) {
-        PlaceResults results = new PlaceResults(path.getFileName().toString());
+        PlaceResults results = new PlaceResults(path);
         double percentOff = 0;
         int withoutPercent = 0;
         try {

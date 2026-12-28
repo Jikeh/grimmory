@@ -78,7 +78,7 @@ class RandomPlacesTest {
 
     private static void assertNoticed(Path path, Mistake mistake) {
         SyncedBook book = SyncedBooks.read(path);
-        PlaceResults results = new PlaceResults(path.getFileName().toString());
+        PlaceResults results = new PlaceResults(path);
         new RandomPlaces(book, Passages.of(path), mistake.in(new Real(book)), results).check(TRIED, new Random(1));
         for (Way way : WAYS) {
             assertThat(results.right(way)).as("%s taken for right, %s", way, path.getFileName()).isLessThan(TRIED / 2);
