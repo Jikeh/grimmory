@@ -295,7 +295,8 @@ here, or a few seconds after you close the reader. From then on it is linked and
   and opens the book at its start.
 - **Read here first, downloaded afterwards:** when Moon+ downloads a book that you had started here already, Grimmory starts it anew under the name that
   the phone has now, right after the download, so that Moon+ asks when you first open it. That uses up a second spare file. If you open it within a second or two, Moon+ can be
-  faster, and opens it at the start. Then the next point applies.
+  faster, and opens it at the start without asking. Then close it without reading on, and open it again. If you do read on there, that counts as the newer place, and
+  **Undo** on the book's page here brings yours back.
 - **When the phone turns out to have it under the other of these two names,** the link goes to Moon+'s own file as soon as you have opened and closed the
   book on the phone, and open it or its page here, or all books are synced. Your place here isn't lost: as long as Moon+ is in the first 1% of the book, yours
   is kept and goes to the phone with the next sync that sends. If you read on there meanwhile, but are still more than 1% behind, you are asked which place to
@@ -549,7 +550,8 @@ knows that rule, so there is nothing to rename.
 - **Two editions with the same title and authors** get the same name, and so do titles that only differ in what is left out. If Moon+ downloaded one of them since
   Grimmory remembers that, it is that one. Otherwise Grimmory can't tell which one the phone has, so neither is linked. Give one of them
   another title, or the phone's file exactly the name of Grimmory's, and press **Sync all**: opening the book looks again only after 10 minutes.
-- **The last download counts.** When you download another edition with the same name, Moon+ writes over the first one, and Grimmory links the new one.
+- **The last download counts.** When you download another edition with the same name, Moon+ writes over the first one, and Grimmory links the new one. If you had started the
+  first one here, and never opened it on the phone, that only happens once you opened and closed the new one there and open it here.
 - **A file with exactly the name always wins**, when the book is linked. A link that is there stays, also when such a file is added later. When one edition is called `Dune - Frank Herbert.epub` here, it is linked also when the one that Moon+
   downloaded, and gave that name, was `Dune - Frank Herbert (1992).epub`. It gets the other one's place then. Rename the first one here, or give one of
   them another title, before you download it.

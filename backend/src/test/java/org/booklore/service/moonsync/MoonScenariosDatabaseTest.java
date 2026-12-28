@@ -203,13 +203,8 @@ abstract class MoonScenariosDatabaseTest extends MoonSyncDatabaseTest {
     /** The phone names a download by its title and author. A test book's name is like that: "TEST - ULYSSES.epub" would be ULYSSES's TEST. */
     @Test
     void aBookThatThePhoneDownloadedFromTheCatalogGoesOnThere() {
-        String downloaded = bookFileName().startsWith("TEST - ") ? bookFileName() : "TEST - " + bookFileName();
-        assumeThat(SyncedBooks.typeOf(file)).as("Moon+ can't use an AZW3 from the catalog").isNotEqualTo(BookFileType.AZW3);
-        assumeThat(folder.find(MoonFile.positionName(downloaded))).as("Moon+'s file of %s", book).isEmpty();
-        nameHere("ULYSSES (1922)" + downloaded.substring(downloaded.lastIndexOf('.')), "TEST", downloaded.substring("TEST - ".length(), downloaded.lastIndexOf('.')));
-        settings.getProgress().setStartInMoon(true);
-        saveSettings();
-        eventPublisher.publishEvent(new OpdsDownloadEvent(userId, bookFileId, "OPDS/Stanza iPhone/Aldiko/Moon+ Reader(Android)"));
+        String downloaded = nameLikeADownload();
+        download();
         nameOnPhone(downloaded);
 
         readHere(book.at(20));
@@ -552,18 +547,40 @@ abstract class MoonScenariosDatabaseTest extends MoonSyncDatabaseTest {
         return MoonFile.positionName(onPhone == null ? bookFileName() : onPhone.fileName());
     }
 
+    /**
+     * Gives the book a title and an author here, and its file another name, and starts books in Moon+.
+     *
+     * @return what Moon+ calls it when it downloads it
+     */
+    String nameLikeADownload() {
+        String downloaded = bookFileName().startsWith("TEST - ") ? bookFileName() : "TEST - " + bookFileName();
+        assumeThat(SyncedBooks.typeOf(file)).as("Moon+ can't use an AZW3 from the catalog").isNotEqualTo(BookFileType.AZW3);
+        assumeThat(folder.find(MoonFile.positionName(downloaded))).as("Moon+'s file of %s", book).isEmpty();
+        nameHere("ULYSSES (1922)" + downloaded.substring(downloaded.lastIndexOf('.')), "TEST", downloaded.substring("TEST - ".length(), downloaded.lastIndexOf('.')));
+        settings.getProgress().setStartInMoon(true);
+        saveSettings();
+        return downloaded;
+    }
+
+    void download() {
+        eventPublisher.publishEvent(new OpdsDownloadEvent(userId, bookFileId, "OPDS/Stanza iPhone/Aldiko/Moon+ Reader(Android)"));
+    }
+
     /** What a file is called on the phone, when that isn't its name in Grimmory. */
-    private void nameOnPhone(String name) {
+    void nameOnPhone(String name) {
         onPhone = RealPhone.onPhone(name);
     }
 
     /** Grimmory's file and its metadata. */
-    private void nameHere(String fileName, String title, String author) {
+    void nameHere(String fileName, String title, String author) {
         transactionTemplate.executeWithoutResult(_ -> {
             em.find(BookFileEntity.class, bookFileId).setFileName(fileName);
             BookMetadataEntity metadata = em.find(BookMetadataEntity.class, bookId);
             metadata.setTitle(title);
-            metadata.setAuthors(new ArrayList<>(List.of(AuthorEntity.builder().name(author).build())));
+            // Authors stay when a scenario is over.
+            AuthorEntity known = em.createQuery("SELECT a FROM AuthorEntity a WHERE a.name = :name", AuthorEntity.class).setParameter("name", author)
+                    .getResultStream().findFirst().orElseGet(() -> AuthorEntity.builder().name(author).build());
+            metadata.setAuthors(new ArrayList<>(List.of(known)));
         });
         try {
             // What finds the places in it still reads the old one.

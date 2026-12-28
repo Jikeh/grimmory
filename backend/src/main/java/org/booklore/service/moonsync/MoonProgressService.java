@@ -1226,11 +1226,11 @@ class MoonProgressService {
             known.setSkippedPlace(result == MoonSyncResult.BACKWARDS ? moon.key() : null);
             replaceState(known);
             if (known.isInStep()) {
-                placeIsKnown();
+                markPlaceKnown();
             }
         }
 
-        private void placeIsKnown() {
+        private void markPlaceKnown() {
             if (!dryRun) {
                 matchRepository.setPlaceKnown(link.matchId(), link.moonFileName());
             }
@@ -1468,7 +1468,7 @@ class MoonProgressService {
                     MoonSyncStateEntity known = newState(written, position, grimmory);
                     known.setInStep(true);
                     replaceState(known);
-                    placeIsKnown();
+                    markPlaceKnown();
                 }
                 startedFiles.written(link, file, written);
                 return history.add(link.bookFileId(), sent);

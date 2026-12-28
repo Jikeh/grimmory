@@ -112,7 +112,7 @@ public class MoonBookLinkService {
      * What looks for a book's files came to nothing, as when two books have the name: opening it again needn't go through the whole library
      * again. Only for a while, as a change to another book can settle it.
      */
-    private final Cache<Look, Boolean> inVain = Caffeine.newBuilder().maximumSize(1000).expireAfterWrite(Duration.ofMinutes(10)).build();
+    private final Cache<LookedFor, Boolean> inVain = Caffeine.newBuilder().maximumSize(1000).expireAfterWrite(Duration.ofMinutes(10)).build();
 
     /** Whether Moon+ sync is on and has what it needs. */
     public static boolean isActive(MoonSyncSettings settings) {
@@ -231,7 +231,7 @@ public class MoonBookLinkService {
             Set<String> ofMoon = moonBooks(userId, files).stream().filter(book -> !book.madeHere()).map(MoonBookFile::name).collect(Collectors.toSet());
             Map<Unfound, Set<String>> found = unfound.stream().collect(Collectors.toMap(Function.identity(), one -> one.findIn(ofMoon)));
             found.values().removeIf(Set::isEmpty);
-            Look look = new Look(connection(settings.getConnection()), userId, found);
+            LookedFor look = new LookedFor(connection(settings.getConnection()), userId, found);
             if (found.isEmpty() || inVain.getIfPresent(look) != null) {
                 return;
             }
@@ -270,7 +270,7 @@ public class MoonBookLinkService {
     }
 
     /** @param found by file, the names in Moon+'s folder that can be its own */
-    private record Look(MoonConnection connection, long userId, Map<Unfound, Set<String>> found) {
+    private record LookedFor(MoonConnection connection, long userId, Map<Unfound, Set<String>> found) {
     }
 
     /** Of a book's files that have anything to sync, those that no file of Moon+'s own is known for. */
@@ -278,7 +278,8 @@ public class MoonBookLinkService {
         return fromOpenBook(bookId, settings, (userId, book) -> {
             Map<Long, MoonBookMatchEntity> links = matchRepository.findByUserIdAndBookFileBookId(userId, bookId).stream()
                     .collect(Collectors.toMap(match -> match.getBookFile().getId(), Function.identity()));
-            return syncableFiles(book).stream().filter(file -> isSynced(file, settings)).filter(which)
+            // In the same order each time: they are compared with those of the next time.
+            return syncableFiles(book).stream().sorted(Comparator.comparing(BookFileEntity::getId)).filter(file -> isSynced(file, settings)).filter(which)
                     .filter(file -> !links.containsKey(file.getId()) || mayBeWithoutFile(links.get(file.getId())))
                     .map(file -> new Unfound(toMatchable(file, true, downloads.of(userId, file.getId())),
                             Optional.ofNullable(links.get(file.getId())).map(MoonBookMatchEntity::getMoonFileName).orElse(null)))

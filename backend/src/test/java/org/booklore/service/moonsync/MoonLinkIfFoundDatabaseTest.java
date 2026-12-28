@@ -28,6 +28,7 @@ import org.booklore.service.moonsync.store.MoonFile;
 import org.booklore.service.moonsync.store.MoonStoreException.Problem;
 import org.booklore.test.DatabaseTest;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.RepeatedTest;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
@@ -170,6 +171,18 @@ class MoonLinkIfFoundDatabaseTest extends MoonSyncDatabaseTest {
         folderListing.forget();
         pull();
         assertThat(controller.getWarnings().general()).as("once it answers again, also without the book").isEmpty();
+    }
+
+    /** Reviewed: the files came in another order each time, which was taken for a change, and about every second time nothing was linked. */
+    @RepeatedTest(12)
+    void openingThePageOfABookWithSeveralFormatsLinksTheOneThatIsThere() {
+        addAnotherFile(BookFileType.MOBI);
+        addAnotherFile(BookFileType.PDF);
+        moonIsAt(DOWNLOADED, PLACE, 33.8, NOW);
+
+        pull();
+
+        assertThat(linkedTo()).contains(DOWNLOADED);
     }
 
     // ---- Highlighting, and reading ----

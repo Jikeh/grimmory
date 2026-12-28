@@ -68,6 +68,54 @@ abstract class EmulatedPhoneScenariosDatabaseTest extends MoonScenariosDatabaseT
         assertThatThePhoneAsks(mode, true);
     }
 
+    /** Read here first, and then fetched from the catalog: it was started under another name than the phone gives it. */
+    @Test
+    void aBookThatIsDownloadedAfterItWasReadHereGoesOnThere() {
+        String downloaded = nameLikeADownload();
+        readHere(book.at(20));
+        readHere(book.at(60));
+        stopReadingHere();
+        assertThat(folder.find(MoonFile.positionName(downloaded))).isEmpty();
+
+        download();
+        runPlanned(Duration.ZERO);
+        nameOnPhone(downloaded);
+        timePasses();
+        phone.open(onPhone);
+
+        assertThat(phone.isPromptShown()).isTrue();
+        phone.answerPrompt(PromptAnswer.OK);
+        phone.close();
+        assertSamePassage();
+        assertThat(sync()).isEmpty();
+    }
+
+    /** As one that was copied to the phone under that name: Moon+ can't ask the first time, and does the second time. */
+    @Test
+    void aBookThatThePhoneHasUnderTheOtherNameGoesOnThereOnceItWasOpened() {
+        String downloaded = nameLikeADownload();
+        readHere(book.at(20));
+        readHere(book.at(60));
+        stopReadingHere();
+        String read = progress().getPositionData();
+        nameOnPhone(downloaded);
+        timePasses();
+        phone.open(onPhone);
+        assertThat(phone.isPromptShown()).isFalse();
+        phone.close();
+        folderListing.forget();
+
+        assertThat(sync()).extracting(MoonSyncHistoryEntry::direction, MoonSyncHistoryEntry::result)
+                .containsExactly(tuple(MoonSyncDirection.TO_GRIMMORY, MoonSyncResult.GRIMMORY_NEWER), tuple(MoonSyncDirection.TO_MOON, MoonSyncResult.APPLIED));
+        assertThat(progress().getPositionData()).isEqualTo(read);
+        timePasses();
+        phone.open(onPhone);
+        assertThat(phone.isPromptShown()).isTrue();
+        phone.answerPrompt(PromptAnswer.OK);
+        phone.close();
+        assertSamePassage();
+    }
+
     /** Back and forth, all over the book. */
     @Test
     void readingByTurnsKeepsBothAtTheSamePassage() {
