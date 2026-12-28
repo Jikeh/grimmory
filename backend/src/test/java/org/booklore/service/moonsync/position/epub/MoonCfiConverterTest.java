@@ -190,6 +190,21 @@ class MoonCfiConverterTest {
         assertThat(converter.textInMoon(1, 0).orElseThrow().substring(start.offset())).startsWith("\uFFFC");
     }
 
+    /** The reader names the element that the picture is in, and its text starts after the picture. Found with {@code tools/reader-cfi pages}. */
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', value = {
+            "<div><img src='a.png'/></div><p>After.</p>                               | /4 | #After.",
+            "<div><a id='x'></a><img src='a.png'/></div><p>After.</p>                 | /4 | #After.",
+            "<div><img src='a.png'/></div><div><img src='b.png'/></div><p>After.</p>  | /4 | ##After.",
+            "<div><img src='a.png'/></div><div><img src='b.png'/></div><p>After.</p>  | /6 | #After.",
+            "<div>In it <img src='a.png'/></div><p>After.</p>                         | /4 | In it #After.",
+            "<div><img src='a.png'/></div><p>After.</p>                               | /6 | After."})
+    void aPageThatStartsWithAPictureIsAtThePicture(String body, String start, String shown) {
+        MoonCfiConverter converter = book(Map.of("a.xhtml", page("<p>Before.</p>" + body)));
+        MoonPoint point = converter.startInMoon("epubcfi(/6/2!/4," + start + ",/" + (body.contains("b.png") ? 8 : 6) + "/1:3)", MoonCfiConverter.NO_CHAPTER).orElseThrow();
+        assertThat(converter.textInMoon(0, 0).orElseThrow().substring(point.offset()).replace("\n", "").replace('\uFFFC', '#')).isEqualTo(shown);
+    }
+
     /** Neither app shows the stars, so the page's text is the heading here, too. */
     @Test
     void aPageThatStartsWithHiddenTextIsWhereItsTextIs() {
@@ -512,7 +527,7 @@ class MoonCfiConverterTest {
         assertThat(converter.covers("epubcfi(/6/2!/4)", "epubcfi(/6/2!/4/3:1)")).as("the blank after the picture").isTrue();
         assertThat(converter.covers("epubcfi(/6/2!/4/2)", "epubcfi(/6/4!/4/2/1:0)")).isFalse();
         assertThat(converter.startInMoon("epubcfi(/6/4!/4/4)", MoonCfiConverter.NO_CHAPTER)).map(MoonPoint::offset)
-                .as("the text after it").hasValue("Before.\n?\n".length());
+                .hasValue("Before.\n".length());
     }
 
     @Test

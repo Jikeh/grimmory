@@ -363,7 +363,13 @@ public final class MoonCfiConverter {
      * a page of Grimmory's reader.
      */
     public Optional<MoonPoint> startInMoon(String cfi, int lastChapter) {
-        return startPlace(cfi).flatMap(place -> ifReadable(() -> moonPoint(place, lastChapter)));
+        return startPlace(cfi).flatMap(place -> ifReadable(() -> moonPoint(place, lastChapter)
+                .map(point -> isAtPicture(point) ? point : atPicturesBefore(point, picturesAtStart(place.spineIndex(), cfi)))));
+    }
+
+    /** How many pictures a page starts with, when the reader names an element for its start: that has the offset of the text after them. */
+    private int picturesAtStart(int spineIndex, String cfi) {
+        return EpubCfi.parse(cfi).map(parsed -> new ChapterCfi(textOf(spineIndex)).picturesBeforeText(parsed.start())).orElse(0);
     }
 
     private Optional<MoonRange> moonRange(EpubCfi cfi, int lastChapter) {
@@ -490,15 +496,24 @@ public final class MoonCfiConverter {
     private Optional<MoonPoint> moonPoint(SpinePosition place, int lastChapter) {
         Optional<MoonPoint> point = pointOf(place, lastChapter);
         return point.filter(this::isAfterAllThatIsShown).flatMap(_ -> textsAfter(place).flatMap(text -> pointOf(text, lastChapter).stream())
-                .filter(next -> !isAfterAllThatIsShown(next)).findFirst()).map(this::atPicturesBefore).or(() -> point);
+                .filter(next -> !isAfterAllThatIsShown(next)).findFirst()).map(next -> atPicturesBefore(next, Integer.MAX_VALUE)).or(() -> point);
     }
 
-    /** The first of the pictures that come before a place with nothing but blanks in between, or the place without one. */
-    private MoonPoint atPicturesBefore(MoonPoint point) {
+    private boolean isAtPicture(MoonPoint point) {
+        String text = chapter(point.chapter()).orElseThrow().rendered(point.split()).text();
+        return point.offset() < text.length() && text.charAt(point.offset()) == MoonRender.OBJECT_REPLACEMENT;
+    }
+
+    /** The first of the last {@code most} pictures that come before a place with nothing but blanks in between, or the place without one. */
+    private MoonPoint atPicturesBefore(MoonPoint point, int most) {
         MoonRendered text = chapter(point.chapter()).orElseThrow().rendered(point.split());
         int first = point.offset();
-        for (int i = point.offset() - 1; i >= 0 && !isShown(text, i, false); i--) {
-            first = text.text().charAt(i) == MoonRender.OBJECT_REPLACEMENT ? i : first;
+        int left = most;
+        for (int i = point.offset() - 1; i >= 0 && left > 0 && !isShown(text, i, false); i--) {
+            if (text.text().charAt(i) == MoonRender.OBJECT_REPLACEMENT) {
+                first = i;
+                left--;
+            }
         }
         return new MoonPoint(point.chapter(), point.split(), first, point.exact());
     }

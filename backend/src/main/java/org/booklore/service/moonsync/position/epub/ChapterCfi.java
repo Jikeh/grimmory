@@ -11,6 +11,7 @@ import org.jspecify.annotations.Nullable;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 
 /**
  * EPUB CFIs of one spine file: between an offset in its text ({@link ChapterText}) and the steps to that character in
@@ -37,6 +38,9 @@ import java.util.Optional;
  * </ul>
  */
 public final class ChapterCfi {
+
+    /** What Moon+ shows as one: also the {@code image} of an SVG drawing. */
+    private static final Set<String> PICTURES = Set.of("img", "image");
 
     private final ChapterText text;
 
@@ -107,6 +111,34 @@ public final class ChapterCfi {
             parent = parent != null && step.element() ? element(parent, step) : null;
         }
         return parent != null && text.visibleBefore(text.offsetAfter(parent)) > text.visibleBefore(text.offsetFrom(parent));
+    }
+
+    /** How many pictures there are from where the element starts that {@code steps} lead to until the next text that isn't blank. 0 when they lead to a text. */
+    int picturesBeforeText(List<Step> steps) {
+        Element element = text.document().firstElementChild();
+        for (Step step : steps) {
+            element = element != null && step.element() ? element(element, step) : null;
+        }
+        if (element == null) {
+            return 0;
+        }
+        int pictures = 0;
+        for (Node node = element; node != null && !(node instanceof TextNode chunk && segment(chunk) != null && firstNonBlank(chunk.getWholeText(), 0) >= 0); node = next(node)) {
+            pictures += node instanceof Element each && PICTURES.contains(each.normalName()) ? 1 : 0;
+        }
+        return pictures;
+    }
+
+    /** In the order of the document. */
+    private static @Nullable Node next(Node node) {
+        if (node.childNodeSize() > 0) {
+            return node.childNode(0);
+        }
+        Node last = node;
+        while (last != null && last.nextSibling() == null) {
+            last = last.parent();
+        }
+        return last == null ? null : last.nextSibling();
     }
 
     // ---- Offset to steps ----
