@@ -14,12 +14,14 @@ import java.util.Map;
 public record MoonMatches(List<MoonMatch> found, Map<String, Reason> unmatched, Map<String, Long> otherCopies, List<MoonMatch> undone) {
 
     public enum Reason {
-        /** No book file has this name. */
+        /** No book file has this name, or would get it when Moon+ downloads it. */
         NO_CANDIDATE,
-        /** Files of several books the linked user can open have this name, and guessing could sync the wrong one. */
+        /** Files of several books the linked user can open have this name, or would get it when Moon+ downloads them, and guessing could sync the wrong one. */
         AMBIGUOUS,
         /** Another Moon+ file comes first: the one without the number, the one matched before, or the copy read last. */
         OTHER_COPY,
+        /** Grimmory made it to start its book, which the phone turned out to have under another name. Nobody reads it. */
+        LEFT_OVER,
         /** The linked user can't open the book file of this name, or it is gone from the disk. */
         NO_ACCESS,
         /** Something else in Grimmory was changing the book file it belongs to. */

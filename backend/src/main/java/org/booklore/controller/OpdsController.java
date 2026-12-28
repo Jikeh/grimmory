@@ -4,6 +4,7 @@ import org.booklore.config.security.service.AuthenticationService;
 import org.booklore.config.security.userdetails.OpdsUserDetails;
 import org.booklore.service.book.BookDownloadService;
 import org.booklore.service.book.BookService;
+import org.booklore.service.event.OpdsDownloadEvent;
 import org.booklore.service.opds.OpdsBookService;
 import org.booklore.service.opds.OpdsFeedService;
 import io.swagger.v3.oas.annotations.Operation;
@@ -14,12 +15,14 @@ import io.swagger.v3.oas.annotations.responses.ApiResponses;
 import jakarta.servlet.http.HttpServletRequest;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.core.io.Resource;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.servlet.mvc.method.annotation.StreamingResponseBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
@@ -42,6 +45,7 @@ public class OpdsController {
     private final BookDownloadService bookDownloadService;
     private final OpdsBookService opdsBookService;
     private final AuthenticationService authenticationService;
+    private final ApplicationEventPublisher eventPublisher;
 
     @Operation(summary = "Download book file", description = "Download the book file by its ID. Optionally specify a fileId to download a specific format.")
     @ApiResponses({
@@ -51,10 +55,16 @@ public class OpdsController {
     @GetMapping("/{bookId}/download")
     public ResponseEntity<StreamingResponseBody> downloadBook(
             @Parameter(description = "ID of the book to download") @PathVariable("bookId") Long bookId,
-            @Parameter(description = "Optional ID of a specific file format to download") @RequestParam(required = false) Long fileId) {
-        opdsBookService.validateBookContentAccess(bookId, getOpdsUserId());
+            @Parameter(description = "Optional ID of a specific file format to download") @RequestParam(required = false) Long fileId,
+            @Parameter(hidden = true) @RequestHeader(value = HttpHeaders.USER_AGENT, required = false) String userAgent) {
+        Long userId = getOpdsUserId();
+        opdsBookService.validateBookContentAccess(bookId, userId);
         if (fileId != null) {
-            return bookDownloadService.downloadBookFile(bookId, fileId);
+            ResponseEntity<StreamingResponseBody> download = bookDownloadService.downloadBookFile(bookId, fileId);
+            if (userId != null) {
+                eventPublisher.publishEvent(new OpdsDownloadEvent(userId, fileId, userAgent));
+            }
+            return download;
         }
         return bookService.downloadBook(bookId);
     }

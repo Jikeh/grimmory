@@ -28,12 +28,14 @@ import org.booklore.service.file.BookFileContentTracker;
 import org.booklore.service.moonsync.matching.GrimmoryBookFile;
 import org.booklore.service.moonsync.matching.MoonBookFile;
 import org.booklore.service.moonsync.matching.MoonBookMatcher;
+import org.booklore.service.moonsync.matching.MoonDownloadName;
 import org.booklore.service.moonsync.matching.MoonMatch;
 import org.booklore.service.moonsync.matching.MoonMatches;
 import org.booklore.service.moonsync.store.MoonConnection;
 import org.booklore.service.moonsync.store.MoonFile;
 import org.booklore.service.moonsync.store.MoonFolderListing;
 import org.booklore.service.moonsync.store.MoonStoreException;
+import org.jspecify.annotations.Nullable;
 import org.springframework.dao.ConcurrencyFailureException;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
@@ -43,6 +45,7 @@ import org.springframework.transaction.event.TransactionPhase;
 import org.springframework.transaction.event.TransactionalEventListener;
 import org.springframework.transaction.support.TransactionTemplate;
 
+import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collection;
@@ -63,6 +66,7 @@ import java.util.concurrent.locks.ReentrantLock;
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 import java.util.function.Function;
+import java.util.function.Predicate;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
@@ -76,6 +80,8 @@ public class MoonBookLinkService {
     static final Set<BookFileType> SYNCABLE = EnumSet.of(BookFileType.EPUB, BookFileType.MOBI, BookFileType.AZW3, BookFileType.PDF);
     /** As long as the column. File systems on phones allow 255. */
     private static final int LONGEST_NAME = 500;
+    /** Enough for the requests that opening one book makes, and less than it takes to get from the phone to Grimmory. */
+    private static final Duration JUST_NOW = Duration.ofSeconds(5);
 
     private final MoonFolderListing folderListing;
     private final MoonBookMatchRepository matchRepository;
@@ -90,6 +96,8 @@ public class MoonBookLinkService {
     private final MoonHighlightRepository highlightRepository;
     private final MoonSyncHistory history;
     private final MoonWarningService warnings;
+    private final MoonDownloads downloads;
+    private final MoonStartedFiles startedFiles;
 
     private final ReentrantLock linking = new ReentrantLock();
     private final ExecutorService inOrder = Executors.newSingleThreadExecutor(Thread.ofVirtual().name("moon-link").factory());
@@ -111,7 +119,8 @@ public class MoonBookLinkService {
 
     /**
      * Looks through Moon+'s folder for books that aren't linked yet and links those it recognizes. Links there are stay,
-     * except those of deleted books, and those that ignored a number and turn out to be another volume.
+     * except those of deleted books, those that ignored a number and turn out to be another volume, and those to a file that Grimmory made
+     * when Moon+ has the book under another name.
      *
      * @throws MoonStoreException when Moon+'s folder can't be read
      */
@@ -182,7 +191,71 @@ public class MoonBookLinkService {
         if (!outdated.getAsBoolean()) {
             warnings.settle(userId, MoonWarningKind.FOLDER_UNAVAILABLE, Optional.empty());
         }
-        return MoonBookFile.of(files).stream().filter(book -> book.name().length() <= LONGEST_NAME).toList();
+        return moonBooks(userId, files);
+    }
+
+    private List<MoonBookFile> moonBooks(long userId, List<MoonFile> files) {
+        return MoonBookFile.of(files, startedFiles.untouched(userId)).stream().filter(book -> book.name().length() <= LONGEST_NAME).toList();
+    }
+
+    /**
+     * Links the files of a book that aren't linked yet, or only to a file that Grimmory made and Moon+ never wrote to, if there is one by
+     * now that Moon+ made for them. Makes nothing itself. When Moon+'s folder can't be read, that is a warning, and nothing is linked.
+     */
+    void linkIfFound(long bookId, MoonSyncSettings settings) {
+        linkIfFound(bookId, _ -> true, settings);
+    }
+
+    /**
+     * {@link #linkIfFound(long, MoonSyncSettings)} for some files of a book only.
+     *
+     * @param which given each file that has anything to sync
+     */
+    void linkIfFound(long bookId, Predicate<BookFileEntity> which, MoonSyncSettings settings) {
+        List<Unfound> unfound = findUnfound(bookId, which, settings);
+        if (unfound.isEmpty()) {
+            return;
+        }
+        long userId = settings.getConnection().getLinkedUserId();
+        try {
+            boolean isFound = moonBooks(userId, folderListing.notOlderThan(JUST_NOW, connection(settings.getConnection()))).stream()
+                    .filter(book -> !book.madeHere()).anyMatch(book -> unfound.stream().anyMatch(one -> one.canBe(book.name())));
+            if (isFound) {
+                // Looks at every book, as another one can have the better claim to the file.
+                linkNewBooks(settings);
+            }
+        } catch (MoonStoreException e) {
+            log.warn("Moon+ sync: can't look for the files of book {} ({}): {}", bookId, e.getProblem(), e.getMessage());
+            if (e.getProblem().affectsEveryBook()) {
+                warnings.folderFailed(userId, e.getProblem());
+            }
+        }
+    }
+
+    /** @param startedAs the name of the file that Grimmory made for it, or null when it isn't linked */
+    private record Unfound(GrimmoryBookFile file, @Nullable String startedAs) {
+
+        boolean canBe(String moonFileName) {
+            return !moonFileName.equals(startedAs) && MoonBookMatcher.canBe(moonFileName, file);
+        }
+    }
+
+    /** Of a book's files that have anything to sync, those that no file of Moon+'s own is known for. */
+    private List<Unfound> findUnfound(long bookId, Predicate<BookFileEntity> which, MoonSyncSettings settings) {
+        if (!isActive(settings)) {
+            return List.of();
+        }
+        long userId = settings.getConnection().getLinkedUserId();
+        return transactionTemplate.execute(_ -> bookRepository.findByIdWithMetadata(bookId)
+                .filter(book -> canAccess(findUser(userId), book))
+                .map(book -> {
+                    Map<Long, String> linked = matchRepository.findByUserIdAndBookFileBookId(userId, bookId).stream()
+                            .collect(Collectors.toMap(match -> match.getBookFile().getId(), MoonBookMatchEntity::getMoonFileName));
+                    return syncableFiles(book).stream().filter(file -> isSynced(file, settings)).filter(which)
+                            .filter(file -> !linked.containsKey(file.getId()) || startedFiles.isUnread(userId, linked.get(file.getId())))
+                            .map(file -> new Unfound(toMatchable(file, true, downloads.of(userId, file.getId())), linked.get(file.getId()))).toList();
+                })
+                .orElse(List.of()));
     }
 
     /**
@@ -204,11 +277,11 @@ public class MoonBookLinkService {
                 return;
             }
             String name = file.moonFileName();
-            List<MoonBookFile> moonBooks = MoonBookFile.of(folderListing.recent(connection(settings.getConnection())));
+            List<MoonBookFile> moonBooks = moonBooks(file.userId(), folderListing.recent(connection(settings.getConnection())));
             if (name.length() > LONGEST_NAME || moonBooks.stream().anyMatch(book -> book.name().equals(name))) {
                 return;
             }
-            List<MoonBookFile> withThisOne = Stream.concat(moonBooks.stream(), Stream.of(new MoonBookFile(name, null, null))).toList();
+            List<MoonBookFile> withThisOne = Stream.concat(moonBooks.stream(), Stream.of(new MoonBookFile(name, null, null, false))).toList();
             transactionTemplate.execute(_ -> match(file.userId(), withThisOne)).found().stream()
                     .filter(found -> found.bookFileId() == file.bookFileId() && found.moonFileName().equals(name))
                     .forEach(found -> store(file.userId(), found));
@@ -243,14 +316,15 @@ public class MoonBookLinkService {
         Map<Boolean, List<MoonBookMatchEntity>> byDeleted = matchRepository.findByUserIdOrderByMoonFileName(userId).stream()
                 .collect(Collectors.partitioningBy(match -> Boolean.TRUE.equals(match.getBookFile().getBook().getDeleted())));
         List<MoonMatch> known = byDeleted.get(false).stream().map(MoonBookLinkService::toMatch).toList();
+        Map<Long, String> downloaded = downloads.ofUser(userId);
         List<GrimmoryBookFile> matchable = new ArrayList<>();
         for (BookEntity book : bookRepository.findAllWithMetadata()) {
             boolean accessible = bookAccessService.isAccessible(user.get(), book);
-            syncableFiles(book).forEach(file -> matchable.add(toMatchable(file, accessible)));
+            syncableFiles(book).forEach(file -> matchable.add(toMatchable(file, accessible, Optional.ofNullable(downloaded.get(file.getId())))));
         }
         // Not to be linked, but volume 2 isn't a copy of volume 1 because its file is missing just now.
         bookFileRepository.findAllOfDeletedBooks().stream().filter(file -> SYNCABLE.contains(file.getBookType()))
-                .forEach(file -> matchable.add(new GrimmoryBookFile(file.getId(), file.getBook().getId(), false, false, file.getFileName())));
+                .forEach(file -> matchable.add(new GrimmoryBookFile(file.getId(), file.getBook().getId(), false, false, file.getFileName(), Set.of())));
 
         MoonMatches matches = MoonBookMatcher.match(moonBooks, matchable, known);
         matches.unmatched().forEach((name, reason) -> log.debug("Moon+ sync: '{}' stays without a match: {}", name, reason));
@@ -282,7 +356,7 @@ public class MoonBookLinkService {
             match.setUserId(userId);
             match.setBookFile(bookFile);
             match.setMoonFileName(found.moonFileName());
-            match.setNumberIgnored(found.numberIgnored());
+            match.setMatchedBy(found.by());
             match.setMatchedAt(Instant.now());
             match.setOpenedPosition(null);
             match.setOpenedPercent(null);
@@ -464,7 +538,22 @@ public class MoonBookLinkService {
     }
 
     /** The book's files that aren't linked, but could be. None in a deleted book, or in one the linked user can't open. */
+    List<MoonLinkedFile> filesToLink(long bookId, MoonSyncSettings settings) {
+        return filesNotLinked(bookId, settings, file -> Optional.of(file.getFileName()));
+    }
+
+    /**
+     * {@link #filesToLink}, by the name that the phone has to know each by: the one that Moon+ gave it when it downloaded it from
+     * Grimmory's catalog, or else its own. Without those that Moon+ gave a long name, as only its beginning is known.
+     */
     List<MoonLinkedFile> filesToStart(long bookId, MoonSyncSettings settings) {
+        return filesNotLinked(bookId, settings, file -> {
+            Optional<String> downloadedAs = downloads.of(settings.getConnection().getLinkedUserId(), file.getId());
+            return downloadedAs.isPresent() ? downloadedAs.filter(MoonDownloadName::isWhole) : Optional.of(file.getFileName());
+        });
+    }
+
+    private List<MoonLinkedFile> filesNotLinked(long bookId, MoonSyncSettings settings, Function<BookFileEntity, Optional<String>> nameOnPhone) {
         if (!isActive(settings)) {
             return List.of();
         }
@@ -475,7 +564,8 @@ public class MoonBookLinkService {
                     Set<Long> linked = matchRepository.findByUserIdAndBookFileBookId(userId, bookId).stream()
                             .map(match -> match.getBookFile().getId()).collect(Collectors.toSet());
                     return syncableFiles(book).stream().filter(file -> !linked.contains(file.getId()))
-                            .map(file -> MoonLinkedFile.notLinkedYet(userId, file)).toList();
+                            .flatMap(file -> nameOnPhone.apply(file).map(name -> MoonLinkedFile.notLinkedYet(userId, file, name, holdsHighlights(file))).stream())
+                            .toList();
                 })
                 .orElse(List.of()));
     }
@@ -486,7 +576,7 @@ public class MoonBookLinkService {
 
     private Folder readFolder(MoonSyncSettings settings) {
         try {
-            return new Folder(MoonBookFile.of(folderListing.recent(connection(settings.getConnection()))).stream()
+            return new Folder(MoonBookFile.of(folderListing.recent(connection(settings.getConnection())), _ -> false).stream()
                     .map(MoonBookFile::name).collect(Collectors.toSet()), null);
         } catch (MoonStoreException e) {
             log.debug("Moon+ sync: can't read the folder", e);
@@ -524,15 +614,15 @@ public class MoonBookLinkService {
                 .toList();
     }
 
-    private static GrimmoryBookFile toMatchable(BookFileEntity file, boolean accessible) {
+    private static GrimmoryBookFile toMatchable(BookFileEntity file, boolean accessible, Optional<String> downloadedAs) {
         BookEntity book = file.getBook();
         BookFileEntity primary = book.getPrimaryBookFile();
         return new GrimmoryBookFile(file.getId(), book.getId(), primary != null && file.getId().equals(primary.getId()), accessible,
-                file.getFileName());
+                file.getFileName(), MoonDownloads.names(file, downloadedAs));
     }
 
     private static MoonMatch toMatch(MoonBookMatchEntity match) {
-        return new MoonMatch(match.getMoonFileName(), match.getBookFile().getId(), match.isNumberIgnored());
+        return new MoonMatch(match.getMoonFileName(), match.getBookFile().getId(), match.getMatchedBy());
     }
 
     private static Optional<String> title(BookEntity book) {

@@ -42,6 +42,7 @@ import org.booklore.service.moonsync.position.epub.MoonCfiConverter;
 import org.booklore.service.moonsync.position.epub.MoonRenderMode;
 import org.booklore.service.moonsync.store.FakeMoonStoreFactory;
 import org.booklore.service.moonsync.store.InMemoryMoonStore;
+import org.booklore.service.moonsync.store.MoonFolderListing;
 import org.booklore.service.moonsync.store.MoonStoreFactory;
 import org.booklore.service.progress.ReadingProgressService;
 import org.junit.jupiter.api.AfterEach;
@@ -129,6 +130,8 @@ abstract class MoonSyncDatabaseTest {
     MoonSyncController controller;
     @Autowired
     MoonStoreFactory storeFactory;
+    @Autowired
+    MoonFolderListing folderListing;
     @Autowired
     AppSettingService appSettingService;
     @Autowired
@@ -251,6 +254,8 @@ abstract class MoonSyncDatabaseTest {
     void moonIsAt(String moonFileName, String place, double percent, Instant at) {
         drive.advance(Duration.between(drive.instant(), at));
         store.write(moonFileName + ".po", ("1738611943423*" + place + ":" + percent + "%").getBytes(UTF_8));
+        // Getting from the phone to Grimmory takes longer than the listing counts as the latest one.
+        folderListing.forget();
     }
 
     void grimmoryIsAt(String position, float percent, Instant at) {

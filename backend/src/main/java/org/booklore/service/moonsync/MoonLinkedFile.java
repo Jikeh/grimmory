@@ -28,9 +28,9 @@ record MoonLinkedFile(long matchId, long userId, long bookId, long bookFileId, B
     private static final long NO_MATCH = 0;
 
     /** One that isn't linked yet, by the name that Moon+ has to know it by. */
-    static MoonLinkedFile notLinkedYet(long userId, BookFileEntity file) {
-        return new MoonLinkedFile(NO_MATCH, userId, file.getBook().getId(), file.getId(), file.getBookType(), file.getFullFilePath(), file.getFileName(),
-                Instant.now(), false);
+    static MoonLinkedFile notLinkedYet(long userId, BookFileEntity file, String moonFileName, boolean holdsHighlights) {
+        return new MoonLinkedFile(NO_MATCH, userId, file.getBook().getId(), file.getId(), file.getBookType(), file.getFullFilePath(), moonFileName,
+                Instant.now(), holdsHighlights);
     }
 
     /**

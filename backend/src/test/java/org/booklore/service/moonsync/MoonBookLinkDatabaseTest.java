@@ -24,6 +24,7 @@ import org.booklore.model.entity.TagEntity;
 import org.booklore.model.entity.UserContentRestrictionEntity;
 import org.booklore.model.entity.UserPermissionsEntity;
 import org.booklore.model.enums.BookFileType;
+import org.booklore.model.enums.MoonNameMatch;
 import org.booklore.model.enums.ContentRestrictionMode;
 import org.booklore.model.enums.ContentRestrictionType;
 import org.booklore.repository.MoonBookMatchRepository;
@@ -151,12 +152,56 @@ class MoonBookLinkDatabaseTest {
     @Test
     void aBookWithTheTitleOfAMoonBookButAnotherFileNameIsNotLinked() {
         BookEntity dune = persistBook(library, "Dune", "Frank Herbert", "herbert-1.epub");
-        moonHas("Dune - Frank Herbert.epub.po", "Dune.epub.po");
+        moonHas("Frank Herbert - Dune.epub.po", "Dune.epub.po");
 
         link();
 
         assertThat(linksOf(dune)).extracting(MoonBookLink::state).containsExactly(MoonLinkState.NOT_LINKED);
         assertThat(overview().unlinked()).extracting(UnlinkedMoonBook::reason).containsExactly(Reason.NO_CANDIDATE, Reason.NO_CANDIDATE);
+    }
+
+    /** Seen on a phone. Its name has the title and the authors, in their order, and not the year. */
+    @Test
+    void linksWhatMoonDownloadedFromTheCatalogByItsTitleAndAuthors() {
+        BookEntity castle = persistBook(library, "The Man in the High Castle", "Philip K. Dick", "The Man in the High Castle - Philip K. Dick (1992).epub");
+        BookEntity omens = persistBook(library, "Good Omens", "Terry Pratchett", "omens.pdf");
+        omens.getMetadata().getAuthors().add(AuthorEntity.builder().name("Neil Gaiman").build());
+        em.persist(omens.getMetadata().getAuthors().getLast());
+        em.flush();
+        em.clear();
+        moonHas("The Man in the High Castle - Philip K. Dick.epub.po", "Good Omens - Terry PratchettNeil Gaiman.pdf.po");
+
+        link();
+
+        assertThat(linksOf(castle)).extracting(MoonBookLink::moonFileName).containsExactly("The Man in the High Castle - Philip K. Dick.epub");
+        assertThat(linksOf(omens)).extracting(MoonBookLink::moonFileName).containsExactly("Good Omens - Terry PratchettNeil Gaiman.pdf");
+    }
+
+    @Test
+    void saysWhyADownloadThatCanBeOfTwoEditionsIsNotLinked() {
+        BookEntity first = persistBook(library, "Dune", "Frank Herbert", "Dune (1965).epub");
+        persistBook(library, "Dune!", null, "Dune (1992).epub").getMetadata().setAuthors(new ArrayList<>(first.getMetadata().getAuthors()));
+        em.flush();
+        moonHas("Dune - Frank Herbert.epub.po");
+
+        link();
+
+        assertThat(matchRepository.findAll()).isEmpty();
+        assertThat(overview().unlinked()).containsExactly(new UnlinkedMoonBook("Dune - Frank Herbert.epub", Reason.AMBIGUOUS));
+    }
+
+    @Test
+    void theLinkOfADownloadStaysWhenTheTitleIsChangedAndGivesWayToTheExactName() {
+        BookEntity dune = persistBook(library, "Dune", "Frank Herbert", "Dune (1965).epub");
+        moonHas("Dune - Frank Herbert.epub.po");
+        link();
+        em.find(BookMetadataEntity.class, dune.getId()).setTitle("Dune 1");
+        link();
+        assertThat(linksOf(dune)).extracting(MoonBookLink::moonFileName).containsExactly("Dune - Frank Herbert.epub");
+
+        moonHas("Dune (1965).epub.po");
+        link();
+        assertThat(linksOf(dune)).extracting(MoonBookLink::moonFileName).containsExactly("Dune (1965).epub");
     }
 
     @Test
@@ -436,7 +481,7 @@ class MoonBookLinkDatabaseTest {
     private void saveMatch(BookEntity book, String moonFileName) {
         em.flush();
         matchRepository.save(MoonBookMatchEntity.builder().userId(userId).bookFile(book.getBookFiles().iterator().next())
-                .moonFileName(moonFileName).matchedAt(Instant.now()).build());
+                .moonFileName(moonFileName).matchedBy(MoonNameMatch.EXACT).matchedAt(Instant.now()).build());
     }
 
     private void restrictTag(String tag) {

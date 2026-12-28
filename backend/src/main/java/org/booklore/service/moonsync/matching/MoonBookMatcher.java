@@ -1,10 +1,14 @@
 package org.booklore.service.moonsync.matching;
 
+import org.booklore.model.enums.MoonNameMatch;
 import org.booklore.service.moonsync.matching.MoonMatches.Reason;
+import org.jspecify.annotations.Nullable;
 
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -17,14 +21,20 @@ import java.util.stream.Collectors;
  * Finds the Grimmory book file for each of Moon+'s books, by file name only: a book that isn't linked is better than one
  * linked to the wrong file. readsync also compares titles and authors, which takes <i>Dune Messiah</i> for <i>Dune</i>.
  * <ul>
- *   <li>The names have to be equal to the letter, except that the phone's may end in a number. {@code Dune_230.epub} is
- *       a copy of {@code Dune.epub} only as long as nothing says that it is another volume: a {@code Dune_230.epub} in
- *       Grimmory, or a {@code Dune.epub} in Moon+'s folder. A match made before is undone then.</li>
+ *   <li>The names have to be equal to the letter, with two exceptions, and a file of exactly the name comes first:
+ *       <ul>
+ *         <li>The phone's can be the one that Moon+ gives a download from Grimmory's catalog, see {@link MoonDownloadName}.</li>
+ *         <li>It may end in a number. {@code Dune_230.epub} is a copy of {@code Dune.epub} only as long as nothing says that it is
+ *             another volume: a {@code Dune_230.epub} in Grimmory, or a {@code Dune.epub} in Moon+'s folder. A match made before is
+ *             undone then.</li>
+ *       </ul></li>
  *   <li>A name that several books have is not matched, unless the linked user can open only one of them.</li>
  *   <li>A file the linked user can't open is never matched, but it keeps the Moon+ book of its name: volume 2 isn't
  *       volume 1 because it is in another library.</li>
  *   <li>Of several copies of one file, the one with the newer {@code .po} wins.</li>
  *   <li>A match by the exact name stays while its Moon+ file is there, whatever the book file is called later.</li>
+ *   <li>A file that Grimmory made, and Moon+ never wrote to, only keeps its match until the phone turns out to have the book under
+ *       another name.</li>
  * </ul>
  */
 public final class MoonBookMatcher {
@@ -46,6 +56,7 @@ public final class MoonBookMatcher {
 
     private final Map<String, MoonBookFile> moonBooks;
     private final Map<String, List<GrimmoryBookFile>> bookFilesByName;
+    private final Map<String, List<GrimmoryBookFile>> bookFilesByDownloadName = new HashMap<>();
     /** Matches of earlier runs that still hold, by book file. */
     private final Map<Long, MoonMatch> known;
     private final List<MoonMatch> undone;
@@ -57,12 +68,13 @@ public final class MoonBookMatcher {
     private MoonBookMatcher(Collection<MoonBookFile> moonBooks, Collection<GrimmoryBookFile> bookFiles, Collection<MoonMatch> known) {
         this.moonBooks = moonBooks.stream().collect(Collectors.toMap(MoonBookFile::name, Function.identity()));
         this.bookFilesByName = bookFiles.stream().collect(Collectors.groupingBy(GrimmoryBookFile::fileName));
+        bookFiles.forEach(file -> file.downloadNames().forEach(name -> bookFilesByDownloadName.computeIfAbsent(name, _ -> new ArrayList<>()).add(file)));
         Map<Long, String> namesById = bookFiles.stream().collect(Collectors.toMap(GrimmoryBookFile::bookFileId, GrimmoryBookFile::fileName));
         Map<Boolean, List<MoonMatch>> byOtherVolume = known.stream()
                 // Renamed since, the book file can have exactly this name by now.
                 .map(match -> match.moonFileName().equals(namesById.get(match.bookFileId()))
-                        ? new MoonMatch(match.moonFileName(), match.bookFileId(), false) : match)
-                .collect(Collectors.partitioningBy(match -> match.numberIgnored() && isOtherVolume(match.moonFileName())));
+                        ? new MoonMatch(match.moonFileName(), match.bookFileId(), MoonNameMatch.EXACT) : match)
+                .collect(Collectors.partitioningBy(match -> match.by() == MoonNameMatch.NUMBER_IGNORED && isOtherVolume(match.moonFileName())));
         this.undone = byOtherVolume.get(true);
         this.known = byOtherVolume.get(false).stream().collect(Collectors.toMap(MoonMatch::bookFileId, Function.identity()));
     }
@@ -75,27 +87,37 @@ public final class MoonBookMatcher {
         return new MoonBookMatcher(moonBooks, bookFiles, known).run();
     }
 
+    /** Whether a file can have a name on the phone. Only {@link #match} knows whether it is that file: others can have the name, too. */
+    public static boolean canBe(String moonFileName, GrimmoryBookFile file) {
+        return file.fileName().equals(moonFileName) || file.downloadNames().contains(MoonDownloadName.known(moonFileName))
+                || file.fileName().equals(withoutNumber(moonFileName));
+    }
+
     private MoonMatches run() {
         Set<String> matchedNames = known.values().stream().map(MoonMatch::moonFileName).collect(Collectors.toSet());
         moonBooks.values().stream()
                 .filter(book -> !matchedNames.contains(book.name()))
-                .sorted(NEWEST_FIRST)
+                .sorted(Comparator.comparing(MoonBookFile::madeHere).thenComparing(book -> nameMatch(book.name())).thenComparing(NEWEST_FIRST))
                 .forEach(this::decide);
         // The phone's file without the number can be linked to another book file than the one of that name.
-        otherCopies.values().removeIf(bookFileId -> !found.containsKey(bookFileId) && !hasLiveMatch(bookFileId));
+        otherCopies.values().removeIf(bookFileId -> !found.containsKey(bookFileId) && fileOfMatch(bookFileId) == null);
         return new MoonMatches(List.copyOf(found.values()), unmatched, otherCopies, undone);
     }
 
     private void decide(MoonBookFile book) {
-        boolean numberIgnored = !bookFilesByName.containsKey(book.name());
-        List<GrimmoryBookFile> sameName = bookFilesByName.getOrDefault(numberIgnored ? withoutNumber(book.name()) : book.name(), List.of());
+        MoonNameMatch by = nameMatch(book.name());
+        List<GrimmoryBookFile> sameName = switch (by) {
+            case EXACT -> bookFilesByName.get(book.name());
+            case DOWNLOAD -> bookFilesByDownloadName.get(MoonDownloadName.known(book.name()));
+            case NUMBER_IGNORED -> bookFilesByName.getOrDefault(withoutNumber(book.name()), List.of());
+        };
         if (sameName.isEmpty()) {
             unmatched.put(book.name(), Reason.NO_CANDIDATE);
             return;
         }
         // Of two books with one name, the one in a library of theirs is the user's.
         List<GrimmoryBookFile> candidates = onePerBook(sameName.stream().filter(GrimmoryBookFile::accessible).toList());
-        if (numberIgnored && isOtherVolume(book.name())) {
+        if (by == MoonNameMatch.NUMBER_IGNORED && isOtherVolume(book.name())) {
             unmatched.put(book.name(), Reason.OTHER_COPY);
             if (candidates.size() == 1) {
                 otherCopies.put(book.name(), candidates.getFirst().bookFileId());
@@ -107,15 +129,29 @@ public final class MoonBookMatcher {
             return;
         }
         long bookFileId = candidates.getFirst().bookFileId();
-        // Newer books come first, so whoever has the file from this run already is a newer copy than this one.
-        if (found.containsKey(bookFileId) || !isBetterThanKnown(book, numberIgnored, bookFileId)) {
+        if (book.madeHere() && (found.containsKey(bookFileId) || known.containsKey(bookFileId))) {
+            unmatched.put(book.name(), Reason.LEFT_OVER);
+            return;
+        }
+        // Better names and newer books come first, so whoever has the file from this run already is a better copy than this one.
+        if (found.containsKey(bookFileId) || !isBetterThanKnown(book, by, bookFileId)) {
             addOtherCopy(book.name(), bookFileId);
             return;
         }
-        if (hasLiveMatch(bookFileId)) {
-            addOtherCopy(known.get(bookFileId).moonFileName(), bookFileId);
+        MoonBookFile before = fileOfMatch(bookFileId);
+        if (before != null && before.madeHere()) {
+            unmatched.put(before.name(), Reason.LEFT_OVER);
+        } else if (before != null) {
+            addOtherCopy(before.name(), bookFileId);
         }
-        found.put(bookFileId, new MoonMatch(book.name(), bookFileId, numberIgnored));
+        found.put(bookFileId, new MoonMatch(book.name(), bookFileId, by));
+    }
+
+    private MoonNameMatch nameMatch(String moonFileName) {
+        if (bookFilesByName.containsKey(moonFileName)) {
+            return MoonNameMatch.EXACT;
+        }
+        return bookFilesByDownloadName.containsKey(MoonDownloadName.known(moonFileName)) ? MoonNameMatch.DOWNLOAD : MoonNameMatch.NUMBER_IGNORED;
     }
 
     private void addOtherCopy(String moonFileName, long bookFileId) {
@@ -141,18 +177,19 @@ public final class MoonBookMatcher {
         return List.copyOf(byBook.values());
     }
 
-    /** A match whose Moon+ file is gone is open to any other file; it stays as it is until one matches. */
-    private boolean hasLiveMatch(long bookFileId) {
+    /** Moon+'s file of the match that a book file had before this run, or null without one, or when it is gone. */
+    private @Nullable MoonBookFile fileOfMatch(long bookFileId) {
         MoonMatch match = known.get(bookFileId);
-        return match != null && moonBooks.containsKey(match.moonFileName());
+        return match == null ? null : moonBooks.get(match.moonFileName());
     }
 
-    private boolean isBetterThanKnown(MoonBookFile book, boolean numberIgnored, long bookFileId) {
-        if (!hasLiveMatch(bookFileId)) {
+    /** A match whose Moon+ file is gone, or was made here, is open to any other file; it stays as it is until one matches. */
+    private boolean isBetterThanKnown(MoonBookFile book, MoonNameMatch by, long bookFileId) {
+        MoonBookFile before = fileOfMatch(bookFileId);
+        if (before == null || before.madeHere()) {
             return true;
         }
-        MoonMatch match = known.get(bookFileId);
-        return match.numberIgnored()
-                && (!numberIgnored || NEWEST_FIRST.compare(book, moonBooks.get(match.moonFileName())) < 0);
+        int comparison = by.compareTo(known.get(bookFileId).by());
+        return comparison < 0 || comparison == 0 && by != MoonNameMatch.EXACT && NEWEST_FIRST.compare(book, before) < 0;
     }
 }

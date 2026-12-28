@@ -716,12 +716,12 @@ class MoonReaderDatabaseTest extends MoonSyncDatabaseTest {
     void saysWhetherToAskAndHowLongToWait() {
         settings.getRunning().setPullWaitSeconds(7);
         saveSettings();
-        assertThat(controller.getReaderSync(bookId, bookFileId)).as("not linked").isEqualTo(new MoonReaderSync(false, 7, false));
+        assertThat(controller.getReaderSync(bookId, bookFileId)).as("not linked, so it doesn't wait").isEqualTo(new MoonReaderSync(true, 0, false));
         synced(PLACE);
         factory().failure = Problem.UNREACHABLE;
 
         assertThat(controller.getReaderSync(bookId, bookFileId)).isEqualTo(new MoonReaderSync(true, 7, false));
-        assertThat(controller.getReaderSync(bookId, addAnotherFile(BookFileType.AZW3)).synced()).as("not linked").isFalse();
+        assertThat(controller.getReaderSync(bookId, addAnotherFile(BookFileType.AZW3))).as("not linked").isEqualTo(new MoonReaderSync(true, 0, false));
 
         settings.getProgress().setEnabled(false);
         saveSettings();

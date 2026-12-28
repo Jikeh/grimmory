@@ -78,7 +78,7 @@ public class MoonSyncController {
     }
 
     @Operation(summary = "Take over what is new in Moon+ for a book",
-            description = "And send Grimmory's new and changed highlights, if that is on, but not its position. Returns what was done or decided: nothing when there "
+            description = "And send Grimmory's new and changed highlights, if that is on, but not its position. Links files that Moon+ has by now first. Returns what was done or decided: nothing when there "
                     + "is nothing new, while sync is off, or for users it isn't linked to.")
     @CheckBookAccess(bookIdParam = "bookId")
     @PostMapping("/books/{bookId}/pull")
@@ -158,7 +158,7 @@ public class MoonSyncController {
     }
 
     @Operation(summary = "Get whether Grimmory's reader is to ask Moon+ for its position in a file",
-            description = "And for its highlights. Doesn't look at Moon+'s folder. Only for the user sync is linked to.")
+            description = "And for its highlights. Doesn't look at Moon+'s folder: for a file that isn't linked it is to ask, too, but not to wait. Only for the user sync is linked to.")
     @CheckBookAccess(bookIdParam = "bookId")
     @GetMapping("/books/{bookId}/files/{bookFileId}/reader")
     public MoonReaderSync getReaderSync(

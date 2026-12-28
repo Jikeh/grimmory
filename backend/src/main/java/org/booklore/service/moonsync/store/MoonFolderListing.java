@@ -7,6 +7,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
 import java.time.Duration;
+import java.time.Instant;
 import java.util.List;
 
 /** The files in Moon+'s folder, remembered for a few minutes so that opening a page doesn't list it each time. */
@@ -18,7 +19,8 @@ public class MoonFolderListing {
     /** A failure takes a while to happen, with all its retries: pages opened right after don't wait for it again. */
     private static final Duration KEEP_FAILURE = Duration.ofSeconds(30);
 
-    private record Listing(List<MoonFile> files, MoonStoreException failure) {
+
+    private record Listing(List<MoonFile> files, MoonStoreException failure, Instant readAt) {
     }
 
     private final MoonStoreFactory storeFactory;
@@ -42,6 +44,13 @@ public class MoonFolderListing {
         return filesOf(listings.get(connection, this::load));
     }
 
+    /** {@link #recent}, but as they were no longer ago than this. A failure is remembered as there. */
+    public List<MoonFile> notOlderThan(Duration age, MoonConnection connection) {
+        Listing known = listings.getIfPresent(connection);
+        boolean isGoodEnough = known != null && (known.failure() != null || known.readAt().isAfter(Instant.now().minus(age)));
+        return isGoodEnough ? filesOf(known) : refresh(connection);
+    }
+
     /** To be read again, as a file was added. */
     public void forget() {
         listings.invalidateAll();
@@ -62,10 +71,11 @@ public class MoonFolderListing {
     }
 
     private Listing load(MoonConnection connection) {
+        Instant now = Instant.now();
         try {
-            return new Listing(List.copyOf(storeFactory.open(connection).list()), null);
+            return new Listing(List.copyOf(storeFactory.open(connection).list()), null, now);
         } catch (MoonStoreException e) {
-            return new Listing(List.of(), e);
+            return new Listing(List.of(), e, now);
         }
     }
 

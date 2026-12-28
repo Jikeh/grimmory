@@ -2,6 +2,8 @@ package org.booklore.model.entity;
 
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
 import jakarta.persistence.FetchType;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
@@ -14,10 +16,11 @@ import lombok.Builder;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
+import org.booklore.model.enums.MoonNameMatch;
 
 import java.time.Instant;
 
-/** A confirmed match between one of Moon+'s books and a book file. It is kept, also when the book file is renamed; see {@link #numberIgnored}. */
+/** A confirmed match between one of Moon+'s books and a book file. It is kept, also when the book file is renamed; see {@link #matchedBy}. */
 @Entity
 @Table(name = "moon_book_match")
 @Getter
@@ -44,11 +47,12 @@ public class MoonBookMatchEntity {
     private String moonFileName;
 
     /**
-     * Whether the book file had this name only without the number at its end. Such a match gives way to the exact name on
-     * either side, and that can't be told from the names later: the book file may have been renamed.
+     * How this was the book file's name. A match gives way to a better name, and that can't be told from the names later: the book file
+     * may have been renamed, and its title or authors changed.
      */
-    @Column(name = "number_ignored", nullable = false)
-    private boolean numberIgnored;
+    @Enumerated(EnumType.STRING)
+    @Column(name = "matched_by", nullable = false, length = 20)
+    private MoonNameMatch matchedBy;
 
     @Column(name = "matched_at", nullable = false)
     private Instant matchedAt;

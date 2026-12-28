@@ -1,17 +1,24 @@
 package org.booklore.service.moonsync;
 
+import org.booklore.model.dto.moonsync.MoonBookLink;
 import org.booklore.model.dto.moonsync.MoonReaderOpening;
 import org.booklore.model.dto.moonsync.MoonReaderPlace;
 import org.booklore.model.dto.moonsync.MoonSyncHistoryEntry;
 import org.booklore.model.dto.settings.MoonSyncSettings.DeviceId;
+import org.booklore.model.entity.AuthorEntity;
+import org.booklore.model.entity.BookFileEntity;
+import org.booklore.model.entity.BookMetadataEntity;
 import org.booklore.model.entity.UserBookFileProgressEntity;
+import org.booklore.model.enums.BookFileType;
 import org.booklore.model.enums.MoonSyncDirection;
 import org.booklore.model.enums.MoonSyncResult;
+import org.booklore.service.event.OpdsDownloadEvent;
 import org.booklore.service.moonsync.emulator.MoonBook;
 import org.booklore.service.moonsync.emulator.MoonPage;
 import org.booklore.service.moonsync.emulator.MoonReader;
 import org.booklore.service.moonsync.emulator.MoonReader.PromptAnswer;
 import org.booklore.service.moonsync.emulator.MoonReader.SyncDownMode;
+import org.booklore.service.moonsync.position.epub.SyncedBooks;
 import org.booklore.service.moonsync.position.format.MoonPosition;
 import org.booklore.service.moonsync.store.MoonFile;
 import org.booklore.service.moonsync.store.MoonStore;
@@ -21,9 +28,11 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.Parameter;
 
 import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 
@@ -189,6 +198,33 @@ abstract class MoonScenariosDatabaseTest extends MoonSyncDatabaseTest {
         readOnPhone(book.at(80));
         assertTakenOver(pull());
         assertSamePassage();
+    }
+
+    /** The phone names a download by its title and author. A test book's name is like that: "TEST - ULYSSES.epub" would be ULYSSES's TEST. */
+    @Test
+    void aBookThatThePhoneDownloadedFromTheCatalogGoesOnThere() {
+        String downloaded = bookFileName().startsWith("TEST - ") ? bookFileName() : "TEST - " + bookFileName();
+        assumeThat(SyncedBooks.typeOf(file)).as("Moon+ can't use an AZW3 from the catalog").isNotEqualTo(BookFileType.AZW3);
+        assumeThat(folder.find(MoonFile.positionName(downloaded))).as("Moon+'s file of %s", book).isEmpty();
+        nameHere("ULYSSES (1922)" + downloaded.substring(downloaded.lastIndexOf('.')), "TEST", downloaded.substring("TEST - ".length(), downloaded.lastIndexOf('.')));
+        settings.getProgress().setStartInMoon(true);
+        saveSettings();
+        eventPublisher.publishEvent(new OpdsDownloadEvent(userId, bookFileId, "OPDS/Stanza iPhone/Aldiko/Moon+ Reader(Android)"));
+        nameOnPhone(downloaded);
+
+        readHere(book.at(20));
+        readHere(book.at(60));
+        stopReadingHere();
+        assertThat(controller.getBookLinks(bookId)).extracting(MoonBookLink::moonFileName).containsExactly(downloaded);
+        assertSamePassage();
+
+        timePasses();
+        phone.open(onPhone);
+        assertThat(phone.isPromptShown()).as("Moon+ asks whether to go to %s", placeInMoon()).isTrue();
+        phone.answerPrompt(PromptAnswer.OK);
+        phone.close();
+        assertSamePassage();
+        assertThat(sync()).isEmpty();
     }
 
     /** Moon+ writes its old place over the one that was sent, as nobody wanted to go there. */
@@ -513,7 +549,28 @@ abstract class MoonScenariosDatabaseTest extends MoonSyncDatabaseTest {
     }
 
     String positionName() {
-        return MoonFile.positionName(bookFileName());
+        return MoonFile.positionName(onPhone == null ? bookFileName() : onPhone.fileName());
+    }
+
+    /** What a file is called on the phone, when that isn't its name in Grimmory. */
+    private void nameOnPhone(String name) {
+        onPhone = RealPhone.onPhone(name);
+    }
+
+    /** Grimmory's file and its metadata. */
+    private void nameHere(String fileName, String title, String author) {
+        transactionTemplate.executeWithoutResult(_ -> {
+            em.find(BookFileEntity.class, bookFileId).setFileName(fileName);
+            BookMetadataEntity metadata = em.find(BookMetadataEntity.class, bookId);
+            metadata.setTitle(title);
+            metadata.setAuthors(new ArrayList<>(List.of(AuthorEntity.builder().name(author).build())));
+        });
+        try {
+            // What finds the places in it still reads the old one.
+            Files.copy(file, file.resolveSibling(fileName));
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
     }
 
     /** What is in Moon+'s folder, whoever wrote it. */

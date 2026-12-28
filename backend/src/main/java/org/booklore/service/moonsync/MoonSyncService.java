@@ -5,7 +5,6 @@ import lombok.extern.slf4j.Slf4j;
 import org.booklore.config.AppProperties;
 import org.booklore.config.security.service.AuthenticationService;
 import org.booklore.exception.ApiError;
-import org.booklore.model.dto.BookLoreUser;
 import org.booklore.model.dto.moonsync.MoonBookLink;
 import org.booklore.model.dto.moonsync.MoonConnectionTestResult;
 import org.booklore.model.dto.moonsync.MoonInspection;
@@ -141,11 +140,13 @@ public class MoonSyncService {
 
     /**
      * Takes over what is new in Moon+ for the files of a book, as the linked user, whoever asks. Does nothing for anyone
-     * but that user and admins. Grimmory's position isn't sent, as opening a book saves one, too, but its highlights are.
+     * but that user and admins. Grimmory's position isn't sent, as opening a book saves one, too, but its highlights are. Links files that
+     * aren't yet when Moon+ has them by now.
      *
      * @return what was done or decided; empty when there is nothing new
      */
     public List<MoonSyncHistoryEntry> pull(long bookId) {
+        linkIfFound(bookId);
         return tellingOfFailure(forEachFile(bookId, (link, settings) -> highlightService.syncAfter(progressService.pull(link, settings), link, settings)));
     }
 
@@ -155,7 +156,15 @@ public class MoonSyncService {
      * @return what was done or decided; empty when neither side has anything new
      */
     public List<MoonSyncHistoryEntry> sync(long bookId) {
+        linkIfFound(bookId);
         return tellingOfFailure(forEachFile(bookId, (link, settings) -> highlightService.syncAfter(progressService.sync(link, settings), link, settings)));
+    }
+
+    private void linkIfFound(long bookId) {
+        MoonSyncSettings settings = currentSettings();
+        if (MoonBookLinkService.concerns(authenticationService.getAuthenticatedUser(), settings)) {
+            linkService.linkIfFound(bookId, settings);
+        }
     }
 
     /**
@@ -218,12 +227,19 @@ public class MoonSyncService {
         return forEachFile(bookId, (link, settings) -> progressService.undo(link, settings, entryId));
     }
 
-    /** Whether Grimmory's reader is to ask Moon+ for its position and highlights in a file. Doesn't look at Moon+'s folder. */
+    /**
+     * Whether Grimmory's reader is to ask Moon+ for its position and highlights in a file. Doesn't look at Moon+'s folder, so it is to ask
+     * for one that isn't linked, too, but not to wait for the answer: mostly Moon+ doesn't have the book.
+     */
     public MoonReaderSync readerSync(long bookId, long bookFileId) {
         MoonSyncSettings settings = currentSettings();
         Optional<MoonLinkedFile> link = linkedFile(bookId, bookFileId, settings);
-        return new MoonReaderSync(link.filter(file -> MoonProgressService.isSynced(file.type(), settings)).isPresent(),
-                settings.getRunning().getPullWaitSeconds(), link.filter(file -> MoonHighlightService.isSynced(file, settings)).isPresent());
+        Optional<MoonLinkedFile> toLink = link.isPresent() || !isLinkedUser(settings) ? Optional.empty()
+                : linkService.filesToLink(bookId, settings).stream().filter(file -> file.bookFileId() == bookFileId).findFirst();
+        Optional<MoonLinkedFile> opened = link.or(() -> toLink);
+        return new MoonReaderSync(opened.filter(file -> MoonProgressService.isSynced(file.type(), settings)).isPresent(),
+                toLink.isPresent() ? 0 : settings.getRunning().getPullWaitSeconds(),
+                opened.filter(file -> MoonHighlightService.isSynced(file, settings)).isPresent());
     }
 
     /**
@@ -234,10 +250,18 @@ public class MoonSyncService {
      */
     public List<MoonSyncHistoryEntry> syncHighlights(long bookId, long bookFileId) {
         MoonSyncSettings settings = currentSettings();
+        linkOpenedIfFound(bookId, bookFileId, settings);
         return linkedFile(bookId, bookFileId, settings).map(link -> {
             List<MoonSyncHistoryEntry> entries = highlightService.sync(link, settings);
             return isToldWithProgress(entries, link, settings) ? entries : tellingOfFailure(entries);
         }).orElse(List.of());
+    }
+
+    /** As in {@link #pull}, for a file that Grimmory's reader opens. */
+    private void linkOpenedIfFound(long bookId, long bookFileId, MoonSyncSettings settings) {
+        if (isLinkedUser(settings)) {
+            linkService.linkIfFound(bookId, file -> file.getId() == bookFileId, settings);
+        }
     }
 
     /** When nothing can be read from the folder, syncing the position says so, too: when the book is opened, or was read. */
@@ -246,14 +270,15 @@ public class MoonSyncService {
     }
 
     /**
-     * Syncs the highlights of a book in which someone made or changed one, without anyone being logged in. Does nothing unless that was
-     * the linked user, and highlights are sent to Moon+.
+     * Syncs the highlights of a book in which someone made or changed one, without anyone being logged in, if they are sent to Moon+. Does
+     * nothing unless that was the linked user. Links the book when Moon+ has it by now, also when they aren't sent.
      */
     void syncAfterHighlighting(long userId, long bookId) {
         MoonSyncSettings settings = currentSettings();
         if (!Objects.equals(settings.getConnection().getLinkedUserId(), userId)) {
             return;
         }
+        linkService.linkIfFound(bookId, settings);
         linkService.filesToSync(bookId, settings).stream().filter(link -> MoonHighlightService.isSent(link.holdsHighlights(), settings)).forEach(link -> {
             List<MoonSyncHistoryEntry> entries = highlightService.sync(link, settings);
             if (!isToldWithProgress(entries, link, settings)) {
@@ -271,6 +296,7 @@ public class MoonSyncService {
      */
     public Optional<MoonReaderPlace> openReader(long bookId, long bookFileId, MoonReaderOpening opening) {
         MoonSyncSettings settings = currentSettings();
+        linkOpenedIfFound(bookId, bookFileId, settings);
         return fileInReader(bookId, bookFileId, settings).flatMap(link -> {
             String position = link.isPdf() && opening.page() != null ? String.valueOf(opening.page()) : opening.cfi();
             ReaderOpened opened = progressService.openReader(link, settings, new BookReadEvent.Place(position, opening.percentage()));
@@ -319,11 +345,14 @@ public class MoonSyncService {
 
     /** One that is open in the reader. Only for the linked user: an admin who opens a book reads it at a place of their own. */
     private Optional<MoonLinkedFile> linkedFile(long bookId, long bookFileId, MoonSyncSettings settings) {
-        BookLoreUser reader = authenticationService.getAuthenticatedUser();
-        if (!Objects.equals(reader.getId(), settings.getConnection().getLinkedUserId())) {
+        if (!isLinkedUser(settings)) {
             return Optional.empty();
         }
-        return linkService.filesToSync(bookId, reader, settings).stream().filter(link -> link.bookFileId() == bookFileId).findFirst();
+        return linkService.filesToSync(bookId, settings).stream().filter(link -> link.bookFileId() == bookFileId).findFirst();
+    }
+
+    private boolean isLinkedUser(MoonSyncSettings settings) {
+        return Objects.equals(authenticationService.getAuthenticatedUser().getId(), settings.getConnection().getLinkedUserId());
     }
 
     /** The files that whoever asks may sync. What was chosen about one of them does nothing for the others. */
@@ -335,7 +364,8 @@ public class MoonSyncService {
 
     /**
      * Syncs the files of a book that someone has read on in, without anyone being logged in. Does nothing unless that was the
-     * linked user, and only for formats that are sent to Moon+. A book that Moon+ doesn't know yet is started there, if that is on.
+     * linked user, and only for formats that are sent to Moon+. A book that Moon+ doesn't know yet is started there, if that is on, and one
+     * that it knows by now is linked.
      *
      * @param firstRead by book file, the first place saved since the last such sync
      */
@@ -348,6 +378,7 @@ public class MoonSyncService {
             linkService.filesToStart(bookId, settings).stream().filter(file -> firstRead.containsKey(file.bookFileId()))
                     .forEach(file -> linkToStart(file, settings, firstRead.get(file.bookFileId())));
         }
+        linkService.linkIfFound(bookId, file -> firstRead.containsKey(file.getId()) && MoonProgressService.isSent(file.getBookType(), settings), settings);
         Map<Boolean, List<MoonLinkedFile>> bySent = linkService.filesToSync(bookId, settings).stream()
                 .filter(link -> firstRead.containsKey(link.bookFileId()) && MoonProgressService.isSynced(link.type(), settings))
                 .collect(Collectors.partitioningBy(link -> MoonProgressService.isSent(link.type(), settings)));

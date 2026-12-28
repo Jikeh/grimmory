@@ -11,7 +11,7 @@ import {invalidateMoonSyncResults} from './invalidate-moon-sync-results';
 import {moonSyncCommandKeys, moonSyncCommandScopes} from './moon-sync-command-keys';
 import {moonSyncQueryKeys} from './moon-sync-query-keys';
 import type {
-  MoonBookSync, MoonConnection, MoonConnectionTestResult, MoonReaderFile, MoonReaderOpening, MoonReaderPlace, MoonSyncAllRun, MoonSyncDecision,
+  MoonBookLink, MoonBookSync, MoonConnection, MoonConnectionTestResult, MoonReaderFile, MoonReaderOpening, MoonReaderPlace, MoonSyncAllRun, MoonSyncDecision,
   MoonSyncHistoryEntry, MoonSyncSettings, MoonSyncSettingsResponse,
 } from './moon-sync.models';
 
@@ -113,6 +113,7 @@ export class MoonSyncCommandService {
       // The reader waits for the answer, but not for this.
       onSuccess: (place, {bookId}, _onMutateResult, {client}) => {
         void invalidateMoonSyncResults(client);
+        this.refreshChangedLinks(client, bookId, []);
         if (place && !place.ask) {
           void this.refetchBook(client, bookId);
         }
@@ -176,6 +177,8 @@ export class MoonSyncCommandService {
     if (entries.some(entry => entry.direction === 'TO_MOON' && entry.result === 'APPLIED' && !entry.dryRun)) {
       // Moon+ can have had no file of the book until now.
       void client.invalidateQueries({queryKey: moonSyncQueryKeys.bookLinks(bookId)});
+    } else {
+      this.refreshChangedLinks(client, bookId, entries);
     }
     if (changesHighlights(entries)) {
       void client.invalidateQueries({queryKey: readingQueryKeys.annotations(bookId)});
@@ -183,6 +186,16 @@ export class MoonSyncCommandService {
     }
     if (entries.some(entry => entry.kind === 'PROGRESS' && entry.direction === 'TO_GRIMMORY' && (entry.result === 'APPLIED' || entry.result === 'UNDONE') && !entry.dryRun)) {
       await this.refetchBook(client, bookId);
+    }
+  }
+
+  /** A sync looks for files of Moon+'s that belong to the book, and can link one without having anything to say. */
+  private refreshChangedLinks(client: QueryClient, bookId: number, entries: readonly MoonSyncHistoryEntry[]): void {
+    const links = client.getQueryData<readonly MoonBookLink[]>(moonSyncQueryKeys.bookLinks(bookId)) ?? [];
+    const couldBeLinked = links.some(link => link.synced && link.state === 'NOT_LINKED');
+    const isLinkedElsewhere = links.length > 0 && entries.some(entry => !links.some(link => link.moonFileName === entry.moonFileName));
+    if (couldBeLinked || isLinkedElsewhere) {
+      void client.invalidateQueries({queryKey: moonSyncQueryKeys.bookLinks(bookId)});
     }
   }
 

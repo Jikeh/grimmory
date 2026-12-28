@@ -74,7 +74,7 @@ export interface MoonConnectionTestResult {
 }
 
 export type MoonLinkState = 'LINKED' | 'NOT_LINKED' | 'MOON_FILE_MISSING' | 'NO_ACCESS' | 'FOLDER_UNAVAILABLE';
-export type MoonUnmatchedReason = 'NO_CANDIDATE' | 'AMBIGUOUS' | 'OTHER_COPY' | 'NO_ACCESS' | 'BUSY';
+export type MoonUnmatchedReason = 'NO_CANDIDATE' | 'AMBIGUOUS' | 'OTHER_COPY' | 'LEFT_OVER' | 'NO_ACCESS' | 'BUSY';
 
 export interface MoonBookLink {
   readonly bookId: number;

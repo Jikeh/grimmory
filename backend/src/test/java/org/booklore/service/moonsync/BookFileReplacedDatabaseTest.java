@@ -23,6 +23,7 @@ import org.booklore.model.entity.LibraryPathEntity;
 import org.booklore.model.entity.MoonBookMatchEntity;
 import org.booklore.model.entity.UserPermissionsEntity;
 import org.booklore.model.enums.BookFileType;
+import org.booklore.model.enums.MoonNameMatch;
 import org.booklore.model.enums.MergeMetadataType;
 import org.booklore.model.enums.MetadataReplaceMode;
 import org.booklore.repository.MoonBookMatchRepository;
@@ -152,7 +153,7 @@ class BookFileReplacedDatabaseTest {
             BookFileEntity bookFile = BookFileEntity.builder().book(book).fileName("Dune.epub").fileSubPath("").isBookFormat(true)
                     .bookType(BookFileType.EPUB).fileSizeKb(0L).initialHash(hash).currentHash(hash).addedOn(Instant.now()).build();
             em.persist(bookFile);
-            em.persist(MoonBookMatchEntity.builder().userId(user.getId()).bookFile(bookFile).moonFileName("Dune.epub")
+            em.persist(MoonBookMatchEntity.builder().userId(user.getId()).bookFile(bookFile).moonFileName("Dune.epub").matchedBy(MoonNameMatch.EXACT)
                     .matchedAt(Instant.now()).contentHash(hash).build());
             libraryId = library.getId();
             userId = user.getId();

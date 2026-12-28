@@ -183,13 +183,38 @@ describe('MoonBookLinksComponent', () => {
 
   it.each<[string, MoonBookLink]>([
     ['progress of its format isn\'t synced', {...LINKED, synced: false}],
-    ['it isn\'t linked', {...NOT_LINKED, synced: true}],
     ['the linked user can\'t open it', {...LINKED, state: 'NO_ACCESS'}],
   ])('doesn\'t pull while %s', async (_reason, link) => {
     await show(link);
 
     http.expectNone({method: 'POST', url: `${URL}/pull`});
     expect(button('Sync now')).toBeUndefined();
+  });
+
+  it('looks for a book that isn\'t linked, and shows the link once there is one', async () => {
+    await show({...NOT_LINKED, synced: true});
+    expect(links()).toEqual(['Moon+: Not linked']);
+    expect(button('Sync now')).toBeUndefined();
+
+    http.expectOne({method: 'POST', url: `${URL}/pull`}).flush([APPLIED]);
+    await flushQueryAsync(2);
+    http.expectOne(`${URL}/links`).flush([LINKED]);
+    await flushQueryAsync(2);
+    await answerChoices();
+
+    expect(links()).toEqual(['Moon+: Linked Dune_12.epub']);
+    expect(outcome()).toBe('Took over Moon+\'s position, 33.8%. Grimmory was at 12%.');
+    http.expectNone({method: 'POST', url: `${URL}/pull`});
+  });
+
+  it('shows the link anew when the book turned out to have another name on the phone', async () => {
+    await show(LINKED);
+    await answerPull({...APPLIED, result: 'GRIMMORY_NEWER', moonFileName: 'Dune - Frank Herbert.epub'});
+    http.expectOne(`${URL}/links`).flush([{...LINKED, moonFileName: 'Dune - Frank Herbert.epub'}]);
+    await flushQueryAsync(2);
+    await answerChoices();
+
+    expect(links()).toEqual(['Moon+: Linked Dune - Frank Herbert.epub']);
   });
 
   it('says when a pull fails', async () => {

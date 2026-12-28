@@ -13,6 +13,7 @@ import org.booklore.model.entity.BookMetadataEntity;
 import org.booklore.model.entity.LibraryPathEntity;
 import org.booklore.model.entity.MoonBookMatchEntity;
 import org.booklore.model.enums.BookFileType;
+import org.booklore.model.enums.MoonNameMatch;
 import org.booklore.repository.BookFileRepository;
 import org.booklore.repository.BookRepository;
 import org.booklore.repository.MoonBookMatchRepository;
@@ -75,6 +76,8 @@ class MoonBookLinkServiceTest {
     @Mock private MoonHighlightRepository highlightRepository;
     @Mock private MoonSyncHistory history;
     @Mock private MoonWarningService warnings;
+    @Mock private MoonDownloads downloads;
+    @Mock private MoonStartedFiles startedFiles;
     @Mock private PlatformTransactionManager transactionManager;
 
     private final InMemoryMoonStore store = new InMemoryMoonStore(Clock.systemUTC());
@@ -90,12 +93,13 @@ class MoonBookLinkServiceTest {
         lenient().when(userRepository.findByIdWithDetails(USER)).thenReturn(Optional.of(new BookLoreUserEntity()));
         lenient().when(userTransformer.toDTO(any())).thenReturn(new BookLoreUser());
         lenient().when(bookAccessService.isAccessible(any(), any())).thenReturn(true);
+        lenient().when(startedFiles.untouched(USER)).thenReturn(_ -> false);
         lenient().when(matchRepository.findByUserIdAndBookFileId(anyLong(), anyLong())).thenReturn(Optional.empty());
         lenient().when(bookFileRepository.findAndLockWithoutWaiting(anyLong()))
                 .thenAnswer(call -> Optional.of(book(call.getArgument(0), "A book").getBookFiles().iterator().next()));
         service = new MoonBookLinkService(new MoonFolderListing(google), matchRepository, bookRepository, bookFileRepository,
                 userRepository, userTransformer, bookAccessService, new TransactionTemplate(transactionManager), linkMapper, stateRepository, highlightRepository,
-                history, warnings);
+                history, warnings, downloads, startedFiles);
     }
 
     @Test
@@ -128,7 +132,7 @@ class MoonBookLinkServiceTest {
         BookEntity first = book(1, "Naruto");
         lenient().when(bookRepository.findAllWithMetadata()).thenReturn(List.of(first, book(2, "Naruto_2"), book(3, "Emma")));
         MoonBookMatchEntity wrong = MoonBookMatchEntity.builder().userId(USER).bookFile(first.getBookFiles().iterator().next())
-                .moonFileName("Naruto_2.epub").numberIgnored(true).build();
+                .moonFileName("Naruto_2.epub").matchedBy(MoonNameMatch.NUMBER_IGNORED).build();
         lenient().when(matchRepository.findByUserIdOrderByMoonFileName(USER)).thenReturn(List.of(wrong));
         lenient().when(matchRepository.findByUserIdAndBookFileId(USER, 1L)).thenReturn(Optional.of(wrong));
         lenient().when(bookFileRepository.findAndLockWithoutWaiting(1L)).thenThrow(new CannotAcquireLockException("locked"));
@@ -229,7 +233,7 @@ class MoonBookLinkServiceTest {
         lenient().when(bookFileRepository.findAndLockWithoutWaiting(1L)).thenThrow(new CannotAcquireLockException("locked")).thenReturn(Optional.of(bookFile));
         store.write("Dune_230.epub.po", "1".getBytes(UTF_8));
 
-        service.link(MoonLinkedFile.notLinkedYet(USER, bookFile), settings);
+        service.link(MoonLinkedFile.notLinkedYet(USER, bookFile, "Dune.epub", true), settings);
 
         verify(matchRepository, never()).saveAndFlush(any());
     }

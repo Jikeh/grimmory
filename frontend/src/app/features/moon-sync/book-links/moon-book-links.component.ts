@@ -9,7 +9,7 @@ import {AppButtonComponent} from '../../../shared/ui/button/app-button.component
 import {AppMessageComponent} from '../../../shared/ui/message/app-message.component';
 import {AppTagComponent} from '../../../shared/ui/tag/app-tag.component';
 import {UserService} from '../../settings/user-management/user.service';
-import {canSync} from '../can-sync';
+import {canPull, canSync} from '../can-sync';
 import {MoonUndoComponent} from '../choices/moon-undo.component';
 import {MoonSyncCommandService} from '../data/moon-sync-command.service';
 import type {MoonBookLink} from '../data/moon-sync.models';
@@ -20,8 +20,8 @@ import {injectLatestMoonAction} from '../latest-moon-action';
 import {MOON_LINK_COLORS} from '../moon-link-colors';
 
 /**
- * How a book's files stand with Moon+ Reader. Opening the book takes over what is new in Moon+. Shows nothing while Moon+
- * sync is off or isn't the user's.
+ * How a book's files stand with Moon+ Reader. Opening the book takes over what is new in Moon+, and links it if Moon+ has it by now.
+ * Shows nothing while Moon+ sync is off or isn't the user's.
  */
 @Component({
   selector: 'app-moon-book-links',
@@ -105,7 +105,7 @@ export class MoonBookLinksComponent {
   constructor() {
     effect(() => {
       const bookId = this.bookId();
-      if (this.canSync() && this.pulledBookId !== bookId) {
+      if (canPull(this.links()) && this.pulledBookId !== bookId) {
         this.pulledBookId = bookId;
         untracked(() => this.sync.mutate({bookId, pullOnly: true}));
       }

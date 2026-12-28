@@ -4,6 +4,7 @@ import org.booklore.service.moonsync.store.MoonStoreException.Problem;
 import org.junit.jupiter.api.Test;
 
 import java.time.Clock;
+import java.time.Duration;
 
 import static java.nio.charset.StandardCharsets.UTF_8;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -36,6 +37,27 @@ class MoonFolderListingTest {
         assertThat(listing.refresh(CONNECTION)).hasSize(1);
         assertThat(listing.recent(CONNECTION)).hasSize(1);
         assertThat(factory.opened).isEqualTo(2);
+    }
+
+    @Test
+    void aListingThatIsTooOldIsReadAnew() {
+        listing.recent(CONNECTION);
+        store.write("A.epub.po", "1".getBytes(UTF_8));
+
+        assertThat(listing.notOlderThan(Duration.ofMinutes(1), CONNECTION)).isEmpty();
+        assertThat(listing.notOlderThan(Duration.ZERO, CONNECTION)).hasSize(1);
+        assertThat(listing.recent(CONNECTION)).hasSize(1);
+        assertThat(factory.opened).isEqualTo(2);
+    }
+
+    @Test
+    void aFailureIsNotTriedAgainHoweverOldTheListingMayBe() {
+        factory.failure = Problem.UNREACHABLE;
+        assertThatThrownBy(() -> listing.recent(CONNECTION)).isInstanceOf(MoonStoreException.class);
+
+        assertThatThrownBy(() -> listing.notOlderThan(Duration.ZERO, CONNECTION)).extracting("problem").isEqualTo(Problem.UNREACHABLE);
+
+        assertThat(factory.opened).isEqualTo(1);
     }
 
     @Test

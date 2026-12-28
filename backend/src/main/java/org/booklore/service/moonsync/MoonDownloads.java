@@ -1,0 +1,87 @@
+package org.booklore.service.moonsync;
+
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.booklore.model.entity.AuthorEntity;
+import org.booklore.model.entity.BookFileEntity;
+import org.booklore.model.entity.BookMetadataEntity;
+import org.booklore.model.entity.MoonDownloadEntity;
+import org.booklore.repository.BookFileRepository;
+import org.booklore.repository.MoonDownloadRepository;
+import org.booklore.service.event.OpdsDownloadEvent;
+import org.booklore.service.moonsync.matching.MoonDownloadName;
+import org.springframework.context.event.EventListener;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.support.TransactionTemplate;
+
+import java.time.Instant;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
+
+/**
+ * What Moon+ calls the files it downloads from Grimmory's OPDS catalog, and which ones it did. Remembered also while sync is off, or for
+ * another user: a book can be downloaded long before that changes.
+ */
+@Slf4j
+@Service
+@RequiredArgsConstructor
+class MoonDownloads {
+
+    /** 10.8 and 11.0 call themselves {@code OPDS/Stanza iPhone/Aldiko/Moon+ Reader(Android)} ({@code N.USER_AGENT}). */
+    private static final String USER_AGENT = "Moon+ Reader";
+
+    private final MoonDownloadRepository repository;
+    private final BookFileRepository bookFileRepository;
+    private final TransactionTemplate transactionTemplate;
+
+    /** Whatever goes wrong here mustn't cost the download. */
+    @EventListener
+    void onDownload(OpdsDownloadEvent event) {
+        if (event.userAgent() == null || !event.userAgent().contains(USER_AGENT)) {
+            return;
+        }
+        try {
+            transactionTemplate.executeWithoutResult(_ -> bookFileRepository.findById(event.bookFileId()).flatMap(MoonDownloads::nameNow)
+                    .ifPresent(name -> remember(event, name)));
+        } catch (RuntimeException e) {
+            log.warn("Moon+ sync: can't remember that Moon+ downloaded book file {}: {}", event.bookFileId(), e.toString());
+        }
+    }
+
+    private void remember(OpdsDownloadEvent event, String moonFileName) {
+        MoonDownloadEntity download = repository.findByUserIdAndBookFileId(event.userId(), event.bookFileId()).orElseGet(MoonDownloadEntity::new);
+        download.setUserId(event.userId());
+        download.setBookFileId(event.bookFileId());
+        download.setMoonFileName(moonFileName);
+        download.setDownloadedAt(Instant.now());
+        repository.save(download);
+    }
+
+    /** The {@link MoonDownloadName#known} names of what a user's Moon+ has downloaded, by book file. */
+    Map<Long, String> ofUser(long userId) {
+        return repository.findByUserId(userId).stream().collect(Collectors.toMap(MoonDownloadEntity::getBookFileId, MoonDownloadEntity::getMoonFileName));
+    }
+
+    /** {@link #ofUser} for one file; empty when it wasn't downloaded. */
+    Optional<String> of(long userId, long bookFileId) {
+        return repository.findByUserIdAndBookFileId(userId, bookFileId).map(MoonDownloadEntity::getMoonFileName);
+    }
+
+    /** The names that a file can have on the phone as a download: by its title and authors now, and when it was downloaded. */
+    static Set<String> names(BookFileEntity file, Optional<String> downloadedAs) {
+        return Stream.concat(nameNow(file).stream(), downloadedAs.stream()).collect(Collectors.toUnmodifiableSet());
+    }
+
+    private static Optional<String> nameNow(BookFileEntity file) {
+        BookMetadataEntity metadata = file.getBook().getMetadata();
+        if (metadata == null) {
+            return Optional.empty();
+        }
+        List<String> authors = metadata.getAuthors() == null ? List.of() : metadata.getAuthors().stream().map(AuthorEntity::getName).toList();
+        return MoonDownloadName.of(metadata.getTitle(), authors, file.getBookType());
+    }
+}

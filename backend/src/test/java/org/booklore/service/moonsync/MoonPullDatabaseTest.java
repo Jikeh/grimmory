@@ -707,10 +707,9 @@ class MoonPullDatabaseTest extends MoonSyncDatabaseTest {
         eventPublisher.publishEvent(new BookFileReplacedEvent(bookFileId, "another book"));
 
         assertThat(stateRepository.findAll()).isEmpty();
-        assertThat(pull()).as("not linked").isEmpty();
+        assertThat(linkService.filesToSync(bookId, settings)).as("not linked").isEmpty();
 
         moonIsAt(FAR_BACK, 6, TOMORROW);
-        link();
         assertThat(pullOne().result()).as("a first sync again, without the guard against going back").isEqualTo(MoonSyncResult.APPLIED);
     }
 
