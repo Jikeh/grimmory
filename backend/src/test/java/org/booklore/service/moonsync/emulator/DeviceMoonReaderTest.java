@@ -44,6 +44,8 @@ class DeviceMoonReaderTest {
         phone.addHighlight(PASSAGE, "a note");
         phone.editNote(PASSAGE, "another");
         phone.changeColor(PASSAGE);
+        phone.changeColor(PASSAGE);
+        phone.changeColor(PASSAGE);
         phone.deleteHighlight(PASSAGE, DeleteWay.TRASH_BIN);
         phone.deleteHighlight(PASSAGE, DeleteWay.NOTE_POPUP);
         phone.addBookmark("here");
@@ -56,7 +58,8 @@ class DeviceMoonReaderTest {
         phone.restart(BOOK);
 
         assertThat(commands).containsExactly("open " + NAME, "read-to " + NAME + " Chapter 2 2", "turn " + NAME + " 1 prev",
-                "add-highlight " + NAME + " 110 618 690 618 a note", "edit-note " + NAME + " 400 618 another", "change-color " + NAME + " 400 618",
+                "add-highlight " + NAME + " 110 618 690 618 a note", "edit-note " + NAME + " 400 618 another", "change-color " + NAME + " 400 618 2",
+                "change-color " + NAME + " 400 618 3", "change-color " + NAME + " 400 618 2",
                 "delete-highlight " + NAME + " 400 618 trash", "delete-highlight " + NAME + " 400 618 note-popup",
                 "add-bookmark " + NAME + " here", "delete-listed " + NAME + " here", "sync-up " + NAME, "sync-down " + NAME + " forced",
                 "answer-prompt " + NAME + " cancel", "pause " + NAME, "resume " + NAME, "close", "force-stop", "open " + NAME);

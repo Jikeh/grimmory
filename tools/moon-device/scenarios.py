@@ -21,7 +21,7 @@ import moon_device as md
 # pick up the next character).
 BOOK = "TEST - Pride Prejudice.epub"
 CHAPTER = "Chapter 2"
-LINE_A = (110, 618, 689, 618)    # line 8: 'I hope Mr. Bingley will like it, Lizzy.'  (Moon+ offset 396, length 39)
+LINE_A = (110, 618, 685, 618)    # line 8: 'I hope Mr. Bingley will like it, Lizzy.'  (Moon+ offset 396, length 39)
 LINE_A_TEXT = "I hope Mr. Bingley will like it, Lizzy."
 LINE_B = (110, 1624, 450, 1624)  # line 27: 'To-morrow fortnight.'
 LINE_B_TEXT = "To-morrow fortnight."

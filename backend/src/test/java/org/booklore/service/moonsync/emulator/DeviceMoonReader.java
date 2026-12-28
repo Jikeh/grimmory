@@ -8,6 +8,7 @@ import tools.jackson.databind.JsonNode;
 import java.net.URI;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -35,7 +36,9 @@ public final class DeviceMoonReader implements MoonReader {
     /** On the same page. */
     public static final MoonPassage FORTNIGHT = new MoonPassage(2, 0, 1346, "To-morrow fortnight.");
 
-    private static final Map<MoonPassage, Line> CALIBRATED = Map.of(LIZZY, new Line(110, 618, 689, 618), FORTNIGHT, new Line(110, 1624, 450, 1624));
+    private static final int FIRST_COLOR = 2;
+    private static final int SECOND_COLOR = 3;
+    private static final Map<MoonPassage, Line> CALIBRATED = Map.of(LIZZY, new Line(110, 618, 685, 618), FORTNIGHT, new Line(110, 1624, 450, 1624));
 
     /**
      * In characters: about what a page has with the phone's display settings (Ulysses XII: page 13 starts at 24,956, page
@@ -57,6 +60,8 @@ public final class DeviceMoonReader implements MoonReader {
 
     private @Nullable MoonBook book;
     private boolean notesChanged;
+    /** The last one of Moon+'s five that each passage was given. */
+    private final Map<MoonPassage, Integer> colors = new HashMap<>();
 
     /**
      * @param testBooks     file names, as in the driver's {@code test_books.txt}
@@ -160,7 +165,9 @@ public final class DeviceMoonReader implements MoonReader {
     @Override
     public void changeColor(MoonPassage passage) {
         Line line = lineOf(passage);
-        run("change-color", requireBook().fileName(), text(middle(line)), text(line.y1()));
+        // Moon+ uploads nothing when the highlight has the colour already.
+        int preset = colors.merge(passage, FIRST_COLOR, (last, _) -> last == FIRST_COLOR ? SECOND_COLOR : FIRST_COLOR);
+        run("change-color", requireBook().fileName(), text(middle(line)), text(line.y1()), text(preset));
         notesChanged = true;
     }
 
