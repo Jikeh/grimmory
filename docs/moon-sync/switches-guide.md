@@ -546,9 +546,11 @@ knows that rule, so there is nothing to rename.
 - **By the title and authors now, or when it was downloaded.** Grimmory remembers which files the Moon+ of a user downloaded and what it called them, so you can
   change both afterwards. It has to be an OPDS account of the linked user.
 - **Two editions with the same title and authors** get the same name, and so do titles that only differ in what is left out. If Moon+ downloaded one of them since
-  Grimmory remembers that, it is that one. Otherwise Grimmory can't tell which one the phone has, so neither is linked. Neither is, too, when one of them has exactly
-  that name here, and Moon+ downloaded the other. Give one of them another title, or the phone's file exactly the name of Grimmory's,
-  and press **Sync all**: opening the book looks again only after 10 minutes.
+  Grimmory remembers that, it is that one. Otherwise Grimmory can't tell which one the phone has, so neither is linked. Give one of them
+  another title, or the phone's file exactly the name of Grimmory's, and press **Sync all**: opening the book looks again only after 10 minutes.
+- **A file with exactly the name always wins.** When one edition is called `Dune - Frank Herbert.epub` here, it is linked also when the one that Moon+
+  downloaded, and gave that name, was `Dune - Frank Herbert (1992).epub`. It gets the other one's place then. Rename the first one here, or give one of
+  them another title, before you download it.
 - **AZW3 files can't be used this way:** Moon+ takes them for DjVu files, by the type that the catalog gives them. Copy them to the phone, or download another format.
 - In the phone's browser, a download should keep the name that it has here. That is by Grimmory's code, and wasn't tried.
 

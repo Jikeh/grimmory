@@ -30,9 +30,8 @@ import java.util.stream.Stream;
  *             another volume: a {@code Dune_230.epub} in Grimmory, or a {@code Dune.epub} in Moon+'s folder. A match made before is
  *             undone then.</li>
  *       </ul></li>
- *   <li>A name that several books have is not matched, unless the linked user can open only one of them. The same goes for a name that
- *       one book has, and that Moon+ gave another when it downloaded it. Of several that would only get the name as a download, the one
- *       that was downloaded is taken.</li>
+ *   <li>A name that several books have is not matched, unless the linked user can open only one of them. Of several that
+ *       would only get the name as a download, the one that Moon+ is known to have downloaded is taken.</li>
  *   <li>A file the linked user can't open is never matched, but it keeps the Moon+ book of its name: volume 2 isn't
  *       volume 1 because it is in another library.</li>
  *   <li>Of several copies of one file, the one with the newer {@code .po} wins.</li>
@@ -125,9 +124,12 @@ public final class MoonBookMatcher {
             return;
         }
         MoonNameMatch best = bestMatch(book.name());
-        // Of two books with one name, the one in a library of theirs is the user's. A file that Moon+ got under the name can be it, whoever else has it.
-        List<GrimmoryBookFile> candidates = onePerBook(book.name(), named.stream().filter(GrimmoryBookFile::accessible)
-                .filter(file -> nameMatch(book.name(), file) == best || isDownloadedAs(book.name(), file)).toList());
+        // Of two books with one name, the one in a library of theirs is the user's.
+        List<GrimmoryBookFile> accessible = named.stream().filter(GrimmoryBookFile::accessible).toList();
+        List<GrimmoryBookFile> withBest = accessible.stream().filter(file -> nameMatch(book.name(), file) == best).toList();
+        // When only files that they can't open have the name, it can still be one that their Moon+ is known to have got under it.
+        List<GrimmoryBookFile> candidates = onePerBook(book.name(), !withBest.isEmpty() ? withBest
+                : accessible.stream().filter(file -> isDownloadedAs(book.name(), file)).toList());
         if (best == MoonNameMatch.NUMBER_IGNORED && isOtherVolume(book.name())) {
             unmatched.put(book.name(), Reason.OTHER_COPY);
             if (candidates.size() == 1) {

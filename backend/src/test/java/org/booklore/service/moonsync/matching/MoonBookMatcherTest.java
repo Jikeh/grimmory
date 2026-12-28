@@ -6,6 +6,7 @@ import org.booklore.service.moonsync.store.MoonFile;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import java.time.Instant;
 import java.util.List;
@@ -415,30 +416,15 @@ class MoonBookMatcherTest {
         assertThat(match(List.of(moon(download)), downloaded, primary).found()).extracting(MoonMatch::bookFileId).containsExactly(1L);
     }
 
-    /** Moon+ gave the 1992 one the name that the other has here. */
-    @Test
-    void aFileOfExactlyTheNameIsNotTakenWhenAnotherOneWasDownloadedUnderIt() {
+    /** Moon+ gave the 1992 one the name that the other has here. The user decided on 2026-12-28 that the exact name wins all the same. */
+    @ParameterizedTest
+    @ValueSource(longs = {7, 8})
+    void aFileOfExactlyTheNameIsTakenAlsoWhenAnotherOneWasDownloadedUnderIt(long bookOfTheOther) {
         String download = "Dune - Frank Herbert.epub";
-        GrimmoryBookFile exact = file(1, download, download);
-        GrimmoryBookFile downloaded = new GrimmoryBookFile(2, 2, true, true, "Dune - Frank Herbert (1992).epub", Set.of(download), download);
+        GrimmoryBookFile exact = new GrimmoryBookFile(1, 7, false, true, download, Set.of(download), null);
+        GrimmoryBookFile downloaded = new GrimmoryBookFile(2, bookOfTheOther, true, true, "Dune - Frank Herbert (1992).epub", Set.of(download), download);
 
-        MoonMatches first = match(List.of(moon(download)), exact, downloaded);
-        MoonMatches linkedBefore = MoonBookMatcher.match(List.of(moon(download)), List.of(exact, downloaded),
-                List.of(new MoonMatch(download, 1, MoonNameMatch.EXACT)));
-
-        assertThat(first.found()).isEmpty();
-        assertThat(first.unmatched()).containsExactly(Map.entry(download, Reason.AMBIGUOUS));
-        assertThat(linkedBefore.undone()).as("a link stays").isEmpty();
-    }
-
-    /** The other has exactly the name, but it is this one that is on the phone. */
-    @Test
-    void theDownloadedOneOfABooksFilesIsLinkedAlsoWhenTheOtherHasExactlyTheName() {
-        String download = "Dune - Frank Herbert.epub";
-        GrimmoryBookFile exact = new GrimmoryBookFile(1, 7, true, true, download, Set.of(download), null);
-        GrimmoryBookFile downloaded = new GrimmoryBookFile(2, 7, false, true, "Dune - Frank Herbert (1965).epub", Set.of(download), download);
-
-        assertThat(match(List.of(moon(download)), exact, downloaded).found()).containsExactly(new MoonMatch(download, 2, MoonNameMatch.DOWNLOAD));
+        assertThat(match(List.of(moon(download)), exact, downloaded).found()).containsExactly(new MoonMatch(download, 1, MoonNameMatch.EXACT));
     }
 
     @Test
