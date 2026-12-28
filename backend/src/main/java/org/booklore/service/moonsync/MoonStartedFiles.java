@@ -8,7 +8,8 @@ import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Service;
 
 import java.util.Map;
-import java.util.function.Predicate;
+import java.util.Optional;
+import java.util.function.Function;
 import java.util.stream.Collectors;
 
 /**
@@ -21,11 +22,12 @@ class MoonStartedFiles {
 
     private final MoonStartedFileRepository repository;
 
-    /** Whether a position file is still as Grimmory made it, or wrote it since. */
-    Predicate<MoonFile> untouched(long userId) {
-        Map<String, String> md5s = repository.findByUserId(userId).stream()
-                .collect(Collectors.toMap(file -> MoonFile.positionName(file.getMoonFileName()), MoonStartedFileEntity::getMd5));
-        return file -> file.md5().equals(md5s.get(file.name()));
+    /** The book file that a position file was made for, as long as it is still as Grimmory made it, or wrote it since; null for any other. */
+    Function<MoonFile, @Nullable Long> madeFor(long userId) {
+        Map<String, MoonStartedFileEntity> started = repository.findByUserId(userId).stream()
+                .collect(Collectors.toMap(file -> MoonFile.positionName(file.getMoonFileName()), Function.identity()));
+        return file -> Optional.ofNullable(started.get(file.name())).filter(made -> made.getMd5().equals(file.md5()))
+                .map(MoonStartedFileEntity::getBookFileId).orElse(null);
     }
 
     /** Whether Grimmory made the file of this name, and no sync has seen since that Moon+ wrote to it. */

@@ -109,7 +109,7 @@ describe('MoonSkippedNoticeComponent', () => {
   it('doesn\'t call a place further on the start of the book', async () => {
     await show({...SKIPPED, incomingPercent: 66.9});
 
-    expect(text()).toContain('Moon+ went back to 66.9%, while Grimmory is at 70%.');
+    expect(text()).toContain('Moon+ is at 66.9%, behind Grimmory at 70%, and may have opened the book without knowing that place.');
   });
 
   it('takes over Moon+\'s position when asked', async () => {

@@ -92,11 +92,11 @@ class MoonDownloadNameTest {
     void theRandomNumberOfALongNameIsLeftOut() {
         String known = "x".repeat(100) + ".epub";
 
-        assertThat(MoonDownloadName.known("x".repeat(100) + "7.epub")).isEqualTo(known);
-        assertThat(MoonDownloadName.known("x".repeat(100) + "42.epub")).isEqualTo(known);
-        assertThat(MoonDownloadName.known(known)).isEqualTo(known);
-        assertThat(MoonDownloadName.known("x".repeat(100) + "123.epub")).as("0 to 99").isEqualTo("x".repeat(100) + "123.epub");
-        assertThat(MoonDownloadName.known("x".repeat(100) + "ab.epub")).isEqualTo("x".repeat(100) + "ab.epub");
-        assertThat(MoonDownloadName.known("Dune 42.epub")).isEqualTo("Dune 42.epub");
+        assertThat(MoonDownloadName.withoutRandomNumber("x".repeat(100) + "7.epub")).isEqualTo(known);
+        assertThat(MoonDownloadName.withoutRandomNumber("x".repeat(100) + "42.epub")).isEqualTo(known);
+        assertThat(MoonDownloadName.withoutRandomNumber(known)).isEqualTo(known);
+        assertThat(MoonDownloadName.withoutRandomNumber("x".repeat(100) + "123.epub")).as("0 to 99").isEqualTo("x".repeat(100) + "123.epub");
+        assertThat(MoonDownloadName.withoutRandomNumber("x".repeat(100) + "ab.epub")).isEqualTo("x".repeat(100) + "ab.epub");
+        assertThat(MoonDownloadName.withoutRandomNumber("Dune 42.epub")).isEqualTo("Dune 42.epub");
     }
 }

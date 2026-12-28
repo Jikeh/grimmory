@@ -292,9 +292,11 @@ here, or a few seconds after you close the reader. From then on it is linked and
   [Grimmory's catalog](#books-from-grimmorys-catalog-opds), the book is started under the name that Moon+ gave it then, and otherwise
   under the name that the file has here, extension included. When the phone has it under another name, Moon+ doesn't find the position
   and opens the book at its start.
-- **When the phone has it under the other of these two names,** the link goes to Moon+'s own file as soon as you have opened and closed the
+- **Read here first, downloaded afterwards:** when Moon+ downloads a book that you had started here already, Grimmory starts it anew under the name that
+  the phone has now, right after the download, so that Moon+ asks when you first open it. That uses up a second spare file.
+- **When the phone turns out to have it under the other of these two names,** the link goes to Moon+'s own file as soon as you have opened and closed the
   book on the phone, and open it or its page here, or all books are synced. Your place here isn't lost: as long as Moon+ is in the first 1% of the book, yours
-  is kept and goes to the phone with the next sync that sends. If you read on there meanwhile, but are still more than 5% behind, you are asked which place to
+  is kept and goes to the phone with the next sync that sends. If you read on there meanwhile, but are still more than 1% behind, you are asked which place to
   keep. Otherwise the newer one counts. The file that Grimmory made is
   left over, and its spare file is used up. **Linked books** says so, and you can delete it in Google Drive.
 - **Any other name is never found.** Then both the link and the spare file are wasted. That goes for a number at the
@@ -542,8 +544,10 @@ knows that rule, so there is nothing to rename.
   *Pride & Prejudice* becomes `PridePrejudice`. Several authors are put together without anything in between.
 - **By the title and authors now, or when it was downloaded.** Grimmory remembers which files the Moon+ of a user downloaded and what it called them, so you can
   change both afterwards. It has to be an OPDS account of the linked user.
-- **Two editions with the same title and authors** get the same name, and so do titles that only differ in what is left out. Grimmory can't tell which one the phone
-  has, so neither is linked. That also goes when one of them has exactly that name here, and Moon+ downloaded the other. Give one of them another title, or the phone's file exactly the name of Grimmory's.
+- **Two editions with the same title and authors** get the same name, and so do titles that only differ in what is left out. If Moon+ downloaded one of them since
+  Grimmory remembers that, it is that one. Otherwise Grimmory can't tell which one the phone has, so neither is linked. Neither is, too, when one of them has exactly
+  that name here, and Moon+ downloaded the other. Give one of them another title, or the phone's file exactly the name of Grimmory's,
+  and press **Sync all**: opening the book looks again only after 10 minutes.
 - **AZW3 files can't be used this way:** Moon+ takes them for DjVu files, by the type that the catalog gives them. Copy them to the phone, or download another format.
 - In the phone's browser, a download keeps its name.
 

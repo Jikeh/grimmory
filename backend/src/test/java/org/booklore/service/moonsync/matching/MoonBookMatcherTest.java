@@ -129,7 +129,7 @@ class MoonBookMatcherTest {
     @Test
     void theExactNameWinsEvenWithoutAPosition() {
         MoonMatches matches = match(
-                List.of(new MoonBookFile("Dune.epub", null, MONDAY, false), moon("Dune_230.epub", TUESDAY)), file(1, "Dune.epub"));
+                List.of(new MoonBookFile("Dune.epub", null, MONDAY, null), moon("Dune_230.epub", TUESDAY)), file(1, "Dune.epub"));
 
         assertThat(matches.found()).containsExactly(new MoonMatch("Dune.epub", 1, MoonNameMatch.EXACT));
     }
@@ -146,7 +146,7 @@ class MoonBookMatcherTest {
     @Test
     void aCopyWithoutAPositionLosesToOneThatHasIt() {
         MoonMatches matches = match(
-                List.of(new MoonBookFile("Dune_12.epub", null, TUESDAY, false), moon("Dune_230.epub", MONDAY)), file(1, "Dune.epub"));
+                List.of(new MoonBookFile("Dune_12.epub", null, TUESDAY, null), moon("Dune_230.epub", MONDAY)), file(1, "Dune.epub"));
 
         assertThat(matches.found()).containsExactly(new MoonMatch("Dune_230.epub", 1, MoonNameMatch.NUMBER_IGNORED));
     }
@@ -431,6 +431,35 @@ class MoonBookMatcherTest {
         assertThat(linkedBefore.undone()).as("a link stays").isEmpty();
     }
 
+    /** The other has exactly the name, but it is this one that is on the phone. */
+    @Test
+    void theDownloadedOneOfABooksFilesIsLinkedAlsoWhenTheOtherHasExactlyTheName() {
+        String download = "Dune - Frank Herbert.epub";
+        GrimmoryBookFile exact = new GrimmoryBookFile(1, 7, true, true, download, Set.of(download), null);
+        GrimmoryBookFile downloaded = new GrimmoryBookFile(2, 7, false, true, "Dune - Frank Herbert (1965).epub", Set.of(download), download);
+
+        assertThat(match(List.of(moon(download)), exact, downloaded).found()).containsExactly(new MoonMatch(download, 2, MoonNameMatch.DOWNLOAD));
+    }
+
+    @Test
+    void aDownloadIsLinkedAlsoWhenAFileThatTheUserCannotOpenHasTheName() {
+        String download = "Dune - Frank Herbert.epub";
+        GrimmoryBookFile downloaded = new GrimmoryBookFile(2, 2, true, true, "Dune (1965).epub", Set.of(download), download);
+
+        assertThat(match(List.of(moon(download)), hidden(file(1, download)), downloaded).found())
+                .containsExactly(new MoonMatch(download, 2, MoonNameMatch.DOWNLOAD));
+    }
+
+    @Test
+    void ofTwoEditionsTheOneThatWasDownloadedIsLinked() {
+        String download = "Dune - Frank Herbert.epub";
+        GrimmoryBookFile downloaded = new GrimmoryBookFile(2, 2, true, true, "Dune (1992).epub", Set.of(download), download);
+        GrimmoryBookFile alsoDownloaded = new GrimmoryBookFile(3, 3, true, true, "Dune (2005).epub", Set.of(download), download);
+
+        assertThat(match(List.of(moon(download)), file(1, "Dune (1965).epub", download), downloaded).found()).extracting(MoonMatch::bookFileId).containsExactly(2L);
+        assertThat(match(List.of(moon(download)), downloaded, alsoDownloaded).unmatched()).containsExactly(Map.entry(download, Reason.AMBIGUOUS));
+    }
+
     @ParameterizedTest
     @CsvSource({"true", "false"})
     void whenThePhoneHasBothTheExactNameWinsWhicheverWasReadLast(boolean downloadIsNewer) {
@@ -523,6 +552,15 @@ class MoonBookMatcherTest {
         assertThat(matches.otherCopies()).containsExactly(Map.entry("Dune_230.epub", 1L));
     }
 
+    /** Its book was started, and is linked elsewhere by now. */
+    @Test
+    void aFileMadeHereIsNoOtherBooksWhateverThatIsCalled() {
+        MoonMatches matches = match(List.of(madeHere("Dune.epub", MONDAY)), file(1, "Renamed.epub"), file(2, "Dune.epub"));
+
+        assertThat(matches.found()).isEmpty();
+        assertThat(matches.unmatched()).containsExactly(Map.entry("Dune.epub", Reason.LEFT_OVER));
+    }
+
     // --- whether it is worth looking
 
     @ParameterizedTest
@@ -542,7 +580,7 @@ class MoonBookMatcherTest {
     @Test
     void onlyAPositionWithoutNotesIsAsGrimmoryMadeIt() {
         assertThat(MoonBookFile.of(List.of(new MoonFile("Dune.epub.po", MONDAY, "a"), new MoonFile("Emma.epub.po", MONDAY, "a"),
-                new MoonFile("Emma.epub.an", MONDAY, "b"), new MoonFile("Kim.epub.po", MONDAY, "c")), file -> file.md5().equals("a")))
+                new MoonFile("Emma.epub.an", MONDAY, "b"), new MoonFile("Kim.epub.po", MONDAY, "c")), file -> file.md5().equals("a") ? 1L : null))
                 .filteredOn(MoonBookFile::madeHere).extracting(MoonBookFile::name).containsExactly("Dune.epub");
     }
 
@@ -553,10 +591,10 @@ class MoonBookMatcherTest {
                 new MoonFile("Dune.epub.po", TUESDAY, "b"),
                 new MoonFile("Notes only.epub.an", MONDAY, "c"),
                 new MoonFile("books.sync", MONDAY, "d"),
-                new MoonFile(".po", MONDAY, "e")), _ -> false))
+                new MoonFile(".po", MONDAY, "e")), _ -> null))
                 .containsExactly(
-                        new MoonBookFile("Dune.epub", TUESDAY, MONDAY, false),
-                        new MoonBookFile("Notes only.epub", null, MONDAY, false));
+                        new MoonBookFile("Dune.epub", TUESDAY, MONDAY, null),
+                        new MoonBookFile("Notes only.epub", null, MONDAY, null));
     }
 
     private static MoonMatches match(List<MoonBookFile> moonBooks, GrimmoryBookFile... files) {
@@ -568,11 +606,11 @@ class MoonBookMatcherTest {
     }
 
     private static MoonBookFile moon(String name, Instant positionModifiedAt) {
-        return new MoonBookFile(name, positionModifiedAt, null, false);
+        return new MoonBookFile(name, positionModifiedAt, null, null);
     }
 
     private static MoonBookFile madeHere(String name, Instant positionModifiedAt) {
-        return new MoonBookFile(name, positionModifiedAt, null, true);
+        return new MoonBookFile(name, positionModifiedAt, null, 1L);
     }
 
     /** Each file in a book of its own. */

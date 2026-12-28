@@ -93,7 +93,7 @@ class MoonBookLinkServiceTest {
         lenient().when(userRepository.findByIdWithDetails(USER)).thenReturn(Optional.of(new BookLoreUserEntity()));
         lenient().when(userTransformer.toDTO(any())).thenReturn(new BookLoreUser());
         lenient().when(bookAccessService.isAccessible(any(), any())).thenReturn(true);
-        lenient().when(startedFiles.untouched(USER)).thenReturn(_ -> false);
+        lenient().when(startedFiles.madeFor(USER)).thenReturn(_ -> null);
         lenient().when(matchRepository.findByUserIdAndBookFileId(anyLong(), anyLong())).thenReturn(Optional.empty());
         lenient().when(bookFileRepository.findAndLockWithoutWaiting(anyLong()))
                 .thenAnswer(call -> Optional.of(book(call.getArgument(0), "A book").getBookFiles().iterator().next()));

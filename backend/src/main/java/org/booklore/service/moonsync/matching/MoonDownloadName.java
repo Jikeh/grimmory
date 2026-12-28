@@ -26,7 +26,7 @@ public final class MoonDownloadName {
     }
 
     /**
-     * As far as it is {@link #known}.
+     * {@link #withoutRandomNumber}, as far as Grimmory can know it.
      *
      * @param authors in the feed's order
      * @return empty without a title, and for a format that Moon+ can't download as what it is: it takes an AZW3 for a DjVu file, by the
@@ -51,13 +51,13 @@ public final class MoonDownloadName {
         return PART_ENDS.splitAsStream(text).map(String::trim).collect(Collectors.joining());
     }
 
-    /** What Grimmory can know of the name of a file on the phone, if that is one of these: a long one without its random number. */
-    public static String known(String moonFileName) {
+    /** The name of a file on the phone without what Grimmory can't know of it, if it is a long one of these. */
+    public static String withoutRandomNumber(String moonFileName) {
         return CUT.matcher(moonFileName).replaceFirst("$1$2");
     }
 
-    /** Whether a {@link #known} name is the whole one. One that is just as long as Moon+ allows is taken for a cut one. */
-    public static boolean isWhole(String known) {
-        return known.lastIndexOf('.') < LONGEST;
+    /** Whether a name {@link #withoutRandomNumber} is the whole one. One that is just as long as Moon+ allows is taken for a cut one. */
+    public static boolean isWhole(String withoutRandomNumber) {
+        return withoutRandomNumber.lastIndexOf('.') < LONGEST;
     }
 }

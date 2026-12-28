@@ -4,8 +4,10 @@ import lombok.extern.slf4j.Slf4j;
 import org.booklore.service.event.BookReadEvent;
 import org.booklore.service.event.HighlightChangedEvent;
 import org.booklore.service.event.ReadingSessionEndedEvent;
+import org.booklore.service.moonsync.MoonDownloads.MoonDownloadedEvent;
 import org.jspecify.annotations.Nullable;
 import org.springframework.beans.factory.annotation.Qualifier;
+import org.springframework.context.event.EventListener;
 import org.springframework.scheduling.TaskScheduler;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.event.TransactionPhase;
@@ -22,6 +24,7 @@ import java.util.concurrent.ScheduledFuture;
  * Syncs a book once nobody has read on in it for a while: the reader saves the place with every page. The same goes for its
  * highlights, once nobody has made or changed one for a while. A sync that is still to come is lost when the server stops; the next page
  * read makes up for it, and for highlights the next one changed, or opening the book. <b>Sync now</b> does for both.
+ * And as soon as Moon+ has downloaded a book.
  */
 @Slf4j
 @Component
@@ -65,6 +68,18 @@ class MoonReadingListener {
     @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT, fallbackExecution = true)
     void onHighlightChanged(HighlightChangedEvent event) {
         plannedHighlights.compute(new Reading(event.userId(), event.bookId()), (reading, before) -> planHighlights(reading, before, AFTER_LAST_HIGHLIGHT));
+    }
+
+    /** At once, as whoever downloads a book is about to open it, but without keeping the download waiting. */
+    @EventListener
+    void onDownloaded(MoonDownloadedEvent event) {
+        scheduler.schedule(() -> {
+            try {
+                moonSync.syncAfterDownload(event.userId(), event.bookId(), event.bookFileId());
+            } catch (RuntimeException e) {
+                log.error("Moon+ sync: syncing book file {} after its download failed", event.bookFileId(), e);
+            }
+        }, Instant.now());
     }
 
     private ScheduledFuture<?> planHighlights(Reading reading, @Nullable ScheduledFuture<?> before, Duration after) {

@@ -10,6 +10,7 @@ import org.booklore.repository.BookFileRepository;
 import org.booklore.repository.MoonDownloadRepository;
 import org.booklore.service.event.OpdsDownloadEvent;
 import org.booklore.service.moonsync.matching.MoonDownloadName;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.context.event.EventListener;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -36,6 +37,11 @@ class MoonDownloads {
     private final MoonDownloadRepository repository;
     private final BookFileRepository bookFileRepository;
     private final TransactionTemplate transactionTemplate;
+    private final ApplicationEventPublisher eventPublisher;
+
+    /** Moon+ has downloaded a file from the catalog, and Grimmory remembers under which name. */
+    record MoonDownloadedEvent(long userId, long bookId, long bookFileId) {
+    }
 
     /** Whatever goes wrong here mustn't cost the download. */
     @EventListener
@@ -44,8 +50,12 @@ class MoonDownloads {
             return;
         }
         try {
-            transactionTemplate.executeWithoutResult(_ -> bookFileRepository.findById(event.bookFileId()).flatMap(MoonDownloads::nameNow)
-                    .ifPresent(name -> remember(event, name)));
+            Optional<MoonDownloadedEvent> downloaded = transactionTemplate.execute(_ -> bookFileRepository.findById(event.bookFileId())
+                    .flatMap(file -> nameNow(file).map(name -> {
+                        remember(event, name);
+                        return new MoonDownloadedEvent(event.userId(), file.getBook().getId(), event.bookFileId());
+                    })));
+            downloaded.ifPresent(eventPublisher::publishEvent);
         } catch (RuntimeException e) {
             log.warn("Moon+ sync: can't remember that Moon+ downloaded book file {}: {}", event.bookFileId(), e.toString());
         }
@@ -59,7 +69,7 @@ class MoonDownloads {
         repository.save(download);
     }
 
-    /** The {@link MoonDownloadName#known} names of what a user's Moon+ has downloaded, by book file. */
+    /** The names, {@link MoonDownloadName#withoutRandomNumber}, of what a user's Moon+ has downloaded, by book file. */
     Map<Long, String> ofUser(long userId) {
         return repository.findByUserId(userId).stream().collect(Collectors.toMap(MoonDownloadEntity::getBookFileId, MoonDownloadEntity::getMoonFileName));
     }

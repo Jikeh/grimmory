@@ -8,7 +8,12 @@ import org.booklore.model.dto.moonsync.MoonReaderOpening;
 import org.booklore.model.dto.moonsync.MoonReaderPlace;
 import org.booklore.model.dto.moonsync.MoonSyncHistoryEntry;
 import org.booklore.model.dto.moonsync.MoonSyncWarning;
+import org.booklore.model.entity.BookEntity;
+import org.booklore.model.entity.BookFileEntity;
 import org.booklore.model.entity.BookMetadataEntity;
+import org.booklore.model.entity.MoonBookMatchEntity;
+import org.booklore.model.entity.MoonStartedFileEntity;
+import org.booklore.model.enums.BookFileType;
 import org.booklore.model.enums.MoonNameMatch;
 import org.booklore.model.enums.MoonSyncDirection;
 import org.booklore.model.enums.MoonSyncResult;
@@ -25,9 +30,15 @@ import org.booklore.test.DatabaseTest;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 
+import java.io.IOException;
+import java.io.InputStream;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.HashSet;
 import java.util.Optional;
 
 import static java.nio.charset.StandardCharsets.UTF_8;
@@ -269,6 +280,74 @@ class MoonLinkIfFoundDatabaseTest extends MoonSyncDatabaseTest {
         assertThat(linkedTo()).containsExactly("x".repeat(100) + "42.epub");
     }
 
+    /** Read here first, and fetched to the phone afterwards. */
+    @Test
+    void downloadingAStartedBookStartsItAnewUnderTheNameThatThePhoneHas() {
+        readOnTo(LATER);
+        assertThat(linkedTo()).containsExactly("Ulysses.epub");
+
+        download(MOON);
+        runPlanned(Duration.ZERO);
+
+        assertThat(linkedTo()).containsExactly(DOWNLOADED);
+        assertThat(placeInMoon(DOWNLOADED)).isEqualTo(LATER);
+        assertThat(store.spareFiles).as("one for each name").isEqualTo(98);
+        link();
+        assertThat(linkedTo()).as("it doesn't go back").containsExactly(DOWNLOADED);
+    }
+
+    /** Then the place goes to the right name with the next reading, without a file under the other. */
+    @Test
+    void aBookThatCouldNotBeStartedAndIsDownloadedThenIsStartedUnderThatName() {
+        store.spareFiles = 0;
+        readOnTo(LATER);
+        download(MOON);
+        store.spareFiles = 1;
+
+        readOnTo(EVEN_LATER);
+
+        assertThat(store.list()).extracting(MoonFile::name).containsExactly(DOWNLOADED + ".po");
+        assertThat(placeInMoon(DOWNLOADED)).isEqualTo(EVEN_LATER);
+    }
+
+    @Test
+    void downloadingABookThatThePhoneHasReadLeavesItsLink() {
+        readOnTo(LATER);
+        moonIsAt(EVEN_LATER, 35.7, SOON);
+        pullOne();
+
+        download(MOON);
+        runPlanned(Duration.ZERO);
+
+        assertThat(linkedTo()).containsExactly("Ulysses.epub");
+        assertThat(store.list()).hasSize(1);
+    }
+
+    /** Grimmory can't tell whether it was read or only opened. */
+    @Test
+    void downloadingABookThatWasNotStartedMakesNothing() {
+        grimmoryIsAt(cfi(PLACE), percent(PLACE), YESTERDAY);
+
+        download(MOON);
+        runPlanned(Duration.ZERO);
+
+        assertThat(store.list()).isEmpty();
+        assertThat(matchRepository.findAll()).isEmpty();
+    }
+
+    @Test
+    void downloadingInADryRunMakesNothing() {
+        readOnTo(LATER);
+        settings.getRunning().setDryRun(true);
+        saveSettings();
+
+        download(MOON);
+        runPlanned(Duration.ZERO);
+
+        assertThat(linkedTo()).containsExactly("Ulysses.epub");
+        assertThat(store.list()).hasSize(1);
+    }
+
     // ---- Started under a name that the phone doesn't have ----
 
     /** It opens at the start there, as Moon+ finds nothing under its name. */
@@ -311,11 +390,12 @@ class MoonLinkIfFoundDatabaseTest extends MoonSyncDatabaseTest {
     }
 
     /** Someone leafed on a bit there, without having been asked about their place. */
-    @Test
-    void aPlaceFarBehindOnThePhoneIsAskedAboutWhenItCouldNotKnowTheOther() {
-        readOnTo(LATER);
+    @ParameterizedTest
+    @CsvSource({"5@0#0, 6", "15@0#0, 31"})
+    void aPlaceBehindOnThePhoneIsAskedAboutWhenItCouldNotKnowTheOther(String behind, double percent) {
+        readOnTo(EVEN_LATER);
         String read = progress().getPositionData();
-        moonIsAt(DOWNLOADED, FAR_BACK, 6, TOMORROW);
+        moonIsAt(DOWNLOADED, behind, percent, TOMORROW);
 
         assertThat(pullOne().result()).isEqualTo(MoonSyncResult.BACKWARDS);
 
@@ -364,6 +444,57 @@ class MoonLinkIfFoundDatabaseTest extends MoonSyncDatabaseTest {
 
         pull();
 
+        assertThat(linkedTo()).containsExactly(DOWNLOADED);
+    }
+
+    /** V159 finds out about files made before it, and keeps how links were made. */
+    @Test
+    void theUpgradeKnowsWhichFilesWereMadeHere() throws IOException {
+        readOnTo(LATER);
+        startedFileRepository.deleteAll();
+        String migration;
+        try (InputStream file = getClass().getResourceAsStream("/db/migration/V159__Know_moon_downloads_and_started_files.sql")) {
+            migration = new String(file.readAllBytes(), UTF_8).replaceAll("(?m)^--.*$", "");
+        }
+        transactionTemplate.executeWithoutResult(_ -> em.createNativeQuery("ALTER TABLE moon_book_match ADD COLUMN number_ignored BOOLEAN NOT NULL DEFAULT TRUE").executeUpdate());
+
+        for (String statement : migration.split(";")) {
+            if (!statement.isBlank()) {
+                transactionTemplate.executeWithoutResult(_ -> em.createNativeQuery(statement).executeUpdate());
+            }
+        }
+
+        assertThat(startedFileRepository.findByUserId(userId)).extracting(MoonStartedFileEntity::getMoonFileName).containsExactly("Ulysses.epub");
+        assertThat(matchRepository.findAll()).extracting(MoonBookMatchEntity::getMatchedBy).containsExactly(MoonNameMatch.NUMBER_IGNORED);
+        moonIsAt(DOWNLOADED, START, 0, TOMORROW);
+        pull();
+        assertThat(linkedTo()).containsExactly(DOWNLOADED);
+    }
+
+    /** Two books have the name, so the whole library needn't be gone through each time. */
+    @Test
+    void whatWasLookedForInVainIsNotLookedForAgainUntilSomethingChanges() {
+        long other = transactionTemplate.execute(_ -> {
+            BookEntity book = em.find(BookEntity.class, bookId);
+            BookEntity twin = BookEntity.builder().library(book.getLibrary()).libraryPath(book.getLibraryPath()).addedOn(Instant.now()).deleted(false)
+                    .bookFiles(new HashSet<>()).build();
+            em.persist(twin);
+            em.persist(BookMetadataEntity.builder().book(twin).bookId(twin.getId()).title("Ulysses").build());
+            em.persist(BookFileEntity.builder().book(twin).fileName("Other.epub").fileSubPath("").isBookFormat(true).bookType(BookFileType.EPUB)
+                    .fileSizeKb(0L).initialHash("twin").currentHash("twin").addedOn(Instant.now()).build());
+            return twin.getId();
+        });
+        moonIsAt(DOWNLOADED, PLACE, 33.8, NOW);
+        pull();
+        folderListing.forget();
+        int opened = factory().opened;
+        pull();
+        assertThat(factory().opened - opened).as("only the look itself").isEqualTo(1);
+        assertThat(matchRepository.findAll()).isEmpty();
+
+        transactionTemplate.executeWithoutResult(_ -> em.find(BookMetadataEntity.class, other).setTitle("Another"));
+        download(MOON);
+        pull();
         assertThat(linkedTo()).containsExactly(DOWNLOADED);
     }
 

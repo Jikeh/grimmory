@@ -5055,7 +5055,7 @@
       "skipped": "Moon+'s position wasn't taken over",
       "reason": {
         "BACKWARDS": "Moon+ is back at the start of the book, {{moon}}, while Grimmory is at {{grimmory}}. That also happens when Moon+ was reset or installed again, so Grimmory stayed where it is.",
-        "FAR_BACK": "Moon+ went back to {{moon}}, while Grimmory is at {{grimmory}}. An earlier version of Moon+ sync left that alone; now the newer position is taken over.",
+        "FAR_BACK": "Moon+ is at {{moon}}, behind Grimmory at {{grimmory}}, and may have opened the book without knowing that place. So Grimmory stayed where it is.",
         "STALE": "Moon+ is at {{moon}}, where it was once before, while Grimmory is at {{grimmory}}. Moon+ sometimes uploads an old position again, so Grimmory stayed where it is."
       },
       "useMoon": "Use Moon+'s position, {{moon}}",
@@ -5071,7 +5071,7 @@
       "saved": "Saved {{ago}}",
       "skipped": {
         "BACKWARDS": "Moon+ is back at the start of the book. That also happens when it was reset or installed again.",
-        "FAR_BACK": "Moon+ is far behind. An earlier version of Moon+ sync left that alone.",
+        "FAR_BACK": "Moon+ is behind, and may have opened the book without knowing Grimmory's place.",
         "STALE": "Moon+ was there once before. It sometimes uploads an old position again."
       },
       "sentToMoon": "If you stay, Grimmory's position is sent to Moon+.",
@@ -5097,7 +5097,7 @@
         "ALREADY_THERE": "Moon+ and Grimmory are at the same place, {{moon}}.",
         "GRIMMORY_NEWER": "Kept Grimmory's position, {{grimmory}}. It is newer than Moon+'s, {{moon}}.",
         "BACKWARDS": "Kept Grimmory's position, {{grimmory}}. Moon+ went back to the start of the book, {{moon}}, as after a reset.",
-        "FAR_BACK": "Kept Grimmory's position, {{grimmory}}. Moon+'s is far behind it, at {{moon}}.",
+        "FAR_BACK": "Kept Grimmory's position, {{grimmory}}. Moon+'s is behind it, at {{moon}}.",
         "STALE": "Ignored an old position that Moon+ uploaded again, {{moon}}.",
         "KEPT": "You kept Grimmory's position, {{grimmory}}, instead of Moon+'s, {{moon}}.",
         "WOULD_BE_KEPT": "Would keep Grimmory's position, {{grimmory}}, instead of Moon+'s, {{moon}}.",

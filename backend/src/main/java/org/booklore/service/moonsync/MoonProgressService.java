@@ -1017,7 +1017,8 @@ class MoonProgressService {
             }
             // Before the check for an old place: Moon+ was at the start of any book once, and an old place can be written over.
             // So was one that couldn't know Grimmory's place, and someone may have leafed on from there.
-            if ((isAtStart(moon) || isUnaware()) && isFurther(grimmory, moon) && !isGrimmoryNewer(moon, grimmory)) {
+            boolean isBehind = isAtStart(moon) && isFurther(grimmory, moon, NEAR) || isUnaware() && isFurther(grimmory, moon, WORTH_ASKING);
+            if (isBehind && !isGrimmoryNewer(moon, grimmory)) {
                 return MoonSyncResult.BACKWARDS;
             }
             if (state != null && !isLastPlace(moon.position()) && !finishesFromNearby(moon, grimmory)
@@ -1062,12 +1063,16 @@ class MoonProgressService {
             return moon.percent() <= START_OF_BOOK || moon.isFirstPageOfPdf();
         }
 
-        /** Whether Grimmory is much further into the book than Moon+, be it in another file of it. */
-        private boolean isFurther(GrimmoryPlace grimmory, MoonPlace moon) {
+        /**
+         * Whether Grimmory is further into the book than Moon+, be it in another file of it.
+         *
+         * @param margin by more than this, in percentage points
+         */
+        private boolean isFurther(GrimmoryPlace grimmory, MoonPlace moon, double margin) {
             GrimmoryPlace reached = reached(grimmory);
             Float inOtherFile = percentInOtherFile(file.modifiedAt());
-            return reached.exists() && places.percentBehind(moon, reached) > NEAR && places.percentBehind(moon, grimmory) > NEAR
-                    || inOtherFile != null && inOtherFile - moon.percent() > NEAR;
+            return reached.exists() && places.percentBehind(moon, reached) > margin && places.percentBehind(moon, grimmory) > margin
+                    || inOtherFile != null && inOtherFile - moon.percent() > margin;
         }
 
         /**
