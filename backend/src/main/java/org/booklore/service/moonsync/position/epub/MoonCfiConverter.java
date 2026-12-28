@@ -271,6 +271,16 @@ public final class MoonCfiConverter {
         return ifReadable(() -> chapter(chapter).filter(text -> split >= 0 && split < text.chunkCount()).map(text -> text.rendered(split).text()));
     }
 
+    /** Whether the text that Moon+ shows up to an offset is certain. False when it has no such part. */
+    boolean isCertainInMoon(int chapter, int split, int offset) {
+        return ifReadable(() -> chapter(chapter).filter(text -> split >= 0 && split < text.chunkCount()).map(text -> text.rendered(split).isExactCharacter(offset))).orElse(false);
+    }
+
+    /** Whether the reader's text of a section is certain. */
+    boolean isCertainInReader(int section) {
+        return content.section(section).filter(SyncedBook.Section::exact).isPresent();
+    }
+
     String textOf(ReaderSelection passage) {
         return sectionText(passage.section()).orElseThrow().substring(passage.start(), passage.end());
     }
@@ -287,7 +297,7 @@ public final class MoonCfiConverter {
      */
     Optional<MoonPassage> toMoon(ReaderSelection passage) {
         return ifReadable(() -> {
-            HighlightText text = HighlightText.of(textOf(passage));
+            HighlightText text = HighlightText.inReader(textOf(passage));
             if (text.visible().isEmpty()) {
                 return Optional.empty();
             }
@@ -305,7 +315,7 @@ public final class MoonCfiConverter {
      * what Moon+ adds: the line of an {@code <hr>}, a print page number, the text of a script, a drop cap for the second time. What it doesn't have in between is text that Moon+ hides, as a stylesheet says.
      */
     boolean isAllThatIsShownOf(ReaderSelection place, MoonPassage passage) {
-        HighlightText wanted = HighlightText.of(textOf(place));
+        HighlightText wanted = HighlightText.inReader(textOf(place));
         MoonChapterText chapter = chapter(passage.chapter()).orElseThrow();
         MoonRendered shown = chapter.rendered(passage.split());
         String text = sectionText(place.section()).orElseThrow();

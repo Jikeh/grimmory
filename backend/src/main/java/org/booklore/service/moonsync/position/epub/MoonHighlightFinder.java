@@ -49,7 +49,11 @@ public final class MoonHighlightFinder {
             return new Found(null, Failure.NO_PLACE);
         }
         if (isAt(highlight, shown)) {
-            return found(highlight, (int) highlight.offset(), highlight.length());
+            Found found = found(highlight, (int) highlight.offset(), highlight.length());
+            // Where Moon+'s text isn't certain, a short one can be there by chance.
+            boolean certain = converter.isCertainInMoon(highlight.chapter(), highlight.split(), (int) highlight.offset() + highlight.length() - 1)
+                    || onlyPlace(highlight.highlightedText(), shown).isPresent();
+            return certain || found.place() == null ? found : new Found(found.place().inexact(), null);
         }
         return onlyPlace(highlight.highlightedText(), shown).map(range -> found(highlight, range.start(), range.end() - range.start()))
                 .orElseGet(() -> new Found(null, Failure.OTHER_TEXT));
@@ -114,10 +118,16 @@ public final class MoonHighlightFinder {
                 : new FoundInMoon(null, Failure.OTHER_TEXT);
     }
 
+    /** What the reader has there, also what neither app shows. */
+    public String textInReader(ReaderSelection place) {
+        return converter.textOf(place);
+    }
+
     private Optional<ReaderSelection> onlyPassage(String cfi, int section, String text) {
         return converter.sectionText(section).flatMap(whole -> {
             HighlightText visible = sections.computeIfAbsent(section, _ -> HighlightText.of(whole));
-            return onlyPlace(HighlightText.key(text), visible).map(range -> new ReaderSelection(cfi, section, range.start(), range.end(), true));
+            return onlyPlace(HighlightText.key(text), visible).map(range -> new ReaderSelection(cfi, section, range.start(), range.end(),
+                    converter.isCertainInReader(section)));
         });
     }
 

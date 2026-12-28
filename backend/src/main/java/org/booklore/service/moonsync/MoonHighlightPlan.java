@@ -27,6 +27,7 @@ import java.util.function.BiPredicate;
 import java.util.function.Function;
 import java.util.function.Supplier;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 /**
  * What is to be done to bring Moon+'s highlights in a book to Grimmory. Only works it out, from both sides as they are now and
@@ -275,13 +276,17 @@ final class MoonHighlightPlan {
         return Optional.ofNullable(knownByAnnotation.get(annotation.getId())).map(MoonHighlightKey::of).filter(inMoon::containsKey).isPresent();
     }
 
-    /** The ends of a passage can differ by a blank or the sign at the end of a sentence, and so do the CFIs. */
+    /**
+     * The ends of a passage can differ by a blank or the sign at the end of a sentence, and so do the CFIs. And Moon+'s text can lack what a stylesheet hides, which
+     * Grimmory's has.
+     */
     private void matchByText(MoonHighlightFinder finder, List<Placed> placed, List<Annotation> free) {
         Map<String, List<Annotation>> byText = free.stream().collect(Collectors.groupingBy(annotation -> HighlightText.key(annotation.getText())));
         Map<Placed, List<Annotation>> same = new LinkedHashMap<>();
         Map<Long, Integer> timesMeant = new HashMap<>();
         for (Placed each : placed) {
-            List<Annotation> there = byText.getOrDefault(HighlightText.key(each.highlight().text()), List.of()).stream()
+            List<Annotation> there = Stream.of(each.highlight().text(), finder.textInReader(each.place())).map(HighlightText::key).distinct()
+                    .flatMap(text -> byText.getOrDefault(text, List.of()).stream())
                     .filter(annotation -> finder.find(annotation.getCfi(), annotation.getText()).filter(each.place()::overlaps).isPresent()).toList();
             same.put(each, there);
             there.forEach(annotation -> timesMeant.merge(annotation.getId(), 1, Integer::sum));

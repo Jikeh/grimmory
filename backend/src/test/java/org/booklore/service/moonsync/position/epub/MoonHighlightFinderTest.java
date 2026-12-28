@@ -251,6 +251,23 @@ class MoonHighlightFinderTest {
         assertThat(book.findInMoon("epubcfi(/6/2!/4,/4/1:2,/6/1:5)", "* *Three").failure()).as("starts in it").isEqualTo(Failure.OTHER_TEXT);
     }
 
+    /** Such as a drawing in a book on programming has them. */
+    @Test
+    void keepsTheLinesThatAreInTheBook() {
+        MoonHighlightFinder book = book("<p>One \u250C\u2500\u2500 two \u2500\u2500\u2500 three</p>");
+        assertThat(book.findInMoon("epubcfi(/6/2!/4/2,/1:4,/1:7)", "\u250C\u2500\u2500").passage()).isEqualTo(new MoonPassage(0, 0, 4, "\u250C\u2500\u2500", true));
+        assertThat(book.findInMoon("epubcfi(/6/2!/4/2,/1:12,/1:15)", "\u2500\u2500\u2500").passage()).isEqualTo(new MoonPassage(0, 0, 12, "\u2500\u2500\u2500", true));
+    }
+
+    /** After a print page number, which a setting can turn off. */
+    @Test
+    void isNotCertainOfAShortTextThatCanBeThereByChance() {
+        MoonHighlightFinder book = book("<p>One.</p><p><a id=\"page6\"></a>The word and the other word</p>");
+        String before = "One.\n\nPage 6 \n";
+        assertThat(book.find(highlight((before + "The ").length(), "word")).place().exact()).isFalse();
+        assertThat(book.find(highlight((before + "The word and the ").length(), "other word")).place().exact()).isTrue();
+    }
+
     /** Moon+ takes a drop cap back when another float comes in its line, and then has its letter twice ({@code removeFloatInSameLine}). */
     @Test
     void goesOverALetterThatMoonHasTwice() {

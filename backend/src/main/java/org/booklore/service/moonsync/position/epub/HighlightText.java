@@ -28,6 +28,11 @@ public final class HighlightText {
         return of(text, false);
     }
 
+    /** Of the reader, where such a line is a character of the book, as in a drawing in a book on programming. */
+    static HighlightText inReader(String text) {
+        return of(text, true);
+    }
+
     private static HighlightText of(String text, boolean withDrawnLines) {
         StringBuilder visible = new StringBuilder(text.length());
         int[] places = new int[text.length()];
