@@ -426,8 +426,8 @@ new here. That happens
   bookmark or another highlight isn't sent. A warning says so, and the history says which. A bookmark is at the first character
   of its page, so that mostly happens at the start of a chapter. Delete one of the two; on the phone, close the book afterwards.
 - **Not everything has a place in Moon+.** It cuts long chapters into parts, and can't highlight over two of them. Text that it doesn't show, or shows
-  differently, isn't sent either, unless the book hides it in both apps and it is in the middle of the highlight, as the stars that some books have for a picture
-  between two scenes. The history says so, and mostly also when a highlight was sent whose place in Moon+ isn't certain. While the phone has no highlight
+  differently, isn't sent either, unless it is text in the middle of the highlight that Moon+ hides, as the stars that some books have for a picture
+  between two scenes: Grimmory's reader hides those, too. The history says so, and mostly also when a highlight was sent whose place in Moon+ isn't certain. While the phone has no highlight
   of its own in the book, Grimmory only assumes how Moon+ counts characters there, and doesn't say so.
 - **The rest of Moon+'s file stays as it is**: bookmarks, and highlights that aren't here. Only what is left of a deleted highlight goes when it is in the way, or when
   Moon+ couldn't read on after it.

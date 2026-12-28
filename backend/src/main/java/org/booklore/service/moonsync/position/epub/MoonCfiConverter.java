@@ -17,6 +17,7 @@ import java.util.OptionalDouble;
 import java.util.OptionalInt;
 import java.util.function.Supplier;
 import java.util.stream.IntStream;
+import java.util.stream.Stream;
 
 /**
  * Between Moon+'s positions in an EPUB or MOBI-family book (chapter, split, offset) and the CFIs of Grimmory's reader, both
@@ -91,6 +92,9 @@ public final class MoonCfiConverter {
 
     /** In characters. A page is longer. */
     private static final int HIDDEN_AT_START = 100;
+
+    /** Between two chapters. More would take long to go through, in a file that Moon+ shows nothing of. */
+    private static final int MOST_HIDDEN_TEXTS = 50;
 
     /** For a book without a known Moon+ position. */
     public static final int NO_CHAPTER = -1;
@@ -481,12 +485,13 @@ public final class MoonCfiConverter {
     }
 
     /**
-     * The reader names the first element on a page, which can be an empty paragraph above a heading. Where that is the end of a chapter, Moon+ would
-     * show the chapter's last page. So the text after it is meant, which starts the next one.
+     * The reader names the first element on a page, which can be an empty or hidden paragraph above a heading. Where that is the end of a chapter, Moon+
+     * would show the chapter's last page. So the text after it is meant, which starts the next one.
      */
     private Optional<MoonPoint> moonPoint(SpinePosition place, int lastChapter) {
         Optional<MoonPoint> point = pointOf(place, lastChapter);
-        return point.filter(this::isAfterAllThatIsShown).flatMap(_ -> nextShown(place)).flatMap(shown -> pointOf(shown, lastChapter)).or(() -> point);
+        return point.filter(this::isAfterAllThatIsShown).flatMap(_ -> textsAfter(place).flatMap(text -> pointOf(text, lastChapter).stream())
+                .filter(next -> !isAfterAllThatIsShown(next)).findFirst()).or(() -> point);
     }
 
     private boolean isAfterAllThatIsShown(MoonPoint point) {
@@ -495,11 +500,12 @@ public final class MoonCfiConverter {
                 || text.isFromSource(i) && !ChapterText.isBlank(text.text().charAt(i)));
     }
 
-    /** The first character after a blank; empty when there is none in the file, or the place is at one. */
-    private Optional<SpinePosition> nextShown(SpinePosition place) {
-        String text = content.section(place.spineIndex()).orElseThrow().written().text();
-        return IntStream.range(place.offset(), text.length()).filter(i -> !ChapterText.isBlank(text.charAt(i))).boxed().findFirst()
-                .filter(offset -> offset > place.offset()).map(offset -> new SpinePosition(place.spineIndex(), offset, place.exact()));
+    /** Where the next few texts in the file start that aren't blank. A chapter starts with an element, so with a text of its own. */
+    private Stream<SpinePosition> textsAfter(SpinePosition place) {
+        return textOf(place.spineIndex()).segments().stream().filter(segment -> segment.end() > place.offset()).flatMapToInt(segment -> {
+            String text = segment.node().getWholeText();
+            return IntStream.range(Math.max(place.offset(), segment.start()), segment.end()).filter(i -> !ChapterText.isBlank(text.charAt(i - segment.start()))).limit(1);
+        }).limit(MOST_HIDDEN_TEXTS).mapToObj(offset -> new SpinePosition(place.spineIndex(), offset, place.exact()));
     }
 
     private Optional<MoonPoint> pointOf(SpinePosition place, int lastChapter) {

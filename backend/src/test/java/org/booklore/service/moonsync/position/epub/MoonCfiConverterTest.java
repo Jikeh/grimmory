@@ -174,6 +174,16 @@ class MoonCfiConverterTest {
         assertThat(converter.startInMoon("epubcfi(/6/2!/4,/2/1:5,/8/1:4)", MoonCfiConverter.NO_CHAPTER)).contains(new MoonPoint(0, 0, 5, true));
     }
 
+    /** Neither app shows the stars, so the page's text is the heading here, too. */
+    @Test
+    void aPageThatStartsWithHiddenTextIsWhereItsTextIs() {
+        String body = "<p>Part one text.</p><p> </p><p style=\"display:none\">* * *</p><p style=\"display:none\">more</p><h2 id=\"part2\">Part two</h2>";
+        MoonCfiConverter converter = book(Map.of("a.xhtml", page(body)),
+                TestEpubs.navPoint("1", "One", "a.xhtml") + TestEpubs.navPoint("2", "Two", "a.xhtml#part2"));
+        assertThat(converter.startInMoon("epubcfi(/6/2!/4,/4,/10/1:4)", MoonCfiConverter.NO_CHAPTER)).contains(new MoonPoint(1, 0, 0, true));
+        assertThat(converter.startInMoon("epubcfi(/6/2!/4,/6,/10/1:4)", MoonCfiConverter.NO_CHAPTER)).contains(new MoonPoint(1, 0, 0, true));
+    }
+
     @Test
     void aPageThatStartsWithABlankBeforeTheNextChunkIsInThatChunk() {
         MoonCfiConverter converter = book(Map.of("a.xhtml", longPage()));

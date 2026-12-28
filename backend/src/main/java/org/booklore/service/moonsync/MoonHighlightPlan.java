@@ -156,7 +156,7 @@ final class MoonHighlightPlan {
      */
     private static Map<MoonHighlightKey, MoonAnnotationRecord> highlightsOf(List<MoonAnnotationRecord> records) {
         Map<MoonHighlightKey, MoonAnnotationRecord> byKey = new LinkedHashMap<>();
-        records.stream().filter(record -> record.isHighlight() && record.length() > 0 && !HighlightText.key(record.text()).isEmpty())
+        records.stream().filter(record -> record.isHighlight() && record.length() > 0 && !HighlightText.keyInMoon(record.text()).isEmpty())
                 .sorted(Comparator.comparingLong(MoonAnnotationRecord::time)).forEach(record -> byKey.put(MoonHighlightKey.of(record), record));
         return byKey;
     }
