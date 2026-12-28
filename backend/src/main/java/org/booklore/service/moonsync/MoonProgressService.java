@@ -597,7 +597,10 @@ class MoonProgressService {
             boolean finished = last != null && last.percent() < 100 && position.percent() == 100;
             if ((isLastPlace(position) || isWhereItWasSent(position)) && !finished) {
                 remember(position);
-                markPlaceKnown();
+                if (state.isInStep()) {
+                    // Not when it is Moon+'s own place again that was left alone.
+                    markPlaceKnown();
+                }
                 return null;
             }
             return convert(position);

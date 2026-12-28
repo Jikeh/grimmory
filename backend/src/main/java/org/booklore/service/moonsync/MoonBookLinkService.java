@@ -159,7 +159,8 @@ public class MoonBookLinkService {
                 if (outdated.getAsBoolean()) {
                     return;
                 }
-                store(userId, found, settings.getProgress().isStartInMoon() && matches.unforeseen().contains(found.bookFileId())).ifPresent(reason -> {
+                store(userId, found, file -> matches.unforeseen().contains(file.getId()) && settings.getProgress().isStartInMoon()
+                        && MoonProgressService.isSent(file.getBookType(), settings)).ifPresent(reason -> {
                     reasons.put(found.moonFileName(), reason);
                     notLinked.add(found.bookFileId());
                 });
@@ -332,7 +333,7 @@ public class MoonBookLinkService {
             List<MoonBookFile> withThisOne = Stream.concat(moonBooks.stream(), Stream.of(new MoonBookFile(name, null, null, null))).toList();
             transactionTemplate.execute(_ -> match(file.userId(), withThisOne)).found().stream()
                     .filter(found -> found.bookFileId() == file.bookFileId() && found.moonFileName().equals(name))
-                    .forEach(found -> store(file.userId(), found, true));
+                    .forEach(found -> store(file.userId(), found, _ -> true));
         } finally {
             linking.unlock();
         }
@@ -391,15 +392,15 @@ public class MoonBookLinkService {
     }
 
     /**
-     * @param placeUnknown that the phone can open the book before Grimmory's place is there, or has: Moon+'s folder has no file of that name
+     * @param placeUnknown whether the phone can open the book before Grimmory's place is there, or has: Moon+'s folder has no file of that name
      *                     yet, or Grimmory couldn't have made it. More is known of a link that is there
      * @return why it couldn't be stored
      */
-    private Optional<MoonMatches.Reason> store(long userId, MoonMatch found, boolean placeUnknown) {
+    private Optional<MoonMatches.Reason> store(long userId, MoonMatch found, Predicate<BookFileEntity> placeUnknown) {
         Optional<MoonMatches.Reason> failure = change(found, bookFile -> {
             // The same row for a book file that had another Moon+ file: a new one would break the unique key.
             MoonBookMatchEntity match = matchRepository.findByUserIdAndBookFileId(userId, found.bookFileId()).orElseGet(MoonBookMatchEntity::new);
-            match.setPlaceUnknown(placeUnknown || match.isPlaceUnknown() || match.getId() != null && startedFiles.isUnread(userId, match.getMoonFileName()));
+            match.setPlaceUnknown(placeUnknown.test(bookFile) || match.isPlaceUnknown() || match.getId() != null && startedFiles.isUnread(userId, match.getMoonFileName()));
             if (match.getId() != null) {
                 // All are about the other file.
                 stateRepository.deleteById(match.getId());
@@ -605,12 +606,12 @@ public class MoonBookLinkService {
      * to, by that name. Also those that couldn't be started and would get another name by now. Only while files can be made there.
      */
     List<MoonLinkedFile> filesToStartAnew(long bookId, MoonSyncSettings settings) {
-        return filesDownloaded(bookId, settings, (link, name) -> !name.equals(link.getMoonFileName()));
+        return filesToStartAgain(bookId, settings, (link, name) -> !name.equals(link.getMoonFileName()));
     }
 
     /** {@link #filesToStartAnew}, and those that were to be started under the right name and couldn't be, as without a spare file. */
     List<MoonLinkedFile> filesToStartOnDownload(long bookId, MoonSyncSettings settings) {
-        return filesDownloaded(bookId, settings, (link, name) -> !name.equals(link.getMoonFileName()) || isStillToBeStarted(link));
+        return filesToStartAgain(bookId, settings, (link, name) -> !name.equals(link.getMoonFileName()) || isStillToBeStarted(link));
     }
 
     /** Whether it was linked to a file that was to be made then, and never was. */
@@ -618,7 +619,7 @@ public class MoonBookLinkService {
         return link.isPlaceUnknown() && !stateRepository.existsById(link.getId());
     }
 
-    private List<MoonLinkedFile> filesDownloaded(long bookId, MoonSyncSettings settings, BiPredicate<MoonBookMatchEntity, String> isToBeStarted) {
+    private List<MoonLinkedFile> filesToStartAgain(long bookId, MoonSyncSettings settings, BiPredicate<MoonBookMatchEntity, String> isToBeStarted) {
         return fromOpenBook(bookId, settings, (userId, _) -> matchRepository.findByUserIdAndBookFileBookId(userId, bookId).stream()
                 .filter(link -> MoonProgressService.canStart(link.getBookFile().getBookType(), settings) && mayBeWithoutFile(link))
                 .flatMap(link -> downloads.of(userId, link.getBookFile().getId())

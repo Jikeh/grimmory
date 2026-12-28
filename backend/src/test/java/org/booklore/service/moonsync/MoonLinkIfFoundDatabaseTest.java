@@ -617,6 +617,23 @@ class MoonLinkIfFoundDatabaseTest extends MoonSyncDatabaseTest {
         assertThat(pullOne().result()).as("once it knows, going back there counts").isEqualTo(MoonSyncResult.APPLIED);
     }
 
+    /** Moon+ does that by itself when it is opened again after 5 minutes. It knows no more than before then. */
+    @ParameterizedTest
+    @CsvSource({START + ", 0, GRIMMORY_NEWER", "5@0#0, 6, BACKWARDS"})
+    void thePlaceIsKeptAlsoWhenThePhoneUploadsItsOwnAgain(String place, double percent, MoonSyncResult result) {
+        readOnTo(EVEN_LATER);
+        String read = progress().getPositionData();
+        moonIsAt(OWN, place, percent, LATER_ON);
+        assertThat(pullOne().result()).isEqualTo(result);
+        moonIsAt(OWN, place, percent, TOMORROW);
+        assertThat(pull()).isEmpty();
+
+        moonIsAt(OWN, "6@0#0", 8, TOMORROW.plusSeconds(60));
+
+        assertThat(pullOne().result()).isEqualTo(MoonSyncResult.BACKWARDS);
+        assertThat(progress().getPositionData()).isEqualTo(read);
+    }
+
     /** Long after that, the left-over file says nothing about what the phone knows. */
     @Test
     void onceThePhoneKnowsThePlaceTheUsualRulesHoldAgain() {

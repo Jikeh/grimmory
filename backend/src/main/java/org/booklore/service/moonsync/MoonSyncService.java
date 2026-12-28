@@ -413,12 +413,12 @@ public class MoonSyncService {
     }
 
     /** Files of a book that were to be started before, under the name that the phone has, or will have. */
-    private List<MoonSyncHistoryEntry> startAnew(long bookId, List<MoonLinkedFile> downloaded, MoonSyncSettings settings) {
-        if (downloaded.isEmpty()) {
+    private List<MoonSyncHistoryEntry> startAnew(long bookId, List<MoonLinkedFile> files, MoonSyncSettings settings) {
+        if (files.isEmpty()) {
             return List.of();
         }
-        downloaded.forEach(file -> linkToStart(file, settings, () -> true));
-        Set<String> names = downloaded.stream().map(MoonLinkedFile::moonFileName).collect(Collectors.toSet());
+        files.forEach(file -> linkToStart(file, settings, () -> true));
+        Set<String> names = files.stream().map(MoonLinkedFile::moonFileName).collect(Collectors.toSet());
         // Not when it couldn't be linked to that name.
         return linkService.filesToSync(bookId, settings).stream().filter(link -> names.contains(link.moonFileName()))
                 .flatMap(link -> progressService.sync(link, settings).stream()).toList();
