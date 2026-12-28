@@ -53,7 +53,9 @@ CAPTURES = HERE / "captures"
 STATE_FILE = CAPTURES / "reader-state.json"
 STYLE_FILE = CAPTURES / "highlight-style.json"
 STYLE_VALID_FOR = 3600  # seconds; the user can change it on the phone
-TEST_BOOKS_FILE = HERE / "test_books.txt"
+# Another list for one run, of copies made for it: see README.md, "Random places on the phone".
+TEST_BOOKS_FILE = Path(os.environ.get("MOON_TEST_BOOKS") or HERE / "test_books.txt")
+TEST_BOOK_PREFIX = "TEST - "
 ENV_FILE = HERE / ".env"
 MOON_PACKAGE = "com.flyersoft.moonreaderp"
 READER = f"{MOON_PACKAGE}/.ActivityTxt"
@@ -115,7 +117,10 @@ class PhoneLocked(DriverError):
 
 def test_books() -> list[str]:
     lines = TEST_BOOKS_FILE.read_text(encoding="utf-8").splitlines()
-    return [line for line in lines if line.strip() and not line.lstrip().startswith("#")]
+    names = [line for line in lines if line.strip() and not line.lstrip().startswith("#")]
+    if wrong := [name for name in names if not name.startswith(TEST_BOOK_PREFIX)]:
+        raise NotATestBook(f"{TEST_BOOKS_FILE} has names that don't start with {TEST_BOOK_PREFIX!r}: {wrong}")
+    return names
 
 
 def require_test_book(filename: str) -> str:

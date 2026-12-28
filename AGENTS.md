@@ -42,6 +42,12 @@ To check the Java Moon+ position library against readsync (the reference), use `
 `README.md`): `just harness run` builds readsync from its source tree in Docker, runs both sides on the same
 inputs and fails on any difference.
 
+### Random places in many books
+
+After changing the code that converts positions or highlights (`position/`), run it over many books: `just api test-moon-random` and
+`just reader-cfi pages`, which has Grimmory's own reader in Chromium take part (`tools/reader-cfi/README.md`, "Pages"). On the phone:
+`just api test-moon-phone-places` (`tools/moon-device/README.md`, "Random places on the phone").
+
 ### The CFIs of Grimmory's reader
 
 `tools/reader-cfi/` (read its `README.md`) runs the reader's own code in headless Chromium and writes down the CFIs it

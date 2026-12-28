@@ -9,17 +9,19 @@ section (`.scratch/moon-sync/spec.md`).
 
 1. **Tell the user** you are about to operate the phone and roughly for how long (a full scenario takes
    about 5 minutes). They may be using it. If `ui` shows a book you didn't open, they are reading: stop
-   and ask.
-2. **Connection:** `.tools/platform-tools/adb.exe devices -l`. If the device is `offline` or missing,
+   and ask. Ask only when everything on the computer is ready to start.
+2. **The moment they say yes, before anything else: connect (3.), and set the screen timeout and Do Not Disturb** (section 2).
+   Otherwise the phone locks after 30 seconds, and the user has to stand there and keep the screen on. No build, test or other
+   preparation comes in between (the user on 2026-12-28). Set both back when you are done.
+3. **Connection:** `.tools/platform-tools/adb.exe devices -l`. If the device is `offline` or missing,
    `adb connect <IP:port>`. If the port changed or pairing was lost, ask the user for the address on
    Settings → Developer options → Wireless debugging (and a pairing code if needed). Never guess a port.
    The port changes every session: when `adb devices -l` lists the phone under its mDNS name
    (`adb-<serial>._adb-tls-connect._tcp`), use that, `export MOON_DEVICE_SERIAL=<that name>` (a real
    environment variable wins over `.env`).
-3. **Look before acting:** `uv run python moon_device.py ui`. It saves captures and lists the widgets
+4. **Look before acting:** `uv run python moon_device.py ui`. It saves captures and lists the widgets
    plus the foreground activity. Read the PNG too, since book text isn't in the widget list. The last
    session may have left a popup or selection open.
-4. **Set the screen timeout and Do Not Disturb** (section 2), and set both back when you are done.
 5. Run everything from `tools/moon-device/`: `uv run python moon_device.py <command> …` and
    `uv run python scenarios.py <name>`, or `just device …`. The shell's working directory can reset between calls, so `cd` explicitly.
 

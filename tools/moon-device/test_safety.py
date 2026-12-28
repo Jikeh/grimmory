@@ -46,6 +46,17 @@ class TestBookGuard(unittest.TestCase):
             with self.subTest(name=near_miss), self.assertRaises(md.NotATestBook):
                 md.require_test_book(near_miss)
 
+    def test_another_list_cannot_have_real_books(self):
+        with tempfile.TemporaryDirectory() as folder:
+            other = Path(folder) / "books.txt"
+            other.write_text(f"TEST - A copy.epub\n{REAL_BOOK}\n", encoding="utf-8")
+            with mock.patch.object(md, "TEST_BOOKS_FILE", other):
+                for name in (REAL_BOOK, "TEST - A copy.epub"):
+                    with self.subTest(name=name), self.assertRaises(md.NotATestBook):
+                        md.require_test_book(name)
+                other.write_text("TEST - A copy.epub\n", encoding="utf-8")
+                self.assertEqual(md.require_test_book("TEST - A copy.epub"), "TEST - A copy.epub")
+
     def test_every_allowlisted_book_is_marked_as_a_test_book(self):
         for book in md.test_books():
             self.assertTrue(book.startswith("TEST - "), book)

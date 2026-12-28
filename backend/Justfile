@@ -73,12 +73,13 @@ test-moon-scenarios:
     MSYS_NO_PATHCONV=1 docker compose -f ../dev.docker-compose.yml run --rm --no-deps -T -v /var/run/docker.sock:/var/run/docker.sock ${args[@]+"${args[@]}"} backend \
       sh -c '{{ on_hosts_docker }} ./gradlew databaseTest --no-daemon --build-cache --rerun --tests "org.booklore.service.moonsync.EmulatedMoonScenariosDatabaseTest" --tests "org.booklore.service.moonsync.EmulatedMoonHighlightScenariosDatabaseTest"; result=$?; sed -n "s/.*\[\(Not used: .*\)\].*/\1/p" build/test-results/databaseTest/*EmulatedMoonScenarios*.xml | sort -u; exit $result'
 
-# Convert random places all over many books both ways, and compare what is written there on each side. MOON_RANDOM_BOOKS is a folder with EPUB and MOBI-family books, subfolders included; without it, only Ulysses and Alice. MOON_RANDOM_PLACES (50) is per book and way, MOON_RANDOM_SEED (1) picks others. The report is printed.
+# Convert random places and highlights all over many books both ways, and every page of PDFs, and compare what is on each side. MOON_RANDOM_BOOKS is a folder with books, subfolders included; without it, only the tests' own. MOON_RANDOM_PLACES (50) is per book and way, MOON_RANDOM_SEED (1) picks others. MOON_RANDOM_OUT is a folder for the reports and for `just reader-cfi pages`: that opens the places found here in Grimmory's reader, and writes down pages of the reader, which are compared as well when this runs again.
 test-moon-random:
-    args=(-e MOON_RANDOM_PLACES -e MOON_RANDOM_SEED); \
+    args=(-e MOON_RANDOM_PLACES -e MOON_RANDOM_SEED); out=build/reports/moon-random; \
+    if [[ -n "${MOON_RANDOM_OUT:-}" ]]; then mkdir -p "$MOON_RANDOM_OUT"; out=/moon-random-out; args+=(-v "$(cd "$MOON_RANDOM_OUT" && (pwd -W 2>/dev/null || pwd)):$out" -e MOON_RANDOM_OUT=$out); fi; \
     if [[ -n "${MOON_RANDOM_BOOKS:-}" ]]; then args+=(-v "$(cd "$MOON_RANDOM_BOOKS" && (pwd -W 2>/dev/null || pwd)):/moon-random-books:ro" -e MOON_RANDOM_BOOKS=/moon-random-books); fi; \
     MSYS_NO_PATHCONV=1 docker compose -f ../dev.docker-compose.yml run --rm --no-deps -T "${args[@]}" backend \
-      sh -c 'cd /backend && ./gradlew test --no-daemon --build-cache --rerun --tests "org.booklore.service.moonsync.position.epub.RandomPlacesTest"; result=$?; cat build/reports/moon-random/report.txt; exit $result'
+      sh -c 'cd /backend && ./gradlew test --no-daemon --build-cache --rerun --tests "org.booklore.service.moonsync.position.epub.RandomPlacesTest" --tests "org.booklore.service.moonsync.position.epub.ReaderPagesTest" --tests "org.booklore.service.moonsync.EveryPdfPageTest"; result=$?; cat '"$out"'/report.txt '"$out"'/reader-pages.txt; exit $result'
 
 # Run the Google Drive store against a real Drive folder made for it, never Moon+'s own. Needs MOON_SANDBOX_KEY_FILE (the service account's key file) and MOON_SANDBOX_FOLDER_ID; docs/moon-sync/switches-guide.md, "Drive sandbox", has the set-up.
 test-moon-drive-sandbox:
@@ -106,18 +107,23 @@ test-moon-phone-checks check='*': (_with-phone 'test' 'org.booklore.service.moon
 # Highlight on the phone and in a Grimmory of its own, and check that the other side gets the same passages, notes and colors, also after changes. Writes the highlight file of the one test book it uses. Needs the same as test-moon-phone; `scenario` narrows it down. About 35 minutes.
 test-moon-phone-highlights scenario='*': (_with-phone 'databaseTest' 'org.booklore.service.moonsync.PhoneMoonHighlightScenariosDatabaseTest.' + scenario '')
 
+# Send random places in books to the phone, highlight what it shows there and some pages later, and check that Moon+ has the text and the places that it should. `books` as in test-moon-phone; MOON_PHONE_PLACES (5) is per book, MOON_RANDOM_SEED (1) picks others. About a minute a place. The highlights stay in the books: give it copies, see "Random places on the phone" in tools/moon-device/README.md.
+test-moon-phone-places books: (_with-phone 'test' 'org.booklore.service.moonsync.PhoneRandomPlacesTest' books)
+
 _with-phone task filter books:
     : "${MOON_PHONE_BOOKS:?set it to a folder with the test books}"; \
     export MOON_PHONE_BOOKS="$(cd "$MOON_PHONE_BOOKS" && (pwd -W 2>/dev/null || pwd))" MOON_PHONE_CHOSEN_BOOKS={{ quote(books) }}; \
+    list="${MOON_TEST_BOOKS:-../tools/moon-device/test_books.txt}"; \
+    export MOON_TEST_BOOKS="$(cd "$(dirname "$list")" && (pwd -W 2>/dev/null || pwd))/$(basename "$list")"; \
     cd ../tools/moon-device && uv run python moon_device.py serve-for just --justfile {{ quote(source_file()) }} _on-phone {{ quote(task) }} {{ quote(filter) }}
 
 # Within moon_device.py, which has the settings of tools/moon-device/.env and tells the tests where it is.
 _on-phone task filter:
     MSYS_NO_PATHCONV=1 docker compose -f ../dev.docker-compose.yml run --rm --no-deps -T -v /var/run/docker.sock:/var/run/docker.sock \
-      -v "$MOON_DRIVE_SA_JSON:/run/moon-phone-key.json:ro" -v "$MOON_PHONE_BOOKS:/moon-phone-books:ro" -v "$(cd ../tools/moon-device && (pwd -W 2>/dev/null || pwd))/test_books.txt:/moon-test-books.txt:ro" \
+      -v "$MOON_DRIVE_SA_JSON:/run/moon-phone-key.json:ro" -v "$MOON_PHONE_BOOKS:/moon-phone-books:ro" -v "$MOON_TEST_BOOKS:/moon-test-books.txt:ro" \
       -e MOON_PHONE_KEY_FILE=/run/moon-phone-key.json -e "MOON_PHONE_FOLDER_ID=$MOON_DRIVE_FOLDER_ID" -e MOON_PHONE_BOOKS=/moon-phone-books -e MOON_PHONE_TEST_BOOKS=/moon-test-books.txt \
-      -e MOON_PHONE_DRIVER -e MOON_PHONE_TOKEN -e MOON_PHONE_CHOSEN_BOOKS backend \
-      sh -c '{{ on_hosts_docker }} ./gradlew {{ task }} --no-daemon --build-cache --rerun --tests "{{ filter }}"'
+      -e MOON_PHONE_DRIVER -e MOON_PHONE_TOKEN -e MOON_PHONE_CHOSEN_BOOKS -e MOON_PHONE_PLACES -e MOON_RANDOM_SEED backend \
+      sh -c '{{ on_hosts_docker }} rm -f build/reports/moon-random/phone.txt; ./gradlew {{ task }} --no-daemon --build-cache --rerun --tests "{{ filter }}"; result=$?; cat build/reports/moon-random/phone.txt 2>/dev/null; exit $result'
 
 # Run tests and generate combined JaCoCo coverage output.
 coverage:

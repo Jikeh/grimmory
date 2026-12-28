@@ -20,7 +20,7 @@ record MoonPlace(MoonPosition position, @Nullable InReader place, double percent
      * In characters. Sent to a place, Moon+ goes to the line that holds it and then uploads the start of that line. On a phone
      * in landscape that was up to 118 characters before it. A small font or a tablet makes lines longer, but a page is longer still.
      */
-    private static final int LONGEST_LINE = 200;
+    static final int LONGEST_LINE = 200;
 
     /**
      * With Grimmory's own percentage of the place, or else Moon+'s.

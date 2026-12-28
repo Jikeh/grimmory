@@ -3,7 +3,6 @@ package org.booklore.service.moonsync;
 import org.booklore.config.AppProperties;
 import org.booklore.service.moonsync.emulator.DeviceMoonReader;
 import org.booklore.service.moonsync.emulator.MoonBook;
-import org.booklore.service.moonsync.emulator.MoonReader;
 import org.booklore.service.moonsync.store.MoonConnection;
 import org.booklore.service.moonsync.store.MoonStore;
 import org.booklore.service.moonsync.store.TestBooksStore;
@@ -41,6 +40,9 @@ record RealPhone(URI driver, String token, TestBooksStore folder, Set<String> te
         try (var lines = Files.lines(Path.of(System.getenv("MOON_PHONE_TEST_BOOKS")))) {
             testBooks = lines.map(String::strip).filter(line -> !line.isEmpty() && !line.startsWith("#")).collect(Collectors.toUnmodifiableSet());
         }
+        if (!testBooks.stream().allMatch(name -> name.startsWith("TEST - "))) {
+            throw new IllegalStateException("Not only test books in " + testBooks);
+        }
         return new RealPhone(URI.create(System.getenv(DRIVER)), System.getenv("MOON_PHONE_TOKEN"),
                 new TestBooksStore(onDrive(System.getenv("MOON_PHONE_KEY_FILE"), System.getenv("MOON_PHONE_FOLDER_ID")), testBooks), testBooks,
                 Path.of(System.getenv("MOON_PHONE_BOOKS")));
@@ -52,8 +54,8 @@ record RealPhone(URI driver, String token, TestBooksStore folder, Set<String> te
     }
 
     /** Moon+ just started, so that it uploads any place, also the last one. */
-    MoonReader reader(IntFunction<String> chapterTitles) {
-        MoonReader reader = DeviceMoonReader.at(driver, token, folder, testBooks, chapterTitles);
+    DeviceMoonReader reader(IntFunction<String> chapterTitles) {
+        DeviceMoonReader reader = DeviceMoonReader.at(driver, token, folder, testBooks, chapterTitles);
         reader.forceStop();
         return reader;
     }

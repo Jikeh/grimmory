@@ -1,0 +1,176 @@
+package org.booklore.service.moonsync.position.epub;
+
+import com.fasterxml.jackson.annotation.JsonInclude;
+import org.jspecify.annotations.Nullable;
+
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.EnumMap;
+import java.util.List;
+import java.util.Map;
+import java.util.OptionalInt;
+import java.util.TreeMap;
+
+/** What became of the places in one book that were brought from one side to the other, and a report over many books. */
+final class PlaceResults {
+
+    enum Way {
+        PLACE_TO_GRIMMORY("place Moon+ -> Grimmory"),
+        PLACE_TO_MOON("place Grimmory -> Moon+"),
+        PAGE_TO_MOON("page of the reader -> Moon+"),
+        HIGHLIGHT_TO_GRIMMORY("highlight Moon+ -> Grimmory"),
+        HIGHLIGHT_TO_MOON("highlight Grimmory -> Moon+");
+
+        private final String text;
+
+        Way(String text) {
+            this.text = text;
+        }
+    }
+
+    enum Outcome {
+        SAME,
+        /** The same but for text that Moon+ hides. */
+        SAME_WITHOUT_HIDDEN,
+        /** The converter said itself that it isn't certain, and is at the passage. */
+        SAME_THOUGH_UNCERTAIN,
+        /** The converter said that it isn't certain. */
+        OFF_BUT_UNCERTAIN,
+        /** A page with nothing but pictures. */
+        NO_TEXT,
+        /** It has no place, and says so. */
+        NO_PLACE,
+        /** The converter was certain. */
+        WRONG,
+        ERROR
+    }
+
+    private final String name;
+    private final String kind;
+    private final Map<Way, Map<Outcome, Integer>> counts = new EnumMap<>(Way.class);
+    /** Why places are uncertain, or there are none, with how many. */
+    private final Map<String, Integer> reasons = new TreeMap<>();
+    private final List<String> notes = new ArrayList<>();
+    /** In Grimmory's reader, for that to open. */
+    private final List<ReaderPlace> readerPlaces = new ArrayList<>();
+    private @Nullable String unsupported;
+
+    /**
+     * A CFI made from a place in Moon+, and what Moon+ has there, without blanks. {@code tools/reader-cfi} opens it.
+     *
+     * @param text  of a highlight; null for a place, which has {@code before} and {@code after} it
+     * @param exact as in {@link MoonCfiConverter.ReaderPosition}
+     */
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    record ReaderPlace(String cfi, @Nullable String before, @Nullable String after, @Nullable String text, boolean exact) {
+    }
+
+    PlaceResults(String name) {
+        this.name = name;
+        // What a name ends with says where a book is from: "pg98-epub3.epub".
+        this.kind = SyncedBooks.typeOf(Path.of(name)) + (name.contains("-") ? " " + name.substring(name.lastIndexOf('-') + 1) : "");
+    }
+
+    void unsupported(String reason) {
+        unsupported = reason;
+    }
+
+    /**
+     * @param distance as {@link Passages#distance}
+     * @param why      it isn't certain, if it isn't
+     * @param what     both places, for someone to look at
+     */
+    void compared(Way way, OptionalInt distance, boolean exact, String why, String what) {
+        boolean same = distance.isPresent() && distance.getAsInt() == 0;
+        Outcome outcome = same ? exact ? Outcome.SAME : Outcome.SAME_THOUGH_UNCERTAIN : exact ? Outcome.WRONG : Outcome.OFF_BUT_UNCERTAIN;
+        add(way, outcome);
+        if (!exact) {
+            reasons.merge((same ? "uncertain, but right: " : "uncertain, and off: ") + why, 1, Integer::sum);
+        }
+        if (!same) {
+            notes.add("%s %s: %s off: %s".formatted(outcome, way.text, distance.isPresent() ? distance.getAsInt() : "far", what));
+        }
+    }
+
+    void is(Way way, Outcome outcome, String what) {
+        add(way, outcome);
+        if (outcome != Outcome.SAME) {
+            notes.add(outcome + " " + way.text + ": " + what);
+        }
+    }
+
+    void opensAt(ReaderPlace place) {
+        readerPlaces.add(place);
+    }
+
+    List<ReaderPlace> readerPlaces() {
+        return readerPlaces;
+    }
+
+    void noPlace(Way way, String why, String what) {
+        add(way, Outcome.NO_PLACE);
+        reasons.merge("no place: " + why, 1, Integer::sum);
+        notes.add("NO_PLACE " + way.text + " (" + why + "): " + what);
+    }
+
+    void failed(String what, RuntimeException problem) {
+        add(Way.PLACE_TO_GRIMMORY, Outcome.ERROR);
+        notes.add("ERROR " + what + ": " + problem);
+    }
+
+    private void add(Way way, Outcome outcome) {
+        counts.computeIfAbsent(way, _ -> new EnumMap<>(Outcome.class)).merge(outcome, 1, Integer::sum);
+    }
+
+    int count(Outcome outcome) {
+        return counts.values().stream().mapToInt(each -> each.getOrDefault(outcome, 0)).sum();
+    }
+
+    int count(Way way, Outcome outcome) {
+        return counts.getOrDefault(way, Map.of()).getOrDefault(outcome, 0);
+    }
+
+    int total() {
+        return counts.values().stream().flatMap(each -> each.values().stream()).mapToInt(Integer::intValue).sum();
+    }
+
+    List<String> problems() {
+        return notes.stream().filter(note -> note.startsWith(Outcome.WRONG.name()) || note.startsWith(Outcome.ERROR.name())).toList();
+    }
+
+    @Override
+    public String toString() {
+        return name;
+    }
+
+    static String report(String title, List<PlaceResults> books) {
+        StringBuilder report = new StringBuilder("%s: %d books, %d not supported, %d without a place%n".formatted(title, books.size(),
+                books.stream().filter(book -> book.unsupported != null).count(), books.stream().filter(book -> book.unsupported == null && book.total() == 0).count()));
+        Map<Outcome, Integer> total = new EnumMap<>(Outcome.class);
+        Map<String, Map<Outcome, Integer>> byKind = new TreeMap<>();
+        Map<String, Integer> reasons = new TreeMap<>();
+        for (PlaceResults book : books) {
+            book.counts.forEach((way, counts) -> counts.forEach((outcome, n) -> {
+                total.merge(outcome, n, Integer::sum);
+                byKind.computeIfAbsent(way.text, _ -> new EnumMap<>(Outcome.class)).merge(outcome, n, Integer::sum);
+                byKind.computeIfAbsent("  " + book.kind + ", " + way.text, _ -> new EnumMap<>(Outcome.class)).merge(outcome, n, Integer::sum);
+            }));
+            book.reasons.forEach((reason, n) -> reasons.merge(reason, n, Integer::sum));
+        }
+        report.append("all: ").append(total).append('\n');
+        byKind.forEach((kind, counts) -> report.append(kind).append(": ").append(counts).append('\n'));
+        reasons.forEach((reason, n) -> report.append(n).append(" x ").append(reason).append('\n'));
+        for (PlaceResults book : books) {
+            if (book.unsupported != null) {
+                report.append("NOT SUPPORTED ").append(book.name).append(": ").append(book.unsupported).append('\n');
+            } else if (book.total() == 0) {
+                report.append("WITHOUT A PLACE ").append(book.name).append('\n');
+            }
+        }
+        books.stream().filter(book -> !book.notes.isEmpty()).forEach(book -> {
+            report.append("== ").append(book.name).append(' ').append(book.counts).append('\n');
+            book.notes.forEach(note -> report.append("   ").append(note).append('\n'));
+        });
+        return report.toString();
+    }
+}

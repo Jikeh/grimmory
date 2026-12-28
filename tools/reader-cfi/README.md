@@ -9,7 +9,7 @@ It runs the reader's code from this repo (`frontend/src/assets/foliate`) in head
 reader ends up with and, for every piece of visible text, the CFI of its first character and what is written there.
 
 ```
-just reader-cfi fixtures                              # rewrite the committed captures
+just reader-cfi fixtures                              # rewrite the committed captures and pages
 just reader-cfi capture /path/to/books /path/to/books # your own books
 ```
 
@@ -24,6 +24,29 @@ MOBI books, except in sections that `MobiBook.isExact` doesn't vouch for. Both a
 captures; for your own books, set `MOON_READER_CAPTURES` to a folder with the books and their captures side by side
 (as the second command writes them) and run the tests (`just api test-moon-position` passes the folder on). Don't
 commit captures of books that aren't free: they contain some of the text.
+
+## Pages
+
+```
+just reader-cfi pages /path/to/books /path/to/out [pages per book] [seed]
+```
+
+turns to random pages of every book in the reader, set up as in Grimmory, in windows of three sizes, and writes `<book>.pages.json` (the book's whole file
+name). Per page: the CFI that Grimmory would save, the section, how much of the book comes before the page and before its end (`from`, `to`), 40 characters
+before the page and from its start on, whether it starts with a picture, and a passage selected on it, as for a highlight. Blanks and what a stylesheet
+hides are left out. `ReaderPagesTest` brings these to Moon+; those of the committed books are in `moonsync/reader/pages/` (`just reader-cfi fixtures`).
+
+The other way round, it opens every CFI of `<book>.places.json` in the output folder, and fails where the reader is at another text or shows another page.
+`RandomPlacesTest` writes these. So for a folder of your own books, both ways:
+
+```
+export MOON_RANDOM_BOOKS=/path/to/books MOON_RANDOM_OUT=/path/to/out
+just api test-moon-random                                     # Java's places; compares the two texts it knows
+just reader-cfi pages "$MOON_RANDOM_BOOKS" "$MOON_RANDOM_OUT" # the reader opens them, and turns to pages of its own
+just api test-moon-random                                     # Java compares those pages, too
+```
+
+Here the books have to be in the folder itself, not in subfolders. Don't commit pages of books that aren't free: they contain some of the text.
 
 ## Output
 

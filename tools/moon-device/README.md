@@ -165,6 +165,19 @@ download: give a book of the TEST library a title that starts with `TEST - ` and
 put the title back. Moon+ saves it in `eBooks/MoonReader`, where `open` finds it, too. Put the name that it has there in `test_books.txt`, and a copy of the
 book under that name in `MOON_PHONE_BOOKS`.
 
+### Random places on the phone
+
+`just api test-moon-phone-places` shows whether Moon+ has the text and the places that Grimmory counts with, in books of your choice: it goes to random
+places, highlights there and compares what Moon+ writes down. It leaves highlights and reading positions, so it takes copies, which aren't on
+`test_books.txt` for good:
+
+1. Copy books into a folder under names that start with `TEST - `, and write these names into a file, one per line.
+2. Copy that folder's books to `/storage/emulated/0/Books/MoonReader/TEST/` on the phone.
+3. `export MOON_TEST_BOOKS=<the file> MOON_PHONE_BOOKS=<the folder>` and run `just api test-moon-phone-places '<name>|<name>'`. The driver and the backend's
+   tests then only touch the books in that file, and refuse one with a name that doesn't start with `TEST - `. Moon+ makes the `.po` and `.an`
+   files itself.
+4. Afterwards delete the copies on the phone, and their `.po` and `.an` files in Moon+'s Drive folder.
+
 `TEST - Rendering rules.epub` is made by `make_rendering_book.py`; its copy in the repo is
 `backend/src/test/resources/moonsync/device/rendering-rules.epub`.
 

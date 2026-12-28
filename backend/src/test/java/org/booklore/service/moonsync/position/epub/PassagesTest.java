@@ -1,6 +1,10 @@
 package org.booklore.service.moonsync.position.epub;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+
+import java.nio.file.Path;
+import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -24,6 +28,23 @@ class PassagesTest {
     void saysHowFarAwayItIs() {
         assertThat(passages.distance(cfi, 15, 0, PAGE_13 + 45, 60)).hasValue(-45);
         assertThat(passages.distance(cfi, 15, 0, PAGE_13 - 45, 60)).hasValue(45);
+    }
+
+    /** Moon+ draws a line for an {@code <hr>}, and the text of the page before goes on in the next file. */
+    @Test
+    void leavesOutWhatMoonAddsAndGoesByTheTextBeforeWhereLittleFollows(@TempDir Path directory) {
+        Path book = TestEpubs.epub(directory, TestEpubs.opf(true, "one.xhtml", "two.xhtml"),
+                TestEpubs.ncx(TestEpubs.navPoint("1", "One", "one.xhtml") + TestEpubs.navPoint("2", "Two", "two.xhtml")), Map.of(
+                        "one.xhtml", "<html><body><p>The end of a long part.</p><hr/><p>A new one, after a line.</p></body></html>",
+                        "two.xhtml", "<html><body><p>TWO</p></body></html>"));
+        Passages passages = Passages.of(book);
+        String drawn = passages.chapter(0).orElseThrow().rendered(0).text();
+
+        assertThat(passages.distance("epubcfi(/6/2!/4/6/1:0)", 0, 0, drawn.indexOf('\u2500'), 0)).hasValue(0);
+        assertThat(passages.distance("epubcfi(/6/2!/4/6/1:20)", 0, 0, drawn.indexOf("ine."), 0)).hasValue(0);
+        assertThat(passages.distance("epubcfi(/6/2!/4/6/1:21)", 0, 0, drawn.indexOf("ine."), 0)).isEmpty();
+        assertThat(passages.distance("epubcfi(/6/4!/4/2/1:1)", 1, 0, 1, 0)).hasValue(0);
+        assertThat(passages.distance("epubcfi(/6/4!/4/2/1:1)", 1, 0, 0, 0)).isEmpty();
     }
 
     @Test

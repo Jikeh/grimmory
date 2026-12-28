@@ -1,11 +1,15 @@
 package org.booklore.service.moonsync.position.epub;
 
+import org.booklore.service.moonsync.position.epub.MoonPlaceTrace.Failure;
+
 import java.nio.file.Path;
+import java.util.BitSet;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.OptionalInt;
+import java.util.Set;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 
@@ -20,8 +24,12 @@ public final class Passages {
 
     /** In visible characters: long enough that it isn't found by chance in the line before or after. */
     private static final int COMPARED = 40;
-    /** Where a file or a chunk ends, there can be less to compare. */
+    /** Where a file or a chunk ends, there can be less to compare. With less than this, what comes before the place counts as well. */
     private static final int ENOUGH = 10;
+
+    /** In characters of Moon+'s text: has {@link #COMPARED} visible ones each way, unless there are many blanks. */
+    private static final int NEAR = 200;
+    private static final Set<Failure> NOT_IN_LIST = Set.of(Failure.NO_CHAPTER, Failure.BOOK_UNSUPPORTED);
 
     private final SyncedBook book;
     private final MoonChapterAssembly assembly;
@@ -48,9 +56,9 @@ public final class Passages {
                 .map(chapter -> MoonChapterText.of(chapter, book.moonFiles(), MoonRenderMode.DEFAULT, section -> book.section(section).orElseThrow().written())));
     }
 
-    /** One more than the highest chapter there can be: Moon+ also has one for what comes before the first of the table of contents. */
+    /** One more than the highest chapter there is. Not all below it have a text. */
     public int chapterLimit() {
-        return book.moonFiles().navPoints().map(List::size).orElse(0) + 1;
+        return IntStream.iterate(0, i -> i + 1).filter(i -> NOT_IN_LIST.contains(assembly.whyMissing(i).failure())).findFirst().orElseThrow();
     }
 
     /** Whether Moon+'s text of the book starts with a line break. It does with a cover in a line of its own. */
@@ -58,15 +66,91 @@ public final class Passages {
         return chapter(0).orElseThrow().rendered(0).text().startsWith("\n");
     }
 
+    /** Without what Moon+ adds itself, such as the line it draws for an {@code <hr>} or the number of a part at its end. */
     public String onPhone(int chapter, int split, long offset) {
-        String text = chapter(chapter).orElseThrow().rendered(split).text();
-        return visible(text.substring((int) Math.min(offset, text.length())));
+        return at(rendered(chapter, split), offset).after();
+    }
+
+    String beforeOnPhone(int chapter, int split, long offset) {
+        return at(rendered(chapter, split), offset).before();
+    }
+
+    /** All that Moon+ shows of the book in a passage, without blanks. */
+    String onPhone(int chapter, int split, int offset, int length) {
+        MoonRendered text = rendered(chapter, split);
+        return shown(text, offset, Math.min(offset + length, text.text().length()));
     }
 
     public String inReader(String cfi) {
+        return at(cfi).after();
+    }
+
+    /** Whether a chapter has anything from a section of the reader. */
+    boolean isOfBook(int chapter) {
+        return assembly.chapter(chapter).stream().flatMap(html -> html.pieces().stream()).anyMatch(piece -> !piece.synthetic());
+    }
+
+    /** Whether Moon+ has the section that a CFI is in, or a part of it, in any chapter. */
+    boolean isInAChapter(String cfi) {
+        return !assembly.chaptersWith(sectionOf(EpubCfi.parse(cfi).orElseThrow())).isEmpty();
+    }
+
+    private MoonRendered rendered(int chapter, int split) {
+        return chapter(chapter).orElseThrow().rendered(split);
+    }
+
+    /** What can be seen before a place and from there on. */
+    private record Around(String before, String after) {
+
+        static Around of(String text, int offset) {
+            return new Around(lastVisible(text.substring(0, offset)), visible(text.substring(offset)));
+        }
+
+        boolean startsWith(char c) {
+            return after.isEmpty() || after.charAt(0) == c;
+        }
+
+        /**
+         * Whether all is the same that both have: a file or a chapter can end anywhere, and a chapter can be a single word. But where the reader's file
+         * goes on, Moon+'s chapter mustn't have ended before the place already.
+         *
+         * @param other on the phone
+         */
+        boolean isSame(Around other) {
+            int after = Math.min(after().length(), other.after().length());
+            int before = Math.min(before().length(), other.before().length());
+            return after().regionMatches(0, other.after(), 0, after) && (after >= ENOUGH || after + before > 0
+                    && (after > 0 || after().isEmpty())
+                    && before().regionMatches(before().length() - before, other.before(), other.before().length() - before, before));
+        }
+    }
+
+    private Around at(String cfi) {
         EpubCfi parsed = EpubCfi.parse(cfi).orElseThrow();
         ChapterText text = fileOf(parsed);
-        return visible(textOf(text).substring(new ChapterCfi(text).offset(parsed.start()).orElseThrow()));
+        return Around.of(textOf(text), new ChapterCfi(text).offset(parsed.start()).orElseThrow());
+    }
+
+    private static Around at(MoonRendered text, long offset) {
+        int length = text.text().length();
+        int at = (int) Math.min(offset, length);
+        int from = at;
+        for (int seen = 0; from > 0 && seen < COMPARED; from--) {
+            seen += isShown(text, from - 1) ? 1 : 0;
+        }
+        int to = at;
+        for (int seen = 0; to < length && seen < COMPARED; to++) {
+            seen += isShown(text, to) ? 1 : 0;
+        }
+        return new Around(shown(text, from, to).substring(0, shown(text, from, at).length()), shown(text, at, to));
+    }
+
+    private static boolean isShown(MoonRendered text, int offset) {
+        return text.isFromSource(offset) && isVisible(text.text().charAt(offset));
+    }
+
+    private static String shown(MoonRendered text, int from, int to) {
+        return IntStream.range(from, to).filter(i -> isShown(text, i)).mapToObj(i -> String.valueOf(text.text().charAt(i))).collect(Collectors.joining());
     }
 
     /** All that a CFI of a range covers. */
@@ -78,9 +162,36 @@ public final class Passages {
     }
 
     private ChapterText fileOf(EpubCfi cfi) {
+        return files.computeIfAbsent(sectionOf(cfi), i -> book.section(i).orElseThrow().text());
+    }
+
+    private int sectionOf(EpubCfi cfi) {
         String path = cfi.spine().stream().map(step -> "/" + step.index()).collect(Collectors.joining());
-        int file = IntStream.range(0, book.sectionCount()).filter(i -> book.cfi(i).equals(path)).findFirst().orElseThrow();
-        return files.computeIfAbsent(file, i -> book.section(i).orElseThrow().text());
+        return IntStream.range(0, book.sectionCount()).filter(i -> book.cfi(i).equals(path)).findFirst().orElseThrow();
+    }
+
+    /**
+     * Whether it is the same passage as on the phone without the text that Moon+ hides, as a stylesheet says. The browser hides that, too, and has it in
+     * the file all the same, as this library has. Whether both hide the same is for {@code tools/reader-cfi pages} to say.
+     */
+    boolean isSameWithoutHidden(String cfi, int chapter, int split, int offset) {
+        EpubCfi parsed = EpubCfi.parse(cfi).orElseThrow();
+        MoonChapterText moon = chapter(chapter).orElseThrow();
+        MoonRendered shown = moon.rendered(split);
+        BitSet inMoon = new BitSet();
+        IntStream.range(Math.max(0, offset - NEAR), Math.min(shown.text().length(), offset + NEAR)).filter(i -> isShown(shown, i)).mapToObj(i -> moon.toSpine(split, i)).flatMap(Optional::stream)
+                .filter(at -> at.spineIndex() == sectionOf(parsed)).forEach(at -> inMoon.set(at.offset()));
+        String text = textOf(fileOf(parsed));
+        int from = new ChapterCfi(fileOf(parsed)).offset(parsed.start()).orElseThrow();
+        String before = inMoon.stream().filter(i -> i < from).mapToObj(i -> String.valueOf(text.charAt(i))).collect(Collectors.joining());
+        String after = inMoon.stream().filter(i -> i >= from).mapToObj(i -> String.valueOf(text.charAt(i))).collect(Collectors.joining());
+        return new Around(lastVisible(before), visible(after)).isSame(at(shown, offset));
+    }
+
+    /** Whether the first thing from a place on that Moon+ shows is a picture. */
+    boolean isPictureOnPhone(int chapter, int split, int offset) {
+        String text = rendered(chapter, split).text();
+        return text.substring(Math.min(offset, text.length())).stripLeading().startsWith(String.valueOf(MoonRender.OBJECT_REPLACEMENT));
     }
 
     /**
@@ -89,20 +200,22 @@ public final class Passages {
      * @return empty when it isn't within {@code atMost} characters
      */
     public OptionalInt distance(String cfi, int chapter, int split, long offset, int atMost) {
-        String passage = inReader(cfi);
-        String text = chapter(chapter).orElseThrow().rendered(split).text();
-        if (isSame(passage, onPhone(chapter, split, offset))) {
+        return distance(at(cfi), rendered(chapter, split), offset, atMost);
+    }
+
+    /** As {@link #distance(String, int, int, long, int)}, from a passage that something else than this library read. */
+    OptionalInt distance(String before, String after, int chapter, int split, long offset, int atMost) {
+        return distance(new Around(lastVisible(before), visible(after)), rendered(chapter, split), offset, atMost);
+    }
+
+    private static OptionalInt distance(Around passage, MoonRendered text, long offset, int atMost) {
+        if (passage.isSame(at(text, offset))) {
             return OptionalInt.of(0);
         }
         return IntStream.rangeClosed(1, atMost).flatMap(d -> IntStream.of(-d, d))
-                .filter(d -> offset + d >= 0 && offset + d < text.length() && isVisible(text.charAt((int) offset + d))
-                        && isSame(passage, onPhone(chapter, split, offset + d)))
+                .filter(d -> offset + d >= 0 && offset + d < text.text().length() && passage.startsWith(text.text().charAt((int) offset + d))
+                        && isShown(text, (int) offset + d) && passage.isSame(at(text, offset + d)))
                 .findFirst();
-    }
-
-    private static boolean isSame(String a, String b) {
-        int length = Math.min(a.length(), b.length());
-        return length >= ENOUGH && a.regionMatches(0, b, 0, length);
     }
 
     static String textOf(ChapterText text) {
@@ -110,7 +223,11 @@ public final class Passages {
         return segments.stream().map(segment -> segment.node().getWholeText()).collect(Collectors.joining());
     }
 
-    /** Without blanks, which the two apps lay out differently, what marks a picture, and characters that show nothing. */
+    private static String lastVisible(String text) {
+        return new StringBuilder(visible(new StringBuilder(text).reverse().toString())).reverse().toString();
+    }
+
+    /** The first characters without blanks, which the two apps lay out differently, what marks a picture, and characters that show nothing. */
     private static String visible(String text) {
         StringBuilder visible = new StringBuilder();
         for (int i = 0; i < text.length() && visible.length() < COMPARED; i++) {

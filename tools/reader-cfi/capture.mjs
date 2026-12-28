@@ -4,35 +4,17 @@
 //   node capture.mjs <foliate folder> <books folder> <output folder>
 
 import { createHash } from 'node:crypto';
-import { createReadStream, existsSync, readdirSync, writeFileSync } from 'node:fs';
-import { createServer } from 'node:http';
+import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { chromium } from 'playwright-core';
+import { booksIn, serve } from './reader.mjs';
 
 const [foliate, books, out] = process.argv.slice(2);
 /** Texts written out in full from a file: all of a short one, every hundredth of a longer one. The digest covers all. */
 const ALL_UP_TO = 40;
 const EVERY = 100;
 
-const server = createServer((request, response) => {
-  const path = decodeURIComponent(new URL(request.url, 'http://localhost').pathname);
-  if (path === '/') {
-    // As Grimmory's own page. A section taken as HTML that doesn't say its encoding is read in this one.
-    response.setHeader('content-type', 'text/html; charset=utf-8');
-    response.end('<!doctype html>');
-    return;
-  }
-  const [, root, ...rest] = path.split('/');
-  const file = join(root === 'books' ? books : foliate, ...rest);
-  if (!existsSync(file)) {
-    response.statusCode = 404;
-    response.end();
-    return;
-  }
-  response.setHeader('content-type', file.endsWith('.js') ? 'text/javascript' : 'application/octet-stream');
-  createReadStream(file).pipe(response);
-});
-await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+const server = await serve(foliate, books);
 
 /** In the page: per spine file or MOBI section, its media type and [CFI, first characters] of each text to be seen. */
 async function readerTexts(name) {
@@ -85,8 +67,8 @@ async function readerTexts(name) {
 const browser = await chromium.launch();
 try {
   const page = await browser.newPage();
-  await page.goto(`http://127.0.0.1:${server.address().port}/`);
-  for (const name of readdirSync(books).filter((file) => /\.(epub|mobi|azw3?)$/i.test(file)).sort()) {
+  await page.goto(server.url);
+  for (const name of booksIn(books)) {
     const files = await page.evaluate(readerTexts, name);
     const lines = files.map(({ type, texts }) => JSON.stringify({
       type,

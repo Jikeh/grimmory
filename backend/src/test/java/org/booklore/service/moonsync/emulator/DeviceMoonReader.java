@@ -155,6 +155,17 @@ public final class DeviceMoonReader implements MoonReader {
         notesChanged = true;
     }
 
+    /** Highlights whatever text is between two points. Only the {@code .an} says what that was. */
+    public void highlightBetween(Line line) {
+        run("add-highlight", requireBook().fileName(), text(line.x1()), text(line.y1()), text(line.x2()), text(line.y2()));
+        notesChanged = true;
+    }
+
+    /** Turns pages, wherever that leads. */
+    public void turn(int pages) {
+        run("turn", requireBook().fileName(), text(pages), "next");
+    }
+
     @Override
     public void editNote(MoonPassage passage, String note) {
         Line line = lineOf(passage);
