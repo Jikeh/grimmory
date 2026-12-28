@@ -184,7 +184,7 @@ again.
   uploads its place, and is more than 1% behind, you are asked, as it can have opened the book before yours was there. With *exact position in Grimmory* off, opening a book here can't be told from reading on
   by a page, so it counts as that when Moon+ went back.
 - **The first sync of a book** goes by these times alone, except for the start of the book, see below, and for a book that you [started here](#books-you-start-here)
-  and that the phone had under another name. Opening a book in Grimmory's reader
+  and whose place the phone may not have got: it had the book under another name, there was no spare file, or its name [couldn't be known](#books-you-start-here). Opening a book in Grimmory's reader
   counts there, too, unless the book is still at its start. The reader asks before it goes by that, the
   book's page doesn't. Turn on **Dry run** first and look at the history if you aren't sure what it will do.
 - **Never back to the start of the book on its own.** When Moon+ is in the first 1% of a book and Grimmory more than 5% further,
@@ -304,12 +304,16 @@ here, or a few seconds after you close the reader. From then on it is linked and
   is kept and goes to the phone with the next sync that sends. If you read on there meanwhile, but are still more than 1% behind, you are asked which place to
   keep. Otherwise the newer one counts. That goes until the phone has got your place, or you have decided. The file that Grimmory made is
   left over, and its spare file is used up. **Linked books** says so, and you can delete it in Google Drive.
-- **Any other name is never found,** apart from [a number at the end](#which-books-are-linked). Then both the link and the spare file are wasted.
+- **Any other name is never found.** Then both the link and the spare file are wasted. A number at the end of the name that the file has here is
+  [ignored](#which-books-are-linked), but not when the book was started under that same name: when the phone's is `Dune_230.epub` and Grimmory made
+  `Dune.epub.po`, that is another volume. To link the phone's after all, delete `Dune.epub.po` in Google Drive and press **Sync all**.
 - **A book with a long title and authors isn't started**: Moon+ cuts a name of more than 100 characters and adds a random number, which Grimmory can't
   know. It is linked once you opened and closed it on the phone.
-- **Nothing is made when the name isn't clear:** when several books here have the same title and authors, or another book's file has exactly that name. Of several
+- **Nothing is made when the name isn't clear:** when several books here have the same title and authors, another book's file has exactly that name, or the
+  book has several files of the format and you read another one than its primary file. Of several books
   with the same title and authors, the one that you download with Moon+ is started when you read on in it here after that,
   unless the other one [was started before](#books-from-grimmorys-catalog-opds).
+  With a name that isn't clear, or too long, Moon+ can't ask. If it is more than 1% behind then, the page here asks which place to keep.
 - If you opened the book on the phone in the meantime, Grimmory finds Moon+'s own file and links that. Which place counts then
   goes by [the rules](#the-rules), as in any first sync.
 - If Google Drive can't be reached before the book is linked, a message says so, and it stays *Not linked*, without a word in the

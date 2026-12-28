@@ -412,7 +412,7 @@ public class MoonSyncService {
         usernameOf(userId).ifPresent(username -> tellOfFailure(username, entries));
     }
 
-    /** Files of a book that Moon+ has downloaded since they were started, under the name that the phone has. */
+    /** Files of a book that were to be started before, under the name that the phone has, or will have. */
     private List<MoonSyncHistoryEntry> startAnew(long bookId, List<MoonLinkedFile> downloaded, MoonSyncSettings settings) {
         if (downloaded.isEmpty()) {
             return List.of();

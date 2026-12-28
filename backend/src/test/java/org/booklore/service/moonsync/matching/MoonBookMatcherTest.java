@@ -520,6 +520,18 @@ class MoonBookMatcherTest {
         assertThat(matches.found()).containsExactly(new MoonMatch(download, 2, MoonNameMatch.DOWNLOAD));
     }
 
+    @Test
+    void aDownloadsNameIsUnforeseenWhenItIsCutOrAnothersToo() {
+        String shared = "Dune - Frank Herbert.epub";
+        GrimmoryBookFile downloaded = new GrimmoryBookFile(1, 1, true, true, "Dune (1965).epub", Set.of(shared), shared);
+        GrimmoryBookFile longOne = file(3, "Long.epub", "x".repeat(100) + ".epub");
+
+        assertThat(match(List.of(moon(shared)), downloaded, file(2, "Dune (1984).epub", shared)).unforeseen()).containsExactly(1L);
+        assertThat(match(List.of(moon("x".repeat(100) + "42.epub")), longOne).unforeseen()).containsExactly(3L);
+        assertThat(match(List.of(moon(shared)), downloaded).unforeseen()).isEmpty();
+        assertThat(match(List.of(moon("Dune (1965).epub")), downloaded).unforeseen()).isEmpty();
+    }
+
     // --- files that Grimmory made
 
     @ParameterizedTest

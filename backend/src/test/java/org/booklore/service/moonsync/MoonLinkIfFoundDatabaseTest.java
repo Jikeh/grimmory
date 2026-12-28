@@ -400,6 +400,44 @@ class MoonLinkIfFoundDatabaseTest extends MoonSyncDatabaseTest {
         assertThat(progress().getPositionData()).isEqualTo(read);
     }
 
+    /** Of the same title as another, or with a long one, its place can't wait on the phone. It isn't lost for that. */
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void aBookWhoseNameCouldNotBeKnownKeepsItsPlaceWhenThePhoneOpensIt(boolean longTitle) {
+        String title = longTitle ? "x".repeat(150) : "Ulysses";
+        String onPhone = longTitle ? "x".repeat(100) + "42.epub" : DOWNLOADED;
+        setTitle(title);
+        if (!longTitle) {
+            transactionTemplate.executeWithoutResult(_ -> persistTwin("Other.epub", title));
+        }
+        readOnTo(EVEN_LATER);
+        String read = progress().getPositionData();
+        assertThat(store.list()).isEmpty();
+        download(MOON);
+        runPlanned(Duration.ZERO);
+        moonIsAt(onPhone, FAR_BACK, 6, TOMORROW);
+
+        assertThat(pullOne().result()).isEqualTo(MoonSyncResult.BACKWARDS);
+
+        assertThat(linkedTo()).containsExactly(onPhone);
+        assertThat(progress().getPositionData()).isEqualTo(read);
+    }
+
+    /** Nothing was made under the first one, and nothing has to be. */
+    @Test
+    void aBookThatCouldNotBeStartedAndIsRenamedIsStartedUnderItsNewName() {
+        store.spareFiles = 0;
+        readOnTo(LATER);
+        assertThat(linkedTo()).containsExactly(DOWNLOADED);
+        rename();
+        store.spareFiles = 1;
+
+        readOnTo(EVEN_LATER);
+
+        assertThat(store.list()).extracting(MoonFile::name).containsExactly(RENAMED + ".po");
+        assertThat(linkedTo()).containsExactly(RENAMED);
+    }
+
     /** Then the place goes to the right name with the next reading, without a file under the other. */
     @Test
     void aBookThatCouldNotBeStartedAndIsDownloadedThenIsStartedUnderThatName() {

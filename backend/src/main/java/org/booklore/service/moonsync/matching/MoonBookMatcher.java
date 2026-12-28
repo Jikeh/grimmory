@@ -119,7 +119,14 @@ public final class MoonBookMatcher {
                 .forEach(this::decide);
         // The phone's file without the number can be linked to another book file than the one of that name.
         otherCopies.values().removeIf(bookFileId -> !found.containsKey(bookFileId) && fileOfMatch(bookFileId) == null);
-        return new MoonMatches(List.copyOf(found.values()), unmatched, otherCopies, undone);
+        Set<Long> unforeseen = found.values().stream().filter(this::isUnforeseen).map(MoonMatch::bookFileId).collect(Collectors.toSet());
+        return new MoonMatches(List.copyOf(found.values()), unmatched, otherCopies, unforeseen, undone);
+    }
+
+    /** {@link MoonMatches#unforeseen} */
+    private boolean isUnforeseen(MoonMatch match) {
+        return match.by() == MoonNameMatch.DOWNLOAD
+                && (!isWholeName(match.moonFileName()) || filesNamed(match.moonFileName()).stream().filter(GrimmoryBookFile::accessible).count() > 1);
     }
 
     private void decide(MoonBookFile book) {
