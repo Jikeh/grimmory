@@ -32,6 +32,7 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Random;
 import java.util.Set;
 import java.util.stream.Collectors;
@@ -64,6 +65,7 @@ class PhoneRandomPlacesTest {
     private static final int NONE = -1;
     private static final int ROOM = 400;
     private static final int MOST_PAGES = 4;
+    private static final int TRIES = 50;
     /** Until Moon+ has uploaded what was just made. An upload that was still under way when the book was closed comes first. */
     private static final Duration UPLOAD = Duration.ofSeconds(60);
 
@@ -86,10 +88,11 @@ class PhoneRandomPlacesTest {
                     problems.addAll(SyncedBooks.typeOf(file) == BookFileType.PDF ? checkPdf(real, phone, name, random) : new Ebook(real, phone, name).check(random));
                 }
             } finally {
+                report.add("%s: %d places checked".formatted(name, checked));
                 Files.write(Files.createDirectories(Path.of("build", "reports", "moon-random")).resolve("phone.txt"), report, UTF_8);
             }
             assertThat(problems).isEmpty();
-            assertThat(checked).as("places that were checked").isPositive();
+            assertThat(checked).as("places that were checked").isEqualTo(CampaignSettings.number("MOON_PHONE_PLACES", 5));
         }));
     }
 
@@ -169,14 +172,15 @@ class PhoneRandomPlacesTest {
         }
 
         private List<String> check(Random random) {
-            String cfi = passages.randomCfi(ROOM, random).orElse(null);
+            // Moon+ doesn't show all that is in the files.
+            String cfi = Stream.generate(() -> passages.randomCfi(ROOM, random)).limit(TRIES).flatMap(Optional::stream).filter(passages::isStartInMoon).findFirst().orElse(null);
             if (cfi == null) {
                 notChecked("no text");
                 return problems;
             }
             MoonPoint sent = converter.startInMoon(cfi, MoonCfiConverter.NO_CHAPTER).orElse(null);
             if (sent == null) {
-                expect(!passages.isStartInMoon(cfi), true, cfi + " has no place in Moon+");
+                expect(false, true, cfi + " has no place in Moon+");
                 return problems;
             }
             Map<String, Long> before = highlights(real, name).stream().collect(Collectors.toMap(PhoneRandomPlacesTest::key, MoonAnnotationRecord::time, Math::max));

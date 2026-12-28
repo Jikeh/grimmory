@@ -64,11 +64,13 @@ final class PlaceResults {
     /**
      * A CFI made from a place in Moon+, and what Moon+ has there, without blanks. {@code tools/reader-cfi} opens it.
      *
-     * @param text  of a highlight; null for a place, which has {@code before} and {@code after} it
-     * @param exact as in {@link MoonCfiConverter.ReaderPosition}
+     * @param text       of a highlight; null for a place, which has {@code before} and {@code after} it, as far as Moon+'s chapter has them
+     * @param startsFile whether the file has no more than {@code before}
+     * @param endsFile   whether it has no more than {@code after}
+     * @param exact      as in {@link MoonCfiConverter.ReaderPosition}
      */
     @JsonInclude(JsonInclude.Include.NON_NULL)
-    record ReaderPlace(String cfi, @Nullable String before, @Nullable String after, @Nullable String text, boolean exact) {
+    record ReaderPlace(String cfi, @Nullable String before, @Nullable String after, boolean startsFile, boolean endsFile, @Nullable String text, boolean exact) {
     }
 
     PlaceResults(String name) {
@@ -93,14 +95,19 @@ final class PlaceResults {
      * @param what     both places, for someone to look at
      */
     void compared(Way way, OptionalInt distance, boolean exact, String why, String what) {
-        boolean same = distance.isPresent() && distance.getAsInt() == 0;
+        compared(way, distance, true, exact, why, what);
+    }
+
+    /** @param sameText false when a highlight has another end, wherever it starts */
+    void compared(Way way, OptionalInt distance, boolean sameText, boolean exact, String why, String what) {
+        boolean same = sameText && distance.isPresent() && distance.getAsInt() == 0;
         Outcome outcome = same ? exact ? Outcome.SAME : Outcome.SAME_THOUGH_UNCERTAIN : exact ? Outcome.WRONG : Outcome.OFF_BUT_UNCERTAIN;
         add(way, outcome);
         if (!exact) {
             uncertain(same, why);
         }
         if (!same) {
-            note(outcome, "%s: %s off: %s".formatted(way.text, distance.isPresent() ? distance.getAsInt() : "far", what));
+            note(outcome, "%s: %s off: %s".formatted(way.text, distance.isEmpty() ? "far" : distance.getAsInt() != 0 ? distance.getAsInt() : "only its end", what));
         }
     }
 

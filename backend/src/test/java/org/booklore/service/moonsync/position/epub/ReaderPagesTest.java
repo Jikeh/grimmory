@@ -145,29 +145,29 @@ class ReaderPagesTest {
                 passages.onPhone(point.chapter(), point.split(), point.offset()));
         String why = places.whyUncertain(point.chapter(), point.split(), point.offset());
         int pictures = page.get("pictures").asInt();
-        if (pictures > 0 && !passages.hasPictures(pictures, page.get("section").asInt(), point.chapter(), point.split(), point.offset())) {
+        int section = page.get("section").asInt();
+        if (pictures > 0 && !passages.hasPictures(pictures, section, point.chapter(), point.split(), point.offset())) {
             results.compared(Way.PAGE_TO_MOON, OptionalInt.empty(), point.exact(), why, "not at the first of " + pictures + " pictures that the page starts with, " + what);
             return;
         }
         // At the start of a file, Moon+ can have the picture at the end of the chapter before: then there is no text to compare.
-        boolean isAtFileStart = pictures > 0 && before.isEmpty() && passages.onPhone(point.chapter(), point.split(), point.offset()).isEmpty();
-        if (isAtFileStart && passages.sectionOnPhone(point.chapter(), point.split(), point.offset()).equals(OptionalInt.of(page.get("section").asInt()))) {
+        if (pictures > 0 && before.isEmpty() && passages.isAtStartWithoutText(section, point.chapter(), point.split(), point.offset())) {
             results.right(Way.PAGE_TO_MOON, Outcome.SAME, point.exact(), why, what);
             return;
         }
-        if (page.get("picture").asBoolean() && passages.isSamePicture(before, after, point.chapter(), point.split(), point.offset())) {
+        if (page.get("picture").asBoolean() && passages.isSamePicture(before, after, section, point.chapter(), point.split(), point.offset())) {
             results.right(Way.PAGE_TO_MOON, Outcome.SAME, point.exact(), why, what);
             return;
         }
         if (before.isEmpty() && after.isEmpty()) {
-            if (passages.isAtSectionWithoutText(page.get("section").asInt(), point.chapter(), point.split(), point.offset())) {
+            if (passages.isAtSectionWithoutText(section, point.chapter(), point.split(), point.offset())) {
                 results.right(Way.PAGE_TO_MOON, Outcome.NO_TEXT, true, why, what);
             } else {
                 results.wrong(Way.PAGE_TO_MOON, "in another file: " + what);
             }
             return;
         }
-        OptionalInt distance = passages.distance(before, after, point.chapter(), point.split(), point.offset(), AROUND);
+        OptionalInt distance = passages.distance(before, after, section, point.chapter(), point.split(), point.offset(), AROUND);
         // The browser said what it hides, so this is text that only Moon+ does: it goes to what comes after it. That the CFI leads to that text goes by the
         // browser, too.
         if (!distance.equals(OptionalInt.of(0)) && passages.isReadAs(cfi, before, after)

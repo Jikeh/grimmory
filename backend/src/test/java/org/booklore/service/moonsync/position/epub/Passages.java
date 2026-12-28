@@ -29,6 +29,8 @@ public final class Passages {
     /** In visible characters: long enough that it isn't found by chance in the line before or after. */
     private static final int COMPARED = 40;
     private static final int TRIES = 20;
+    /** A section that there is none of. */
+    private static final int NOT_IN_BOOK = -1;
     /** In visible characters: more than a number of a page, or the like. A few more would do for some other text to have the same letters in the same order. */
     private static final int HIDDEN = 40;
     /** In characters of a file: how much is looked through for text that isn't hidden. */
@@ -76,11 +78,20 @@ public final class Passages {
 
     /** Without what Moon+ adds itself, such as the line it draws for an {@code <hr>} or the number of a part at its end. */
     public String onPhone(int chapter, int split, long offset) {
-        return at(rendered(chapter, split), offset).after();
+        return at(chapter, split, offset).after();
     }
 
     String beforeOnPhone(int chapter, int split, long offset) {
-        return at(rendered(chapter, split), offset).before();
+        return at(chapter, split, offset).before();
+    }
+
+    /** Whether Moon+ goes on with another file after what {@link #onPhone(int, int, long)} gives, and before what {@link #beforeOnPhone} gives. */
+    boolean endsFileOnPhone(int chapter, int split, long offset) {
+        return at(chapter, split, offset).endsFile();
+    }
+
+    boolean startsFileOnPhone(int chapter, int split, long offset) {
+        return at(chapter, split, offset).startsFile();
     }
 
     /** All that Moon+ shows of the book in a passage, without blanks. */
@@ -177,11 +188,17 @@ public final class Passages {
         return chapter(chapter).orElseThrow().rendered(split);
     }
 
-    /** What can be seen before a place and from there on. */
-    private record Around(String before, String after) {
+    /**
+     * What can be seen of a file before a place and from there on.
+     *
+     * @param startsFile whether nothing comes before it in the file
+     * @param endsFile   whether nothing comes after it in the file
+     */
+    private record Around(String before, String after, boolean startsFile, boolean endsFile) {
 
-        static Around of(String text, int offset) {
-            return new Around(lastVisible(text.substring(0, offset)), visible(text.substring(offset)));
+        /** Of all of a file, so where there is less than a whole {@link #COMPARED}, the file ends. */
+        static Around of(String before, String after) {
+            return new Around(lastVisible(before), visible(after), true, true);
         }
 
         boolean startsLike(CharSequence start) {
@@ -194,37 +211,60 @@ public final class Passages {
         }
 
         /**
-         * Whether all is the same that both have, before the place and after it: a file or a chapter can end anywhere, and a chapter can be a single word.
-         * But where the reader's file goes on, Moon+'s chapter mustn't have ended before the place already.
+         * Whether all is the same, before the place and after it. Moon+ can have less, as one of its chapters can start and end anywhere in the file, and can be
+         * a single word. But not where it goes on with another file. And its chapter mustn't have ended before the place already.
          *
          * @param other on the phone
          */
         boolean isSame(Around other) {
-            int after = Math.min(after().length(), other.after().length());
-            int before = Math.min(before().length(), other.before().length());
-            return after + before > 0 && (after > 0 || after().isEmpty()) && after().regionMatches(0, other.after(), 0, after)
-                    && before().regionMatches(before().length() - before, other.before(), other.before().length() - before, before);
+            boolean sameAfter = other.endsFile() ? after().equals(other.after()) : after().startsWith(other.after()) && (after().isEmpty() || !other.after().isEmpty());
+            boolean sameBefore = other.startsFile() ? before().equals(other.before()) : before().endsWith(other.before());
+            return sameAfter && sameBefore && !(other.before() + other.after()).isEmpty();
         }
     }
 
     private Around at(String cfi) {
         EpubCfi parsed = EpubCfi.parse(cfi).orElseThrow();
         ChapterText text = fileOf(parsed);
-        return Around.of(textOf(text), new ChapterCfi(text).offset(parsed.start()).orElseThrow());
+        int offset = new ChapterCfi(text).offset(parsed.start()).orElseThrow();
+        return Around.of(textOf(text).substring(0, offset), textOf(text).substring(offset));
     }
 
-    private static Around at(MoonRendered text, long offset) {
-        int length = text.text().length();
-        int at = (int) Math.min(offset, length);
-        int from = at;
-        for (int seen = 0; from > 0 && seen < COMPARED; from--) {
-            seen += isShown(text, from - 1) ? 1 : 0;
+    /** Around a place on the phone, as far as it is in one section of the reader's: a chapter goes on with the next file. */
+    private Around at(int chapter, int split, long offset, int section) {
+        MoonRendered text = rendered(chapter, split);
+        int at = (int) Math.min(offset, text.text().length());
+        StringBuilder before = new StringBuilder();
+        boolean startsFile = false;
+        for (int i = at - 1; i >= 0 && !startsFile && before.length() < COMPARED; i--) {
+            if (isShown(text, i)) {
+                startsFile = !isIn(section, chapter, split, i);
+                before.append(startsFile ? "" : text.text().charAt(i));
+            }
         }
-        int to = at;
-        for (int seen = 0; to < length && seen < COMPARED; to++) {
-            seen += isShown(text, to) ? 1 : 0;
+        StringBuilder after = new StringBuilder();
+        boolean endsFile = false;
+        for (int i = at; i < text.text().length() && !endsFile && after.length() < COMPARED; i++) {
+            if (isShown(text, i)) {
+                endsFile = !isIn(section, chapter, split, i);
+                after.append(endsFile ? "" : text.text().charAt(i));
+            }
         }
-        return new Around(shown(text, from, to).substring(0, shown(text, from, at).length()), shown(text, at, to));
+        return new Around(before.reverse().toString(), after.toString(), startsFile, endsFile);
+    }
+
+    private boolean isIn(int section, int chapter, int split, int offset) {
+        return sectionOnPhone(chapter, split, offset).equals(OptionalInt.of(section));
+    }
+
+    /** In the file that goes on there, or else that ends there. */
+    private Around at(int chapter, int split, long offset) {
+        MoonRendered text = rendered(chapter, split);
+        int at = (int) Math.min(offset, text.text().length());
+        OptionalInt next = IntStream.range(at, text.text().length()).filter(i -> isShown(text, i)).findFirst();
+        OptionalInt last = IntStream.iterate(at - 1, i -> i >= 0, i -> i - 1).filter(i -> isShown(text, i)).findFirst();
+        OptionalInt shown = next.isPresent() ? next : last;
+        return at(chapter, split, offset, shown.isPresent() ? sectionOnPhone(chapter, split, shown.getAsInt()).orElse(NOT_IN_BOOK) : NOT_IN_BOOK);
     }
 
     /** Without the second time of what Moon+ shows twice: a letter that it first took for a drop cap. */
@@ -263,7 +303,7 @@ public final class Passages {
         int section = sectionOf(parsed);
         String text = textOf(fileOf(parsed));
         int from = new ChapterCfi(fileOf(parsed)).offset(parsed.start()).orElseThrow();
-        Around there = at(rendered(chapter, split), offset);
+        Around there = at(chapter, split, offset, section);
         StringBuilder after = new StringBuilder();
         for (int i = from; i < text.length() && after.length() < COMPARED; i++) {
             if (i - from > FAR) {
@@ -285,7 +325,7 @@ public final class Passages {
                 before.append(text.charAt(i));
             }
         }
-        return new Around(before.reverse().toString(), after.toString()).isSame(there);
+        return Around.of(before.reverse().toString(), after.toString()).isSame(there);
     }
 
     /** Whether any chapter of Moon+'s shows a character of a section. */
@@ -327,6 +367,12 @@ public final class Passages {
         long there = IntStream.range(from, next).filter(i -> text.text().charAt(i) == MoonRender.OBJECT_REPLACEMENT
                 && sectionOnPhone(chapter, split, i).equals(OptionalInt.of(section))).count();
         return there == count || next == length && there > 0 && there < count;
+    }
+
+    /** Whether a place on the phone is at the start of a section, and the chapter has none of the section's text. */
+    boolean isAtStartWithoutText(int section, int chapter, int split, int offset) {
+        Around there = at(chapter, split, offset, section);
+        return isIn(section, chapter, split, offset) && there.before().isEmpty() && there.after().isEmpty();
     }
 
     /** Whether a place on the phone is where a section without a text is: after the text of the files before it, and before that of those after it. */
@@ -423,11 +469,11 @@ public final class Passages {
      * Whether a place on the phone is at a picture, and the text around it is that around one in the reader. A picture can be the last thing in a
      * chapter: then only the text before it can tell, and has to.
      */
-    boolean isSamePicture(String before, String after, int chapter, int split, int offset) {
-        Around there = at(rendered(chapter, split), offset);
-        Around here = new Around(lastVisible(before), visible(after));
-        return isPictureOnPhone(chapter, split, offset)
-                && (there.after().isEmpty() ? !there.before().isEmpty() && new Around(here.before(), "").isSame(there) : here.isSame(there));
+    boolean isSamePicture(String before, String after, int section, int chapter, int split, int offset) {
+        Around there = at(chapter, split, offset, section);
+        // At the end of a chapter in the middle of the file, the text after the picture is in the next one.
+        boolean isLast = there.after().isEmpty() && !there.endsFile();
+        return isPictureOnPhone(chapter, split, offset) && Around.of(before, isLast ? "" : after).isSame(there);
     }
 
     /**
@@ -436,21 +482,22 @@ public final class Passages {
      * @return empty when it isn't within {@code atMost} characters
      */
     public OptionalInt distance(String cfi, int chapter, int split, long offset, int atMost) {
-        return distance(at(cfi), rendered(chapter, split), offset, atMost);
+        return distance(at(cfi), sectionOf(EpubCfi.parse(cfi).orElseThrow()), chapter, split, offset, atMost);
     }
 
     /** As {@link #distance(String, int, int, long, int)}, from a passage that something else than this library read. */
-    OptionalInt distance(String before, String after, int chapter, int split, long offset, int atMost) {
-        return distance(new Around(lastVisible(before), visible(after)), rendered(chapter, split), offset, atMost);
+    OptionalInt distance(String before, String after, int section, int chapter, int split, long offset, int atMost) {
+        return distance(Around.of(before, after), section, chapter, split, offset, atMost);
     }
 
-    private static OptionalInt distance(Around passage, MoonRendered text, long offset, int atMost) {
-        if (passage.isSame(at(text, offset))) {
+    private OptionalInt distance(Around passage, int section, int chapter, int split, long offset, int atMost) {
+        if (passage.isSame(at(chapter, split, offset, section))) {
             return OptionalInt.of(0);
         }
+        MoonRendered text = rendered(chapter, split);
         return IntStream.rangeClosed(1, atMost).flatMap(d -> IntStream.of(-d, d))
                 .filter(d -> offset + d >= 0 && offset + d < text.text().length() && passage.startsWith(text.text().charAt((int) offset + d))
-                        && isShown(text, (int) offset + d) && passage.isSame(at(text, offset + d)))
+                        && isShown(text, (int) offset + d) && passage.isSame(at(chapter, split, offset + d, section)))
                 .findFirst();
     }
 

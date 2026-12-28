@@ -66,6 +66,25 @@ class PassagesTest {
         assertThat(passages.coveredInMoon("epubcfi(/6/2!/4,/2/1:4,/8/1:7)")).endsWith("Somemorewordshere.Another");
     }
 
+    /** The text of a file is all compared when it is that short, also where Moon+ goes on with the next one. */
+    @Test
+    void aShortFileIsNotTheNextOneThatStartsTheSame(@TempDir Path directory) {
+        Path book = TestEpubs.epub(directory, TestEpubs.opf(true, "one.xhtml", "two.xhtml", "three.xhtml"),
+                TestEpubs.ncx(TestEpubs.navPoint("1", "One", "one.xhtml") + TestEpubs.navPoint("2", "Three", "three.xhtml")), Map.of(
+                        "one.xhtml", "<html><body><p>CHAPTER I</p></body></html>",
+                        "two.xhtml", "<html><body><p>CHAPTER II</p></body></html>",
+                        "three.xhtml", "<html><body><p>CHAPTER III</p></body></html>"));
+        Passages passages = Passages.of(book);
+        String first = passages.chapter(0).orElseThrow().rendered(0).text();
+
+        assertThat(passages.distance("epubcfi(/6/2!/4/2/1:0)", 0, 0, 0, 0)).hasValue(0);
+        assertThat(passages.distance("epubcfi(/6/2!/4/2/1:0)", 0, 0, first.indexOf("CHAPTER II"), 0)).isEmpty();
+        assertThat(passages.distance("epubcfi(/6/2!/4/2/1:0)", 1, 0, 0, 0)).isEmpty();
+        assertThat(passages.distance("epubcfi(/6/4!/4/2/1:0)", 0, 0, first.indexOf("CHAPTER II"), 0)).hasValue(0);
+        assertThat(passages.distance("epubcfi(/6/4!/4/2/1:8)", 0, 0, first.indexOf("II") + 1, 0)).as("the second I").isEmpty();
+        assertThat(passages.distance("epubcfi(/6/6!/4/2/1:0)", 1, 0, 0, 0)).hasValue(0);
+    }
+
     @Test
     void doesNotFindItAnywhereElse() {
         assertThat(passages.distance(cfi, 15, 0, PAGE_13 + 1, 0)).isEmpty();

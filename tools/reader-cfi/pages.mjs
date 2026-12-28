@@ -96,7 +96,12 @@ async function readBook({ name, count, seed, places }) {
         && (!text || picture.compareDocumentPosition(text) & Node.DOCUMENT_POSITION_FOLLOWING);
     });
   };
-  const documentOf = (index) => view.renderer.getContents().find((content) => content.index === index)?.doc;
+  /** A book with a fixed layout doesn't say which of two pages is which file. */
+  const documentOf = async (index) => {
+    const contents = view.renderer.getContents();
+    const source = view.isFixedLayout ? await view.book.sections[index].load() : null;
+    return contents.find((content) => content.index === index || source && content.doc?.URL === source)?.doc;
+  };
   /** A passage on the page, as someone would select it. */
   const select = (doc, index, page) => {
     const places = texts(doc).flatMap((node) => Array.from({ length: node.data.length }, (_, i) => [node, i, node.data[i]])
@@ -124,7 +129,7 @@ async function readBook({ name, count, seed, places }) {
       continue;
     }
     const { index, range, fraction = 0, size = 1 } = shown;
-    const doc = documentOf(index);
+    const doc = await documentOf(index);
     const start = range ?? doc.createRange();
     if (!range) {
       start.selectNodeContents(doc.body ?? doc.documentElement);
@@ -151,18 +156,16 @@ async function readBook({ name, count, seed, places }) {
   for (const place of places) {
     await view.goTo(place.cfi);
     const { index, anchor } = view.resolveNavigation(place.cfi);
-    const doc = documentOf(index);
+    const doc = await documentOf(index);
     const found = doc && anchor(doc);
     if (!found?.startContainer) {
       (place.exact ? wrong : off).push({ ...place, problem: 'leads nowhere' });
     } else if (place.text === undefined) {
       const { before, after } = around(doc, found);
-      const length = Math.min(after.length, place.after.length);
-      const earlier = Math.min(before.length, place.before.length);
-      const same = after.slice(0, length) === place.after.slice(0, length) && (earlier === 0 || before.slice(-earlier) === place.before.slice(-earlier));
-      // All that both have, as a file or a part of Moon+'s can end anywhere. But Moon+'s mustn't have ended at the place where the reader's goes on. As
-      // Passages does it.
-      if (!same || length + earlier === 0 || length === 0 && after.length > 0) {
+      // Moon+ can have less, as a part of its chapter can end anywhere. But not where the file ends, and not at the place itself. As Passages does it.
+      const sameAfter = place.endsFile ? after === place.after : after.startsWith(place.after) && (after === '' || place.after !== '');
+      const sameBefore = place.startsFile ? before === place.before : before.endsWith(place.before);
+      if (!sameAfter || !sameBefore || place.before + place.after === '') {
         (place.exact ? wrong : off).push({ ...place, problem: `is at "${after}"` });
       } else if (shown.range && shown.range.comparePoint(found.startContainer, found.startOffset) !== 0) {
         (place.exact ? wrong : off).push({ ...place, problem: 'is not on the page that opens' });

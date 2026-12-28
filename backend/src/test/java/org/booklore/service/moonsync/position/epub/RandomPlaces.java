@@ -165,7 +165,8 @@ final class RandomPlaces {
             return;
         }
         results.opensAt(new ReaderPlace(place.cfi(), passages.beforeOnPhone(chunk.chapter(), chunk.split(), offset),
-                passages.onPhone(chunk.chapter(), chunk.split(), offset), null, place.exact()));
+                passages.onPhone(chunk.chapter(), chunk.split(), offset), passages.startsFileOnPhone(chunk.chapter(), chunk.split(), offset),
+                passages.endsFileOnPhone(chunk.chapter(), chunk.split(), offset), null, place.exact()));
         compare(Way.PLACE_TO_GRIMMORY, place.cfi(), new MoonPoint(chunk.chapter(), chunk.split(), offset, place.exact()));
     }
 
@@ -185,7 +186,7 @@ final class RandomPlaces {
         }
         // It can start in the title, but not in Grimmory.
         int from = Math.max(start, passages.titleEnd(chunk.chapter(), chunk.split()));
-        results.opensAt(new ReaderPlace(found.place().cfi(), null, null, passages.onPhone(chunk.chapter(), chunk.split(), from, end - from),
+        results.opensAt(new ReaderPlace(found.place().cfi(), null, null, false, false, passages.onPhone(chunk.chapter(), chunk.split(), from, end - from),
                 found.place().exact()));
         compareHighlight(Way.HIGHLIGHT_TO_GRIMMORY, found.place().cfi(), new MoonPassage(chunk.chapter(), chunk.split(), from, chunk.shown().text().substring(from, end),
                 found.place().exact()));
@@ -200,8 +201,8 @@ final class RandomPlaces {
     private void compareHighlight(Way way, String cfi, MoonPassage passage) {
         String here = visible(passages.covered(cfi));
         String there = passages.onPhone(passage.chapter(), passage.split(), passage.offset(), passage.text().length());
-        // Not whether the finder is certain: it also says that it isn't when the texts differ, which is an error here.
-        boolean certain = passages.isCertain(cfi, passage.chapter(), passage.split(), passage.offset(), passage.text().length());
+        // Not only whether the finder is certain: it also says that it isn't when the texts differ, which is an error here.
+        boolean certain = passage.exact() || passages.isCertain(cfi, passage.chapter(), passage.split(), passage.offset(), passage.text().length());
         String why = whyUncertain(passage.chapter(), passage.split(), passage.offset() + passage.text().length() - 1);
         OptionalInt start = passages.distance(cfi, passage.chapter(), passage.split(), passage.offset(), AROUND);
         boolean startsThere = !isOff(start) || passages.isSameWithoutHidden(cfi, passage.chapter(), passage.split(), passage.offset());
@@ -210,8 +211,7 @@ final class RandomPlaces {
             return;
         }
         // One that starts at the right place can still end at the wrong one.
-        OptionalInt distance = here.equals(there) ? start : start.stream().filter(d -> d != 0).findFirst();
-        results.compared(way, distance, certain, why,
+        results.compared(way, start, here.equals(there), certain, why,
                 describe(cfi, passage.chapter(), passage.split(), passage.offset()) + " \"" + here + "\" | \"" + there + "\"");
     }
 

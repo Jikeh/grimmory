@@ -621,7 +621,7 @@ The runs were on Moon+ 11.0 on a Galaxy S25, unless it says otherwise: those of 
 - `just api test-moon-phone-places` goes to random places in copies of many books, and highlights there: whether Moon+ has the text that Grimmory says it
   has. See [section 8](#8-random-places-in-many-books).
 
-All four only touch the test books. `tools/moon-device/README.md` says how to connect the phone. After an update of Moon+, run them.
+The first three only touch the test books, and the last one the copies that you list for it. `tools/moon-device/README.md` says how to connect the phone. After an update of Moon+, run them.
 
 To check something by hand, use only the test books (`tools/moon-device/test_books.txt`), with Moon+'s sync set to automatic. "Write a
 `.po`" means having Grimmory push, or uploading a new version of the same file in Drive ("Manage versions"). Don't

@@ -289,7 +289,7 @@ bytes. [decompiled `MRTextView`; readsync; device]
     undone: Moon+ puts its original content back in front of it, so the text has it twice (`TThere`), and the second
     float isn't one (`removeFloatInSameLine`). The copy also brings back the starts of elements that have ended since
     then, so a later alignment can end from there. [decompiled]
-- **Not reproducible, so reported as inexact** from where they start (`MoonRendered.exactLength`; ruby makes the
+- **Not reproducible, or not certain, so reported as inexact** from where they start (`MoonRendered.exactLength`; ruby makes the
   whole chunk inexact):
   - A table of at least two rows with text in the first cell and at least two cells in its last row: Moon+ pads
     each first cell with no-break spaces up to the widest one's width, **measured with the screen's font**
