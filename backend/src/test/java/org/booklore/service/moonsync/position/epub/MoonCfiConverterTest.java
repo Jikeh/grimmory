@@ -165,9 +165,10 @@ class MoonCfiConverterTest {
      * The reader names the first element on a page, which can be an empty paragraph above a heading. Moon+ has that at the end of the chapter before,
      * and would show the last page of it. Found with {@code tools/reader-cfi pages} in a MOBI book.
      */
-    @Test
-    void aPageThatStartsWithABlankIsWhereItsTextIs() {
-        String body = "<p>Part one text.</p><p> <a></a> </p><h2 id=\"part2\">Part two</h2><p>Part two text.</p>";
+    @ParameterizedTest
+    @ValueSource(strings = {" <a></a> ", "&#8203;", "\u2060 \uFEFF"})
+    void aPageThatStartsWithABlankIsWhereItsTextIs(String blank) {
+        String body = "<p>Part one text.</p><p>" + blank + "</p><h2 id=\"part2\">Part two</h2><p>Part two text.</p>";
         MoonCfiConverter converter = book(Map.of("a.xhtml", page(body)),
                 TestEpubs.navPoint("1", "One", "a.xhtml") + TestEpubs.navPoint("2", "Two", "a.xhtml#part2"));
         assertThat(converter.startInMoon("epubcfi(/6/2!/4,/4,/8/1:4)", MoonCfiConverter.NO_CHAPTER)).contains(new MoonPoint(1, 0, 0, true));

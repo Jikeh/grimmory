@@ -383,9 +383,10 @@ public final class MoonCfiConverter {
                 .or(() -> moonPoint(EpubCfi.parse(cfi).filter(EpubCfi::startsAtElement).flatMap(_ -> firstTextFrom(place)).orElse(place), lastChapter))));
     }
 
-    /** The first character that isn't blank from a place on. Empty when the file has none. */
+    /** The first visible character from a place on. Empty when the file has none. */
     private Optional<SpinePosition> firstTextFrom(SpinePosition place) {
-        return textsFrom(place).filter(text -> !textOf(place.spineIndex()).isBlankAt(text.offset())).findFirst();
+        String text = sectionText(place.spineIndex()).orElseThrow();
+        return textsFrom(place).filter(there -> HighlightText.isVisible(text.charAt(there.offset()))).findFirst();
     }
 
     /** Where a chapter ends or starts with pictures, they can be in either of two. */
@@ -558,7 +559,7 @@ public final class MoonCfiConverter {
 
     private static boolean isShown(MoonRendered text, int offset, boolean picturesToo) {
         char c = text.text().charAt(offset);
-        return c == MoonRender.OBJECT_REPLACEMENT ? picturesToo : text.isFromSource(offset) && !ChapterText.isBlank(c);
+        return c == MoonRender.OBJECT_REPLACEMENT ? picturesToo : text.isFromSource(offset) && HighlightText.isVisible(c);
     }
 
     /**
@@ -568,7 +569,7 @@ public final class MoonCfiConverter {
     private Stream<SpinePosition> textsFrom(SpinePosition place) {
         return textOf(place.spineIndex()).segments().stream().filter(segment -> segment.end() > place.offset()).flatMapToInt(segment -> {
             String text = segment.node().getWholeText();
-            return IntStream.range(Math.max(place.offset(), segment.start()), segment.end()).filter(i -> !ChapterText.isBlank(text.charAt(i - segment.start())) || i == segment.end() - 1).limit(1);
+            return IntStream.range(Math.max(place.offset(), segment.start()), segment.end()).filter(i -> HighlightText.isVisible(text.charAt(i - segment.start())) || i == segment.end() - 1).limit(1);
         }).limit(MOST_HIDDEN_TEXTS).mapToObj(offset -> new SpinePosition(place.spineIndex(), offset, place.exact()));
     }
 
