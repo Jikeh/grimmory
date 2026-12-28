@@ -137,7 +137,9 @@ public final class MoonHighlightFinder {
         return first >= 0 && whole.indexOf(text, first + 1) < 0 ? first : -1;
     }
 
+    /** Where there is nothing but lines, they have to be the same. */
     private static boolean isSameText(String a, String b) {
-        return HighlightText.key(a).equals(HighlightText.key(b));
+        String key = HighlightText.key(a);
+        return key.equals(HighlightText.key(b)) && (!key.isEmpty() || HighlightText.keyInMoon(a).equals(HighlightText.keyInMoon(b)));
     }
 }

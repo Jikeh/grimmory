@@ -257,6 +257,8 @@ class MoonHighlightFinderTest {
         MoonHighlightFinder book = book("<p>One \u250C\u2500\u2500 two \u2500\u2500\u2500 three</p>");
         assertThat(book.findInMoon("epubcfi(/6/2!/4/2,/1:4,/1:7)", "\u250C\u2500\u2500").passage()).isEqualTo(new MoonPassage(0, 0, 4, "\u250C\u2500\u2500", true));
         assertThat(book.findInMoon("epubcfi(/6/2!/4/2,/1:12,/1:15)", "\u2500\u2500\u2500").passage()).isEqualTo(new MoonPassage(0, 0, 12, "\u2500\u2500\u2500", true));
+        // Not the blanks at its place, but where it is.
+        assertThat(cfi(book("<pre>One      two \u2500\u2500\u2500 three</pre>").find(highlight(5, "\u2500\u2500\u2500")))).isEqualTo("epubcfi(/6/2!/4/2,/1:13,/1:16)");
     }
 
     /** After a print page number, which a setting can turn off. */
