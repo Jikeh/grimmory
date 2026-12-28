@@ -180,7 +180,7 @@ again.
 - **Only what changed counts.** Grimmory remembers where both sides were when it last compared them. Moon+ writing its
   position again without anyone having read, or a book that was only opened in Grimmory, isn't a change.
 - **When both changed, the newer one wins**: the time of Moon+'s file against the time Grimmory saved its progress. That goes
-  for going back, too, however far. There is one exception, for a book that you [started here](#books-you-start-here): the first time that the phone
+  for going back, too, however far. There is one exception, for a book that you [started here](#books-you-start-here), or that couldn't be started: the first time that the phone
   uploads its place, and is more than 1% behind, you are asked, as it can have opened the book before yours was there. With *exact position in Grimmory* off, opening a book here can't be told from reading on
   by a page, so it counts as that when Moon+ went back.
 - **The first sync of a book** goes by these times alone, except for the start of the book, see below, and for a book that you [started here](#books-you-start-here)
@@ -302,7 +302,7 @@ here, or a few seconds after you close the reader. From then on it is linked and
 - **When you copied the file to the phone yourself,** and it has the name there that it has here, the link goes to Moon+'s own file as soon as you have opened and closed the
   book on the phone, and open it or its page here, or all books are synced. Your place here isn't lost: as long as Moon+ is in the first 1% of the book, yours
   is kept and goes to the phone with the next sync that sends. If you read on there meanwhile, but are still more than 1% behind, you are asked which place to
-  keep. Otherwise the newer one counts. That goes until the phone has got your place, or you have decided. The file that Grimmory made is
+  keep. Otherwise the newer one counts. That goes until the phone has got your place, or you have taken Moon+'s. If you keep yours and it can't be sent, you are asked again. The file that Grimmory made is
   left over, and its spare file is used up. **Linked books** says so, and you can delete it in Google Drive.
 - **Any other name is never found.** Then both the link and the spare file are wasted. A number at the end of the name that the file has here is
   [ignored](#which-books-are-linked), but not when the book was started under that same name: when the phone's is `Dune_230.epub` and Grimmory made
@@ -314,6 +314,7 @@ here, or a few seconds after you close the reader. From then on it is linked and
   with the same title and authors, the one that you download with Moon+ is started when you read on in it here after that,
   unless the other one [was started before](#books-from-grimmorys-catalog-opds).
   With the same title and authors as another, or a name that is too long, Moon+ can't ask. If it is more than 1% behind then, the page here asks which place to keep.
+  Not when the phone has the file under the very name that it has here, as when you copied it: then the newer place counts, as in any first sync.
 - If you opened the book on the phone in the meantime, Grimmory finds Moon+'s own file and links that. Which place counts then
   goes by [the rules](#the-rules), as in any first sync.
 - If Google Drive can't be reached before the book is linked, a message says so, and it stays *Not linked*, without a word in the
