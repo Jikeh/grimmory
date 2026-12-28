@@ -316,15 +316,28 @@ public final class Passages {
     }
 
     /**
-     * Whether so many pictures come from a place on the phone on before any text. Where the part of the chapter ends with pictures, the others can be in the
-     * next one.
+     * Whether so many pictures come from a place on the phone on, before any text, that are in the section. Where the part of the chapter ends with pictures, the
+     * others can be in the next one.
      */
-    boolean hasPictures(int count, int chapter, int split, int offset) {
+    boolean hasPictures(int count, int section, int chapter, int split, int offset) {
         MoonRendered text = rendered(chapter, split);
         int length = text.text().length();
-        int next = IntStream.range(Math.min(offset, length), length).filter(i -> isShown(text, i)).findFirst().orElse(length);
-        long there = text.text().substring(Math.min(offset, length), next).chars().filter(c -> c == MoonRender.OBJECT_REPLACEMENT).count();
+        int from = Math.min(offset, length);
+        int next = IntStream.range(from, length).filter(i -> isShown(text, i)).findFirst().orElse(length);
+        long there = IntStream.range(from, next).filter(i -> text.text().charAt(i) == MoonRender.OBJECT_REPLACEMENT
+                && sectionOnPhone(chapter, split, i).equals(OptionalInt.of(section))).count();
         return there == count || next == length && there > 0 && there < count;
+    }
+
+    /** Whether a place on the phone is where a section without a text is: after the text of the files before it, and before that of those after it. */
+    boolean isAtSectionWithoutText(int section, int chapter, int split, int offset) {
+        MoonRendered text = rendered(chapter, split);
+        int length = text.text().length();
+        int from = Math.min(offset, length);
+        IntStream before = IntStream.iterate(from - 1, i -> i >= 0, i -> i - 1).filter(i -> isShown(text, i)).limit(1);
+        IntStream after = IntStream.range(from, length).filter(i -> isShown(text, i)).limit(1);
+        return assembly.chaptersWith(section).contains(chapter) && before.allMatch(i -> sectionOnPhone(chapter, split, i).orElseThrow() < section)
+                && after.allMatch(i -> sectionOnPhone(chapter, split, i).orElseThrow() > section);
     }
 
     /** The section that a place on the phone is in. */
@@ -344,11 +357,19 @@ public final class Passages {
         return String.valueOf(assembly.whyMissing(chapter).failure());
     }
 
-    /** Whether a chapter is nothing but its title, none of which is from the book's files. */
-    boolean isOnlyTitle(int chapter) {
+    /**
+     * Where the title ends that Moon+ itself writes at the start of a chapter, from its table of contents, when the book has no text there: 0 without one. It is
+     * in none of the book's files, so no place leads to it.
+     */
+    int titleEnd(int chapter, int split) {
+        String title = "<h2>" + assembly.title(chapter).orElse("") + "</h2>";
+        String html = assembly.chapter(chapter).orElseThrow().html();
         MoonChapterText text = chapter(chapter).orElseThrow();
-        return text.chunkCount() == 1 && text.toSpine(0, 0, text.rendered(0).text().length()).isEmpty()
-                && assembly.chapter(chapter).orElseThrow().html().equals("<center><h2>" + assembly.title(chapter).orElse("") + "</h2></center>");
+        if (split > 0 || !html.startsWith(title) && !html.startsWith("<center>" + title)) {
+            return 0;
+        }
+        int length = text.rendered(0).text().length();
+        return IntStream.range(0, length).filter(i -> sectionOnPhone(chapter, 0, i).isPresent()).findFirst().orElse(length);
     }
 
     /** A passage in one part of one of Moon+'s chapters. */

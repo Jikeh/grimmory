@@ -145,7 +145,7 @@ class ReaderPagesTest {
                 passages.onPhone(point.chapter(), point.split(), point.offset()));
         String why = places.whyUncertain(point.chapter(), point.split(), point.offset());
         int pictures = page.get("pictures").asInt();
-        if (pictures > 0 && !passages.hasPictures(pictures, point.chapter(), point.split(), point.offset())) {
+        if (pictures > 0 && !passages.hasPictures(pictures, page.get("section").asInt(), point.chapter(), point.split(), point.offset())) {
             results.compared(Way.PAGE_TO_MOON, OptionalInt.empty(), point.exact(), why, "not at the first of " + pictures + " pictures that the page starts with, " + what);
             return;
         }
@@ -160,7 +160,7 @@ class ReaderPagesTest {
             return;
         }
         if (before.isEmpty() && after.isEmpty()) {
-            if (passages.sectionOnPhone(point.chapter(), point.split(), point.offset()).equals(OptionalInt.of(page.get("section").asInt()))) {
+            if (passages.isAtSectionWithoutText(page.get("section").asInt(), point.chapter(), point.split(), point.offset())) {
                 results.right(Way.PAGE_TO_MOON, Outcome.NO_TEXT, true, why, what);
             } else {
                 results.wrong(Way.PAGE_TO_MOON, "in another file: " + what);

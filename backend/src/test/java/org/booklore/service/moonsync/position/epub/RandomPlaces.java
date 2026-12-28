@@ -155,7 +155,7 @@ final class RandomPlaces {
 
     private void placeToReader(Chunk chunk, int offset) {
         ReaderPosition place = conversions.toReader(chunk.chapter(), chunk.split(), offset).orElse(null);
-        if (place == null && passages.isOnlyTitle(chunk.chapter())) {
+        if (place == null && offset < passages.titleEnd(chunk.chapter(), chunk.split())) {
             results.noPlace(Way.PLACE_TO_GRIMMORY, TITLE, at(chunk, offset) + describe(chunk, offset));
             return;
         }
@@ -174,7 +174,7 @@ final class RandomPlaces {
         Found found = conversions.toReader(highlight);
         if (found.place() == null) {
             String what = at(chunk, start) + "+" + (end - start) + describe(chunk, start);
-            if (passages.isOnlyTitle(chunk.chapter())) {
+            if (end <= passages.titleEnd(chunk.chapter(), chunk.split())) {
                 results.noPlace(Way.HIGHLIGHT_TO_GRIMMORY, TITLE, what);
             } else if (passages.goesOverTwoFiles(chunk.chapter(), chunk.split(), start, end - 1)) {
                 results.noPlace(Way.HIGHLIGHT_TO_GRIMMORY, found.failure() + ", as it goes over two files", what);
@@ -183,9 +183,12 @@ final class RandomPlaces {
             }
             return;
         }
-        results.opensAt(new ReaderPlace(found.place().cfi(), null, null, passages.onPhone(chunk.chapter(), chunk.split(), start, end - start),
+        // It can start in the title, but not in Grimmory.
+        int from = Math.max(start, passages.titleEnd(chunk.chapter(), chunk.split()));
+        results.opensAt(new ReaderPlace(found.place().cfi(), null, null, passages.onPhone(chunk.chapter(), chunk.split(), from, end - from),
                 found.place().exact()));
-        compareHighlight(Way.HIGHLIGHT_TO_GRIMMORY, found.place().cfi(), new MoonPassage(chunk.chapter(), chunk.split(), start, highlight.highlightedText(), found.place().exact()));
+        compareHighlight(Way.HIGHLIGHT_TO_GRIMMORY, found.place().cfi(), new MoonPassage(chunk.chapter(), chunk.split(), from, chunk.shown().text().substring(from, end),
+                found.place().exact()));
     }
 
     /** As Moon+ writes it. */
