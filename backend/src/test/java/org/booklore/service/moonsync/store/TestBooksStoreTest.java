@@ -49,4 +49,17 @@ class TestBooksStoreTest {
 
         assertThatThrownBy(() -> store.write("TEST - Book.epub.an", CONTENT)).hasMessageContaining("not a position");
     }
+
+    @Test
+    void writesTheHighlightsOfOneTestBookThatWasNamed() {
+        TestBooksStore withHighlights = new TestBooksStore(folder, Set.of("TEST - Book.epub", "TEST - Other.epub")).withHighlightsOf("TEST - Book.epub");
+
+        withHighlights.write("TEST - Book.epub.an", "new".getBytes(UTF_8));
+
+        assertThat(folder.read("TEST - Book.epub.an")).hasValue("new".getBytes(UTF_8));
+        assertThatThrownBy(() -> withHighlights.write("TEST - Other.epub.an", CONTENT)).hasMessageContaining("not a position");
+        assertThatThrownBy(() -> withHighlights.write("Mine.epub.an", CONTENT)).hasMessageContaining("not a position");
+        assertThatThrownBy(() -> new TestBooksStore(folder, Set.of()).withHighlightsOf("Mine.epub").write("Mine.epub.an", CONTENT))
+                .hasMessageContaining("not a test book");
+    }
 }

@@ -28,7 +28,7 @@ import java.util.stream.Collectors;
  *
  * @param books folder of the test books, the same files as on the phone
  */
-record RealPhone(URI driver, String token, MoonStore folder, Set<String> testBooks, Path books) {
+record RealPhone(URI driver, String token, TestBooksStore folder, Set<String> testBooks, Path books) {
 
     /** Set when there is a phone. */
     static final String DRIVER = "MOON_PHONE_DRIVER";
