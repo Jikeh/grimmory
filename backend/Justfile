@@ -122,7 +122,7 @@ _on-phone task filter:
     MSYS_NO_PATHCONV=1 docker compose -f ../dev.docker-compose.yml run --rm --no-deps -T -v /var/run/docker.sock:/var/run/docker.sock \
       -v "$MOON_DRIVE_SA_JSON:/run/moon-phone-key.json:ro" -v "$MOON_PHONE_BOOKS:/moon-phone-books:ro" -v "$MOON_TEST_BOOKS:/moon-test-books.txt:ro" \
       -e MOON_PHONE_KEY_FILE=/run/moon-phone-key.json -e "MOON_PHONE_FOLDER_ID=$MOON_DRIVE_FOLDER_ID" -e MOON_PHONE_BOOKS=/moon-phone-books -e MOON_PHONE_TEST_BOOKS=/moon-test-books.txt \
-      -e MOON_PHONE_DRIVER -e MOON_PHONE_TOKEN -e MOON_PHONE_CHOSEN_BOOKS -e MOON_PHONE_PLACES -e MOON_PHONE_AGAIN -e MOON_RANDOM_SEED backend \
+      -e MOON_PHONE_DRIVER -e MOON_PHONE_TOKEN -e MOON_PHONE_CHOSEN_BOOKS -e MOON_PHONE_PLACES -e MOON_PHONE_AGAIN -e MOON_PHONE_CFI -e MOON_RANDOM_SEED backend \
       sh -c '{{ on_hosts_docker }} ./gradlew {{ task }} --no-daemon --build-cache --rerun --tests "{{ filter }}"; result=$?; case "{{ filter }}" in *PhoneRandomPlaces*) cat build/reports/moon-random/phone.txt;; esac; exit $result'
 
 # Run tests and generate combined JaCoCo coverage output.

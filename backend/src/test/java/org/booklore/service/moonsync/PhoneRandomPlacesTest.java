@@ -57,6 +57,8 @@ import static org.assertj.core.api.Assertions.assertThat;
  * there, and closes the book. A minute a place, in which nobody can use the phone. The highlights stay in the books, so give it copies. In a PDF, whose
  * text neither app counts, it compares the numbers of the pages.
  *
+ * <p>With {@code MOON_PHONE_CFI} it goes there instead: to where a rule of Moon+'s counts that random places hardly meet.
+ *
  * <p>It can be stopped at any time. What was found is in the report at once, and the next run goes on with the places that aren't in there yet.
  */
 @EnabledIfEnvironmentVariable(named = RealPhone.DRIVER, matches = ".+")
@@ -244,7 +246,9 @@ class PhoneRandomPlacesTest {
 
         private void check(Random random) {
             // Moon+ doesn't show all that is in the files.
-            String cfi = Stream.generate(() -> passages.randomCfi(ROOM, random)).limit(TRIES).flatMap(Optional::stream).filter(passages::isStartInMoon).findFirst().orElse(null);
+            String named = System.getenv("MOON_PHONE_CFI");
+            String cfi = named != null && !named.isBlank() ? named
+                    : Stream.generate(() -> passages.randomCfi(ROOM, random)).limit(TRIES).flatMap(Optional::stream).filter(passages::isStartInMoon).findFirst().orElse(null);
             if (cfi == null) {
                 problems.addAll(notChecked("no text"));
                 return;
