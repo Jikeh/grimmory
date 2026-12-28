@@ -37,8 +37,10 @@ final class PlaceResults {
         SAME_THOUGH_UNCERTAIN,
         /** The converter said that it isn't certain. */
         OFF_BUT_UNCERTAIN,
-        /** A page with nothing but pictures. */
+        /** A page with nothing but pictures, or none. It is in the right file. */
         NO_TEXT,
+        /** The browser shows a text at the start of a page that Moon+ hides, as this library has it. Someone has to look whether that is so. */
+        HIDDEN_IN_MOON,
         /** It has no place, and says so. */
         NO_PLACE,
         /** It was certain: the converter for a place, the library's two texts for a highlight. */
@@ -49,6 +51,8 @@ final class PlaceResults {
     private final String name;
     private final String kind;
     private final Map<Way, Map<Outcome, Integer>> counts = new EnumMap<>(Way.class);
+    /** Of the book, that can't be tried. */
+    private int leftOut;
     /** Why places are uncertain, or there are none, with how many. */
     private final Map<String, Integer> reasons = new TreeMap<>();
     private final List<String> notes = new ArrayList<>();
@@ -75,6 +79,12 @@ final class PlaceResults {
 
     void unsupported(String reason) {
         unsupported = reason;
+    }
+
+    /** Chapters of Moon+'s, or files. */
+    void leftOut(String why) {
+        leftOut++;
+        reasons.merge("left out: " + why, 1, Integer::sum);
     }
 
     /**
@@ -196,8 +206,8 @@ final class PlaceResults {
                 report.append("WITHOUT A PLACE ").append(book.name).append('\n');
             }
         }
-        books.stream().filter(book -> !book.notes.isEmpty()).forEach(book -> {
-            report.append("== ").append(book.name).append(' ').append(book.counts).append('\n');
+        books.stream().filter(book -> !book.notes.isEmpty() || book.leftOut > 0).forEach(book -> {
+            report.append("== ").append(book.name).append(' ').append(book.counts).append(book.leftOut > 0 ? ", " + book.leftOut + " chapters or files left out" : "").append('\n');
             book.notes.forEach(note -> report.append("   ").append(note).append('\n'));
         });
         return report.toString();

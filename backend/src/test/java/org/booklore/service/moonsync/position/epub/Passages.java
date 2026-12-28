@@ -1,5 +1,6 @@
 package org.booklore.service.moonsync.position.epub;
 
+import org.booklore.service.moonsync.position.epub.MoonChapterText.ChunkPosition;
 import org.booklore.service.moonsync.position.epub.MoonPlaceTrace.Failure;
 import org.booklore.service.moonsync.position.format.MoonAnnotationRecord;
 
@@ -28,6 +29,8 @@ public final class Passages {
     /** In visible characters: long enough that it isn't found by chance in the line before or after. */
     private static final int COMPARED = 40;
     private static final int TRIES = 20;
+    /** In visible characters: more than a number of a page, or the like. A few more would do for some other text to have the same letters in the same order. */
+    private static final int HIDDEN = 40;
     /** In characters of a file: how much is looked through for text that isn't hidden. */
     private static final int FAR = 1500;
     private static final Set<Failure> NOT_IN_LIST = Set.of(Failure.NO_CHAPTER, Failure.BOOK_UNSUPPORTED);
@@ -224,8 +227,10 @@ public final class Passages {
         return new Around(shown(text, from, to).substring(0, shown(text, from, at).length()), shown(text, at, to));
     }
 
+    /** Without the second time of what Moon+ shows twice: a letter that it first took for a drop cap. */
     private static boolean isShown(MoonRendered text, int offset) {
-        return text.isFromSource(offset) && isVisible(text.text().charAt(offset));
+        boolean again = offset > 0 && text.isFromSource(offset - 1) && text.toSource(offset) == text.toSource(offset - 1);
+        return text.isFromSource(offset) && !again && isVisible(text.text().charAt(offset));
     }
 
     private static String shown(MoonRendered text, int from, int to) {
@@ -286,8 +291,7 @@ public final class Passages {
     /** Whether any chapter of Moon+'s shows a character of a section. */
     private boolean isInMoon(int section, int offset) {
         return inMoon.computeIfAbsent(section, _ -> new HashMap<>()).computeIfAbsent(offset, _ -> chaptersWith.computeIfAbsent(section, assembly::chaptersWith).stream()
-                .flatMap(number -> chapter(number).stream()).anyMatch(moon -> moon.toMoon(section, offset).filter(at -> isShown(moon.rendered(at.split()), at.offset())
-                        && moon.toSpine(at.split(), at.offset()).filter(there -> there.spineIndex() == section && there.offset() == offset).isPresent()).isPresent()));
+                .anyMatch(number -> placeIn(number, section, offset).isPresent()));
     }
 
     /** What a CFI of a range covers, without blanks and what no chapter of Moon+'s has. */
@@ -311,11 +315,80 @@ public final class Passages {
         return text.substring(Math.min(offset, text.length())).stripLeading().startsWith(String.valueOf(MoonRender.OBJECT_REPLACEMENT));
     }
 
-    /** Whether there is a picture right before a place on the phone, but for blanks. */
-    boolean isAfterPicture(int chapter, int split, int offset) {
+    /**
+     * Whether so many pictures come from a place on the phone on before any text. Where the part of the chapter ends with pictures, the others can be in the
+     * next one.
+     */
+    boolean hasPictures(int count, int chapter, int split, int offset) {
         MoonRendered text = rendered(chapter, split);
-        return IntStream.iterate(Math.min(offset, text.text().length()) - 1, i -> i >= 0, i -> i - 1)
-                .filter(i -> isShown(text, i) || text.text().charAt(i) == MoonRender.OBJECT_REPLACEMENT).limit(1).anyMatch(i -> !isShown(text, i));
+        int length = text.text().length();
+        int next = IntStream.range(Math.min(offset, length), length).filter(i -> isShown(text, i)).findFirst().orElse(length);
+        long there = text.text().substring(Math.min(offset, length), next).chars().filter(c -> c == MoonRender.OBJECT_REPLACEMENT).count();
+        return there == count || next == length && there > 0 && there < count;
+    }
+
+    /** The section that a place on the phone is in. */
+    OptionalInt sectionOnPhone(int chapter, int split, int offset) {
+        return chapter(chapter).orElseThrow().toSpine(split, offset).map(at -> OptionalInt.of(at.spineIndex())).orElse(OptionalInt.empty());
+    }
+
+    /** Why this library has no text for a chapter that Moon+ has. */
+    String whyMissing(int chapter) {
+        return String.valueOf(assembly.whyMissing(chapter).failure());
+    }
+
+    /** Whether a chapter is nothing but its title, none of which is from the book's files. */
+    boolean isOnlyTitle(int chapter) {
+        MoonChapterText text = chapter(chapter).orElseThrow();
+        return text.chunkCount() == 1 && text.toSpine(0, 0, text.rendered(0).text().length()).isEmpty()
+                && assembly.chapter(chapter).orElseThrow().html().equals("<center><h2>" + assembly.title(chapter).orElse("") + "</h2></center>");
+    }
+
+    /** A passage in one part of one of Moon+'s chapters. */
+    record Part(int chapter, int split, int offset, int length) {
+    }
+
+    /** Where Moon+ shows both the first and the last visible character that the CFI of a range covers. */
+    Optional<Part> partWithBothEnds(String cfi) {
+        EpubCfi parsed = EpubCfi.parse(cfi).orElseThrow();
+        int section = sectionOf(parsed);
+        String text = textOf(fileOf(parsed));
+        ChapterCfi cfis = new ChapterCfi(fileOf(parsed));
+        int[] visible = IntStream.range(cfis.offset(parsed.start()).orElseThrow(), cfis.offset(parsed.end()).orElseThrow()).filter(i -> isVisible(text.charAt(i))).toArray();
+        return visible.length == 0 ? Optional.empty() : assembly.chaptersWith(section).stream().flatMap(number -> placeIn(number, section, visible[0])
+                .flatMap(first -> placeIn(number, section, visible[visible.length - 1]).filter(last -> last.split() == first.split() && last.offset() >= first.offset())
+                        .map(last -> new Part(number, first.split(), first.offset(), last.offset() + 1 - first.offset()))).stream()).findFirst();
+    }
+
+    /** Where a chapter shows a character of a section. */
+    private Optional<ChunkPosition> placeIn(int number, int section, int offset) {
+        return chapter(number).flatMap(moon -> moon.toMoon(section, offset).filter(at -> isShown(moon.rendered(at.split()), at.offset())
+                && moon.toSpine(at.split(), at.offset()).filter(there -> there.spineIndex() == section && there.offset() == offset).isPresent()));
+    }
+
+    /**
+     * Whether the library has the same around a CFI as the browser read there, that is, whether it leads to the same place. The library's text can have a bit more in
+     * between, as it also has what the browser hides.
+     */
+    boolean isReadAs(String cfi, String before, String after) {
+        EpubCfi parsed = EpubCfi.parse(cfi).orElseThrow();
+        String text = textOf(fileOf(parsed));
+        int start = new ChapterCfi(fileOf(parsed)).offset(parsed.start()).orElseThrow();
+        return hasInOrder(text.substring(start), visible(after))
+                && hasInOrder(new StringBuilder(text.substring(0, start)).reverse().toString(), new StringBuilder(lastVisible(before)).reverse().toString());
+    }
+
+    private static boolean hasInOrder(String text, String wanted) {
+        int found = 0;
+        int more = 0;
+        for (int i = 0; i < text.length() && found < wanted.length() && more <= HIDDEN; i++) {
+            if (isVisible(text.charAt(i))) {
+                boolean next = text.charAt(i) == wanted.charAt(found);
+                found += next ? 1 : 0;
+                more += next ? 0 : 1;
+            }
+        }
+        return found == wanted.length();
     }
 
     /**

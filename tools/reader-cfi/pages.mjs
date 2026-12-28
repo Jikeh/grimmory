@@ -86,11 +86,11 @@ async function readBook({ name, count, seed, places }) {
     }
     return { before: visible(before.slice(-FAR)).slice(-SHOWN), after: visible(after.slice(0, FAR)).slice(0, SHOWN) };
   };
-  /** Whether a picture comes from where a range starts on, before any text. */
-  const startsWithPicture = (doc, range) => {
+  /** The pictures that come from where a range starts on, before any text. */
+  const picturesAtStart = (doc, range) => {
     const text = texts(doc).find((node) => seen.test(node === range.startContainer ? node.data.slice(range.startOffset) : node.data)
       && (node === range.startContainer || range.comparePoint(node, 0) >= 0));
-    return [...doc.querySelectorAll('img, svg, video')].some((picture) => {
+    return [...doc.querySelectorAll('img, svg, video, image')].filter((picture) => {
       const index = [...picture.parentNode.childNodes].indexOf(picture);
       return picture.checkVisibility() && range.comparePoint(picture.parentNode, index) >= 0
         && (!text || picture.compareDocumentPosition(text) & Node.DOCUMENT_POSITION_FOLLOWING);
@@ -129,6 +129,7 @@ async function readBook({ name, count, seed, places }) {
     if (!range) {
       start.selectNodeContents(doc.body ?? doc.documentElement);
     }
+    const pictures = picturesAtStart(doc, start);
     const partsBefore = sizes.slice(0, index).reduce((a, b) => a + b, 0);
     pages.push({
       cfi: view.lastLocation.cfi,
@@ -139,7 +140,8 @@ async function readBook({ name, count, seed, places }) {
       sectionFrom: partsBefore / total,
       sectionTo: (partsBefore + sizes[index]) / total,
       ...around(doc, start), // empty when there are only pictures
-      picture: startsWithPicture(doc, start),
+      picture: pictures.length > 0,
+      pictures: pictures.filter((picture) => /^(img|image)$/i.test(picture.localName)).length,
       selection: select(doc, index, start),
     });
   }

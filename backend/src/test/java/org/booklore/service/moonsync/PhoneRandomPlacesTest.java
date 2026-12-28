@@ -206,10 +206,14 @@ class PhoneRandomPlacesTest {
                 notChecked("Moon+ uploaded " + made.size() + " new highlights and " + (isMoons ? "its place" : "no place"));
                 return problems;
             }
-            expect(isInLine(first, sent.chapter(), sent.split(), sent.offset(), made.getFirst()), sent.exact(), "the page that opens has in line " + first + " " + describe(made.getFirst()));
-            expect(isInLine(second, last.chapter(), last.split(), last.offset(), made.getLast()), true, "the last page has in line " + second + " " + describe(made.getLast()));
+            expect(isInLine(first, sent.chapter(), sent.split(), sent.offset(), made.getFirst(), shown(sent.chapter(), sent.split())), sent.exact(), "the page that opens has in line " + first + " " + describe(made.getFirst()));
+            expect(isInLine(second, last.chapter(), last.split(), last.offset(), made.getLast(), shown(last.chapter(), last.split())), true, "the last page has in line " + second + " " + describe(made.getLast()));
             checked++;
             return problems;
+        }
+
+        private String shown(int chapter, int split) {
+            return passages.chapter(chapter).orElseThrow().rendered(split).text();
         }
 
         /** By the time they were made. */
@@ -273,11 +277,16 @@ class PhoneRandomPlacesTest {
 
     /**
      * Whether a highlight can start in a line of the page that has a place in its first line. That line can start before the place. The lines were counted on
-     * one book's page, and are one further down in others: a page has 40, so that doesn't let one pass that is a page off.
+     * one book's page, and are one further down in others. A paragraph ends its line in Moon+'s text {@code shown}. A page has 40 lines, so that doesn't let one
+     * pass that is a page off.
      */
-    private static boolean isInLine(int line, int chapter, int split, long offset, MoonAnnotationRecord highlight) {
-        return highlight.chapter() == chapter && highlight.split() == split && highlight.offset() > offset - LONGEST_FULL_LINE
-                && highlight.offset() < offset + (line + 1L) * LONGEST_FULL_LINE;
+    private static boolean isInLine(int line, int chapter, int split, long offset, MoonAnnotationRecord highlight, String shown) {
+        int end = (int) offset;
+        for (int i = 0; i <= line; i++) {
+            int lineBreak = shown.indexOf('\n', end);
+            end = lineBreak < 0 || lineBreak >= end + LONGEST_FULL_LINE ? end + LONGEST_FULL_LINE : lineBreak + 1;
+        }
+        return highlight.chapter() == chapter && highlight.split() == split && highlight.offset() > offset - LONGEST_FULL_LINE && highlight.offset() < end;
     }
 
     private static void sleep() {

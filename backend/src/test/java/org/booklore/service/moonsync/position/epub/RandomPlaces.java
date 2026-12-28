@@ -5,6 +5,7 @@ import org.booklore.service.moonsync.position.epub.MoonCfiConverter.MoonPoint;
 import org.booklore.service.moonsync.position.epub.MoonCfiConverter.ReaderPosition;
 import org.booklore.service.moonsync.position.epub.MoonHighlightFinder.Found;
 import org.booklore.service.moonsync.position.epub.MoonHighlightFinder.FoundInMoon;
+import org.booklore.service.moonsync.position.epub.Passages.Part;
 import org.booklore.service.moonsync.position.epub.PlaceResults.Outcome;
 import org.booklore.service.moonsync.position.epub.PlaceResults.ReaderPlace;
 import org.booklore.service.moonsync.position.epub.PlaceResults.Way;
@@ -114,6 +115,9 @@ final class RandomPlaces {
             results.unsupported(unsupported.get());
             return;
         }
+        IntStream.range(0, passages.chapterLimit()).filter(chapter -> passages.chapter(chapter).isEmpty())
+                .forEach(chapter -> results.leftOut("a chapter of Moon+'s, " + passages.whyMissing(chapter)));
+        IntStream.range(0, book.sectionCount()).filter(section -> book.section(section).isEmpty()).forEach(_ -> results.leftOut("a file that can't be read"));
         fromMoon(count, random);
         fromGrimmory(count, random);
     }
@@ -151,7 +155,7 @@ final class RandomPlaces {
 
     private void placeToReader(Chunk chunk, int offset) {
         ReaderPosition place = conversions.toReader(chunk.chapter(), chunk.split(), offset).orElse(null);
-        if (place == null && isTitle(chunk, offset)) {
+        if (place == null && passages.isOnlyTitle(chunk.chapter())) {
             results.noPlace(Way.PLACE_TO_GRIMMORY, TITLE, at(chunk, offset) + describe(chunk, offset));
             return;
         }
@@ -170,7 +174,7 @@ final class RandomPlaces {
         Found found = conversions.toReader(highlight);
         if (found.place() == null) {
             String what = at(chunk, start) + "+" + (end - start) + describe(chunk, start);
-            if (isTitle(chunk, start)) {
+            if (passages.isOnlyTitle(chunk.chapter())) {
                 results.noPlace(Way.HIGHLIGHT_TO_GRIMMORY, TITLE, what);
             } else if (goesOverTwoFiles(chunk, start, end - 1)) {
                 results.noPlace(Way.HIGHLIGHT_TO_GRIMMORY, found.failure() + ", as it goes over two files", what);
@@ -262,8 +266,10 @@ final class RandomPlaces {
                 return;
             }
             boolean hasEnds = passages.isStartInMoon(cfi) && passages.isEndInMoon(cfi);
-            noPlace(Way.HIGHLIGHT_TO_MOON, hasEnds && !goesOverTwoParts(cfi), found.failure() + (hasEnds ? ", as it goes over two chapters or parts of Moon+'s"
-                    : ", as Moon+ doesn't show one of its ends"), cfi + " \"" + visible(text) + "\"");
+            Optional<Part> part = passages.partWithBothEnds(cfi);
+            boolean certain = part.filter(there -> passages.isCertain(cfi, there.chapter(), there.split(), there.offset(), there.length())).isPresent();
+            noPlace(Way.HIGHLIGHT_TO_MOON, certain, found.failure() + (!hasEnds ? ", as Moon+ doesn't show one of its ends"
+                    : part.isEmpty() ? ", as it goes over two chapters or parts of Moon+'s" : ", where a text isn't certain"), cfi + " \"" + visible(text) + "\"");
             return;
         }
         compareHighlight(Way.HIGHLIGHT_TO_MOON, cfi, found.passage());
@@ -271,7 +277,7 @@ final class RandomPlaces {
 
     void noPlace(Way way, boolean shouldHave, String why, String what) {
         if (shouldHave) {
-            results.wrong(way, "no place, though both sides show it: " + what);
+            results.wrong(way, "no place (" + why + "), though both sides show it: " + what);
         } else {
             results.noPlace(way, why, what);
         }
@@ -320,21 +326,12 @@ final class RandomPlaces {
         return passages.isInAChapter(cfi) ? "Moon+ doesn't show the text in the file's chapters" : "Moon+ has the file in no chapter";
     }
 
-    /** That is all there is in the chapter then. */
-    private boolean isTitle(Chunk chunk, int offset) {
-        return passages.chapter(chunk.chapter()).orElseThrow().toSpine(chunk.split(), offset).isEmpty();
-    }
 
     /** Of a highlight on the phone. */
     private boolean goesOverTwoFiles(Chunk chunk, int first, int last) {
-        MoonChapterText chapter = passages.chapter(chunk.chapter()).orElseThrow();
-        return chapter.toSpine(chunk.split(), first).orElseThrow().spineIndex() != chapter.toSpine(chunk.split(), last).orElseThrow().spineIndex();
-    }
-
-    /** Of a highlight in the reader. */
-    private boolean goesOverTwoParts(String cfi) {
-        MoonCfiConverter.MoonRange range = reasons.toMoon(cfi).orElse(null);
-        return range != null && (range.start().chapter() != range.end().chapter() || range.start().split() != range.end().split());
+        OptionalInt from = passages.sectionOnPhone(chunk.chapter(), chunk.split(), first);
+        OptionalInt to = passages.sectionOnPhone(chunk.chapter(), chunk.split(), last);
+        return from.isPresent() && to.isPresent() && !from.equals(to);
     }
 
     private String describe(Chunk chunk, int offset) {
