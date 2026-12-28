@@ -217,4 +217,4 @@ await browser.close();
 server.close();
 [...uncertain.sort(), ...problems.sort()].forEach((problem) => console.log(problem));
 console.log(`${done} books, ${pagesDone} pages written, ${opened} places opened, ${problems.length} problems, ${uncertain.length} off that Java wasn't certain of`);
-process.exitCode = problems.length > 0 ? 1 : 0;
+process.exitCode = problems.length > 0 || done === 0 ? 1 : 0;

@@ -128,7 +128,7 @@ it was saved.
   a Kobo or KOReader Grimmory only has a percentage, and nothing is sent before the reader has found the page. A book you
   never read here, or that is at its start, has nothing to send either. In all these cases your place is sent at once if you
   turned a page before the question came, and the question says so. Only the start of the book, or a page that Moon+ has no
-  place for, such as one with just a picture, isn't sent even then.
+  place for, such as one with just a picture that is larger than the window, isn't sent even then.
 - **Escape** decides nothing: the book opens where Grimmory is, and the next time the reader asks again. Until then a sync
   can decide it by [the rules](#the-rules): opening the book's page takes over Moon+'s position if that is the newer one, and
   reading on here makes Grimmory's the newer one. Having opened the book here can be enough for that: on its first sync, when

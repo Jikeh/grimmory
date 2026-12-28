@@ -165,6 +165,9 @@ download: give a book of the TEST library a title that starts with `TEST - ` and
 put the title back. Moon+ saves it in `eBooks/MoonReader`, where `open` finds it, too. Put the name that it has there in `test_books.txt`, and a copy of the
 book under that name in `MOON_PHONE_BOOKS`.
 
+`TEST - Rendering rules.epub` is made by `make_rendering_book.py`; its copy in the repo is
+`backend/src/test/resources/moonsync/device/rendering-rules.epub`.
+
 ### Random places on the phone
 
 `just api test-moon-phone-places` shows whether Moon+ has the text and the places that Grimmory counts with, in books of your choice: it goes to random
@@ -176,12 +179,11 @@ places, highlights there and compares what Moon+ writes down. It leaves highligh
 3. `export MOON_TEST_BOOKS=<the file> MOON_PHONE_BOOKS=<the folder>` and run `just api test-moon-phone-places '<name>|<name>'`. The driver and the backend's
    tests then only touch the books in that file, and refuse one with a name that doesn't start with `TEST - `. Moon+ makes the `.po` and `.an`
    files itself.
-   Use another `MOON_RANDOM_SEED` for a second run on the same copies.
+   It can be stopped at any time, and goes on where it was when you run it again: what it found is in the report at once (`build/reports/moon-random/phone.txt`,
+   in the backend's Docker volume), and what is in there isn't done again. More `MOON_PHONE_PLACES`, or another `MOON_RANDOM_SEED`, add to it. After stopping
+   it, put the phone's settings back (PLAYBOOK.md, 2).
 4. Afterwards **show the user the list and ask** before anything is deleted: the copies on the phone, and their `.po` and `.an` files in Moon+'s Drive folder.
    Delete exactly the names in your file. Not with `remove-test-books`: that deletes the whole folder, with the test books that stay.
-
-`TEST - Rendering rules.epub` is made by `make_rendering_book.py`; its copy in the repo is
-`backend/src/test/resources/moonsync/device/rendering-rules.epub`.
 
 ## Calibration
 

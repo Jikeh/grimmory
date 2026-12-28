@@ -134,9 +134,9 @@ class ReaderPagesTest {
         MoonPoint point = tested.toMoon(cfi).orElse(null);
         if (point == null) {
             boolean named = converter.leadsToAPlace(cfi);
-            // The reader names an element, and no range, for a page with only a picture.
-            boolean isElement = !EpubCfi.parse(cfi).orElseThrow().range();
-            places.noPlace(Way.PAGE_TO_MOON, named ? passages.isStartInMoon(cfi) : !isElement && !passages.isKnownOrUncertain(cfi),
+            // The reader names an element, and no range, for a page with only a picture. The library has that, too.
+            boolean isElement = passages.hasPlaces(cfi);
+            places.noPlace(Way.PAGE_TO_MOON, named ? passages.isStartInMoon(cfi) : !passages.isKnownOrUncertain(cfi),
                     named ? "Moon+ doesn't have the text" : isElement ? "the CFI only names a picture, or the whole file" : "the reader's text of the file isn't certain",
                     cfi + " \"" + after + "\"");
             return;
