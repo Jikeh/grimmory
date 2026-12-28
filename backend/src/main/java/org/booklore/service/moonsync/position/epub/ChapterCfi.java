@@ -113,20 +113,29 @@ public final class ChapterCfi {
         return parent != null && text.visibleBefore(text.offsetAfter(parent)) > text.visibleBefore(text.offsetFrom(parent));
     }
 
-    /** How many pictures there are from where the element starts that {@code steps} lead to until the next text that isn't blank. 0 when they lead to a text. */
-    int picturesBeforeText(List<Step> steps) {
+    /**
+     * A picture, by the offset of the text after it. Pictures without a text in between, not even a blank one, have the same.
+     *
+     * @param index which of the pictures at the offset it is
+     * @param count how many there are
+     */
+    record Picture(int offset, int index, int count) {
+    }
+
+    /** The first picture from where the element starts that {@code steps} lead to, if it comes before any text that isn't blank. Empty when they lead to a text. */
+    Optional<Picture> pictureAtStart(List<Step> steps) {
         Element element = text.document().firstElementChild();
         for (Step step : steps) {
             element = element != null && step.element() ? element(element, step) : null;
         }
-        if (element == null) {
-            return 0;
-        }
-        int pictures = 0;
         for (Node node = element; node != null && !(node instanceof TextNode chunk && segment(chunk) != null && firstNonBlank(chunk.getWholeText(), 0) >= 0); node = next(node)) {
-            pictures += node instanceof Element each && PICTURES.contains(each.normalName()) ? 1 : 0;
+            if (node instanceof Element picture && PICTURES.contains(picture.normalName())) {
+                int offset = text.offsetFrom(picture);
+                List<Element> there = text.document().getAllElements().stream().filter(each -> PICTURES.contains(each.normalName()) && text.offsetFrom(each) == offset).toList();
+                return Optional.of(new Picture(offset, there.indexOf(picture), there.size()));
+            }
         }
-        return pictures;
+        return Optional.empty();
     }
 
     /** In the order of the document. */

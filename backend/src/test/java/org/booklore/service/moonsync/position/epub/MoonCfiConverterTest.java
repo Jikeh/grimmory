@@ -197,12 +197,47 @@ class MoonCfiConverterTest {
             "<div><a id='x'></a><img src='a.png'/></div><p>After.</p>                 | /4 | #After.",
             "<div><img src='a.png'/></div><div><img src='b.png'/></div><p>After.</p>  | /4 | ##After.",
             "<div><img src='a.png'/></div><div><img src='b.png'/></div><p>After.</p>  | /6 | #After.",
-            "<div>In it <img src='a.png'/></div><p>After.</p>                         | /4 | In it #After.",
+            "<div>In it<img src='a.png'/></div><p>After.</p>                          | /4 | Init#After.",
+            "<div> <img src='a.png'/> </div> <div> <img src='b.png'/> </div> <p>After.</p> | /4 | ##After.",
+            "<div> <img src='a.png'/> </div> <div> <img src='b.png'/> </div> <p>After.</p> | /6 | #After.",
             "<div><img src='a.png'/></div><p>After.</p>                               | /6 | After."})
     void aPageThatStartsWithAPictureIsAtThePicture(String body, String start, String shown) {
         MoonCfiConverter converter = book(Map.of("a.xhtml", page("<p>Before.</p>" + body)));
         MoonPoint point = converter.startInMoon("epubcfi(/6/2!/4," + start + ",/" + (body.contains("b.png") ? 8 : 6) + "/1:3)", MoonCfiConverter.NO_CHAPTER).orElseThrow();
-        assertThat(converter.textInMoon(0, 0).orElseThrow().substring(point.offset()).replace("\n", "").replace('\uFFFC', '#')).isEqualTo(shown);
+        assertThat(converter.textInMoon(0, 0).orElseThrow().substring(point.offset()).replaceAll("[\\s\u00A0]", "").replace('\uFFFC', '#')).isEqualTo(shown);
+    }
+
+    /**
+     * The blank paragraph that the reader names is of the page after the picture. And Moon+'s text can lack a blank that the reader's has, as the line break at
+     * the start of a {@code <pre>}: then there is still the text after it. Found with {@code tools/reader-cfi pages}.
+     */
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', value = {
+            "<div><img src='a.png'/></div><p> </p><p>After.</p>               | /6 | 0 | After.",
+            "<div><img src='a.png'/></div><p> </p><h2 id='part2'>Part two</h2> | /6 | 1 | Part two",
+            "<pre>\\n After.</pre>                                             | /4 | 0 | After.",
+            "<pre>\\n After.</pre>                                             | /4/1:0 | 0 | After."})
+    void aPageThatStartsWithABlankIsAtTheTextAfterIt(String body, String start, int chapter, String shown) {
+        MoonCfiConverter converter = book(Map.of("a.xhtml", page("<p>Before.</p>" + body.replace("\\n", "\n"))),
+                TestEpubs.navPoint("1", "One", "a.xhtml") + TestEpubs.navPoint("2", "Two", "a.xhtml" + (chapter == 1 ? "#part2" : "")));
+        MoonPoint point = converter.startInMoon("epubcfi(/6/2!/4," + start + "," + (start.startsWith("/4") ? "/4/1:4" : "/8/1:3") + ")", MoonCfiConverter.NO_CHAPTER).orElseThrow();
+        assertThat(point.chapter()).isEqualTo(chapter);
+        assertThat(converter.textInMoon(chapter, 0).orElseThrow().substring(point.offset()).strip()).isEqualTo(shown);
+    }
+
+    /** Moon+ has it on the last page of the chapter before, or on the first one of its own. */
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', value = {
+            "<div><img src='a.png'/></div><h2 id='part2'>Part two</h2>                                    | /4 | 0 | #",
+            "<div><img src='a.png'/></div><div id='part2'><img src='b.png'/></div><p>Part two</p>         | /4 | 0 | #",
+            "<div><img src='a.png'/></div><div id='part2'><img src='b.png'/></div><p>Part two</p>         | /6 | 1 | #Part two",
+            "<div> <img src='a.png'/> </div> <h2 id='part2'>Part two</h2>                                 | /4 | 0 | #"})
+    void aPageThatStartsWithAPictureBetweenTwoChaptersIsAtThePicture(String body, String start, int chapter, String shown) {
+        MoonCfiConverter converter = book(Map.of("a.xhtml", page("<p>Part one text.</p>" + body)),
+                TestEpubs.navPoint("1", "One", "a.xhtml") + TestEpubs.navPoint("2", "Two", "a.xhtml#part2"));
+        MoonPoint point = converter.startInMoon("epubcfi(/6/2!/4," + start + ",/" + (body.contains("b.png") ? 8 : 6) + "/1:3)", MoonCfiConverter.NO_CHAPTER).orElseThrow();
+        assertThat(point.chapter()).isEqualTo(chapter);
+        assertThat(converter.textInMoon(chapter, 0).orElseThrow().substring(point.offset()).strip().replaceAll("[\\n ]*\uFFFC[\\n ]*", "#")).isEqualTo(shown);
     }
 
     /** Neither app shows the stars, so the page's text is the heading here, too. */

@@ -104,6 +104,11 @@ public record EpubCfi(List<Step> spine, List<Step> start, List<Step> end, boolea
         return !range && start.getLast().element() && !isWholeFile();
     }
 
+    /** Whether it starts at an element, not at a character of a text. */
+    boolean startsAtElement() {
+        return !start.isEmpty() && start.getLast().element();
+    }
+
     /** Whether it only names the file, and nothing in it. */
     boolean isWholeFile() {
         return !range && start.equals(List.of(FILE_START));

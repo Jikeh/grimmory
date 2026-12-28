@@ -251,6 +251,13 @@ class MoonHighlightFinderTest {
         assertThat(book.findInMoon("epubcfi(/6/2!/4,/4/1:2,/6/1:5)", "* *Three").failure()).as("starts in it").isEqualTo(Failure.OTHER_TEXT);
     }
 
+    /** Moon+ takes a drop cap back when another float comes in its line, and then has its letter twice ({@code removeFloatInSameLine}). */
+    @Test
+    void goesOverALetterThatMoonHasTwice() {
+        MoonHighlightFinder book = book("<p>One two.</p><p><span style=\"float:left\">T</span><span style=\"float:left\">h</span>ree four.</p>");
+        assertThat(book.findInMoon("epubcfi(/6/2!/4,/2/1:4,/4/3:3)", "two.Three")).isEqualTo(new FoundInMoon(new MoonPassage(0, 0, 4, "two.\nTThree", true), null));
+    }
+
     /** The print page number, and what is written in the file without being shown by the reader. */
     @Test
     void goesOverWhatOnlyMoonShows() {
