@@ -18,7 +18,7 @@ import java.util.List;
  */
 public record MoonHighlightChanges(int added, int changed, int replaced, int kept, int paired, int leftOut, List<LeftOut> examples) {
 
-    /** To Moon+, once it has a file for them. */
+    /** To Moon+, once it has a file for them: until then they count as left out. */
     public static MoonHighlightChanges waiting(int count) {
         return new MoonHighlightChanges(0, 0, 0, 0, 0, count, List.of());
     }

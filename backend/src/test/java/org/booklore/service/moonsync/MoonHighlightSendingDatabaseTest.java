@@ -39,6 +39,7 @@ import java.io.UncheckedIOException;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
+import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.stream.IntStream;
 import java.util.zip.DeflaterOutputStream;
@@ -50,6 +51,7 @@ import static org.mockito.AdditionalAnswers.delegatesTo;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -686,9 +688,12 @@ class MoonHighlightSendingDatabaseTest extends HighlightSyncDatabaseTest {
     void aHighlightIsSentTwoMinutesAfterTheLastChange() {
         moonHas(NOW, bookmark("a bookmark"));
         link();
-        planSyncs();
+        ScheduledFuture<?> first = mock(ScheduledFuture.class);
+        doReturn(first).when(taskScheduler).schedule(any(Runnable.class), any(Instant.class));
         long id = highlightHere(cfiOf(NAVY), NAVY, "#FACC15", null, NOW);
+        verify(first, never()).cancel(false);
         annotationService.updateAnnotation(id, UpdateAnnotationRequest.builder().note("a note").build());
+        verify(first).cancel(false);
         assertThat(notes().highlights()).isEmpty();
 
         runPlanned(MoonReadingListener.AFTER_LAST_HIGHLIGHT);

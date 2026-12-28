@@ -5,7 +5,7 @@ public enum MoonSyncResult {
     APPLIED,
     /** Both sides are at the same place, so there was nothing to change. */
     ALREADY_THERE,
-    /** Grimmory's position changed too, or was there first, and is the newer one. */
+    /** Grimmory's position or highlight changed too, or was there first, and is the newer one. */
     GRIMMORY_NEWER,
     /** Not sent: a highlight that was changed in Grimmory changed in Moon+, too, and later. It stays there as it is. */
     MOON_NEWER,

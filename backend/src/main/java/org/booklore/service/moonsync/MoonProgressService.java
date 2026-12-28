@@ -22,7 +22,6 @@ import org.booklore.model.enums.MoonSyncNote;
 import org.booklore.model.enums.MoonSyncResult;
 import org.booklore.model.enums.MoonWarningKind;
 import org.booklore.repository.MoonBookMatchRepository;
-import org.booklore.repository.MoonHighlightRepository;
 import org.booklore.repository.MoonSyncStateRepository;
 import org.booklore.repository.UserBookFileProgressRepository;
 import org.booklore.repository.UserBookProgressRepository;
@@ -92,7 +91,7 @@ class MoonProgressService {
     private final MoonFolderListing folderListing;
     private final MoonBookMatchRepository matchRepository;
     private final MoonSyncStateRepository stateRepository;
-    private final MoonHighlightRepository highlightRepository;
+    private final PhoneHighlights phoneHighlights;
     private final UserBookFileProgressRepository progressRepository;
     private final UserBookProgressRepository bookProgressRepository;
     private final GrimmoryPlaces grimmoryPlaces;
@@ -1002,7 +1001,7 @@ class MoonProgressService {
         private List<MoonAnnotationRecord> readNotes() {
             try {
                 return store().read(MoonFile.notesName(link.moonFileName())).map(content -> MoonAnnotationFile.parse(content).records())
-                        .map(records -> PhoneHighlights.of(records, highlightRepository.findByMatchId(link.matchId()))).orElse(List.of());
+                        .map(records -> phoneHighlights.among(records, link)).orElse(List.of());
             } catch (MoonFormatException e) {
                 log.debug("Moon+ sync: can't read the highlights of '{}'", link.moonFileName(), e);
                 return List.of();

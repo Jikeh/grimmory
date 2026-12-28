@@ -66,6 +66,7 @@ class MoonHighlightService {
     private final MoonStoreFactory storeFactory;
     private final MoonBookMatchRepository matchRepository;
     private final MoonHighlightRepository highlightRepository;
+    private final PhoneHighlights phoneHighlights;
     private final AnnotationService annotationService;
     private final MoonSyncHistory history;
     private final MoonWarningService warnings;
@@ -241,7 +242,7 @@ class MoonHighlightService {
 
         private MoonCfiConverter book(List<MoonAnnotationRecord> records) {
             if (book == null) {
-                book = link.readBook(PhoneHighlights.of(records, highlightRepository.findByMatchId(link.matchId())));
+                book = link.readBook(phoneHighlights.among(records, link));
             }
             return book;
         }

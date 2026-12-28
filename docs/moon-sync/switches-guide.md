@@ -372,8 +372,8 @@ new here. That happens
   one. When several could be meant, none is touched and the history says so.
 - **What is left out** is in the history, with the start of its text and the reason. Up to 20 are listed. They are tried again the next
   time that Moon+'s file changes, and those from here also when a highlight here does.
-- **Deleting isn't synced yet.** A highlight that you delete in Moon+ stays here, and isn't sent there again. Only one
-  that you deleted before Moon+ ever uploaded it can come back there once. One that you delete here stays in Moon+, and with *Moon+ to Grimmory* on, it
+- **Deleting isn't synced yet.** A highlight that you delete in Moon+ stays here, and isn't sent there again. It can come back
+  there once if you delete it before Grimmory has seen a file of Moon+'s with it, or if the book is linked anew. One that you delete here stays in Moon+, and with *Moon+ to Grimmory* on, it
   **comes back** the next time that you change any highlight of that book in Moon+: delete it there, too.
 - **One file per book.** Grimmory has highlights by book, not by file. When a book has several EPUB files, those of its primary file are
   synced, or those of the first EPUB when that is another format. When you move the file to another book, its highlights come there, too, and
@@ -401,8 +401,10 @@ new here. That happens
   bookmark or another highlight isn't sent. A warning says so, and the history says which. A bookmark is at the first character
   of its page, so that mostly happens at the start of a chapter. Delete one of the two; on the phone, close the book afterwards.
 - **Not everything has a place in Moon+.** It cuts long chapters into parts, and can't highlight over two of them. Text that it doesn't show, or shows
-  differently, isn't sent either. The history says so, also when a highlight was sent whose place in Moon+ isn't certain.
-- **The rest of Moon+'s file stays as it is**: bookmarks, and highlights that aren't here. Only what is left of a deleted highlight goes when it is in the way.
+  differently, isn't sent either. The history says so, and mostly also when a highlight was sent whose place in Moon+ isn't certain. While the phone has no highlight
+  of its own in the book, Grimmory only assumes how Moon+ counts characters there, and doesn't say so.
+- **The rest of Moon+'s file stays as it is**: bookmarks, and highlights that aren't here. Only what is left of a deleted highlight goes when it is in the way, or when
+  Moon+ couldn't read on after it.
 - **Nothing is written over a change from the phone.** When Moon+ uploads its file while Grimmory works on it, Grimmory starts anew with
   that one. And when the book was open on the phone while a highlight was sent, the phone's next upload doesn't have it. Grimmory notices, and
   sends it again.

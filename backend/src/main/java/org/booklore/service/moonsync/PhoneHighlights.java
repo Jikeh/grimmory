@@ -1,25 +1,29 @@
 package org.booklore.service.moonsync;
 
+import lombok.RequiredArgsConstructor;
 import org.booklore.model.entity.MoonHighlightEntity;
+import org.booklore.repository.MoonHighlightRepository;
 import org.booklore.service.moonsync.position.format.MoonAnnotationRecord;
+import org.springframework.stereotype.Component;
 
 import java.util.List;
 import java.util.Set;
 import java.util.stream.Collectors;
 
 /** The notes in Moon+'s file that show how the phone counts characters. */
-final class PhoneHighlights {
+@Component
+@RequiredArgsConstructor
+class PhoneHighlights {
 
-    private PhoneHighlights() {
-    }
+    private final MoonHighlightRepository highlightRepository;
 
     /**
      * Without the highlights that Grimmory added: they fit the way that Grimmory took for the phone's then, and would confirm it for good.
      *
-     * @param known of the highlights that both sides have
+     * @param records of Moon+'s file
      */
-    static List<MoonAnnotationRecord> of(List<MoonAnnotationRecord> records, List<MoonHighlightEntity> known) {
-        Set<MoonHighlightKey> madeHere = known.stream().filter(MoonHighlightEntity::isMadeHere).map(MoonHighlightKey::of).collect(Collectors.toSet());
+    List<MoonAnnotationRecord> among(List<MoonAnnotationRecord> records, MoonLinkedFile link) {
+        Set<MoonHighlightKey> madeHere = highlightRepository.findByMatchId(link.matchId()).stream().filter(MoonHighlightEntity::isMadeHere).map(MoonHighlightKey::of).collect(Collectors.toSet());
         return records.stream().filter(record -> !record.isHighlight() || !madeHere.contains(MoonHighlightKey.of(record))).toList();
     }
 }
