@@ -14,4 +14,6 @@ export const moonSyncQueryKeys = {
   history: (bookId: number | null) => [...moonSyncQueryKeys.histories(), {bookId}] as const,
   /** Among the histories, as every sync that adds to those can change them. */
   choices: (bookId: number) => [...moonSyncQueryKeys.histories(), 'choices', bookId] as const,
+  /** Among those, as one that is brought back needn't add to the histories. */
+  deletedHighlights: (bookId: number) => [...moonSyncQueryKeys.choices(bookId), 'deleted-highlights'] as const,
 };

@@ -115,7 +115,7 @@ export class ReaderSidebarService {
       });
   }
 
-  /** Someone else, such as Moon+ sync, has added or changed some. Before the book is open, they are still to be loaded anyway. */
+  /** Someone else, such as Moon+ sync, has added, changed or deleted some. Before the book is open, they are still to be loaded anyway. */
   reloadAnnotations(): void {
     if (this.annotationsRequest) {
       this.loadAnnotations();
@@ -127,9 +127,11 @@ export class ReaderSidebarService {
     this.annotationsRequest = this.annotationService.getAnnotations(this.bookId)
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe(annotations => {
-        if (!annotations.length && this._annotations().length) {
-          return; // Reading them again failed: only this reader deletes any.
+        if (!annotations) {
+          return;
         }
+        this._annotations().filter(({cfi}) => !annotations.some(annotation => annotation.cfi === cfi)).forEach(({cfi}) =>
+          this.viewManager.deleteAnnotation(cfi).pipe(takeUntilDestroyed(this.destroyRef)).subscribe());
         this._annotations.set(annotations);
         this.selectionService ??= this.injector.get(ReaderSelectionService);
         this.selectionService.setAnnotations(annotations);

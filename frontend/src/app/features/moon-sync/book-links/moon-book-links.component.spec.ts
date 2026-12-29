@@ -13,7 +13,7 @@ import {bookQueryKeys} from '../../book/data/book-query-keys';
 import {bookDetailQueryKey, BOOKS_QUERY_KEY} from '../../book/service/book-query-keys';
 import {UserService} from '../../settings/user-management/user.service';
 import {moonSyncQueryKeys} from '../data/moon-sync-query-keys';
-import type {MoonBookLink, MoonSyncChoices, MoonSyncHistoryEntry} from '../data/moon-sync.models';
+import type {MoonBookLink, MoonDeletedHighlights, MoonSyncChoices, MoonSyncHistoryEntry} from '../data/moon-sync.models';
 import {MoonBookLinksComponent} from './moon-book-links.component';
 
 const URL = `${API_CONFIG.BASE_URL}/api/v1/moon-sync/books/3`;
@@ -35,12 +35,14 @@ describe('MoonBookLinksComponent', () => {
   let http: HttpTestingController;
   let client: QueryClient;
   let choices: MoonSyncChoices;
+  let deleted: MoonDeletedHighlights['highlights'];
   let admin: boolean;
   const confirm = vi.fn<(confirmation: Confirmation) => void>();
 
   beforeEach(() => {
     admin = false;
     choices = {skipped: [], undoable: []};
+    deleted = [];
     confirm.mockReset();
     TestBed.configureTestingModule({
       imports: [MoonBookLinksComponent, getTranslocoModule()],
@@ -75,6 +77,7 @@ describe('MoonBookLinksComponent', () => {
 
   async function answerChoices(): Promise<void> {
     http.match(`${URL}/choices`).forEach(request => request.flush(choices));
+    http.match(`${URL}/deleted-highlights`).forEach(request => request.flush({restorable: true, highlights: deleted}));
     await flushQueryAsync(2);
   }
 
@@ -100,6 +103,21 @@ describe('MoonBookLinksComponent', () => {
   /** In every cache of books: the book's page and the series page still read the old ones. */
   const booksAreStale = () => [bookQueryKeys.detail(3, true), bookDetailQueryKey(3, true), BOOKS_QUERY_KEY]
     .map(queryKey => client.getQueryState(queryKey)?.isInvalidated);
+
+  it('lists highlights that sync has just deleted', async () => {
+    await show(LINKED);
+    expect(textOf(element())).not.toContain('Recently deleted');
+    deleted = [{
+      id: 7, direction: 'TO_GRIMMORY', text: 'I must not fear.', color: null, style: null, note: null, chapterTitle: null, deletedAt: '2026-12-24T10:00:00Z',
+      keptUntil: '2027-01-23T10:00:00Z',
+    }];
+    await answerPull({
+      ...APPLIED, kind: 'HIGHLIGHTS', highlights: {added: 0, changed: 0, replaced: 0, deleted: 1, kept: 0, paired: 0, leftOut: 0, examples: []},
+    });
+
+    expect(outcome()).toContain('Highlights from Moon+: 1 deleted.');
+    expect(textOf(element())).toContain('Recently deleted by sync (1)');
+  });
 
   it('names the format when the book has several files', async () => {
     await show(LINKED, NOT_LINKED);
@@ -196,8 +214,7 @@ describe('MoonBookLinksComponent', () => {
     expect(links()).toEqual(['Moon+: Not linked']);
     expect(button('Sync now')).toBeUndefined();
 
-    http.expectOne({method: 'POST', url: `${URL}/pull`}).flush([APPLIED]);
-    await flushQueryAsync(2);
+    await answerPull(APPLIED);
     http.expectOne(`${URL}/links`).flush([LINKED]);
     await flushQueryAsync(2);
     await answerChoices();

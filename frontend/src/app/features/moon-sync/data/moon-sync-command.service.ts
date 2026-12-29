@@ -11,11 +11,11 @@ import {invalidateMoonSyncResults} from './invalidate-moon-sync-results';
 import {moonSyncCommandKeys, moonSyncCommandScopes} from './moon-sync-command-keys';
 import {moonSyncQueryKeys} from './moon-sync-query-keys';
 import type {
-  MoonBookLink, MoonBookSync, MoonConnection, MoonConnectionTestResult, MoonReaderFile, MoonReaderOpening, MoonReaderPlace, MoonSyncAllRun, MoonSyncDecision,
+  MoonBookLink, MoonBookSync, MoonConnection, MoonConnectionTestResult, MoonHighlightRestoration, MoonReaderFile, MoonReaderOpening, MoonReaderPlace, MoonSyncAllRun, MoonSyncDecision,
   MoonSyncHistoryEntry, MoonSyncSettings, MoonSyncSettingsResponse,
 } from './moon-sync.models';
 
-/** Whether a sync made or changed highlights in Grimmory. */
+/** Whether a sync made, changed or deleted highlights in Grimmory. */
 export function changesHighlights(entries: readonly MoonSyncHistoryEntry[]): boolean {
   return entries.some(entry => entry.kind === 'HIGHLIGHTS' && entry.direction === 'TO_GRIMMORY' && entry.result === 'APPLIED' && !entry.dryRun);
 }
@@ -102,6 +102,23 @@ export class MoonSyncCommandService {
   }
 
   /**
+   * Brings back a highlight that sync deleted, and syncs the book's highlights. The answer says what that did, which can be nothing. Fails when
+   * there is another highlight at its place by now, or it is too late.
+   */
+  restoreHighlight() {
+    return mutationOptions({
+      mutationKey: moonSyncCommandKeys.restoreHighlight(),
+      mutationFn: ({bookId, id}: MoonHighlightRestoration) =>
+        lastValueFrom(this.http.post<readonly MoonSyncHistoryEntry[]>(`${this.url}/books/${bookId}/deleted-highlights/${id}/restore`, null)),
+      onSuccess: (entries, {bookId}, _onMutateResult, {client}) => {
+        this.refreshHighlights(client, bookId);
+        return this.refresh(client, bookId, entries);
+      },
+      onError: (_error, {bookId}, _onMutateResult, {client}) => client.invalidateQueries({queryKey: moonSyncQueryKeys.deletedHighlights(bookId)}),
+    });
+  }
+
+  /**
    * Looks for Moon+'s position before the reader opens a file. The answer is null when it can open its own place. When it
    * fails, too, so nobody is told.
    */
@@ -181,12 +198,16 @@ export class MoonSyncCommandService {
       this.refreshChangedLinks(client, bookId, entries);
     }
     if (changesHighlights(entries)) {
-      void client.invalidateQueries({queryKey: readingQueryKeys.annotations(bookId)});
-      void client.invalidateQueries({queryKey: readingQueryKeys.notebook()});
+      this.refreshHighlights(client, bookId);
     }
     if (entries.some(entry => entry.kind === 'PROGRESS' && entry.direction === 'TO_GRIMMORY' && (entry.result === 'APPLIED' || entry.result === 'UNDONE') && !entry.dryRun)) {
       await this.refetchBook(client, bookId);
     }
+  }
+
+  private refreshHighlights(client: QueryClient, bookId: number): void {
+    void client.invalidateQueries({queryKey: readingQueryKeys.annotations(bookId)});
+    void client.invalidateQueries({queryKey: readingQueryKeys.notebook()});
   }
 
   /** A sync looks for files of Moon+'s that belong to the book, and can link one without having anything to say. */

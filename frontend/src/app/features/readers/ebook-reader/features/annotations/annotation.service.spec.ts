@@ -89,14 +89,14 @@ describe('ReaderAnnotationHttpService', () => {
     );
   });
 
-  it('falls back to an empty annotation list on load errors', async () => {
+  it('has no annotation list on load errors, not an empty one', async () => {
     annotationService.getAnnotationsForBook.mockReturnValue(
       throwError(() => new Error('load failed'))
     );
 
     const result = await firstValueFrom(service.getAnnotations(42));
 
-    expect(result).toEqual([]);
+    expect(result).toBeNull();
   });
 
   it('returns true and shows a success toast after deleting an annotation', async () => {

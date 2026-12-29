@@ -11,6 +11,8 @@ import org.junit.jupiter.api.io.TempDir;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Instant;
+import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Map;
 import java.util.zip.ZipEntry;
@@ -32,11 +34,13 @@ class MoonHighlightPlanTest {
     @Test
     void aHighlightOverHiddenTextIsPairedWithMoons() throws IOException {
         MoonCfiConverter book = book("<p>One two.</p><p style=\"display:none\">* * *</p><p>Three four.</p>");
-        Annotation here = Annotation.builder().id(7L).cfi("epubcfi(/6/2!/4,/2/1:4,/6/1:6)").text("two.* * *Three ").color("#00AAFF").build();
+        Annotation here = Annotation.builder().id(7L).cfi("epubcfi(/6/2!/4,/2/1:4,/6/1:6)").text("two.* * *Three ").color("#00AAFF")
+                .updatedAt(LocalDateTime.of(2020, 1, 1, 0, 0)).build();
         MoonAnnotationRecord there = new MoonAnnotationRecord("1", "Book", "/a.epub", "/a.epub", 0, 0, 4, 10, 1996532479, 1700000000000L, "", "", "", "0", "0", "0")
                 .withHighlightedText("two.\nThree");
 
-        MoonHighlightPlan plan = MoonHighlightPlan.of(1, List.of(there), List.of(), List.of(here), () -> book, (_, _) -> true, new MoonHighlightPlan.Source(true, true, false));
+        MoonHighlightPlan plan = MoonHighlightPlan.of(1, List.of(there), List.of(), List.of(), List.of(here), () -> book,
+                new MoonHighlightPlan.Source(true, false, true, false, Instant.now(), null));
 
         assertThat(plan.steps()).singleElement().satisfies(step -> {
             assertThat(step.annotation()).isEqualTo(7L);

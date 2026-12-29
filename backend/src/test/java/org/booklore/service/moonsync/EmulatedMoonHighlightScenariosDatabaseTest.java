@@ -59,6 +59,13 @@ class EmulatedMoonHighlightScenariosDatabaseTest extends MoonHighlightScenariosD
         drive.advance(Duration.ofMinutes(1));
     }
 
+    /** At the phone's time, which runs ahead here. */
+    @Override
+    void deleteHere(MoonPassage passage) {
+        super.deleteHere(passage);
+        transactionTemplate.executeWithoutResult(_ -> em.createQuery("UPDATE MoonDeletedHighlightEntity h SET h.deletedAt = :at").setParameter("at", drive.instant()).executeUpdate());
+    }
+
     @Override
     MoonPassage first() {
         return passageAt(book.at(20), 0, 45);

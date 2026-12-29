@@ -29,6 +29,16 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
  */
 class MoonAnnotationNotesTest {
 
+    /** As Moon+'s own ({@code BookDb.deletedNotesToText}), but for the title and path. The note could have lines that shift the marker. */
+    @Test
+    void aHighlightAsADeletedNoteHasItsPlaceItsTimeAndNoText() {
+        MoonAnnotationRecord highlight = new MoonAnnotationRecord("7", "Title", "/Books/A.epub", "/books/a.epub", 2, 1, 396, 39, 1996532479, 1700000000000L,
+                "", "two<BR>lines", "I hope", "1", "0", "0");
+
+        assertThat(highlight.asDeleted()).isEqualTo(new MoonAnnotationRecord("0", "Title", "/Books/A.epub", "/books/a.epub", 2, 1, 396, 0, 0, 1700000000000L,
+                "", "", "0", "0", "0", "*DELETED*"));
+    }
+
     private static final String DIR = "/moonsync/format/notes/";
     private static final List<String> STEPS = List.of(
             "step01-no-note.an",

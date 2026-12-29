@@ -150,9 +150,24 @@ describe('ReaderSidebarService', () => {
     expect(selectionService.setAnnotations).toHaveBeenLastCalledWith(changed);
     expect(viewManager.addAnnotations).toHaveBeenCalledOnce();
 
-    annotationService.getAnnotations.mockReturnValue(of([])); // as when that fails
+    annotationService.getAnnotations.mockReturnValue(of(null)); // as when that fails
     service.reloadAnnotations();
     expect(service.annotations()).toEqual(changed);
+    expect(viewManager.deleteAnnotation).not.toHaveBeenCalled();
+  });
+
+  it('takes annotations off the page that someone else has deleted', () => {
+    const other = {...annotations[0], id: 23, cfi: 'epubcfi(/6/8)'};
+    annotationService.getAnnotations.mockReturnValue(of([other]));
+    service.reloadAnnotations();
+    expect(viewManager.deleteAnnotation.mock.calls).toEqual([[annotations[0].cfi]]);
+
+    annotationService.getAnnotations.mockReturnValue(of([]));
+    service.reloadAnnotations();
+
+    expect(viewManager.deleteAnnotation).toHaveBeenLastCalledWith(other.cfi);
+    expect(service.annotations()).toEqual([]);
+    expect(selectionService.setAnnotations).toHaveBeenLastCalledWith([]);
   });
 
   it('takes the last answer for annotations, whichever comes first', () => {

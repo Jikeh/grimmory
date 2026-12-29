@@ -3,7 +3,7 @@ import {TranslocoDirective} from '@jsverse/transloco';
 
 import type {MoonHighlightChanges} from '../data/moon-sync.models';
 
-const COUNTS = ['added', 'changed', 'replaced', 'kept', 'paired', 'leftOut'] as const satisfies readonly (keyof MoonHighlightChanges)[];
+const COUNTS = ['added', 'changed', 'replaced', 'deleted', 'kept', 'paired', 'leftOut'] as const satisfies readonly (keyof MoonHighlightChanges)[];
 
 /** What sync did with a book's highlights, in words, and why it left some out. */
 @Component({

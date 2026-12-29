@@ -9,7 +9,9 @@ import java.util.Set;
 enum MoonSyncPart {
     PROGRESS,
     HIGHLIGHTS_TO_GRIMMORY,
-    HIGHLIGHTS_TO_MOON;
+    HIGHLIGHTS_TO_MOON,
+    DELETE_IN_GRIMMORY,
+    DELETE_IN_MOON;
 
     /** Those that are on, as things are now: none while sync is off. */
     static Set<MoonSyncPart> on(MoonSyncSettings settings) {
@@ -25,6 +27,12 @@ enum MoonSyncPart {
         }
         if (settings.getHighlights().isToMoon()) {
             on.add(HIGHLIGHTS_TO_MOON);
+        }
+        if (MoonHighlightService.deletesHere(settings)) {
+            on.add(DELETE_IN_GRIMMORY);
+        }
+        if (MoonHighlightService.deletesInMoon(settings)) {
+            on.add(DELETE_IN_MOON);
         }
         return on;
     }

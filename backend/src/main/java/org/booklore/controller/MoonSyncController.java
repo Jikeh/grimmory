@@ -8,6 +8,7 @@ import lombok.RequiredArgsConstructor;
 import org.booklore.config.security.annotation.CheckBookAccess;
 import org.booklore.model.dto.moonsync.MoonBookLink;
 import org.booklore.model.dto.moonsync.MoonConnectionTestResult;
+import org.booklore.model.dto.moonsync.MoonDeletedHighlights;
 import org.booklore.model.dto.moonsync.MoonInspection;
 import org.booklore.model.dto.moonsync.MoonLinkOverview;
 import org.booklore.model.dto.moonsync.MoonReaderOpening;
@@ -155,6 +156,25 @@ public class MoonSyncController {
             @Parameter(description = "ID of the book") @PathVariable long bookId,
             @Parameter(description = "ID of the entry in the book's sync history") @PathVariable long entryId) {
         return moonSyncService.undo(bookId, entryId);
+    }
+
+    @Operation(summary = "List a book's highlights that sync deleted in the last 30 days",
+            description = "Here, because they were deleted in Moon+, or there, because they were deleted here. None for users sync isn't linked to.")
+    @CheckBookAccess(bookIdParam = "bookId")
+    @GetMapping("/books/{bookId}/deleted-highlights")
+    public MoonDeletedHighlights getDeletedHighlights(@Parameter(description = "ID of the book") @PathVariable long bookId) {
+        return moonSyncService.deletedHighlights(bookId);
+    }
+
+    @Operation(summary = "Bring back a highlight that sync deleted",
+            description = "Makes it anew in Grimmory, and sends it to Moon+ as a new one if highlights are sent. Returns what that sync did or decided. "
+                    + "Not in a dry run, and only for 30 days.")
+    @CheckBookAccess(bookIdParam = "bookId")
+    @PostMapping("/books/{bookId}/deleted-highlights/{deletedId}/restore")
+    public List<MoonSyncHistoryEntry> restoreHighlight(
+            @Parameter(description = "ID of the book") @PathVariable long bookId,
+            @Parameter(description = "ID of the deleted highlight in the list") @PathVariable long deletedId) {
+        return moonSyncService.restoreHighlight(bookId, deletedId);
     }
 
     @Operation(summary = "Get whether Grimmory's reader is to ask Moon+ for its position in a file",

@@ -2,6 +2,7 @@ package org.booklore.service.moonsync;
 
 import org.booklore.model.dto.Annotation;
 import org.booklore.model.dto.moonsync.MoonHighlightChanges;
+import org.booklore.model.entity.MoonDeletedHighlightEntity;
 import org.booklore.model.entity.MoonHighlightEntity;
 import org.booklore.model.enums.MoonHighlightProblem;
 import org.booklore.model.enums.MoonSentHighlight;
@@ -26,12 +27,13 @@ import java.util.function.Supplier;
 import java.util.stream.Collectors;
 
 /**
- * Moon+'s highlight file with Grimmory's new and changed highlights in it. Only works it out, after {@link MoonHighlightPlan} has
- * settled which are the same.
+ * Moon+'s highlight file with Grimmory's new and changed highlights in it, and without those that were deleted here. Only works it out, after
+ * {@link MoonHighlightPlan} has settled which are the same.
  *
  * <p>Moon+ merges the file into what it has when it opens the book or comes back to it ({@code BookDb.importNotesFromText}). It goes by
  * where a note starts, and by nothing else: whatever it has at that character is replaced, bookmarks as well, and a record of a deleted
- * note deletes what is there. So no two notes may start at one, and no such record may be left where a highlight is written.
+ * note deletes what is there. So no two notes may start at one, and no such record may be left where a highlight is written. What the file only lacks
+ * stays on the phone: to delete a highlight there takes such a record.
  */
 final class MoonHighlightSending {
 
@@ -44,6 +46,9 @@ final class MoonHighlightSending {
     record Sent(MoonHighlightKey key, MoonHighlightPart look, MoonHighlightPart note, long annotationId, @Nullable MoonHighlightEntity known, MoonSentHighlight sent) {
     }
 
+    /** In Moon+'s own records of deleted notes ({@code BookDb.deletedNotesToText}). */
+    private static final String NO_PATH = "0";
+
     private final MoonAnnotationFile file;
     private final MoonAnnotationRecord template;
     private final List<MoonAnnotationRecord> records;
@@ -52,6 +57,7 @@ final class MoonHighlightSending {
     private @Nullable MoonHighlightFinder finder;
 
     private final List<Sent> sent = new ArrayList<>();
+    private final List<MoonDeletedHighlightEntity> deleted = new ArrayList<>();
     private final List<MoonHighlightEntity> deletedThere = new ArrayList<>();
     private final LeftOutHighlights leftOut = new LeftOutHighlights();
     /** Of the highlights that both sides had once: one that is gone from Moon+ keeps its place there. */
@@ -71,26 +77,31 @@ final class MoonHighlightSending {
     }
 
     /**
-     * What every record says of the book, which only the phone knows. A bookmark has another title than a highlight. Empty for a file
-     * that only has deleted notes, which has no header either and so can't be imported by Moon+.
+     * What every record says of the book, which only the phone knows. A bookmark has another title than a highlight. When the last one was deleted
+     * here, Grimmory's record of that has it. Empty for a file of Moon+'s that only has deleted notes, which has no header either and so can't be
+     * imported by Moon+.
      */
     private static Optional<MoonAnnotationRecord> template(MoonAnnotationFile file) {
         List<MoonAnnotationRecord> live = file.records().stream().filter(record -> !record.isDeleted()).toList();
-        return file.header().flatMap(_ -> live.stream().filter(MoonAnnotationRecord::isHighlight).findFirst().or(() -> live.stream().findFirst()));
+        return file.header().flatMap(_ -> live.stream().filter(MoonAnnotationRecord::isHighlight).findFirst().or(() -> live.stream().findFirst())
+                .or(() -> file.records().stream().filter(record -> !record.path().equals(NO_PATH)).findFirst()));
     }
 
     /**
-     * @param file         Moon+'s, with at least one note that isn't deleted: see {@link #canTake}
+     * @param file         Moon+'s, which says what the phone calls the book: see {@link #canTake}
      * @param known        of the highlights that both sides have
+     * @param toDelete     what was deleted here and is still in the file
      * @param annotations  Grimmory's of the book, with every one that is {@code known}
      * @param unclear      the IDs of those that Moon+ may have already
      * @param changedThere the IDs of those that were changed in Moon+, too, but before; empty when that is in the history already
      * @param book         only read when there is a highlight that Moon+ doesn't have yet
      * @throws RuntimeException when the book can't be read
      */
-    static MoonHighlightSending of(MoonAnnotationFile file, List<MoonHighlightEntity> known, List<Annotation> annotations, Set<Long> unclear,
-                                   Set<Long> changedThere, Supplier<MoonCfiConverter> book) {
+    static MoonHighlightSending of(MoonAnnotationFile file, List<MoonHighlightEntity> known, List<MoonDeletedHighlightEntity> toDelete, List<Annotation> annotations,
+                                   Set<Long> unclear, Set<Long> changedThere, Supplier<MoonCfiConverter> book) {
         MoonHighlightSending sending = new MoonHighlightSending(file, known, changedThere, book);
+        // First, so that one that was made anew at the same place can take it.
+        toDelete.forEach(sending::delete);
         Map<Long, MoonHighlightEntity> byAnnotation = known.stream().collect(Collectors.toMap(MoonHighlightEntity::getAnnotationId, Function.identity()));
         annotations.stream().sorted(Comparator.comparing(Annotation::getId))
                 .forEach(annotation -> sending.send(annotation, byAnnotation.get(annotation.getId()), unclear.contains(annotation.getId())));
@@ -112,6 +123,16 @@ final class MoonHighlightSending {
         return sent;
     }
 
+    /** Those that were deleted here, and that Moon+'s file has as deleted now, too. */
+    List<MoonDeletedHighlightEntity> deleted() {
+        return deleted;
+    }
+
+    /** Whether there is anything to write. */
+    boolean hasNews() {
+        return !sent.isEmpty() || !deleted.isEmpty();
+    }
+
     /** Those that were deleted on the phone before a file of Moon+'s had them. */
     List<MoonHighlightEntity> deletedThere() {
         return deletedThere;
@@ -123,7 +144,7 @@ final class MoonHighlightSending {
 
     /** @param kept how many stay in Moon+ as they are, because they were changed there later */
     MoonHighlightChanges changes(int kept) {
-        return new MoonHighlightChanges(added, sent.size() - added - replaced, replaced, kept, 0, leftOut.count(), leftOut.examples());
+        return new MoonHighlightChanges(added, sent.size() - added - replaced, replaced, deleted.size(), kept, 0, leftOut.count(), leftOut.examples());
     }
 
     /** Whether the place of every highlight that is new in Moon+ is certain. */
@@ -146,7 +167,7 @@ final class MoonHighlightSending {
             add(annotation, null);
         } else if (known.getSent() == MoonSentHighlight.NEW) {
             // The phone uploaded all of its own without having seen this one, unless someone deleted it there.
-            if (file.records().stream().anyMatch(record -> record.isDeleted() && isOf(record, known, annotation))) {
+            if (file.records().stream().anyMatch(record -> MoonHighlightPlan.isRecordOf(record, known, annotation))) {
                 deletedThere.add(known);
             } else {
                 add(annotation, known);
@@ -160,10 +181,20 @@ final class MoonHighlightSending {
                 .max(Comparator.comparingLong(MoonAnnotationRecord::time));
     }
 
-    /** Moon+'s record of a deleted note only has its place and its time. An older one is of a note that was there before. */
-    private static boolean isOf(MoonAnnotationRecord deleted, MoonHighlightEntity known, Annotation annotation) {
-        return deleted.chapter() == known.getChapter() && deleted.split() == known.getSplit() && deleted.offset() == known.getPosition()
-                && deleted.time() >= changedAt(annotation);
+    // ---- Deleted ones ----
+
+    /** Not where the phone has something else, too, which would go with it. */
+    private void delete(MoonDeletedHighlightEntity highlight) {
+        MoonHighlightKey key = MoonHighlightKey.of(highlight);
+        MoonAnnotationRecord there = recordOf(key).orElseThrow();
+        boolean isShared = records.stream().anyMatch(other -> other.isAtSamePlaceAs(there) && !isRemains(other) && !(other.isHighlight() && MoonHighlightKey.of(other).equals(key)));
+        if (isShared) {
+            leftOut.add(highlight.getText(), MoonHighlightProblem.OCCUPIED);
+            return;
+        }
+        records.removeIf(there::isAtSamePlaceAs);
+        records.add(there.asDeleted());
+        deleted.add(highlight);
     }
 
     // ---- Changed ones ----
@@ -244,7 +275,7 @@ final class MoonHighlightSending {
      * Moon+'s record of a deleted note, or a highlight without a length: that is what Moon+ makes of such a record when the note had two
      * lines ({@code BookDb.deletedNotesToText}).
      */
-    private static boolean isRemains(MoonAnnotationRecord record) {
+    static boolean isRemains(MoonAnnotationRecord record) {
         return record.isDeleted() || record.isHighlight() && record.length() == 0;
     }
 

@@ -253,6 +253,8 @@ export interface MoonHighlightChanges {
   readonly changed: number;
   /** The same, but someone had changed them on the other side, too, before that. */
   readonly replaced: number;
+  /** On the other side, as they were on this one. */
+  readonly deleted: number;
   /** Changed on both sides, and on the other one later. */
   readonly kept: number;
   /** Were on both sides before they were ever synced. */
@@ -261,6 +263,32 @@ export interface MoonHighlightChanges {
   readonly leftOut: number;
   /** The first of those, by the start of their texts. */
   readonly examples: readonly {readonly text: string; readonly problem: MoonHighlightProblem}[];
+}
+
+/** A book's highlights that sync deleted in the last 30 days, the last one first. */
+export interface MoonDeletedHighlights {
+  /** Whether they can be brought back now: not in a dry run. */
+  readonly restorable: boolean;
+  readonly highlights: readonly {
+    readonly id: number;
+    /** Where sync deleted it: in Moon+ when someone had deleted it here. */
+    readonly direction: 'TO_GRIMMORY' | 'TO_MOON';
+    readonly text: string;
+    readonly color: string | null;
+    readonly style: string | null;
+    readonly note: string | null;
+    readonly chapterTitle: string | null;
+    /** When sync did. */
+    readonly deletedAt: string;
+    /** How long it can be brought back. */
+    readonly keptUntil: string;
+  }[];
+}
+
+export interface MoonHighlightRestoration {
+  readonly bookId: number;
+  /** The deleted highlight's. */
+  readonly id: number;
 }
 
 /** One thing sync did with a book file, or decided not to do. */

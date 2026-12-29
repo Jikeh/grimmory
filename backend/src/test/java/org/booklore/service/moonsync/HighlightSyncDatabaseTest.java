@@ -3,6 +3,7 @@ package org.booklore.service.moonsync;
 import org.booklore.model.dto.Annotation;
 import org.booklore.model.dto.CreateAnnotationRequest;
 import org.booklore.model.dto.UpdateAnnotationRequest;
+import org.booklore.model.dto.moonsync.MoonSyncHistoryEntry;
 import org.booklore.model.dto.moonsync.MoonSyncWarning;
 import org.booklore.model.entity.AnnotationEntity;
 import org.booklore.model.entity.MoonHighlightEntity;
@@ -17,9 +18,13 @@ import org.booklore.service.moonsync.position.epub.MoonRenderMode;
 import org.booklore.service.moonsync.position.format.MoonAnnotationFile;
 import org.booklore.service.moonsync.position.format.MoonAnnotationHeader;
 import org.booklore.service.moonsync.position.format.MoonAnnotationRecord;
+import org.booklore.service.moonsync.store.MoonFile;
 import org.junit.jupiter.api.BeforeEach;
 import org.springframework.beans.factory.annotation.Autowired;
 
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDateTime;
@@ -28,7 +33,10 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Comparator;
 import java.util.List;
+import java.util.stream.Collectors;
+import java.util.zip.DeflaterOutputStream;
 
+import static java.nio.charset.StandardCharsets.UTF_8;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /** Highlights on both sides, in the chapter XII that the phone's captures are from. */
@@ -116,6 +124,49 @@ abstract class HighlightSyncDatabaseTest extends MoonSyncDatabaseTest {
     static MoonAnnotationRecord deleted(MoonAnnotationRecord one) {
         return new MoonAnnotationRecord("0", "0", "0", "0", one.chapter(), one.split(), one.offset(), 0, 0, one.time(), "", one.note(), "0", "0", "0",
                 MoonAnnotationRecord.DELETED_MARKER);
+    }
+
+    /** What Moon+ uploads once it has no live note of the book any more: no header, and only these. */
+    void moonHasOnlyDeleted(Instant at, MoonAnnotationRecord... highlights) {
+        drive.advance(Duration.between(drive.instant(), at));
+        store.write(NOTES, zipped(Arrays.stream(highlights).map(one -> "#\n" + lines(deleted(one))).collect(Collectors.joining())));
+    }
+
+    MoonAnnotationFile notes() {
+        return MoonAnnotationFile.parse(store.read(NOTES).orElseThrow());
+    }
+
+    MoonFile notesFile() {
+        return store.find(NOTES).orElseThrow();
+    }
+
+    /** Moon+'s only highlight of a text. */
+    MoonAnnotationRecord in(String text) {
+        List<MoonAnnotationRecord> there = notes().highlights().stream().filter(record -> record.text().equals(text)).toList();
+        assertThat(there).as(text).hasSize(1);
+        return there.getFirst();
+    }
+
+    /** As Moon+ writes them, also when that is more than one for a column. */
+    static String lines(MoonAnnotationRecord one) {
+        return String.join("\n", one.id(), one.filename(), one.path(), one.lowerPath(), "" + one.chapter(), "" + one.split(), "" + one.offset(), "" + one.length(),
+                "" + one.color(), "" + one.time(), one.bookmark(), one.note(), one.text(), one.underline(), one.strikethrough(), one.bak()) + "\n";
+    }
+
+    static byte[] zipped(String text) {
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        try (DeflaterOutputStream deflater = new DeflaterOutputStream(out)) {
+            deflater.write(text.getBytes(UTF_8));
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+        return out.toByteArray();
+    }
+
+    MoonSyncHistoryEntry syncOne() {
+        List<MoonSyncHistoryEntry> entries = sync();
+        assertThat(entries).hasSize(1);
+        return entries.getFirst();
     }
 
     // ---- In Grimmory ----

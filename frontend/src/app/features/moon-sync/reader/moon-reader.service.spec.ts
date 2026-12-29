@@ -27,7 +27,7 @@ const APPLIED: MoonSyncHistoryEntry = {
   incomingPercent: 34.2, highlights: null, dryRun: false,
 };
 const HIGHLIGHTS: MoonSyncHistoryEntry = {
-  ...APPLIED, kind: 'HIGHLIGHTS', highlights: {added: 1, changed: 0, replaced: 0, kept: 0, paired: 0, leftOut: 0, examples: []},
+  ...APPLIED, kind: 'HIGHLIGHTS', highlights: {added: 1, changed: 0, replaced: 0, deleted: 0, kept: 0, paired: 0, leftOut: 0, examples: []},
 };
 
 describe('MoonReaderService', () => {

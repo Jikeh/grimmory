@@ -77,6 +77,13 @@ public class MoonBookMatchEntity {
     @Column(name = "highlights_book_id")
     private Long highlightsBookId;
 
+    /**
+     * Where the notes in Moon+'s highlight file started, bookmarks as well, when Grimmory last looked for deleted ones, or in the one that it wrote then.
+     * Null as long as it never looked, or didn't the last time.
+     */
+    @Column(name = "highlights_places", columnDefinition = "MEDIUMTEXT")
+    private String highlightsPlaces;
+
     /** Of Moon+'s highlight file and Grimmory's highlights when these were last sent. While both stay the same, there is nothing to send. */
     @Column(name = "highlights_sent_hash", length = 64, columnDefinition = "CHAR(64)")
     private String highlightsSentHash;
@@ -84,6 +91,10 @@ public class MoonBookMatchEntity {
     /** The MD5 of the highlight file that Grimmory wrote last. While it is there, it says nothing about what the phone has. */
     @Column(name = "highlights_written_md5", length = 32)
     private String highlightsWrittenMd5;
+
+    /** The same of the one that it set out to write last. It is there, too, if only Google's answer was lost. */
+    @Column(name = "highlights_writing_md5", length = 32)
+    private String highlightsWritingMd5;
 
     /** Grimmory's position when the file was last opened there without anyone reading on. While it is still there, that isn't news. */
     @Column(name = "opened_position", length = 1000)

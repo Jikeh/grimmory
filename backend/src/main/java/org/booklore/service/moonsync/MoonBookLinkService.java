@@ -98,6 +98,7 @@ public class MoonBookLinkService {
     private final MoonBookLinkMapper linkMapper;
     private final MoonSyncStateRepository stateRepository;
     private final MoonHighlightRepository highlightRepository;
+    private final DeletedHighlights deletedHighlights;
     private final MoonSyncHistory history;
     private final MoonWarningService warnings;
     private final MoonDownloads downloads;
@@ -405,6 +406,7 @@ public class MoonBookLinkService {
                 // All are about the other file.
                 stateRepository.deleteById(match.getId());
                 highlightRepository.deleteOfMatch(match.getId());
+                deletedHighlights.detachFromMatch(match.getId());
                 warnings.forget(match.getId());
             }
             match.setUserId(userId);
@@ -416,8 +418,10 @@ public class MoonBookLinkService {
             match.setOpenedPercent(null);
             match.setOpenedUnsent(false);
             match.setHighlightsMd5(null);
+            match.setHighlightsPlaces(null);
             match.setHighlightsSentHash(null);
             match.setHighlightsWrittenMd5(null);
+            match.setHighlightsWritingMd5(null);
             match.setContentHash(BookFileContentTracker.hashOnDisk(bookFile).orElse(null));
             matchRepository.saveAndFlush(match);
         });

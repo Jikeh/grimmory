@@ -7,6 +7,7 @@ import org.booklore.config.security.service.AuthenticationService;
 import org.booklore.exception.ApiError;
 import org.booklore.model.dto.moonsync.MoonBookLink;
 import org.booklore.model.dto.moonsync.MoonConnectionTestResult;
+import org.booklore.model.dto.moonsync.MoonDeletedHighlights;
 import org.booklore.model.dto.moonsync.MoonInspection;
 import org.booklore.model.dto.moonsync.MoonLinkOverview;
 import org.booklore.model.dto.moonsync.MoonReaderOpening;
@@ -70,6 +71,7 @@ public class MoonSyncService {
     private final MoonBookLinkService linkService;
     private final MoonProgressService progressService;
     private final MoonHighlightService highlightService;
+    private final DeletedHighlights deletedHighlights;
     private final MoonSyncHistory history;
     private final MoonWarningService warningService;
     private final MoonSyncAll syncAll;
@@ -83,7 +85,7 @@ public class MoonSyncService {
     /**
      * Stores the settings. When that turns Moon+ sync on, or points it elsewhere, Moon+'s books are linked in the
      * background; {@link #links()} says whether that is still going on, and what is wrong if the folder can't be read. Each
-     * linked book is synced then, too, as well as when progress or highlights are what is turned on.
+     * linked book is synced then, too, as well as when progress, highlights or deleting them are what is turned on.
      */
     public synchronized MoonSyncSettingsResponse saveSettings(MoonSyncSettings settings) {
         MoonSyncSettings before = currentSettings();
@@ -228,6 +230,34 @@ public class MoonSyncService {
         return forEachFile(bookId, (link, settings) -> progressService.undo(link, settings, entryId));
     }
 
+    /** A book's highlights that sync deleted in the last 30 days; none for anyone but the linked user and admins. Also while sync is off. */
+    public MoonDeletedHighlights deletedHighlights(long bookId) {
+        MoonSyncSettings settings = currentSettings();
+        Long userId = settings.getConnection().getLinkedUserId();
+        return userId == null || !MoonBookLinkService.concerns(authenticationService.getAuthenticatedUser(), settings)
+                ? MoonDeletedHighlights.NONE
+                : deletedHighlights.recent(userId, bookId, !settings.getRunning().isDryRun());
+    }
+
+    /**
+     * Brings back a highlight that sync deleted, and syncs the book's highlights, so that Moon+ gets it, too, if they are sent.
+     *
+     * @param deletedId {@link MoonDeletedHighlights.Highlight#id}
+     * @return what the sync did or decided
+     */
+    public List<MoonSyncHistoryEntry> restoreHighlight(long bookId, long deletedId) {
+        MoonSyncSettings settings = currentSettings();
+        Long userId = settings.getConnection().getLinkedUserId();
+        if (userId == null || !MoonBookLinkService.concerns(authenticationService.getAuthenticatedUser(), settings)) {
+            throw ApiError.FORBIDDEN.createException("Moon+ sync isn't linked to you");
+        }
+        if (settings.getRunning().isDryRun()) {
+            throw ApiError.GENERIC_BAD_REQUEST.createException("Nothing is brought back in a dry run");
+        }
+        deletedHighlights.restore(userId, bookId, deletedId);
+        return tellingOfFailure(forEachFile(bookId, highlightService::sync));
+    }
+
     /**
      * Whether Grimmory's reader is to ask Moon+ for its position and highlights in a file. Doesn't look at Moon+'s folder, so it is to ask
      * for one that isn't linked, too, but not to wait for the answer: mostly Moon+ doesn't have the book.
@@ -271,7 +301,7 @@ public class MoonSyncService {
     }
 
     /**
-     * Syncs the highlights of a book in which someone made or changed one, without anyone being logged in, if they are sent to Moon+. Does
+     * Syncs the highlights of a book in which someone made, changed or deleted one, without anyone being logged in, if they are sent to Moon+. Does
      * nothing unless that was the linked user. Links the book when Moon+ has it by now, also when they aren't sent.
      */
     void syncAfterHighlighting(long userId, long bookId) {

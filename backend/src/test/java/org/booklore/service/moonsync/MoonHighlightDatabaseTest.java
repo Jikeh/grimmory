@@ -57,6 +57,10 @@ class MoonHighlightDatabaseTest extends HighlightSyncDatabaseTest {
     @Autowired
     private MoonBookMatchRepository matchRepository;
     @Autowired
+    private DeletedHighlights deletedHighlights;
+    @Autowired
+    private PhoneHighlights phoneHighlights;
+    @Autowired
     private MoonWarningService warningService;
     @Autowired
     private BookFileDetachmentService detachmentService;
@@ -84,7 +88,7 @@ class MoonHighlightDatabaseTest extends HighlightSyncDatabaseTest {
         assertThat(entry).extracting(MoonSyncHistoryEntry::kind, MoonSyncHistoryEntry::direction, MoonSyncHistoryEntry::result, MoonSyncHistoryEntry::note,
                         MoonSyncHistoryEntry::dryRun, MoonSyncHistoryEntry::moonFileName)
                 .containsExactly(MoonSyncKind.HIGHLIGHTS, MoonSyncDirection.TO_GRIMMORY, MoonSyncResult.APPLIED, null, false, "Ulysses.epub");
-        assertThat(entry.highlights()).isEqualTo(new MoonHighlightChanges(1, 0, 0, 0, 0, 0, List.of()));
+        assertThat(entry.highlights()).isEqualTo(new MoonHighlightChanges(1, 0, 0, 0, 0, 0, 0, List.of()));
         assertThat(controller.getBookHistory(bookId, null).entries()).first().extracting(MoonSyncHistoryEntry::highlights).isEqualTo(entry.highlights());
     }
 
@@ -98,7 +102,7 @@ class MoonHighlightDatabaseTest extends HighlightSyncDatabaseTest {
         assertThat(pull()).isEmpty();
 
         moonHas(LATER_ON, highlight(NAVY), highlight(CITIZEN));
-        assertThat(pullOne().highlights()).isEqualTo(new MoonHighlightChanges(1, 0, 0, 0, 0, 0, List.of()));
+        assertThat(pullOne().highlights()).isEqualTo(new MoonHighlightChanges(1, 0, 0, 0, 0, 0, 0, List.of()));
 
         assertThat(annotations()).extracting(AnnotationEntity::getText).containsExactly(NAVY, CITIZEN);
     }
@@ -137,7 +141,7 @@ class MoonHighlightDatabaseTest extends HighlightSyncDatabaseTest {
         assertThat(annotations()).isEmpty();
 
         moonHas(SOON, bookmark("a bookmark"), ghost, highlight);
-        assertThat(pullOne().highlights()).isEqualTo(new MoonHighlightChanges(1, 0, 0, 0, 0, 0, List.of()));
+        assertThat(pullOne().highlights()).isEqualTo(new MoonHighlightChanges(1, 0, 0, 0, 0, 0, 0, List.of()));
     }
 
     @Test
@@ -195,7 +199,7 @@ class MoonHighlightDatabaseTest extends HighlightSyncDatabaseTest {
         synced(highlight(NAVY).withNoteText("old"));
 
         moonHas(SOON, highlight(NAVY).withNoteText("new"));
-        assertThat(pullOne().highlights()).isEqualTo(new MoonHighlightChanges(0, 1, 0, 0, 0, 0, List.of()));
+        assertThat(pullOne().highlights()).isEqualTo(new MoonHighlightChanges(0, 1, 0, 0, 0, 0, 0, List.of()));
         assertThat(only()).extracting(AnnotationEntity::getNote, AnnotationEntity::getColor).containsExactly("new", "#00AAFF");
 
         moonHas(LATER_ON, highlight(NAVY).withNoteText("new").withColor(RED));
@@ -213,7 +217,7 @@ class MoonHighlightDatabaseTest extends HighlightSyncDatabaseTest {
         changeHere("mine", SOON);
 
         moonHas(LATER_ON, highlight(NAVY), highlight(CITIZEN));
-        assertThat(pullOne().highlights()).isEqualTo(new MoonHighlightChanges(1, 0, 0, 0, 0, 0, List.of()));
+        assertThat(pullOne().highlights()).isEqualTo(new MoonHighlightChanges(1, 0, 0, 0, 0, 0, 0, List.of()));
 
         assertThat(annotations().getFirst().getNote()).isEqualTo("mine");
     }
@@ -226,7 +230,7 @@ class MoonHighlightDatabaseTest extends HighlightSyncDatabaseTest {
         moonHas(LATER_ON, at(LATER_ON, highlight(NAVY).withNoteText("the phone's")));
         assertThat(pullOne()).satisfies(entry -> {
             assertThat(entry.result()).isEqualTo(MoonSyncResult.APPLIED);
-            assertThat(entry.highlights()).isEqualTo(new MoonHighlightChanges(0, 0, 1, 0, 0, 0, List.of()));
+            assertThat(entry.highlights()).isEqualTo(new MoonHighlightChanges(0, 0, 1, 0, 0, 0, 0, List.of()));
         });
         assertThat(only().getNote()).isEqualTo("the phone's");
 
@@ -234,13 +238,13 @@ class MoonHighlightDatabaseTest extends HighlightSyncDatabaseTest {
         changeHere("mine again", TOMORROW);
         assertThat(pullOne()).satisfies(entry -> {
             assertThat(entry.result()).isEqualTo(MoonSyncResult.GRIMMORY_NEWER);
-            assertThat(entry.highlights()).isEqualTo(new MoonHighlightChanges(0, 0, 0, 1, 0, 0, List.of()));
+            assertThat(entry.highlights()).isEqualTo(new MoonHighlightChanges(0, 0, 0, 0, 1, 0, 0, List.of()));
         });
         assertThat(only().getNote()).isEqualTo("mine again");
 
         // Decided: another highlight in Moon+'s file doesn't bring it up again.
         moonHas(TOMORROW.plusSeconds(10), at(LATER_ON.plusSeconds(10), highlight(NAVY).withNoteText("the phone's again")), highlight(CITIZEN));
-        assertThat(pullOne().highlights()).isEqualTo(new MoonHighlightChanges(1, 0, 0, 0, 0, 0, List.of()));
+        assertThat(pullOne().highlights()).isEqualTo(new MoonHighlightChanges(1, 0, 0, 0, 0, 0, 0, List.of()));
         assertThat(annotations().getFirst().getNote()).isEqualTo("mine again");
     }
 
@@ -251,7 +255,7 @@ class MoonHighlightDatabaseTest extends HighlightSyncDatabaseTest {
         changeHere("mine", LATER_ON);
 
         moonHas(TOMORROW, at(SOON, highlight(NAVY).withNoteText("the phone's")), at(TOMORROW, highlight(CITIZEN)));
-        assertThat(pullOne().highlights()).isEqualTo(new MoonHighlightChanges(1, 0, 0, 1, 0, 0, List.of()));
+        assertThat(pullOne().highlights()).isEqualTo(new MoonHighlightChanges(1, 0, 0, 0, 1, 0, 0, List.of()));
 
         assertThat(annotations().getFirst().getNote()).isEqualTo("mine");
     }
@@ -273,7 +277,7 @@ class MoonHighlightDatabaseTest extends HighlightSyncDatabaseTest {
         changeHere("mine", SOON);
 
         moonHas(LATER_ON, at(LATER_ON, highlight(NAVY).withColor(RED)));
-        assertThat(pullOne().highlights()).isEqualTo(new MoonHighlightChanges(0, 1, 0, 0, 0, 0, List.of()));
+        assertThat(pullOne().highlights()).isEqualTo(new MoonHighlightChanges(0, 1, 0, 0, 0, 0, 0, List.of()));
 
         assertThat(only()).extracting(AnnotationEntity::getNote, AnnotationEntity::getColor).containsExactly("mine", "#FF0000");
     }
@@ -298,7 +302,7 @@ class MoonHighlightDatabaseTest extends HighlightSyncDatabaseTest {
         assertThat(only().getNote()).isEqualTo("the same");
     }
 
-    /** Deletions are another matter: until they are synced, the highlight stays, and is still known when Moon+ has it again. */
+    /** Deletions are another matter: as long as they aren't synced, the highlight stays, and is still known when Moon+ has it again. */
     @Test
     void aHighlightThatIsGoneFromMoonStays() {
         synced(highlight(NAVY));
@@ -307,15 +311,19 @@ class MoonHighlightDatabaseTest extends HighlightSyncDatabaseTest {
         assertThat(annotations()).hasSize(2);
 
         moonHas(LATER_ON, highlight(CITIZEN), highlight(NAVY).withNoteText("back"));
-        assertThat(pullOne().highlights()).isEqualTo(new MoonHighlightChanges(0, 1, 0, 0, 0, 0, List.of()));
+        assertThat(pullOne().highlights()).isEqualTo(new MoonHighlightChanges(0, 1, 0, 0, 0, 0, 0, List.of()));
         assertThat(annotations()).hasSize(2);
     }
 
-    /** Nobody knows of a deletion in Grimmory yet, so nothing is lost by guessing. */
+    /** Nobody knows of such a deletion, so nothing is lost by guessing. */
     @Test
-    void aHighlightDeletedInGrimmoryComesBackWithTheNextChangeInMoon() {
+    void aHighlightDeletedInGrimmoryWhileSyncWasOffComesBackWithTheNextChangeInMoon() {
         synced(highlight(NAVY));
+        settings.getConnection().setEnabled(false);
+        saveSettings();
         annotationService.deleteAnnotation(only().getId());
+        settings.getConnection().setEnabled(true);
+        saveSettings();
         assertThat(highlightRepository.findAll()).isEmpty();
         assertThat(pull()).isEmpty();
         assertThat(annotations()).isEmpty();
@@ -332,7 +340,7 @@ class MoonHighlightDatabaseTest extends HighlightSyncDatabaseTest {
         moonHas(NOW, highlight(NAVY).withNoteText("from the phone"));
         link();
 
-        assertThat(pullOne().highlights()).isEqualTo(new MoonHighlightChanges(0, 1, 0, 0, 0, 0, List.of()));
+        assertThat(pullOne().highlights()).isEqualTo(new MoonHighlightChanges(0, 1, 0, 0, 0, 0, 0, List.of()));
 
         assertThat(only()).extracting(AnnotationEntity::getId, AnnotationEntity::getNote, AnnotationEntity::getColor).containsExactly(id, "from the phone", "#00AAFF");
         assertThat(known()).extracting(MoonHighlightEntity::getAnnotationId).containsExactly(id);
@@ -350,7 +358,7 @@ class MoonHighlightDatabaseTest extends HighlightSyncDatabaseTest {
 
         assertThat(pullOne()).satisfies(entry -> {
             assertThat(entry.result()).isEqualTo(MoonSyncResult.ALREADY_THERE);
-            assertThat(entry.highlights()).isEqualTo(new MoonHighlightChanges(0, 0, 0, 0, 1, 0, List.of()));
+            assertThat(entry.highlights()).isEqualTo(new MoonHighlightChanges(0, 0, 0, 0, 0, 1, 0, List.of()));
         });
         assertThat(only().getId()).isEqualTo(id);
 
@@ -379,7 +387,7 @@ class MoonHighlightDatabaseTest extends HighlightSyncDatabaseTest {
         moonHas(NOW, highlight(NAVY), highlight(CITIZEN).withNoteText("only in Moon+"));
         link();
 
-        assertThat(pullOne().highlights()).isEqualTo(new MoonHighlightChanges(0, 1, 0, 1, 0, 0, List.of()));
+        assertThat(pullOne().highlights()).isEqualTo(new MoonHighlightChanges(0, 1, 0, 0, 1, 0, 0, List.of()));
         assertThat(annotations()).extracting(AnnotationEntity::getNote).containsExactlyInAnyOrder("only here", "only in Moon+");
 
         moonHas(LATER_ON, at(LATER_ON, highlight(NAVY).withColor(RED)), highlight(CITIZEN).withNoteText("only in Moon+"));
@@ -420,7 +428,7 @@ class MoonHighlightDatabaseTest extends HighlightSyncDatabaseTest {
         moonHas(NOW, highlight, highlight(CITIZEN));
         link();
 
-        assertThat(pullOne().highlights()).isEqualTo(new MoonHighlightChanges(1, 0, 0, 0, 0, 1, List.of(new LeftOut(NAVY, MoonHighlightProblem.AMBIGUOUS))));
+        assertThat(pullOne().highlights()).isEqualTo(new MoonHighlightChanges(1, 0, 0, 0, 0, 0, 1, List.of(new LeftOut(NAVY, MoonHighlightProblem.AMBIGUOUS))));
         assertThat(annotations()).hasSize(3);
     }
 
@@ -590,7 +598,7 @@ class MoonHighlightDatabaseTest extends HighlightSyncDatabaseTest {
 
         MoonSyncHistoryEntry entry = pullOne();
         assertThat(entry.dryRun()).isTrue();
-        assertThat(entry.highlights()).isEqualTo(new MoonHighlightChanges(1, 0, 0, 0, 1, 0, List.of()));
+        assertThat(entry.highlights()).isEqualTo(new MoonHighlightChanges(1, 0, 0, 0, 0, 1, 0, List.of()));
         assertThat(annotations()).hasSize(1);
         assertThat(known()).isEmpty();
         pull();
@@ -689,7 +697,7 @@ class MoonHighlightDatabaseTest extends HighlightSyncDatabaseTest {
             if (looks.getAndIncrement() == 0) {
                 changeHere("mine", LATER_ON);
             }
-        })).singleElement().extracting(MoonSyncHistoryEntry::highlights).isEqualTo(new MoonHighlightChanges(1, 0, 0, 1, 0, 0, List.of()));
+        })).singleElement().extracting(MoonSyncHistoryEntry::highlights).isEqualTo(new MoonHighlightChanges(1, 0, 0, 0, 1, 0, 0, List.of()));
 
         assertThat(annotations()).extracting(AnnotationEntity::getText).containsExactly(NAVY, CITIZEN);
         assertThat(annotations().getFirst().getNote()).isEqualTo("mine");
@@ -718,7 +726,7 @@ class MoonHighlightDatabaseTest extends HighlightSyncDatabaseTest {
             return known;
         }).when(changing).findByMatchId(any());
         MoonLinkedFile link = linkService.filesToSync(bookId, settings).getFirst();
-        return new MoonHighlightService(storeFactory, matchRepository, changing, new PhoneHighlights(highlightRepository), annotationService, history,
+        return new MoonHighlightService(storeFactory, matchRepository, changing, deletedHighlights, phoneHighlights, annotationService, history,
                 warningService, transactionTemplate).sync(link, settings);
     }
 

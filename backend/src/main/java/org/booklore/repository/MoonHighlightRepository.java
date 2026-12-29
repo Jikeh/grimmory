@@ -14,6 +14,8 @@ public interface MoonHighlightRepository extends JpaRepository<MoonHighlightEnti
 
     List<MoonHighlightEntity> findByMatchId(Long matchId);
 
+    List<MoonHighlightEntity> findByAnnotationId(Long annotationId);
+
     @Modifying
     @Query("DELETE FROM MoonHighlightEntity h WHERE h.matchId = :matchId")
     void deleteOfMatch(@Param("matchId") Long matchId);

@@ -14,6 +14,7 @@ import {MoonUndoComponent} from '../choices/moon-undo.component';
 import {MoonSyncCommandService} from '../data/moon-sync-command.service';
 import type {MoonBookLink} from '../data/moon-sync.models';
 import {MoonSyncQueryService} from '../data/moon-sync-query.service';
+import {MoonDeletedHighlightsComponent} from '../deleted/moon-deleted-highlights.component';
 import {MoonHistoryComponent} from '../history/moon-history.component';
 import {MoonHistoryEntryComponent} from '../history/moon-history-entry.component';
 import {injectLatestMoonAction} from '../latest-moon-action';
@@ -27,7 +28,7 @@ import {MOON_LINK_COLORS} from '../moon-link-colors';
   selector: 'app-moon-book-links',
   imports: [
     RouterLink, TranslocoDirective, AppAccordionComponent, AppAccordionContentDirective, AppButtonComponent, AppMessageComponent, AppTagComponent,
-    MoonHistoryComponent, MoonHistoryEntryComponent, MoonUndoComponent,
+    MoonDeletedHighlightsComponent, MoonHistoryComponent, MoonHistoryEntryComponent, MoonUndoComponent,
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
@@ -70,6 +71,7 @@ import {MOON_LINK_COLORS} from '../moon-link-colors';
         @if (canInspect()) {
           <a class="self-start text-text-secondary underline underline-offset-2 hover:text-text" [routerLink]="['/book', bookId(), 'moon-sync']">{{ t('inspect.link') }}</a>
         }
+        <app-moon-deleted-highlights [bookId]="bookId()" />
         <app-accordion class="max-w-2xl" [items]="[t('history.title')]">
           <ng-template appAccordionContent><app-moon-history [bookId]="bookId()" /></ng-template>
         </app-accordion>

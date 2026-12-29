@@ -421,6 +421,14 @@ and the Bookmarks panel's ⋮ → Delete. It keeps chapter **and split** [device
 ticket 00]. Moon+ keeps deletions in memory only until the book is reopened, so only the next upload carries
 them. [device, ticket 00; [decompiled] `deletedNotesToText`]
 
+To delete a highlight on the phone, Grimmory writes such a record into the file (`MoonAnnotationRecord.asDeleted`), with an empty note, and the title and path of
+the highlight, which Moon+ doesn't read. The file has to have a header. Only leaving the highlight out does nothing ("Import").
+
+**A delete can stay without an upload** [decompiled `Sync.uploadCloudNoteFile`, `dealUploadedCloudPosition`, `ActivityTxt.onPause`]. Moon+ remembers in memory that notes changed
+(`A.hasNewNoteForUpload`), and forgets it when the app ends. It forgets it, too, right before it uploads the notes, and never looks whether that worked. It only gets there after the position was uploaded, and
+doesn't try to upload anything within 1.5 seconds of coming back to the book. The cloud's file then still has the highlight, and the next time that the book is opened, the import puts
+it back on the phone. A second delete works. That fits what was seen on the device once: the first round of deletes in Pinocchio didn't upload, the second did.
+
 ### Notes that share a (chapter, split, position) get lost
 
 A highlight created at the same chapter, split and position as another note **silently disappeared**: no
@@ -441,7 +449,9 @@ are deleted, and the highlight isn't put back because Moon+ still finds it in it
 resume, while the `.an` still has it live next to the old one's `*DELETED*` record. [not yet seen on the device]
 Consequences for Grimmory:
 - never write two notes at the same (chapter, split, position);
-- take a `*DELETED*` record for a position out of the `.an` in the same write that puts a note there (`MoonHighlightSending`).
+- take a `*DELETED*` record for a position out of the `.an` in the same write that puts a note there, as when a deleted highlight is restored
+  (`MoonHighlightSending`);
+- never write a `*DELETED*` record where the phone has two notes: both would go.
 
 ### Import
 

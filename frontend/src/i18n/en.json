@@ -4918,7 +4918,7 @@
       },
       "highlights": {
         "title": "Highlights",
-        "description": "Highlights and their notes, in EPUB books. The first two switches work. The others aren't built yet: they are remembered, but do nothing.",
+        "description": "Highlights and their notes, in EPUB books. The first four switches work. The last one isn't built yet: it is remembered, but does nothing.",
         "toGrimmory": {
           "label": "Moon+ to Grimmory",
           "description": "Bring highlights made in Moon+ to Grimmory, with later changes to them, when a book or its page is opened. Turning it on syncs every linked book right away. Turn on Dry run first to only see what that would do."
@@ -4929,11 +4929,11 @@
         },
         "deleteInGrimmory": {
           "label": "Delete in Grimmory",
-          "description": "Delete a highlight here once it was deleted in Moon+."
+          "description": "Delete a highlight here once it was deleted in Moon+. Needs Moon+ to Grimmory. A book's page lists what was deleted, and brings it back within 30 days. Turning it on also deletes what was deleted in Moon+ before that. Turn on Dry run first to only see what that would do."
         },
         "deleteInMoon": {
           "label": "Delete in Moon+",
-          "description": "Remove a highlight from Moon+'s file once it was deleted here."
+          "description": "Delete a highlight in Moon+ once it was deleted here. The phone does so when the book is opened there. Needs Grimmory to Moon+. A book's page lists what was deleted, and brings it back within 30 days. Turning it on also deletes what you deleted here before that, while sync was on. Turn on Dry run first to only see what that would do."
         },
         "createMoonFiles": {
           "label": "Create highlight files (experimental)",
@@ -5039,7 +5039,7 @@
         "SYNC_ALL_FAILED": "Syncing all books with Moon+ failed. The server's log has the details.",
         "POSITION_SKIPPED": "Moon+'s position wasn't taken over. The book's page asks which one to keep.",
         "HIGHLIGHTS_WAITING": "Highlights are waiting to be sent to Moon+, which has no highlight file for this book yet. Make one highlight or bookmark in it on the phone and close the book there.",
-        "HIGHLIGHT_BLOCKED": "A highlight wasn't sent to Moon+, because a bookmark or another highlight starts at the same character there. The sync history says which one. Delete one of the two.",
+        "HIGHLIGHT_BLOCKED": "A highlight wasn't sent to Moon+, or not deleted there, because a bookmark or another highlight starts at the same character. The sync history says which one. Delete one of the two in Moon+.",
         "PUSH_SKIPPED": {
           "UNRESOLVABLE": "Grimmory's position wasn't sent to Moon+: its exact place there isn't known. Turn a page in Grimmory's reader and sync again. With a PDF, Moon+ can also be on a page that Grimmory's file doesn't have.",
           "NO_DEVICE_ID": "Grimmory's position wasn't sent to Moon+: Moon+ has written no position yet to borrow a device ID from."
@@ -5065,6 +5065,19 @@
       "undoHeader": "Undo the last sync from Moon+?",
       "undoMessage": "Grimmory goes back to {{grimmory}}, where it was before it took over Moon+'s position. Your place now, also if you read on here since, is replaced. Go there on the phone, too: reading on from its place now is taken over again.",
       "outdated": "Nothing was changed: the book was synced again in the meantime, or its position is gone from Moon+'s folder."
+    },
+    "deleted": {
+      "title": "Recently deleted by sync ({{count}})",
+      "description": "Highlights that were deleted here or in Moon+, and that sync deleted on the other side, too. A restored one comes back here, and goes to Moon+ as a new one if highlights are sent there.",
+      "dryRun": "This is a dry run, so none of these can be restored now.",
+      "direction": {
+        "TO_GRIMMORY": "Deleted in Moon+, and here on {{date}}.",
+        "TO_MOON": "Deleted here, and in Moon+ on {{date}}."
+      },
+      "keptUntil": "Kept until {{date}}.",
+      "restore": "Restore",
+      "restoreOne": "Restore \"{{text}}\"",
+      "restored": "The highlight is back in Grimmory."
     },
     "reader": {
       "title": "Moon+ is at another place in this book",
@@ -5123,6 +5136,7 @@
         "added": "{{count}} new",
         "changed": "{{count}} changed",
         "replaced": "{{count}} changed on both sides and later in Moon+",
+        "deleted": "{{count}} deleted",
         "kept": "{{count}} left as they are here",
         "paired": "{{count}} that were here already",
         "leftOut": "{{count}} left out",

@@ -66,6 +66,7 @@ class MoonBookLinkServiceTest {
     private static final long USER = 7;
 
     @Mock private MoonBookMatchRepository matchRepository;
+    @Mock private DeletedHighlights deletedHighlights;
     @Mock private BookRepository bookRepository;
     @Mock private BookFileRepository bookFileRepository;
     @Mock private UserRepository userRepository;
@@ -99,7 +100,7 @@ class MoonBookLinkServiceTest {
                 .thenAnswer(call -> Optional.of(book(call.getArgument(0), "A book").getBookFiles().iterator().next()));
         service = new MoonBookLinkService(new MoonFolderListing(google), matchRepository, bookRepository, bookFileRepository,
                 userRepository, userTransformer, bookAccessService, new TransactionTemplate(transactionManager), linkMapper, stateRepository, highlightRepository,
-                history, warnings, downloads, startedFiles);
+                deletedHighlights, history, warnings, downloads, startedFiles);
     }
 
     @Test

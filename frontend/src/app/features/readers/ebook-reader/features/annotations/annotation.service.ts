@@ -70,10 +70,11 @@ export class ReaderAnnotationHttpService {
     );
   }
 
-  getAnnotations(bookId: number): Observable<Annotation[]> {
+  /** Null when that fails: then nothing says that there are none. */
+  getAnnotations(bookId: number): Observable<Annotation[] | null> {
     return this.annotationService.getAnnotationsForBook(bookId).pipe(
       catchError(() => {
-        return of([]);
+        return of(null);
       })
     );
   }

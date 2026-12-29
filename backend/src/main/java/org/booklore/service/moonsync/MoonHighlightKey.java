@@ -1,5 +1,6 @@
 package org.booklore.service.moonsync;
 
+import org.booklore.model.entity.MoonDeletedHighlightEntity;
 import org.booklore.model.entity.MoonHighlightEntity;
 import org.booklore.service.moonsync.position.epub.HighlightText;
 import org.booklore.service.moonsync.position.format.MoonAnnotationRecord;
@@ -21,6 +22,10 @@ record MoonHighlightKey(int chapter, int split, long position, String textHash) 
 
     static MoonHighlightKey of(MoonHighlightEntity known) {
         return new MoonHighlightKey(known.getChapter(), known.getSplit(), known.getPosition(), known.getTextHash());
+    }
+
+    static MoonHighlightKey of(MoonDeletedHighlightEntity deleted) {
+        return new MoonHighlightKey(deleted.getChapter(), deleted.getSplit(), deleted.getPosition(), deleted.getTextHash());
     }
 
     void putInto(MoonHighlightEntity known) {

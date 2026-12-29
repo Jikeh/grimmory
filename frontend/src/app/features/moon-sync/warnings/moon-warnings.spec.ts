@@ -163,7 +163,7 @@ describe('Moon+ sync warnings', () => {
       }, {bookId: 3});
 
       expect(text()).toContain('Make one highlight or bookmark in it on the phone and close the book there.');
-      expect(text()).toContain('because a bookmark or another highlight starts at the same character there.');
+      expect(text()).toContain('because a bookmark or another highlight starts at the same character.');
       expect(text()).toContain('Couldn\'t send Grimmory\'s highlights to Moon+. The service account can only view this folder.');
     });
 

@@ -125,12 +125,12 @@ describe('MoonHistoryComponent', () => {
   });
 
   it('says what was done with highlights, and which were left out', async () => {
-    const none = {added: 0, changed: 0, replaced: 0, kept: 0, paired: 0, leftOut: 0, examples: []};
+    const none = {added: 0, changed: 0, replaced: 0, deleted: 0, kept: 0, paired: 0, leftOut: 0, examples: []};
     const highlights: MoonSyncHistoryEntry = {...ENTRY, kind: 'HIGHLIGHTS', moonPlace: null, incomingPercent: null, highlights: none};
     await show(3);
     await answer('/books/3/history', [
       {...highlights, highlights: {...none, added: 2}},
-      {...highlights, id: 8, highlights: {...none, added: 1, changed: 2, replaced: 3, kept: 4, paired: 5}},
+      {...highlights, id: 8, highlights: {...none, added: 1, changed: 2, replaced: 3, deleted: 0, kept: 4, paired: 5}},
       {
         ...highlights, id: 7, result: 'UNRESOLVABLE', dryRun: true,
         highlights: {...none, leftOut: 3, examples: [{text: 'So it goes', problem: 'OTHER_TEXT'}, {text: 'Fear is', problem: 'TOO_LONG'}]},
@@ -153,7 +153,7 @@ describe('MoonHistoryComponent', () => {
   });
 
   it('says which highlights were sent to Moon+, and which weren\'t', async () => {
-    const none = {added: 0, changed: 0, replaced: 0, kept: 0, paired: 0, leftOut: 0, examples: []};
+    const none = {added: 0, changed: 0, replaced: 0, deleted: 0, kept: 0, paired: 0, leftOut: 0, examples: []};
     const sent: MoonSyncHistoryEntry = {...ENTRY, kind: 'HIGHLIGHTS', direction: 'TO_MOON', moonPlace: null, incomingPercent: null, highlights: none};
     await show(3);
     await answer('/books/3/history', [

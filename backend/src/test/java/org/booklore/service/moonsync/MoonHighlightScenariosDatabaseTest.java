@@ -3,6 +3,7 @@ package org.booklore.service.moonsync;
 import org.booklore.model.dto.Annotation;
 import org.booklore.model.dto.CreateAnnotationRequest;
 import org.booklore.model.dto.UpdateAnnotationRequest;
+import org.booklore.model.dto.moonsync.MoonDeletedHighlights;
 import org.booklore.model.dto.moonsync.MoonHighlightChanges;
 import org.booklore.model.dto.moonsync.MoonSyncHistoryEntry;
 import org.booklore.model.dto.moonsync.MoonSyncWarning;
@@ -26,6 +27,8 @@ import org.booklore.service.moonsync.store.MoonStore;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 
 import java.io.IOException;
@@ -35,6 +38,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.tuple;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 /**
@@ -172,7 +176,7 @@ abstract class MoonHighlightScenariosDatabaseTest extends MoonSyncDatabaseTest {
         assertThat(both.getNote()).isEqualTo("a note from Grimmory");
 
         onPhone(() -> phone.editNote(passage, "a note from the phone"));
-        assertThat(pullChanges()).as("Moon+ never got the note from Grimmory, so both have changed").isEqualTo(new MoonHighlightChanges(0, 0, 1, 0, 0, 0, List.of()));
+        assertThat(pullChanges()).as("Moon+ never got the note from Grimmory, so both have changed").isEqualTo(new MoonHighlightChanges(0, 0, 1, 0, 0, 0, 0, List.of()));
         assertThat(highlightOn(passage)).extracting(Annotation::getId, Annotation::getNote).containsExactly(id, "a note from the phone");
     }
 
@@ -294,11 +298,147 @@ abstract class MoonHighlightScenariosDatabaseTest extends MoonSyncDatabaseTest {
         assertThat(noteInMoon(passage)).isEqualTo("a note from Grimmory");
     }
 
+    // ---- Deleted on one side ----
+
+    @Test
+    void aHighlightDeletedOnThePhoneGoesHereTooAndCanComeBack() {
+        bothWithDeletions();
+        onPhone(() -> deleteThere(first(), DeleteWay.TRASH_BIN));
+        assertThat(pullChanges()).isEqualTo(deletions(1));
+        assertThat(isHere(first())).isFalse();
+        highlightOn(second());
+        timePasses();
+
+        MoonDeletedHighlights.Highlight deleted = controller.getDeletedHighlights(bookId).highlights().getFirst();
+        assertThat(controller.restoreHighlight(bookId, deleted.id())).extracting(MoonSyncHistoryEntry::direction, MoonSyncHistoryEntry::highlights)
+                .containsExactly(tuple(MoonSyncDirection.TO_MOON, sent(1, 0)));
+        MoonPassage again = withoutBlankEnd(first());
+        highlighted.add(again);
+
+        // Moon+'s record of the deleted one would have deleted it again.
+        onPhone(() -> phone.changeColor(again));
+        assertThat(noteInMoon(again)).isEmpty();
+        assertThat(pullChanges()).isEqualTo(changed(1));
+        highlightOn(first());
+    }
+
+    /** Moon+ forgets what was deleted when the app is stopped, or the book is opened again. Then it only leaves the highlight out. */
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void aHighlightDeletedOnThePhoneGoesHereTooWhenMoonHasForgottenThat(boolean isStopped) {
+        bothWithDeletions();
+        onPhone(() -> deleteThere(second(), DeleteWay.NOTE_POPUP));
+        if (isStopped) {
+            phone.forceStop();
+        }
+        onPhone(() -> phone.changeColor(first()));
+        assertThat(moonsNotes()).noneMatch(record -> record.isDeleted() && isOn(second(), record));
+
+        assertThat(pullChanges()).isEqualTo(new MoonHighlightChanges(0, 1, 0, 1, 0, 0, 0, List.of()));
+
+        assertThat(isHere(second())).isFalse();
+        highlightOn(first());
+    }
+
+    /** Moon+ gets it back from its own file then, which still has it. So it is on both sides until someone deletes it again. */
+    @Test
+    void aHighlightDeletedOnThePhoneWithoutAnUploadIsBackThereAndStaysHere() {
+        bothWithDeletions();
+        timePasses();
+        openThere();
+        phone.deleteHighlight(first(), DeleteWay.TRASH_BIN);
+        phone.forceStop();
+        assertThat(pull()).isEmpty();
+        highlightOn(first());
+
+        onPhone(() -> phone.changeColor(first()));
+        assertThat(pullChanges()).isEqualTo(changed(1));
+        highlightOn(first());
+
+        onPhone(() -> deleteThere(first(), DeleteWay.TRASH_BIN));
+        assertThat(pullChanges()).isEqualTo(deletions(1));
+        assertThat(isHere(first())).isFalse();
+    }
+
+    @Test
+    void aHighlightDeletedHereIsGoneOnThePhone() {
+        bothWithDeletions();
+        deleteHere(first());
+        assertThat(sentChanges()).isEqualTo(deletions(1));
+        highlighted.remove(first());
+
+        // Moon+ uploads all that it has.
+        onPhone(() -> phone.changeColor(second()));
+
+        assertThat(moonsNotes()).noneMatch(record -> isOn(first(), record));
+        assertThat(pullChanges()).isEqualTo(changed(1));
+        assertThat(isHere(first())).isFalse();
+    }
+
+    /** Moon+ then uploads it once more. */
+    @Test
+    void aHighlightDeletedHereWhileTheBookIsOpenOnThePhoneIsGoneTheNextTime() {
+        bothWithDeletions();
+        onPhone(() -> {
+            deleteHere(first());
+            assertThat(sentChanges()).isEqualTo(deletions(1));
+            phone.changeColor(second());
+        });
+        assertThat(moonsNotes()).anyMatch(record -> record.isHighlight() && isOn(first(), record));
+        assertThat(pull()).extracting(MoonSyncHistoryEntry::direction, MoonSyncHistoryEntry::highlights)
+                .containsExactly(tuple(MoonSyncDirection.TO_GRIMMORY, changed(1)), tuple(MoonSyncDirection.TO_MOON, deletions(1)));
+        assertThat(isHere(first())).isFalse();
+        highlighted.remove(first());
+
+        onPhone(() -> phone.changeColor(second()));
+        assertThat(moonsNotes()).noneMatch(record -> isOn(first(), record));
+    }
+
     // ---- Steps ----
 
     void sendToMoon() {
         settings.getHighlights().setToMoon(true);
         saveSettings();
+    }
+
+    /** Both sides have two highlights, the second one with a note, and everything goes both ways. */
+    private void bothWithDeletions() {
+        settings.getHighlights().setDeleteInGrimmory(true);
+        settings.getHighlights().setDeleteInMoon(true);
+        sendToMoon();
+        onPhone(() -> {
+            highlight(first(), "");
+            highlight(second(), "a note from the phone");
+        });
+        link();
+        pull();
+        highlightOn(first());
+        highlightOn(second());
+    }
+
+    void deleteHere(MoonPassage passage) {
+        annotationService.deleteAnnotation(highlightOn(passage).getId());
+    }
+
+    private void deleteThere(MoonPassage passage, DeleteWay way) {
+        phone.deleteHighlight(passage, way);
+        highlighted.remove(passage);
+    }
+
+    private static MoonHighlightChanges deletions(int count) {
+        return new MoonHighlightChanges(0, 0, 0, count, 0, 0, 0, List.of());
+    }
+
+    private List<MoonAnnotationRecord> moonsNotes() {
+        return MoonAnnotationFile.parse(folder.read(MoonFile.notesName(bookFileName())).orElseThrow()).records();
+    }
+
+    private static boolean isOn(MoonPassage passage, MoonAnnotationRecord record) {
+        return record.chapter() == passage.chapter() && record.split() == passage.split() && record.offset() == passage.offset();
+    }
+
+    private boolean isHere(MoonPassage passage) {
+        return annotations().stream().anyMatch(made -> HighlightText.key(made.getText()).equals(HighlightText.key(passage.text())));
     }
 
     /** What Moon+ gets of a passage that is highlighted in Grimmory. */
@@ -324,13 +464,12 @@ abstract class MoonHighlightScenariosDatabaseTest extends MoonSyncDatabaseTest {
     }
 
     static MoonHighlightChanges sent(int added, int changed) {
-        return new MoonHighlightChanges(added, changed, 0, 0, 0, 0, List.of());
+        return new MoonHighlightChanges(added, changed, 0, 0, 0, 0, 0, List.of());
     }
 
     /** Of the only highlight on a passage in Moon+'s file. */
     private String noteInMoon(MoonPassage passage) {
-        List<MoonAnnotationRecord> there = MoonAnnotationFile.parse(folder.read(MoonFile.notesName(bookFileName())).orElseThrow()).highlights().stream()
-                .filter(record -> record.chapter() == passage.chapter() && record.split() == passage.split() && record.offset() == passage.offset()).toList();
+        List<MoonAnnotationRecord> there = moonsNotes().stream().filter(record -> record.isHighlight() && isOn(passage, record)).toList();
         assertThat(there).as("Moon+'s highlights on \"%s\"", passage.text()).hasSize(1);
         assertThat(there.getFirst().highlightedText()).isEqualTo(passage.text());
         return there.getFirst().noteText();
@@ -368,7 +507,7 @@ abstract class MoonHighlightScenariosDatabaseTest extends MoonSyncDatabaseTest {
     }
 
     private static MoonHighlightChanges changed(int count) {
-        return new MoonHighlightChanges(0, count, 0, 0, 0, 0, List.of());
+        return new MoonHighlightChanges(0, count, 0, 0, 0, 0, 0, List.of());
     }
 
     List<Annotation> annotations() {

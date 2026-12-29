@@ -706,6 +706,19 @@ class EmulatedMoonReaderTest {
             assertThat(records(BOOK)).extracting(MoonAnnotationRecord::text).containsExactly(BINGLEY.text(), FORTNIGHT.text());
         }
 
+        /** {@code BookDb.importNotesFromText}: how Grimmory deletes one ({@code MoonAnnotationRecord.asDeleted}). It only takes the place, and needs the header. */
+        @Test
+        void aRecordInTheCloudDeletesTheHighlightOnThePhone() {
+            haveHighlights(BINGLEY, FORTNIGHT);
+            moon.close();
+            MoonAnnotationFile file = MoonAnnotationFile.parseText(an(BOOK));
+            putAn(BOOK, file.withRecords(file.records().stream().map(MoonAnnotationRecord::asDeleted).toList()).toText());
+
+            moon.open(BOOK);
+
+            assertThat(moon.highlights()).isEmpty();
+        }
+
         /** {@code ActivityTxt.initExtras}. */
         @Test
         void recordsDoNotLeakIntoOtherBooks() {

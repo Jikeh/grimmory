@@ -33,18 +33,13 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
-import java.io.ByteArrayOutputStream;
-import java.io.IOException;
-import java.io.UncheckedIOException;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.stream.IntStream;
-import java.util.zip.DeflaterOutputStream;
 
-import static java.nio.charset.StandardCharsets.UTF_8;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.AdditionalAnswers.delegatesTo;
@@ -155,7 +150,7 @@ class MoonHighlightSendingDatabaseTest extends HighlightSyncDatabaseTest {
 
         MoonHighlightChanges changes = syncOne().highlights();
 
-        assertThat(changes).isEqualTo(new MoonHighlightChanges(1, 0, 0, 0, 0, 2, List.of(new LeftOut("A text that isn\u2019t there", MoonHighlightProblem.OTHER_TEXT),
+        assertThat(changes).isEqualTo(new MoonHighlightChanges(1, 0, 0, 0, 0, 0, 2, List.of(new LeftOut("A text that isn\u2019t there", MoonHighlightProblem.OTHER_TEXT),
                 new LeftOut(BLOODY, MoonHighlightProblem.NO_PLACE))));
         assertThat(notes().highlights()).extracting(MoonAnnotationRecord::text).containsExactly(CITIZEN);
         assertThat(sync()).as("they aren't tried again until something changes").isEmpty();
@@ -203,7 +198,7 @@ class MoonHighlightSendingDatabaseTest extends HighlightSyncDatabaseTest {
         // The phone hadn't seen it, and uploads its old one again.
         moonHas(LATER_ON, highlight(NAVY), highlight(CITIZEN));
         assertThat(sync()).extracting(MoonSyncHistoryEntry::direction, MoonSyncHistoryEntry::highlights)
-                .containsExactly(tuple(MoonSyncDirection.TO_GRIMMORY, new MoonHighlightChanges(1, 0, 0, 0, 0, 0, List.of())), tuple(MoonSyncDirection.TO_MOON, sent(0, 1)));
+                .containsExactly(tuple(MoonSyncDirection.TO_GRIMMORY, new MoonHighlightChanges(1, 0, 0, 0, 0, 0, 0, List.of())), tuple(MoonSyncDirection.TO_MOON, sent(0, 1)));
         assertThat(annotations().getFirst().getNote()).isEqualTo("only here");
         assertThat(in(NAVY).noteText()).isEqualTo("only here");
     }
@@ -243,7 +238,7 @@ class MoonHighlightSendingDatabaseTest extends HighlightSyncDatabaseTest {
         assertThat(in(NAVY).noteText()).isEqualTo("one\ntwo\nthree");
         moonUploads(LATER_ON, in(NAVY), highlight(CITIZEN));
 
-        assertThat(syncOne().highlights()).isEqualTo(new MoonHighlightChanges(1, 0, 0, 0, 0, 0, List.of()));
+        assertThat(syncOne().highlights()).isEqualTo(new MoonHighlightChanges(1, 0, 0, 0, 0, 0, 0, List.of()));
         assertThat(annotations().getFirst().getNote()).isEqualTo("one\r\ntwo<BR>three");
     }
 
@@ -285,12 +280,12 @@ class MoonHighlightSendingDatabaseTest extends HighlightSyncDatabaseTest {
         moonHas(LATER_ON, highlight(CITIZEN), highlight(BLOODY));
 
         assertThat(sync()).extracting(MoonSyncHistoryEntry::direction, MoonSyncHistoryEntry::highlights)
-                .containsExactly(tuple(MoonSyncDirection.TO_GRIMMORY, new MoonHighlightChanges(1, 0, 0, 0, 0, 0, List.of())), tuple(MoonSyncDirection.TO_MOON, sent(1, 0)));
+                .containsExactly(tuple(MoonSyncDirection.TO_GRIMMORY, new MoonHighlightChanges(1, 0, 0, 0, 0, 0, 0, List.of())), tuple(MoonSyncDirection.TO_MOON, sent(1, 0)));
         assertThat(notes().highlights()).extracting(MoonAnnotationRecord::text).containsExactly(CITIZEN, BLOODY, NAVY);
         assertThat(annotations()).hasSize(3);
     }
 
-    /** Deletions are another matter: until they are synced it stays here, but isn't sent again. */
+    /** Deletions are another matter: as long as they aren't synced it stays here, but isn't sent again. */
     @Test
     void aHighlightThatThePhoneHadAndDeletedIsNotSentAgain() {
         sent(NAVY, SOON);
@@ -336,7 +331,7 @@ class MoonHighlightSendingDatabaseTest extends HighlightSyncDatabaseTest {
         moonHas(LATER_ON, highlight(NAVY).withNoteText("old"), highlight(CITIZEN));
 
         assertThat(sync()).extracting(MoonSyncHistoryEntry::direction, MoonSyncHistoryEntry::highlights)
-                .containsExactly(tuple(MoonSyncDirection.TO_GRIMMORY, new MoonHighlightChanges(1, 0, 0, 0, 0, 0, List.of())), tuple(MoonSyncDirection.TO_MOON, sent(0, 1)));
+                .containsExactly(tuple(MoonSyncDirection.TO_GRIMMORY, new MoonHighlightChanges(1, 0, 0, 0, 0, 0, 0, List.of())), tuple(MoonSyncDirection.TO_MOON, sent(0, 1)));
         assertThat(in(NAVY).noteText()).isEqualTo("new");
         assertThat(annotations().getFirst().getNote()).isEqualTo("new");
     }
@@ -351,7 +346,7 @@ class MoonHighlightSendingDatabaseTest extends HighlightSyncDatabaseTest {
 
         moonHas(TOMORROW, at(LATER_ON, highlight(NAVY).withNoteText("the phone's")));
 
-        assertThat(syncOne().highlights()).isEqualTo(new MoonHighlightChanges(0, 1, 0, 0, 0, 0, List.of()));
+        assertThat(syncOne().highlights()).isEqualTo(new MoonHighlightChanges(0, 1, 0, 0, 0, 0, 0, List.of()));
         assertThat(only().getNote()).isEqualTo("the phone's");
         assertThat(in(NAVY).noteText()).isEqualTo("the phone's");
     }
@@ -368,7 +363,7 @@ class MoonHighlightSendingDatabaseTest extends HighlightSyncDatabaseTest {
         moonHas(TOMORROW, at(SOON, highlight(NAVY).withNoteText("the phone's")));
 
         assertThat(sync()).extracting(MoonSyncHistoryEntry::direction, MoonSyncHistoryEntry::highlights)
-                .containsExactly(tuple(MoonSyncDirection.TO_GRIMMORY, new MoonHighlightChanges(0, 0, 0, 1, 0, 0, List.of())), tuple(MoonSyncDirection.TO_MOON, sent(0, 1)));
+                .containsExactly(tuple(MoonSyncDirection.TO_GRIMMORY, new MoonHighlightChanges(0, 0, 0, 0, 1, 0, 0, List.of())), tuple(MoonSyncDirection.TO_MOON, sent(0, 1)));
         assertThat(in(NAVY).noteText()).isEqualTo("new");
     }
 
@@ -572,7 +567,7 @@ class MoonHighlightSendingDatabaseTest extends HighlightSyncDatabaseTest {
         MoonSyncHistoryEntry entry = syncOne();
 
         assertThat(entry).extracting(MoonSyncHistoryEntry::result, MoonSyncHistoryEntry::highlights)
-                .containsExactly(MoonSyncResult.UNRESOLVABLE, new MoonHighlightChanges(0, 0, 0, 0, 0, 1, List.of(new LeftOut(withBlank, MoonHighlightProblem.AMBIGUOUS))));
+                .containsExactly(MoonSyncResult.UNRESOLVABLE, new MoonHighlightChanges(0, 0, 0, 0, 0, 0, 1, List.of(new LeftOut(withBlank, MoonHighlightProblem.AMBIGUOUS))));
         assertThat(notes().highlights()).extracting(MoonAnnotationRecord::text).containsExactly(CITIZEN);
         assertThat(warnings()).isEmpty();
 
@@ -773,7 +768,7 @@ class MoonHighlightSendingDatabaseTest extends HighlightSyncDatabaseTest {
         assertThat(untrimmed.lastIndexOf(CITIZEN)).isNotEqualTo(shown().lastIndexOf(CITIZEN));
 
         moonHas(TOMORROW, in(NAVY), in(BLOODY), at(LATER_ON, moved(highlight(CITIZEN), CHAPTER, 0, untrimmed.lastIndexOf(CITIZEN))));
-        assertThat(syncOne().highlights()).isEqualTo(new MoonHighlightChanges(1, 0, 0, 0, 0, 0, List.of()));
+        assertThat(syncOne().highlights()).isEqualTo(new MoonHighlightChanges(1, 0, 0, 0, 0, 0, 0, List.of()));
 
         assertThat(annotations().getLast().getCfi())
                 .isEqualTo(converter.toSelection(CHAPTER, 0, shown().lastIndexOf(CITIZEN), CITIZEN.length()).orElseThrow().cfi());
@@ -811,7 +806,7 @@ class MoonHighlightSendingDatabaseTest extends HighlightSyncDatabaseTest {
         moonHas(TOMORROW, at(LATER_ON, highlight(NAVY).withNoteText("the phone's")));
 
         assertThat(syncOne()).extracting(MoonSyncHistoryEntry::direction, MoonSyncHistoryEntry::result, MoonSyncHistoryEntry::highlights)
-                .containsExactly(MoonSyncDirection.TO_MOON, MoonSyncResult.MOON_NEWER, new MoonHighlightChanges(0, 0, 0, 1, 0, 0, List.of()));
+                .containsExactly(MoonSyncDirection.TO_MOON, MoonSyncResult.MOON_NEWER, new MoonHighlightChanges(0, 0, 0, 0, 1, 0, 0, List.of()));
         changeHere(only().getId(), UpdateAnnotationRequest.builder().color("#FF0000").build(), LATER_ON.plusSeconds(60));
         assertThat(syncOne().highlights()).isEqualTo(sent(0, 1));
         assertThat(in(NAVY)).extracting(MoonAnnotationRecord::noteText, MoonAnnotationRecord::color).containsExactly("the phone's", RED);
@@ -852,7 +847,7 @@ class MoonHighlightSendingDatabaseTest extends HighlightSyncDatabaseTest {
         assertThat(in(NAVY)).extracting(MoonAnnotationRecord::noteText, MoonAnnotationRecord::color).containsExactly("the phone's", 0x7700FF00);
 
         bothWaysAgain();
-        assertThat(syncOne().highlights()).isEqualTo(new MoonHighlightChanges(0, 2, 0, 0, 0, 0, List.of()));
+        assertThat(syncOne().highlights()).isEqualTo(new MoonHighlightChanges(0, 2, 0, 0, 0, 0, 0, List.of()));
         assertThat(annotations().getFirst()).extracting(AnnotationEntity::getNote, AnnotationEntity::getColor).containsExactly("the phone's", "#00FF00");
         assertThat(annotations().get(1)).extracting(AnnotationEntity::getNote, AnnotationEntity::getColor).containsExactly("mine", "#FF0000");
     }
@@ -866,7 +861,7 @@ class MoonHighlightSendingDatabaseTest extends HighlightSyncDatabaseTest {
         changeHere("mine", LATER_ON);
         moonHas(TOMORROW, at(SOON, highlight(NAVY).withNoteText("the phone's")));
 
-        assertThat(syncOne().highlights()).isEqualTo(new MoonHighlightChanges(0, 0, 1, 0, 0, 0, List.of()));
+        assertThat(syncOne().highlights()).isEqualTo(new MoonHighlightChanges(0, 0, 1, 0, 0, 0, 0, List.of()));
         assertThat(in(NAVY).noteText()).isEqualTo("mine");
     }
 
@@ -899,7 +894,7 @@ class MoonHighlightSendingDatabaseTest extends HighlightSyncDatabaseTest {
         beforeWriting(1, () -> moonHas(LATER_ON, highlight(NAVY), highlight(BLOODY)));
 
         assertThat(sync()).extracting(MoonSyncHistoryEntry::direction, MoonSyncHistoryEntry::highlights)
-                .containsExactly(tuple(MoonSyncDirection.TO_GRIMMORY, new MoonHighlightChanges(1, 0, 0, 0, 0, 0, List.of())), tuple(MoonSyncDirection.TO_MOON, sent(1, 0)));
+                .containsExactly(tuple(MoonSyncDirection.TO_GRIMMORY, new MoonHighlightChanges(1, 0, 0, 0, 0, 0, 0, List.of())), tuple(MoonSyncDirection.TO_MOON, sent(1, 0)));
         assertThat(notes().highlights()).extracting(MoonAnnotationRecord::text).containsExactly(NAVY, BLOODY, CITIZEN);
         assertThat(annotations()).hasSize(3);
     }
@@ -967,7 +962,7 @@ class MoonHighlightSendingDatabaseTest extends HighlightSyncDatabaseTest {
         List<MoonSyncHistoryEntry> entries = sync();
 
         assertThat(entries).allMatch(MoonSyncHistoryEntry::dryRun).extracting(MoonSyncHistoryEntry::direction, MoonSyncHistoryEntry::highlights)
-                .containsExactly(tuple(MoonSyncDirection.TO_GRIMMORY, new MoonHighlightChanges(1, 0, 0, 1, 0, 0, List.of())), tuple(MoonSyncDirection.TO_MOON, sent(1, 1)));
+                .containsExactly(tuple(MoonSyncDirection.TO_GRIMMORY, new MoonHighlightChanges(1, 0, 0, 0, 1, 0, 0, List.of())), tuple(MoonSyncDirection.TO_MOON, sent(1, 1)));
         assertThat(notesFile()).isEqualTo(before);
         assertThat(annotations()).hasSize(2);
         assertThat(known()).isEmpty();
@@ -1017,14 +1012,8 @@ class MoonHighlightSendingDatabaseTest extends HighlightSyncDatabaseTest {
 
     // ---- Steps ----
 
-    private MoonSyncHistoryEntry syncOne() {
-        List<MoonSyncHistoryEntry> entries = sync();
-        assertThat(entries).hasSize(1);
-        return entries.getFirst();
-    }
-
     private static MoonHighlightChanges sent(int added, int changed) {
-        return new MoonHighlightChanges(added, changed, 0, 0, 0, 0, List.of());
+        return new MoonHighlightChanges(added, changed, 0, 0, 0, 0, 0, List.of());
     }
 
     /** Moon+ has another highlight, and got one of Grimmory's, too, but the phone hasn't seen it yet. */
@@ -1050,21 +1039,6 @@ class MoonHighlightSendingDatabaseTest extends HighlightSyncDatabaseTest {
         annotationService.updateAnnotation(id, UpdateAnnotationRequest.builder().style(style).build());
     }
 
-    private MoonAnnotationFile notes() {
-        return MoonAnnotationFile.parse(store.read(NOTES).orElseThrow());
-    }
-
-    private MoonFile notesFile() {
-        return store.find(NOTES).orElseThrow();
-    }
-
-    /** Moon+'s only highlight of a text. */
-    private MoonAnnotationRecord in(String text) {
-        List<MoonAnnotationRecord> there = notes().highlights().stream().filter(record -> record.text().equals(text)).toList();
-        assertThat(there).as(text).hasSize(1);
-        return there.getFirst();
-    }
-
     /** After the phone saw what Grimmory sent. */
     private void moonUploads(Instant at, MoonAnnotationRecord... records) {
         moonHas(at, records);
@@ -1088,20 +1062,5 @@ class MoonHighlightSendingDatabaseTest extends HighlightSyncDatabaseTest {
             return store.writeIfUnchanged(call.getArgument(0), call.getArgument(1), lastSeen);
         }).when(changing).writeIfUnchanged(any(), any(), any());
         factory().store = changing;
-    }
-
-    private static String lines(MoonAnnotationRecord one) {
-        return String.join("\n", one.id(), one.filename(), one.path(), one.lowerPath(), "" + one.chapter(), "" + one.split(), "" + one.offset(), "" + one.length(),
-                "" + one.color(), "" + one.time(), one.bookmark(), one.note(), one.text(), one.underline(), one.strikethrough(), one.bak()) + "\n";
-    }
-
-    private static byte[] zipped(String text) {
-        ByteArrayOutputStream out = new ByteArrayOutputStream();
-        try (DeflaterOutputStream deflater = new DeflaterOutputStream(out)) {
-            deflater.write(text.getBytes(UTF_8));
-        } catch (IOException e) {
-            throw new UncheckedIOException(e);
-        }
-        return out.toByteArray();
     }
 }

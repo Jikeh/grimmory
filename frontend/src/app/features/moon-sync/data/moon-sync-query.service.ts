@@ -8,7 +8,7 @@ import {AuthService} from '../../../shared/service/auth.service';
 import {UserService} from '../../settings/user-management/user.service';
 import {moonSyncQueryKeys} from './moon-sync-query-keys';
 import type {
-  MoonBookLink, MoonInspection, MoonLinkOverview, MoonReaderFile, MoonReaderSync, MoonSyncAllRun, MoonSyncChoices, MoonSyncHistoryPage, MoonSyncSettingsResponse,
+  MoonBookLink, MoonDeletedHighlights, MoonInspection, MoonLinkOverview, MoonReaderFile, MoonReaderSync, MoonSyncAllRun, MoonSyncChoices, MoonSyncHistoryPage, MoonSyncSettingsResponse,
   MoonSyncWarnings,
 } from './moon-sync.models';
 
@@ -100,6 +100,15 @@ export class MoonSyncQueryService {
     return queryOptions({
       queryKey: moonSyncQueryKeys.choices(bookId),
       queryFn: ({signal}) => httpGet<MoonSyncChoices>(this.http, `${this.url}/books/${bookId}/choices`, signal),
+      ...QUERY_DEFAULTS,
+    });
+  }
+
+  /** What sync deleted lately, and can be brought back. */
+  deletedHighlights(bookId: number) {
+    return queryOptions({
+      queryKey: moonSyncQueryKeys.deletedHighlights(bookId),
+      queryFn: ({signal}) => httpGet<MoonDeletedHighlights>(this.http, `${this.url}/books/${bookId}/deleted-highlights`, signal),
       ...QUERY_DEFAULTS,
     });
   }

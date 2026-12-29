@@ -112,6 +112,14 @@ public record MoonAnnotationRecord(
                 bookmark, note, text, newUnderline, newStrikethrough, newBak);
     }
 
+    /**
+     * What makes Moon+ delete it on the phone: a record as {@code BookDb.deletedNotesToText} writes them, but with the book's title and path, which
+     * Moon+ doesn't read, and which Grimmory needs for the next highlight when this was the last note in the file.
+     */
+    public MoonAnnotationRecord asDeleted() {
+        return new MoonAnnotationRecord("0", filename, path, lowerPath, chapter, split, offset, 0, 0, time, "", "", "0", "0", "0", DELETED_MARKER);
+    }
+
     public MoonAnnotationRecord withTime(long newTime) {
         return new MoonAnnotationRecord(id, filename, path, lowerPath, chapter, split, offset, length, color, newTime,
                 bookmark, note, text, underline, strikethrough, bak);

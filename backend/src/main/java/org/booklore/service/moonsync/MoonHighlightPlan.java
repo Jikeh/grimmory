@@ -3,6 +3,7 @@ package org.booklore.service.moonsync;
 import org.booklore.model.dto.Annotation;
 import org.booklore.model.dto.CreateAnnotationRequest;
 import org.booklore.model.dto.moonsync.MoonHighlightChanges;
+import org.booklore.model.entity.MoonDeletedHighlightEntity;
 import org.booklore.model.entity.MoonHighlightEntity;
 import org.booklore.model.enums.MoonHighlightProblem;
 import org.booklore.model.enums.MoonSentHighlight;
@@ -14,6 +15,8 @@ import org.booklore.service.moonsync.position.epub.MoonHighlightFinder.Found;
 import org.booklore.service.moonsync.position.format.MoonAnnotationRecord;
 import org.jspecify.annotations.Nullable;
 
+import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
@@ -23,7 +26,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
-import java.util.function.BiPredicate;
 import java.util.function.Function;
 import java.util.function.Supplier;
 import java.util.stream.Collectors;
@@ -50,10 +52,13 @@ final class MoonHighlightPlan {
      * About the file of Moon+'s that the highlights are from.
      *
      * @param takesOver whether anything may be made or changed in Grimmory
+     * @param deletes   whether anything may be deleted in Grimmory
      * @param hasNews   whether Moon+'s file can have highlights that weren't brought over yet; those it had before were deleted here
      * @param isOurs    whether Grimmory wrote the file, so that it doesn't show what the phone has
+     * @param savedAt   when the file was written
+     * @param before    where the notes were in the file that was last looked through for deleted ones; null when none was
      */
-    record Source(boolean takesOver, boolean hasNews, boolean isOurs) {
+    record Source(boolean takesOver, boolean deletes, boolean hasNews, boolean isOurs, Instant savedAt, @Nullable Set<MoonNotePlace> before) {
 
         boolean bringsNew() {
             return takesOver && hasNews;
@@ -79,15 +84,21 @@ final class MoonHighlightPlan {
     }
 
     private final long bookId;
+    private final List<MoonAnnotationRecord> records;
     private final List<Annotation> annotations;
     private final Supplier<MoonCfiConverter> book;
-    private final BiPredicate<MoonAnnotationRecord, Annotation> isMoonNewer;
     private final Map<MoonHighlightKey, MoonAnnotationRecord> inMoon;
     private final Map<Long, MoonHighlightEntity> knownByAnnotation;
+    private final Map<MoonHighlightKey, MoonDeletedHighlightEntity> deletedHere;
     private final Source source;
 
     private final List<Step> steps = new ArrayList<>();
     private final List<MoonHighlightEntity> arrived = new ArrayList<>();
+    private final List<MoonHighlightEntity> deletedThere = new ArrayList<>();
+    private final List<MoonHighlightEntity> lostThere = new ArrayList<>();
+    private final List<MoonDeletedHighlightEntity> stillThere = new ArrayList<>();
+    private final List<MoonDeletedHighlightEntity> goneThere = new ArrayList<>();
+    private final List<MoonDeletedHighlightEntity> sentAsDeleted = new ArrayList<>();
     private final Set<Long> unclear = new HashSet<>();
     private final Set<Long> kept = new HashSet<>();
     private final LeftOutHighlights leftOut = new LeftOutHighlights();
@@ -97,28 +108,29 @@ final class MoonHighlightPlan {
     private int paired;
     private boolean exact = true;
 
-    private MoonHighlightPlan(long bookId, List<MoonAnnotationRecord> records, List<MoonHighlightEntity> known, List<Annotation> annotations,
-                              Supplier<MoonCfiConverter> book, BiPredicate<MoonAnnotationRecord, Annotation> isMoonNewer, Source source) {
+    private MoonHighlightPlan(long bookId, List<MoonAnnotationRecord> records, List<MoonHighlightEntity> known, List<MoonDeletedHighlightEntity> deletedHere,
+                              List<Annotation> annotations, Supplier<MoonCfiConverter> book, Source source) {
         this.source = source;
         this.bookId = bookId;
+        this.records = records;
         this.annotations = annotations;
         this.book = book;
-        this.isMoonNewer = isMoonNewer;
         this.inMoon = highlightsOf(records);
         this.knownByAnnotation = known.stream().collect(Collectors.toMap(MoonHighlightEntity::getAnnotationId, Function.identity()));
+        this.deletedHere = deletedHere.stream().collect(Collectors.toMap(MoonHighlightKey::of, Function.identity(), (_, last) -> last));
     }
 
     /**
-     * @param records     of Moon+'s file: its bookmarks and deleted notes are left alone
+     * @param records     of Moon+'s file: its bookmarks are left alone
      * @param known       of the last time
+     * @param deletedHere what was deleted in Grimmory, and the phone may still have
      * @param annotations Grimmory's of the book, with every one that is {@code known}
      * @param book        only read when there is a highlight that isn't known yet
-     * @param isMoonNewer whether a highlight was changed in Moon+ after one of Grimmory's was
      * @throws RuntimeException when the book can't be read
      */
-    static MoonHighlightPlan of(long bookId, List<MoonAnnotationRecord> records, List<MoonHighlightEntity> known, List<Annotation> annotations,
-                                Supplier<MoonCfiConverter> book, BiPredicate<MoonAnnotationRecord, Annotation> isMoonNewer, Source source) {
-        MoonHighlightPlan plan = new MoonHighlightPlan(bookId, records, known, annotations, book, isMoonNewer, source);
+    static MoonHighlightPlan of(long bookId, List<MoonAnnotationRecord> records, List<MoonHighlightEntity> known, List<MoonDeletedHighlightEntity> deletedHere,
+                                List<Annotation> annotations, Supplier<MoonCfiConverter> book, Source source) {
+        MoonHighlightPlan plan = new MoonHighlightPlan(bookId, records, known, deletedHere, annotations, book, source);
         plan.work(known);
         return plan;
     }
@@ -132,6 +144,31 @@ final class MoonHighlightPlan {
         return arrived;
     }
 
+    /** Those that were deleted in Moon+, and so are to be deleted here. */
+    List<MoonHighlightEntity> deletedThere() {
+        return deletedThere;
+    }
+
+    /** Those that are gone from Moon+'s file, but stay here. Moon+ is to get them again. */
+    List<MoonHighlightEntity> lostThere() {
+        return lostThere;
+    }
+
+    /** Those that were deleted here, and are still in Moon+'s file. */
+    List<MoonDeletedHighlightEntity> stillThere() {
+        return stillThere;
+    }
+
+    /** Those that were deleted here, and that the phone doesn't have any more either. */
+    List<MoonDeletedHighlightEntity> goneThere() {
+        return goneThere;
+    }
+
+    /** Those that were deleted here, and that the file has as deleted because Grimmory wrote it so. The phone may still have them. */
+    List<MoonDeletedHighlightEntity> sentAsDeleted() {
+        return sentAsDeleted;
+    }
+
     /** The IDs of Grimmory's highlights that can be one of Moon+'s or not. */
     Set<Long> unclear() {
         return unclear;
@@ -143,7 +180,7 @@ final class MoonHighlightPlan {
     }
 
     MoonHighlightChanges changes() {
-        return new MoonHighlightChanges(added, changed, replaced, kept.size(), paired, leftOut.count(), leftOut.examples());
+        return new MoonHighlightChanges(added, changed, replaced, deletedThere.size(), kept.size(), paired, leftOut.count(), leftOut.examples());
     }
 
     /** Whether the place of every highlight that is made is certain. */
@@ -174,10 +211,106 @@ final class MoonHighlightPlan {
                 update(key, highlight, before, byId.get(before.getAnnotationId()));
             }
         });
-        if (!unknown.isEmpty() && (source.bringsNew() || !annotations.stream().allMatch(this::isInMoon))) {
+        boolean hasNew = source.bringsNew() && !unknown.values().stream().allMatch(this::isDeletedHere);
+        if (!unknown.isEmpty() && (hasNew || !annotations.stream().allMatch(this::isInMoon))) {
             MoonHighlightFinder finder = new MoonHighlightFinder(book.get());
             match(finder, place(finder, unknown));
         }
+        settleDeletedHere();
+        if (source.deletes()) {
+            deleteHere(known, byId);
+        }
+    }
+
+    /**
+     * Moon+ gives a highlight the time of its last change ({@code BookDb.insertNote}). By a phone whose clock is ahead, that can be
+     * later than the file.
+     */
+    private Instant changedAt(MoonAnnotationRecord highlight) {
+        Instant changed = Instant.ofEpochMilli(highlight.time());
+        return highlight.time() > 0 && changed.isBefore(source.savedAt()) ? changed : source.savedAt();
+    }
+
+    /** Whether a highlight was changed in Moon+ after one of Grimmory's was. The database keeps Grimmory's time in seconds. */
+    private boolean isMoonNewer(MoonAnnotationRecord highlight, Annotation annotation) {
+        return MoonHighlightSending.changeTime(annotation).isBefore(changedAt(highlight).truncatedTo(ChronoUnit.SECONDS));
+    }
+
+    // ---- Deleted here ----
+
+    /** Unless someone changed it on the phone after that, or made it anew: then it comes back. */
+    private boolean isDeletedHere(MoonAnnotationRecord highlight) {
+        MoonDeletedHighlightEntity deleted = deletedHere.get(MoonHighlightKey.of(highlight));
+        return deleted != null && !changedAt(highlight).isAfter(deleted.getDeletedAt());
+    }
+
+    /** Those that someone highlighted again here are settled already. */
+    private void settleDeletedHere() {
+        Set<MoonHighlightKey> settled = steps.stream().map(Step::key).collect(Collectors.toSet());
+        deletedHere.forEach((key, deleted) -> {
+            MoonAnnotationRecord highlight = inMoon.get(key);
+            if (highlight == null) {
+                (source.isOurs() ? sentAsDeleted : goneThere).add(deleted);
+            } else if (!settled.contains(key) && isDeletedHere(highlight)) {
+                stillThere.add(deleted);
+            }
+        });
+    }
+
+    // ---- Deleted in Moon+ ----
+
+    /**
+     * Moon+ writes a record of a deleted note, but only until the book is opened there again ({@code ActivityTxt.initExtras}), so mostly the
+     * highlight is just missing. One that the phone never had is missing, too, and is only deleted if there is such a record.
+     */
+    private void deleteHere(List<MoonHighlightEntity> known, Map<Long, Annotation> byId) {
+        Set<Long> settled = steps.stream().map(Step::annotation).collect(Collectors.toSet());
+        List<MoonHighlightEntity> missing = known.stream()
+                .filter(one -> !inMoon.containsKey(MoonHighlightKey.of(one)) && !settled.contains(one.getAnnotationId())).toList();
+        boolean isComplete = isComplete(missing);
+        for (MoonHighlightEntity one : missing) {
+            Annotation annotation = byId.get(one.getAnnotationId());
+            boolean wasThere = one.getSent() != MoonSentHighlight.NEW;
+            boolean isDeleted = wasThere && isComplete || records.stream().anyMatch(record -> isRecordOf(record, one, annotation));
+            if (isDeleted && !isChangedHereSince(annotation, one)) {
+                deletedThere.add(one);
+            } else if (wasThere) {
+                lostThere.add(one);
+            }
+        }
+    }
+
+    /**
+     * Whether Moon+ says that a highlight was deleted there. Its record of a deleted note only has the place and the time of the note. When Grimmory
+     * sent the highlight, and no file of Moon+'s own had it yet, an older one is of a note that was there before.
+     */
+    static boolean isRecordOf(MoonAnnotationRecord record, MoonHighlightEntity known, Annotation annotation) {
+        return record.isDeleted() && MoonNotePlace.of(record).equals(MoonNotePlace.of(known))
+                && (known.getSent() != MoonSentHighlight.NEW || record.time() >= MoonHighlightSending.changeTime(annotation).toEpochMilli());
+    }
+
+    /**
+     * Whether the file has all of Moon+'s notes, so that what is missing was deleted. A phone that lost its notes, as when Moon+ was installed again,
+     * and couldn't get them from Drive either, uploads only what was made there since. So one of those that were there before has to be left, unless
+     * the missing one was the only one, or there is none at all: then Moon+ only writes records of deleted notes.
+     */
+    private boolean isComplete(List<MoonHighlightEntity> missing) {
+        Set<MoonNotePlace> there = MoonNotePlace.ofLive(records);
+        if (there.isEmpty()) {
+            return !records.isEmpty();
+        }
+        Set<MoonNotePlace> before = new HashSet<>(source.before() != null ? source.before() : knownByAnnotation.values().stream().map(MoonNotePlace::of).toList());
+        // The phone needn't ever have had the first, nor have kept the second.
+        missing.stream().filter(one -> one.getSent() == MoonSentHighlight.NEW).map(MoonNotePlace::of).forEach(before::remove);
+        deletedHere.keySet().stream().map(MoonNotePlace::of).filter(place -> !there.contains(place)).forEach(before::remove);
+        return before.size() <= 1 || before.stream().anyMatch(there::contains);
+    }
+
+    /** Then the newer of the two counts, as with two changes. Nobody knows when it was deleted, only that it was before the file was written. */
+    private boolean isChangedHereSince(Annotation annotation, MoonHighlightEntity known) {
+        MoonHighlightContent ours = MoonHighlightContent.inGrimmory(annotation);
+        boolean isChanged = !ours.lookHash().equals(known.getLookHash()) || !ours.noteHash().equals(known.getNoteHash());
+        return isChanged && MoonHighlightSending.changeTime(annotation).isAfter(source.savedAt());
     }
 
     // ---- Known ones ----
@@ -201,7 +334,7 @@ final class MoonHighlightPlan {
             leaveOut(highlight, MoonHighlightProblem.TOO_LONG);
             return;
         }
-        boolean moonNewer = isMoonNewer.test(highlight, annotation);
+        boolean moonNewer = isMoonNewer(highlight, annotation);
         // A note isn't lost to none when that needn't mean that someone deleted it: they can have highlighted the same passage on the phone before
         // it got this one, or gone back to an old colour there before it got the note.
         boolean lacksNote = theirs.note().isEmpty() && (before.getSent() == MoonSentHighlight.NEW || look.isReplaced());
@@ -239,7 +372,7 @@ final class MoonHighlightPlan {
         unknown.forEach((key, highlight) -> {
             Found found = finder.find(highlight);
             if (found.place() == null) {
-                if (source.bringsNew()) {
+                if (isToBeBrought(highlight)) {
                     leftOut.add(highlight.highlightedText(), found.failure());
                 }
             } else if (highlight.highlightedText().length() > LONGEST_TEXT || highlight.noteText().length() > LONGEST_TEXT
@@ -305,13 +438,13 @@ final class MoonHighlightPlan {
 
     /**
      * The newer one's colour, style and note count, as if both had been changed. But a note is never lost to a highlight without one:
-     * readsync brought highlights to the other side without their notes.
+     * readsync brought highlights to the other side without their notes. One that was deleted here, and made anew, replaces Moon+'s.
      */
     private void pair(Placed found, Annotation annotation) {
         MoonHighlightContent theirs = MoonHighlightContent.inMoon(found.highlight());
         MoonHighlightContent ours = MoonHighlightContent.inGrimmory(annotation);
-        boolean moonNewer = isMoonNewer.test(found.highlight(), annotation);
-        MoonHighlightContent wanted = moonNewer ? theirs.orNoteOf(ours) : ours.orNoteOf(theirs);
+        MoonHighlightContent newer = isMoonNewer(found.highlight(), annotation) ? theirs.orNoteOf(ours) : ours.orNoteOf(theirs);
+        MoonHighlightContent wanted = isDeletedHere(found.highlight()) ? ours : newer;
         if (ours.equals(theirs)) {
             paired++;
         } else if (wanted.equals(ours)) {
@@ -323,7 +456,7 @@ final class MoonHighlightPlan {
     }
 
     private void add(Placed found) {
-        if (!source.bringsNew()) {
+        if (!isToBeBrought(found.highlight())) {
             return;
         }
         MoonHighlightContent content = MoonHighlightContent.inMoon(found.highlight());
@@ -336,8 +469,12 @@ final class MoonHighlightPlan {
     }
 
     private void leaveOut(MoonAnnotationRecord highlight, MoonHighlightProblem problem) {
-        if (source.bringsNew()) {
+        if (isToBeBrought(highlight)) {
             leftOut.add(highlight.highlightedText(), problem);
         }
+    }
+
+    private boolean isToBeBrought(MoonAnnotationRecord highlight) {
+        return source.bringsNew() && !isDeletedHere(highlight);
     }
 }

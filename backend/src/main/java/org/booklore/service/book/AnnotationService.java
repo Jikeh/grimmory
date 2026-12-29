@@ -14,6 +14,7 @@ import org.booklore.repository.AnnotationRepository;
 import org.booklore.repository.BookRepository;
 import org.booklore.repository.UserRepository;
 import org.booklore.service.event.HighlightChangedEvent;
+import org.booklore.service.event.HighlightDeletedEvent;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.context.ApplicationEventPublisher;
@@ -105,7 +106,16 @@ public class AnnotationService {
 
     @Transactional
     public void deleteAnnotation(Long annotationId) {
-        AnnotationEntity annotation = findAnnotationByIdAndUser(annotationId, getCurrentUserId());
+        Long userId = getCurrentUserId();
+        Annotation deleted = mapper.toDto(findAnnotationByIdAndUser(annotationId, userId));
+        eventPublisher.publishEvent(new HighlightDeletedEvent(deleted));
+        deleteAnnotation(userId, annotationId);
+        eventPublisher.publishEvent(new HighlightChangedEvent(userId, deleted.getBookId()));
+    }
+
+    @Transactional
+    public void deleteAnnotation(Long userId, Long annotationId) {
+        AnnotationEntity annotation = findAnnotationByIdAndUser(annotationId, userId);
         log.info("Deleting annotation {}", annotationId);
         annotationRepository.delete(annotation);
     }
