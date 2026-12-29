@@ -236,6 +236,21 @@ class MoonCfiConverterTest {
         assertThat(converter.startInMoon(cfi, 1)).map(MoonPoint::chapter).contains(converter.startInMoon("epubcfi(/6/2!/4/2/1:0)", 1).orElseThrow().chapter());
     }
 
+    /** Moon+ hides the second one, and the same picture in the other chapter isn't it. */
+    @ParameterizedTest
+    @ValueSource(strings = {"<p>After.</p>", ""})
+    void aPictureOfWhichMoonHidesTheNextStaysInTheChapterToo(String after) {
+        MoonCfiConverter converter = book(Map.of("a.xhtml", page("<p>Before.</p><div><img src=\"a.png\"/><img src=\"b.png\" style=\"display:none\"/></div>" + after)),
+                TestEpubs.navPoint("1", "One", "a.xhtml") + TestEpubs.navPoint("2", "Two", "a.xhtml"));
+        MoonPoint before = converter.startInMoon("epubcfi(/6/2!/4/2/1:0)", 1).orElseThrow();
+        MoonPoint picture = converter.startInMoon("epubcfi(/6/2!/4,/4,/4/4)", 1).orElseThrow();
+        assertThat(picture.exact()).isFalse();
+        if (!after.isEmpty()) {
+            assertThat(picture.chapter()).isEqualTo(before.chapter());
+        }
+        assertThat(converter.textInMoon(picture.chapter(), 0).orElseThrow().charAt(picture.offset())).isEqualTo('\uFFFC');
+    }
+
     /** Moon+ has it on the last page of the chapter before, or on the first one of its own. */
     @ParameterizedTest
     @CsvSource(delimiter = '|', value = {

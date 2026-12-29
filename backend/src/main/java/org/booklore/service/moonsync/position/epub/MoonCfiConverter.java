@@ -386,21 +386,23 @@ public final class MoonCfiConverter {
         return textsFrom(place).filter(there -> HighlightText.isVisible(text.charAt(there.offset()))).findFirst();
     }
 
-    /** Where a chapter ends or starts with pictures, they can be in either of two. */
+    /** Where a chapter ends or starts with pictures, they can be in either of two. One that has the text after them, too, has the file once more. */
     private Optional<MoonPoint> pictureInMoon(SpinePosition place, ChapterCfi.Picture picture, int lastChapter) {
         List<Integer> withFile = content.assembly().chaptersWith(place.spineIndex());
         Optional<Integer> chapter = pointAt(place, lastChapter).map(MoonPoint::chapter);
         List<MoonPoint> there = chapter.stream().flatMap(number -> picturesAt(number, place)).toList();
         if (there.size() != picture.count()) {
             there = chapter.stream().flatMapToInt(number -> IntStream.rangeClosed(number - 1, number + 1)).filter(withFile::contains).boxed()
-                    .flatMap(number -> picturesAt(number, place)).toList();
+                    .filter(number -> chapter.get().equals(number) || !holds(number, place)).flatMap(number -> picturesAt(number, place)).toList();
         }
         if (there.isEmpty()) {
             return Optional.empty();
         }
+        // At the end of the file there is no text to tell by.
+        boolean isKnown = place.offset() < textOf(place.spineIndex()).length() || there.stream().map(MoonPoint::chapter).distinct().count() == 1;
         MoonPoint found = there.get(Math.min(picture.index(), there.size() - 1));
-        // Moon+ leaves some out, or has the file in several chapters: then it can be the one next to it.
-        return Optional.of(there.size() == picture.count() ? found : new MoonPoint(found.chapter(), found.split(), found.offset(), false));
+        // Moon+ leaves some out: then it can be the one next to it.
+        return Optional.of(there.size() == picture.count() && isKnown ? found : new MoonPoint(found.chapter(), found.split(), found.offset(), false));
     }
 
     /** The pictures that a chapter has right before the text at an offset. */
