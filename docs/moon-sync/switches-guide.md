@@ -218,7 +218,7 @@ again.
   Grimmory's reader opens them: that of the one read last. KOReader only gets a place from
   Grimmory when that is the book's primary file and an EPUB. After another of these it gets none, also not the one it had uploaded
   itself before. A Kobo that syncs with Grimmory can be sent to another chapter then.
-- **The percentage is Grimmory's**, for the place where Moon+ is, so it can differ a little from the one the phone shows.
+- **The percentage is Grimmory's**, for the place where Moon+ is, so it can differ from the one the phone shows: mostly a little, in some books by 20 points and more ([section 8](#8-random-places-in-many-books)).
   Only the end is Moon+'s: at 100% there, the book is read here, unless another file of it was read since. The day it was
   finished is that of Moon+'s file, not the day Grimmory looked.
 - **Resetting the progress** in Grimmory doesn't bring back a position that was synced before, but the reader can ask about it.
@@ -617,7 +617,7 @@ The sync tests run against an emulated Moon+ (`EmulatedMoonReader` in the backen
 Moon+ 10.8 (11.0 is the same) and from device runs; `EmulatedMoonReaderTest` names the source of each. This list holds what the
 emulator says and what a phone did, the device ID first. *Not checked* means that only Moon+'s code says so.
 
-The runs were on Moon+ 11.0 on a Galaxy S25, unless it says otherwise: those of 2026-12-23 by hand, those of 2026-12-26 to 2026-12-28 by the tests.
+The runs were on Moon+ 11.0 on a Galaxy S25, unless it says otherwise: those of 2026-12-23 by hand, those of 2026-12-26 to 2026-12-29 by the tests.
 
 - `just api test-moon-phone-checks` repeats the checks marked **[test]**. The same tests run with the emulator in every build.
 - `just api test-moon-phone` plays the progress scenarios with the phone: someone reads by turns there and in Grimmory, and after each
@@ -734,6 +734,51 @@ The phone did the same in 4f, on 2026-12-27. The others aren't checked yet.
 | 7a | `TEST - CS FOR DUMMIES.pdf`: read by turns on the phone and in Grimmory. | after each step both are on the same page | same (2026-12-27) | the scenarios, with the emulator |
 | 7b | Close the book on pages 1, 4, 23 and the last one, and on page 24 in text reflow mode. | `0:0.2%`, `3:1.1%`, `22:6.8%`, `337:100%`, `23:7.1%` | same (Moon+ 10.8); Grimmory takes them over and sends back the same | [device: `cs-for-dummies-pdf.json`] |
 | 7c | Write another page to a PDF whose pages start at different places from the left (`/CropBox`). Open, *OK*. | that page | the page after it, 5 times of 5 in one such PDF (2026-12-28, 2026-12-29); never in four PDFs whose pages are all alike | `ActivityTxt.pdfGotoPage`: it only changes the page of the place at the left edge |
+
+### 8. Random places in many books
+
+Whether both sides are at the same passage in any book, not only in the test books. Checked from 2026-12-28 to 2026-12-29 with 642 files of 472 books, from Project
+Gutenberg and from a private library, some of them converted with Calibre: 338 EPUB 2, 140 EPUB 3, 73 AZW3 (KF8), 54 MOBI6, 19 MOBI with both, and 18 PDFs.
+
+**On a computer**, three runs, each with other random places (`just api test-moon-random` and `just reader-cfi pages`):
+
+| What | How many | Result |
+|---|---|---|
+| Places and highlights in the books' text, both ways | 199,923 | none wrong |
+| Pages as Grimmory's reader shows them in Chromium, and highlights on them, to Moon+ | 32,031 | none wrong |
+| Places and highlights from Moon+, opened in Grimmory's reader | 104,620 | all at the right text or picture. For 32 of them the reader counts the page as starting after the place, most in one book whose layout doesn't fit its window |
+| Every page of the PDFs, and of six made-up ones, both ways | 9,601 | none wrong |
+
+These runs go by Moon+'s rules as Grimmory has them. Whether Moon+ itself shows the same was checked **on the phone**, with 103 of the files, 25 of them in five places or more
+(`just api test-moon-phone-places`): Grimmory sends a place, Moon+ goes there, a passage is highlighted there and another one some pages further on, and Moon+ uploads where it has
+them, with their text.
+
+| On the phone | How many | Result |
+|---|---|---|
+| Places sent, and Moon+'s own place some pages later | 282 | the same passage, but for uncertain ones (below) and one PDF that Moon+ opens a page too far (7c) |
+| Highlights | 547 | Moon+ has 527 where Grimmory has them, to the character, and 20 a bit off, all of them uncertain. In Grimmory they are on the same words, as it goes by the text |
+| Places that couldn't be checked | 3 | nothing could be highlighted at two pictures; Moon+ never asked to go to a cover |
+
+What was found wrong on the way is fixed. Seven of the 282 places were still sent some words off, by an earlier version, at printed page numbers. After that was fixed, such places were
+right on the phone.
+
+**Uncertain places.** For about 9 of 100 places Grimmory can't be sure of Moon+'s count, and the history says that the place can be off. Nearly all were right:
+
+| Why | How far off on the phone |
+|---|---|
+| Printed page numbers in the text, which Moon+'s setting *EPUB page numbers* shows or hides | not at all with the setting on, as here. With it off, a few characters for each number before the place in its chapter |
+| **A table in whose first column Moon+ fills up the cells with blanks.** How many depends on the font | in three books 139 to 1,560 characters, so up to a page or two, for all that comes after the table in its chapter |
+| A picture that has a line of its own or not, depending on the page's width, or that text goes around | 1 to 4 characters |
+
+**Not covered:**
+
+- 27 of the files aren't supported, and nothing exact is sent for them: of 24 EPUB 3 books Moon+ reads the chapters from the *nav* document, which Grimmory can't do as
+  Moon+ does, and three have a table of contents that Moon+ may read in another way.
+- Some places have no counterpart: highlights over two files or two chapters, a title that Moon+ itself adds to a chapter, text that Moon+ hides.
+- For a page with only a part of a large picture, the reader can name the whole file. If that has a text or another picture, too, no place is sent.
+- **The percentages of EPUB and MOBI books** aren't the same on the phone: Moon+ counts in another way. Mostly they were less than a point apart, for one place in ten more
+  than 8 points, and 41 at most. That only matters where the percentage is all there is to go by. In PDFs they are the same.
+- All of this is one phone, with Moon+ 11.0 and its settings, not in web view mode. Of pages that start with a picture, only three were tried there.
 
 ## Drive sandbox
 
