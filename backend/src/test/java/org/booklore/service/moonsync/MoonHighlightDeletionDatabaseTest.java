@@ -29,6 +29,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 
@@ -299,6 +300,32 @@ class MoonHighlightDeletionDatabaseTest extends HighlightSyncDatabaseTest {
         assertThat(notes().highlights()).extracting(MoonAnnotationRecord::text).containsExactlyInAnyOrder(NAVY, BLOODY);
     }
 
+    /**
+     * The first deletion wasn't uploaded, and Moon+ brought the highlight back from its old file, with its time. It still has the record of the deletion, until the
+     * book is opened again.
+     */
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void aHighlightThatMoonBroughtBackAfterItsDeletionCanStillBeDeletedThere(boolean isOpenedAgain) {
+        synced(highlight(NAVY), highlight(BLOODY));
+        moonHas(SOON, highlight(NAVY), highlight(BLOODY).withNoteText("a note"), deleted(highlight(NAVY)));
+        MoonFile before = notesFile();
+        sync();
+        assertThat(annotations()).hasSize(2);
+        assertThat(notesFile()).as("with the record, by which the phone deletes it").isEqualTo(before);
+
+        if (isOpenedAgain) {
+            moonHas(LATER_ON, highlight(BLOODY).withNoteText("another"));
+        } else {
+            moonHas(LATER_ON, highlight(BLOODY).withNoteText("a note"), deleted(highlight(NAVY)));
+        }
+        sync();
+
+        assertThat(annotations()).extracting(AnnotationEntity::getText).containsExactly(BLOODY);
+        assertThat(notes().highlights()).extracting(MoonAnnotationRecord::text).containsExactly(BLOODY);
+        assertThat(sync()).isEmpty();
+    }
+
     // ---- What Moon+ loses by itself ----
 
     /** Moon+ deletes both when the book is opened again, and writes no record of either. */
@@ -441,7 +468,7 @@ class MoonHighlightDeletionDatabaseTest extends HighlightSyncDatabaseTest {
     @Test
     void aRecordOfADeletedNoteDoesNothingToOthers() {
         synced(highlight(NAVY), highlight(CITIZEN));
-        moonHas(SOON, highlight(NAVY), highlight(CITIZEN), deleted(highlight(NAVY)), deleted(highlight(BLOODY)));
+        moonHas(SOON, at(SOON, highlight(NAVY)), highlight(CITIZEN), deleted(highlight(NAVY)), deleted(highlight(BLOODY)));
 
         assertThat(sync()).isEmpty();
         assertThat(annotations()).hasSize(2);

@@ -480,7 +480,7 @@ deleted can be [restored](#recently-deleted-by-sync) for 30 days.
   [warning](#warnings) says so. Delete it on the phone.
 - **A delete on the phone that Moon+ doesn't upload is undone by Moon+ itself.** That happens when the app is stopped before the book is closed, when the phone has no connection, or when the
   book is closed within one and a half seconds after you came back to it from another app. Moon+'s file still has the highlight then, so it is back on the phone the next time that you open the
-  book with a connection. Nothing is deleted here: delete it there again.
+  book with a connection. Nothing is deleted here: delete it there again. If the book stayed open on the phone all the time, it can also go by itself the next time that you open it, on both sides.
 
 ### Recently deleted by sync
 

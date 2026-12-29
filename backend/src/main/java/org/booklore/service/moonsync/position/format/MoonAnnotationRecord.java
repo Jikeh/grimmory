@@ -104,6 +104,14 @@ public record MoonAnnotationRecord(
         return isDeleted() && bookmark.isEmpty();
     }
 
+    /**
+     * Whether it says that this very note was deleted, and not another one at the same place, which has another time. Moon+ has both when it brought the
+     * note back from a file that didn't have the deletion yet.
+     */
+    public boolean isDeletionOf(MoonAnnotationRecord note) {
+        return isDeleted() && isAtSamePlaceAs(note) && time == note.time();
+    }
+
     /** Whether Grimmory wrote it ({@link #asDeleted}), and not Moon+. */
     public boolean isDeletedByGrimmory() {
         return isDeleted() && !path.equals(NO_PATH);

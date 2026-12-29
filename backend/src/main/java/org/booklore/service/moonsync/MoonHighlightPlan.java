@@ -162,7 +162,8 @@ final class MoonHighlightPlan {
 
     /**
      * Set when Moon+ is about to lose one of its highlights without anyone deleting it, and without a word: its file has something else at the same place, the
-     * record of a deleted highlight or another note. When the book is opened again, the import then deletes both ({@code BookDb.importNotesFromText}).
+     * record of another highlight that was deleted, or another note. When the book is opened again, the import then deletes both
+     * ({@code BookDb.importNotesFromText}). With the record of its own deletion it goes, too, but that is what someone wanted.
      *
      * @return the time from which on Moon+'s record of a deleted highlight at that place is of this one, and not of another one; null when it isn't at risk
      */
@@ -172,7 +173,7 @@ final class MoonHighlightPlan {
             return null;
         }
         List<MoonAnnotationRecord> others = records.stream().filter(record -> MoonNotePlace.of(record).equals(MoonNotePlace.of(key)))
-                .filter(record -> record.isDeleted() ? record.isDeletedHighlight() : !(record.isHighlight() && MoonHighlightKey.of(record).equals(key))).toList();
+                .filter(record -> record.isDeleted() ? record.isDeletedHighlight() && !record.isDeletionOf(highlight) : !(record.isHighlight() && MoonHighlightKey.of(record).equals(key))).toList();
         if (others.isEmpty()) {
             return null;
         }

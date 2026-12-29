@@ -273,12 +273,13 @@ final class MoonHighlightSending {
 
     /**
      * When someone deletes a note on the phone and makes another one at the same place, Moon+'s file has both the new one and the record of the old
-     * one. The next time that the book is opened, that would delete the new one on the phone.
+     * one. The next time that the book is opened, that would delete the new one on the phone. A record of the live one's own deletion stays, so that it goes.
      */
     private void clearPlacesOfLiveNotes() {
         for (MoonAnnotationRecord live : List.copyOf(records)) {
             boolean isBookmark = live.kind() == MoonAnnotationRecord.Kind.BOOKMARK;
-            if (!live.isRemains() && records.stream().anyMatch(other -> other.isAtSamePlaceAs(live) && (isBookmark ? other.isDeleted() : other.isDeletedHighlight()))) {
+            if (!live.isRemains() && records.stream().anyMatch(other -> other.isAtSamePlaceAs(live) && !other.isDeletionOf(live)
+                    && (isBookmark ? other.isDeleted() : other.isDeletedHighlight()))) {
                 clearPlaceOf(live);
                 cleared = true;
             }
