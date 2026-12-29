@@ -453,6 +453,8 @@ Consequences for Grimmory:
   (`MoonHighlightSending`);
 - take such a record out, too, when Moon+'s own file has it next to a live note at the same position (a note deleted and made again): opening the book
   would delete the live one;
+- a highlight that was next to another note, or to the `*DELETED*` record of a highlight, and is gone from the next upload wasn't deleted by anyone
+  (`MoonHighlightPlan.atRiskTime`);
 - never write a `*DELETED*` record where the phone has two notes: both would go.
 
 ### Import

@@ -320,7 +320,7 @@ class MoonHighlightService {
             if (!dryRun) {
                 highlightRepository.deleteAllInBatch(before.elsewhere());
                 plan.steps().forEach(step -> take(step, isOurs, plan.atRiskTime(step.key())));
-                plan.arrived().forEach(known -> confirm(known, plan.atRiskTime(MoonHighlightKey.of(known))));
+                plan.confirmed().forEach(known -> confirm(known, plan.atRiskTime(MoonHighlightKey.of(known))));
                 plan.lostThere().forEach(this::sendAgain);
                 Map<Long, Annotation> annotations = byId(before);
                 plan.deletedThere().forEach(known -> deletedHighlights.deleteHere(known, annotations.get(known.getAnnotationId())));
@@ -414,7 +414,9 @@ class MoonHighlightService {
 
         /** It is gone from the phone without having been deleted there, or was changed here since. */
         private void sendAgain(MoonHighlightEntity known) {
+            Long atRiskTime = known.getAtRiskTime();
             seen(known).setSent(MoonSentHighlight.NEW);
+            known.setAtRiskTime(atRiskTime);
             highlightRepository.save(known);
         }
 
@@ -431,6 +433,7 @@ class MoonHighlightService {
                     changed.setNote(step.toChange().note());
                 }
             });
+            plan.confirmed().forEach(Sync::seen);
             plan.lostThere().forEach(one -> one.setSent(MoonSentHighlight.NEW));
             plan.deletedThere().stream().map(MoonHighlightEntity::getAnnotationId).forEach(id -> {
                 known.remove(id);
@@ -541,7 +544,6 @@ class MoonHighlightService {
                 sending.sent().stream().filter(one -> one.known() == null && !stillHere.contains(one.annotationId()))
                         .forEach(one -> deletedHighlights.addDeletedOnTheWay(link.matchId(), one.key(), annotations.get(one.annotationId())));
                 sending.deleted().forEach(deletedHighlights::setSent);
-                sending.deletedThere().stream().filter(one -> stillHere.contains(one.getAnnotationId())).forEach(one -> confirm(one, null));
                 rememberSent(sentHash(written == null ? file : written, here), written);
                 if (written != null) {
                     rememberSeen(written, sending.toWrite().records());

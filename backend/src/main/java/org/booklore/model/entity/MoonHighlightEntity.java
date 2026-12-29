@@ -86,8 +86,8 @@ public class MoonHighlightEntity {
     private Long noteSentTime;
 
     /**
-     * The time in milliseconds that it had in Moon+'s own file, when that also had the record of another note that was deleted at the same place. The phone
-     * deletes this one by that when it opens the book before Grimmory took the record out. Null when the last such file had none.
+     * Set when Moon+'s own file had something else at the same place, by which the phone loses this one without anyone deleting it. A record of a deleted
+     * highlight at that place is of this one if its time, in milliseconds, is at least this. Null when the last such file had nothing else there.
      */
     @Column(name = "at_risk_time")
     private Long atRiskTime;

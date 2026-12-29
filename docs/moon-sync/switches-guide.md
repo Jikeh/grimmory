@@ -445,7 +445,7 @@ new here. That happens
   was new, too, or you also changed its color. Grimmory can't tell that from a phone that hasn't got the note yet, and rather keeps it.
 - **Moon+ makes one of two highlights** that have the same text and color and start within a few words (10 to 50 characters) of each other, as when you
   highlight the same word twice in a sentence. Grimmory's then comes back to Moon+'s file after each upload, and the history says *1 new* each time.
-  Give one of them another color.
+  Give one of them another color. When it was Moon+ that had the first of the two, that one is dropped there, and stays in Grimmory.
 - The phone shows a new highlight in the color that it has here, as see-through as Moon+'s own usually are.
 
 ### Deleted highlights
@@ -469,6 +469,8 @@ deleted can be [restored](#recently-deleted-by-sync) for 30 days.
 - **When you delete a highlight on the phone and highlight the same passage again** before you close the book, Moon+ itself deletes the new one the next time that you open the book. With *Grimmory to
   Moon+* on, Grimmory prevents that if it syncs the book before you open it there. If not, but Grimmory saw the new one, it keeps it.
   If you delete the new one as well, and open the book again before Grimmory syncs it, it comes back once: delete it again.
+- **When a highlight on the phone starts at the same character as a bookmark or another highlight**, Moon+ itself deletes both the next time that you open the book. If Grimmory has synced
+  the book in between, it keeps the highlight and sends it again. If not, it can only take it for deleted: restore it.
 - **With Moon+ on two devices** that sync with the same folder, a device that had the book open can upload its highlights without those that you made on the
   other one meanwhile. Grimmory takes them for deleted. They are in the list, and come back by themselves when the other device uploads its highlights.
   A highlight that you delete here can come back in the same way, if one of the two uploads its highlights without it before the other one has opened the book.

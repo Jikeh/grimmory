@@ -55,7 +55,6 @@ final class MoonHighlightSending {
 
     private final List<Sent> sent = new ArrayList<>();
     private final List<MoonDeletedHighlightEntity> deleted = new ArrayList<>();
-    private final List<MoonHighlightEntity> deletedThere = new ArrayList<>();
     private final LeftOutHighlights leftOut = new LeftOutHighlights();
     /** Of the highlights that both sides had once: one that is gone from Moon+ keeps its place there. */
     private final Set<MoonHighlightKey> knownKeys;
@@ -99,7 +98,8 @@ final class MoonHighlightSending {
                                    Set<Long> unclear, Set<Long> changedThere, Supplier<MoonCfiConverter> book) {
         MoonHighlightSending sending = new MoonHighlightSending(file, known, changedThere, book);
         // First, so that one that was made anew at the same place can take it.
-        toDelete.forEach(sending::delete);
+        Set<MoonHighlightKey> keysToDelete = toDelete.stream().map(MoonHighlightKey::of).collect(Collectors.toSet());
+        toDelete.forEach(highlight -> sending.delete(highlight, keysToDelete));
         Map<Long, MoonHighlightEntity> byAnnotation = known.stream().collect(Collectors.toMap(MoonHighlightEntity::getAnnotationId, Function.identity()));
         annotations.stream().sorted(Comparator.comparing(Annotation::getId))
                 .forEach(annotation -> sending.send(annotation, byAnnotation.get(annotation.getId()), unclear.contains(annotation.getId())));
@@ -137,11 +137,6 @@ final class MoonHighlightSending {
         return hasNews() || cleared;
     }
 
-    /** Those that were deleted on the phone before a file of Moon+'s had them. */
-    List<MoonHighlightEntity> deletedThere() {
-        return deletedThere;
-    }
-
     MoonAnnotationFile toWrite() {
         return file.withRecords(records);
     }
@@ -170,12 +165,8 @@ final class MoonHighlightSending {
         } else if (known == null) {
             add(annotation, null);
         } else if (known.getSent() == MoonSentHighlight.NEW) {
-            // The phone uploaded all of its own without having seen this one, unless someone deleted it there.
-            if (file.records().stream().anyMatch(record -> MoonHighlightPlan.isRecordOf(record, known, annotation))) {
-                deletedThere.add(known);
-            } else {
-                add(annotation, known);
-            }
+            // The phone uploaded all of its own without having seen this one, or lost it.
+            add(annotation, known);
         }
     }
 
@@ -188,10 +179,15 @@ final class MoonHighlightSending {
     // ---- Deleted ones ----
 
     /** Not where the phone has something else, too, which would go with it. */
-    private void delete(MoonDeletedHighlightEntity highlight) {
-        MoonHighlightKey key = MoonHighlightKey.of(highlight);
-        MoonAnnotationRecord there = recordOf(key).orElseThrow();
-        boolean isShared = records.stream().anyMatch(other -> other.isAtSamePlaceAs(there) && !other.isRemains() && !(other.isHighlight() && MoonHighlightKey.of(other).equals(key)));
+    private void delete(MoonDeletedHighlightEntity highlight, Set<MoonHighlightKey> keysToDelete) {
+        MoonAnnotationRecord there = recordOf(MoonHighlightKey.of(highlight)).orElse(null);
+        if (there == null) {
+            // It went with another one at the same place.
+            deleted.add(highlight);
+            return;
+        }
+        boolean isShared = records.stream().anyMatch(other -> other.isAtSamePlaceAs(there) && !other.isRemains()
+                && !(other.isHighlight() && keysToDelete.contains(MoonHighlightKey.of(other))));
         if (isShared) {
             leftOut.add(highlight.getText(), MoonHighlightProblem.OCCUPIED);
             return;
@@ -239,7 +235,7 @@ final class MoonHighlightSending {
         }
         MoonHighlightContent content = MoonHighlightContent.inGrimmory(annotation);
         MoonAnnotationRecord record = content.putInto(new MoonAnnotationRecord(nextId(), template.filename(), template.path(), template.lowerPath(),
-                passage.chapter(), passage.split(), passage.offset(), passage.text().length(), MoonHighlightContent.HIGHLIGHT_OPACITY, changedAt(annotation),
+                passage.chapter(), passage.split(), passage.offset(), passage.text().length(), MoonHighlightContent.HIGHLIGHT_OPACITY, timeOf(annotation, known),
                 "", "", "", "0", "0", "0").withHighlightedText(passage.text()));
         if (isOccupied(record)) {
             leftOut.add(annotation.getText(), MoonHighlightProblem.OCCUPIED);
@@ -281,7 +277,8 @@ final class MoonHighlightSending {
      */
     private void clearPlacesOfLiveNotes() {
         for (MoonAnnotationRecord live : List.copyOf(records)) {
-            if (!live.isRemains() && records.stream().anyMatch(other -> other.isDeleted() && other.isAtSamePlaceAs(live))) {
+            boolean isBookmark = live.kind() == MoonAnnotationRecord.Kind.BOOKMARK;
+            if (!live.isRemains() && records.stream().anyMatch(other -> other.isAtSamePlaceAs(live) && (isBookmark ? other.isDeleted() : other.isDeletedHighlight()))) {
                 clearPlaceOf(live);
                 cleared = true;
             }
@@ -294,6 +291,14 @@ final class MoonHighlightSending {
      */
     private static boolean stopsImport(MoonAnnotationRecord record) {
         return record.isDeleted() && record.note().chars().filter(sign -> sign == '\n').count() > 1;
+    }
+
+    /**
+     * What Moon+ is to take for the time of a highlight that it gets. Later than that of anything that was at its place when the phone last had it, so that a record of
+     * that isn't taken for one of this.
+     */
+    static long timeOf(Annotation annotation, @Nullable MoonHighlightEntity known) {
+        return known == null || known.getAtRiskTime() == null ? changedAt(annotation) : Math.max(changedAt(annotation), known.getAtRiskTime());
     }
 
     private static long changedAt(Annotation annotation) {

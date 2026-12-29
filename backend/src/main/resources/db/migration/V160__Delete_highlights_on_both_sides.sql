@@ -28,8 +28,8 @@ CREATE TABLE IF NOT EXISTS moon_deleted_highlight
     INDEX idx_moon_deleted_highlight_book (user_id, book_id)
 );
 
--- When a highlight was made or changed on the phone, by its own time, if the phone may lose it: its file then also had the record of another note that
--- was deleted at the same place.
+-- Set for a highlight that the phone may lose without anyone deleting it, because its file had something else at the same place. Moon+'s record of a
+-- deleted highlight there is of this one from that time on.
 ALTER TABLE moon_highlight
     ADD COLUMN IF NOT EXISTS at_risk_time BIGINT NULL;
 

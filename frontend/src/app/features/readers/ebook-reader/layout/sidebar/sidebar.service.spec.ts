@@ -170,6 +170,19 @@ describe('ReaderSidebarService', () => {
     expect(selectionService.setAnnotations).toHaveBeenLastCalledWith([]);
   });
 
+  it('keeps an annotation that was made here while they were loaded', () => {
+    const answer = new Subject<typeof annotations>();
+    annotationService.getAnnotations.mockReturnValue(answer);
+    service.reloadAnnotations();
+    const made = {...annotations[0], id: 23, cfi: 'epubcfi(/6/8)'};
+    service.setAnnotations([...annotations, made]);
+
+    answer.next(annotations);
+
+    expect(service.annotations()).toEqual([...annotations, made]);
+    expect(viewManager.deleteAnnotation).not.toHaveBeenCalled();
+  });
+
   it('takes the last answer for annotations, whichever comes first', () => {
     const first = new Subject<typeof annotations>();
     const second = new Subject<typeof annotations>();

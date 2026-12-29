@@ -124,13 +124,17 @@ export class ReaderSidebarService {
 
   private loadAnnotations(): void {
     this.annotationsRequest?.unsubscribe();
+    const before = new Set(this._annotations().map(({id}) => id));
     this.annotationsRequest = this.annotationService.getAnnotations(this.bookId)
       .pipe(takeUntilDestroyed(this.destroyRef))
-      .subscribe(annotations => {
-        if (!annotations) {
+      .subscribe(loaded => {
+        if (!loaded) {
           return;
         }
-        this._annotations().filter(({cfi}) => !annotations.some(annotation => annotation.cfi === cfi)).forEach(({cfi}) =>
+        const missing = this._annotations().filter(({cfi}) => !loaded.some(annotation => annotation.cfi === cfi));
+        // Made here meanwhile, which the answer needn't have yet.
+        const annotations = [...loaded, ...missing.filter(({id}) => !before.has(id))];
+        missing.filter(({id}) => before.has(id)).forEach(({cfi}) =>
           this.viewManager.deleteAnnotation(cfi).pipe(takeUntilDestroyed(this.destroyRef)).subscribe());
         this._annotations.set(annotations);
         this.selectionService ??= this.injector.get(ReaderSelectionService);

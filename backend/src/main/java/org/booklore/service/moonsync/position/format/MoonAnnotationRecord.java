@@ -99,6 +99,11 @@ public record MoonAnnotationRecord(
         return kind() == Kind.DELETED;
     }
 
+    /** Whether it is the record of a deleted highlight, by which Moon+ deletes all that is there. By that of a bookmark, it only deletes bookmarks. */
+    public boolean isDeletedHighlight() {
+        return isDeleted() && bookmark.isEmpty();
+    }
+
     /** Whether Grimmory wrote it ({@link #asDeleted}), and not Moon+. */
     public boolean isDeletedByGrimmory() {
         return isDeleted() && !path.equals(NO_PATH);

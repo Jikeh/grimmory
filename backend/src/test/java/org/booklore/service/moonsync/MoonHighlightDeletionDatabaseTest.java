@@ -265,12 +265,152 @@ class MoonHighlightDeletionDatabaseTest extends HighlightSyncDatabaseTest {
         assertThat(notes().highlights()).extracting(MoonAnnotationRecord::text).containsExactlyInAnyOrder(BLOODY, CITIZEN);
     }
 
+    /** As long as the book stays open, Moon+ uploads its record of the first one again. That has the very time of the highlight made here. */
+    @Test
+    void aHighlightFromHereThatWasMadeAgainOnThePhoneIsSentAgainWhenMoonLosesIt() {
+        syncedMadeAgain(at(SOON, highlight(NAVY)), NOW);
+
+        moonHas(LATER_ON, highlight(BLOODY).withNoteText("a note"), deleted(highlight(NAVY)));
+        sync();
+        assertThat(in(NAVY).time()).as("later than Moon+'s record").isGreaterThan(NOW.toEpochMilli());
+        assertThat(sync()).isEmpty();
+        moonHas(TOMORROW, highlight(BLOODY), deleted(highlight(NAVY)));
+        sync();
+        assertThat(annotations()).hasSize(2);
+
+        moonHas(TOMORROW.plusSeconds(60), highlight(BLOODY).withNoteText("another"), deleted(in(NAVY)));
+        sync();
+        assertThat(annotations()).extracting(AnnotationEntity::getText).containsExactly(BLOODY);
+    }
+
+    /** Google can't be reached to send it, and the next sync sees the same file. */
+    @Test
+    void aHighlightThatWasMadeAgainOnThePhoneStaysHereWhenItCantBeSentAgain() {
+        syncedMadeAgain(at(SOON, highlight(NAVY)), NOW);
+        settings.getHighlights().setToMoon(false);
+        saveSettings();
+        moonHas(LATER_ON, highlight(BLOODY).withNoteText("a note"), deleted(highlight(NAVY)));
+        sync();
+        settings.getHighlights().setToMoon(true);
+        saveSettings();
+        sync();
+
+        assertThat(annotations()).hasSize(2);
+        assertThat(notes().highlights()).extracting(MoonAnnotationRecord::text).containsExactlyInAnyOrder(NAVY, BLOODY);
+    }
+
+    // ---- What Moon+ loses by itself ----
+
+    /** Moon+ deletes both when the book is opened again, and writes no record of either. */
+    @Test
+    void aHighlightThatMoonLosesToABookmarkAtTheSamePlaceIsSentAgain() {
+        synced(highlight(NAVY), highlight(BLOODY), moved(bookmark("at the same place"), CHAPTER, 0, highlight(NAVY).offset()));
+
+        moonHas(SOON, highlight(BLOODY).withNoteText("a note"));
+        sync();
+
+        assertThat(annotations()).hasSize(2);
+        in(NAVY);
+        assertThat(recentlyDeleted()).isEmpty();
+        assertThat(sync()).isEmpty();
+    }
+
+    @Test
+    void twoHighlightsThatMoonLosesToEachOtherStayHere() {
+        synced(highlight(NAVY), highlight(NAVY + ", " + CITIZEN), highlight(BLOODY));
+
+        moonHas(SOON, highlight(BLOODY).withNoteText("a note"));
+        sync();
+
+        assertThat(annotations()).hasSize(3);
+        assertThat(recentlyDeleted()).isEmpty();
+    }
+
+    @Test
+    void aHighlightNextToABookmarkIsDeletedHereWhenSomeoneDeletesItOnThePhone() {
+        MoonAnnotationRecord bookmark = moved(bookmark("at the same place"), CHAPTER, 0, highlight(NAVY).offset());
+        synced(highlight(NAVY), highlight(BLOODY), bookmark);
+
+        moonHas(SOON, highlight(BLOODY), bookmark, deleted(highlight(NAVY)));
+
+        assertThat(syncOne().highlights()).isEqualTo(deletions(1));
+        assertThat(annotations()).extracting(AnnotationEntity::getText).containsExactly(BLOODY);
+    }
+
+    /** By that, Moon+ only deletes bookmarks. */
+    @Test
+    void theRecordOfADeletedBookmarkIsNotOneOfAHighlight() {
+        MoonAnnotationRecord bookmark = at(SOON, moved(bookmark("in the way"), CHAPTER, 0, highlight(NAVY).offset()));
+        synced(highlight(CITIZEN), highlight(BLOODY), bookmark);
+        highlightHere(cfiOf(NAVY), NAVY, "#FACC15", null, NOW);
+        sync();
+        MoonAnnotationRecord record = deleted(bookmark);
+        moonHas(LATER_ON, highlight(CITIZEN), highlight(BLOODY), record);
+        sync();
+        in(NAVY);
+
+        // The book was still open, and Moon+ hasn't seen the highlight.
+        moonHas(TOMORROW, highlight(CITIZEN), highlight(BLOODY).withNoteText("a note"), record);
+        sync();
+
+        assertThat(annotations()).hasSize(3);
+        in(NAVY);
+    }
+
+    /** When it loads them, it keeps the last one of the same text and colour within a few words. */
+    @Test
+    void aHighlightThatMoonMergesWithAnotherOneIsNotDeletedHere() {
+        MoonAnnotationRecord first = highlight(CITIZEN);
+        MoonAnnotationRecord second = moved(first, CHAPTER, 0, first.offset() + 30);
+        synced(first, highlight(BLOODY));
+
+        moonHas(SOON, second, highlight(BLOODY));
+        sync();
+
+        assertThat(annotations()).extracting(AnnotationEntity::getText).contains(CITIZEN, BLOODY);
+        assertThat(recentlyDeleted()).isEmpty();
+    }
+
+    /** One was deleted here, but stays in Moon+: so the phone had two. */
+    @Test
+    void whatAPhoneLostIsNotDeletedHereWhenAnotherOneWasDeletedHereBefore() {
+        settings.getHighlights().setDeleteInMoon(false);
+        saveSettings();
+        synced(highlight(NAVY), highlight(BLOODY));
+        deleteHere(BLOODY);
+        sync();
+
+        moonHas(SOON, highlight(CITIZEN));
+        sync();
+
+        assertThat(annotations()).extracting(AnnotationEntity::getText).containsExactlyInAnyOrder(NAVY, CITIZEN);
+    }
+
+    @Test
+    void twoHighlightsAtTheSamePlaceThatWereBothDeletedHereGoFromThePhone() {
+        String longer = NAVY + ", " + CITIZEN;
+        synced(highlight(NAVY), highlight(longer), highlight(BLOODY));
+        deleteHere(NAVY);
+        deleteHere(longer);
+
+        assertThat(syncOne().highlights()).isEqualTo(deletions(2));
+
+        assertThat(notes().highlights()).extracting(MoonAnnotationRecord::text).containsExactly(BLOODY);
+        assertThat(notes().records()).filteredOn(MoonAnnotationRecord::isDeleted).hasSize(1);
+        assertThat(sync()).isEmpty();
+    }
+
     /** Two highlights, of which the first was deleted on the phone and made again at the same place. */
     private void syncedMadeAgain(MoonAnnotationRecord again) {
+        syncedMadeAgain(again, SOON.plusSeconds(60));
+    }
+
+    /** @param changedHere what Grimmory says of when they were changed last */
+    private void syncedMadeAgain(MoonAnnotationRecord again, Instant changedHere) {
         synced(highlight(NAVY), highlight(BLOODY));
         moonHas(SOON, at(SOON, again), highlight(BLOODY), deleted(highlight(NAVY)));
         sync();
-        annotations().forEach(one -> updatedAt(one.getId(), SOON.plusSeconds(60)));
+        annotations().forEach(one -> updatedAt(one.getId(), changedHere));
         assertThat(sync()).isEmpty();
         assertThat(annotations()).hasSize(2);
     }
@@ -864,8 +1004,11 @@ class MoonHighlightDeletionDatabaseTest extends HighlightSyncDatabaseTest {
         factory().store = store;
     }
 
+    /** Right after {@link #NOW}, however long the other tests took. */
     private void deleteHere(String text) {
         annotationService.deleteAnnotation(annotations().stream().filter(one -> one.getText().equals(text)).findFirst().orElseThrow().getId());
+        transactionTemplate.executeWithoutResult(_ -> em.createQuery("UPDATE MoonDeletedHighlightEntity h SET h.deletedAt = :at WHERE h.deletedAt > :at")
+                .setParameter("at", NOW.plusSeconds(1)).executeUpdate());
     }
 
     private List<MoonDeletedHighlights.Highlight> recentlyDeleted() {
