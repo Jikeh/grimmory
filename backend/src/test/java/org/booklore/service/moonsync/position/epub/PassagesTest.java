@@ -98,6 +98,8 @@ class PassagesTest {
         assertThat(passages.distance("epubcfi(/6/2!/4/2/1:0)", 0, 0, 0, 0)).hasValue(0);
         assertThat(passages.distance("epubcfi(/6/2!/4/4/1:0)", 1, 0, 0, 0)).hasValue(0);
         assertThat(passages.distance("epubcfi(/6/2!/4/4/1:0)", 0, 0, 0, 0)).isEmpty();
+        assertThat(passages.isSameWithoutHidden("epubcfi(/6/2!/4/4/1:0)", 1, 0, 0)).isTrue();
+        assertThat(passages.isSameWithoutHidden("epubcfi(/6/2!/4/4/1:0)", 0, 0, 0)).as("nothing is hidden").isFalse();
         assertThat(passages.distance("epubcfi(/6/2!/4/2/1:0)", "", "PARTPARTONEText", 0, 0, 0, 0)).as("read by the browser").hasValue(0);
         assertThat(passages.distance("epubcfi(/6/2!/4/4/1:0)", "PART", "PARTONEText", 1, 0, 0, 0)).hasValue(0);
         assertThat(passages.distance("epubcfi(/6/2!/4/4/1:0)", "PART", "PARTONEText", 0, 0, 0, 0)).isEmpty();
@@ -134,6 +136,7 @@ class PassagesTest {
                 Map.of("one.xhtml", "<html><body><p>" + ".".repeat(200) + "</p></body></html>")));
         assertThat(passages.distance("epubcfi(/6/2!/4/2/1:100)", 0, 0, 100, 0)).hasValue(0);
         assertThat(passages.distance("epubcfi(/6/2!/4/2/1:100)", 0, 0, 101, 0)).isEmpty();
+        assertThat(passages.isSameWithoutHidden("epubcfi(/6/2!/4/2/1:100)", 0, 0, 101)).isFalse();
     }
 
     /** The place is at the hidden number, which comes before the picture or after it. */

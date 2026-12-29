@@ -217,12 +217,6 @@ public final class Passages {
             return after.isEmpty() || after.charAt(0) == c;
         }
 
-        /** Whether it is the same some characters further on or back. */
-        boolean repeats() {
-            String all = before + after;
-            return IntStream.rangeClosed(1, Math.min(COMPARED, all.length() / 2)).anyMatch(i -> all.startsWith(all.substring(i)));
-        }
-
         /**
          * Whether all is the same, before the place and after it. Moon+ can have less, as one of its chapters can start and end anywhere in the file, and can be
          * a single word. But not where it goes on with another file. And its chapter mustn't have ended before the place already.
@@ -317,11 +311,13 @@ public final class Passages {
         int from = new ChapterCfi(fileOf(parsed)).offset(parsed.start()).orElseThrow();
         Around there = at(chapter, split, offset, section);
         StringBuilder after = new StringBuilder();
+        int first = NOT_IN_BOOK;
         for (int i = from; i < text.length() && after.length() < COMPARED; i++) {
             if (i - from > FAR) {
                 return false;
             }
             if (isVisible(text.charAt(i)) && isInMoon(section, i)) {
+                first = after.isEmpty() ? i : first;
                 after.append(text.charAt(i));
                 if (!there.startsLike(after)) {
                     return false;
@@ -337,7 +333,7 @@ public final class Passages {
                 before.insert(0, text.charAt(i));
             }
         }
-        return Around.of(before.toString(), after.toString()).isSame(there);
+        return Around.of(before.toString(), after.toString()).isSame(there) && isAtCharacter(first, section, chapter, split, offset);
     }
 
     /** Whether any chapter of Moon+'s shows a character of a section. */
@@ -565,21 +561,22 @@ public final class Passages {
     }
 
     /**
-     * Whether a place on the phone has the character that a CFI leads to next, where its part of a chapter ends so soon that the text can be the same elsewhere, as
-     * that of the chapter "PART" is before "PART ONE", or where the same repeats, as the dots of a table of contents. True where there is more to tell by.
+     * Whether a place on the phone has the character that a CFI leads to next. The text can be the same elsewhere: a chapter "PART" comes before "PART ONE", the
+     * dots in a table of contents are all alike, and two chapters can start with the same words.
      */
     private boolean isSameCharacter(String cfi, int chapter, int split, long offset) {
         EpubCfi parsed = EpubCfi.parse(cfi).orElseThrow();
-        Around there = at(chapter, split, offset, sectionOf(parsed));
-        if (there.after().isEmpty() || (there.after().length() == COMPARED || there.endsFile()) && !there.repeats()) {
-            return true;
-        }
         String text = textOf(fileOf(parsed));
         int start = new ChapterCfi(fileOf(parsed)).offset(parsed.start()).orElseThrow();
+        return isAtCharacter(IntStream.range(start, text.length()).filter(i -> isVisible(text.charAt(i))).findFirst().orElse(NOT_IN_BOOK), sectionOf(parsed), chapter, split, offset);
+    }
+
+    /** Whether a character of a section is what comes next on the phone. True when nothing of the section does. */
+    private boolean isAtCharacter(int character, int section, int chapter, int split, long offset) {
         MoonRendered shown = rendered(chapter, split);
-        int here = IntStream.range(start, text.length()).filter(i -> isVisible(text.charAt(i))).findFirst().orElse(NOT_IN_BOOK);
-        int onPhone = IntStream.range((int) offset, shown.text().length()).filter(i -> isShown(shown, i)).findFirst().orElseThrow();
-        return chapter(chapter).orElseThrow().toSpine(split, onPhone).filter(at -> at.offset() == here).isPresent();
+        return at(chapter, split, offset, section).after().isEmpty() || chapter(chapter).orElseThrow()
+                .toSpine(split, IntStream.range((int) offset, shown.text().length()).filter(i -> isShown(shown, i)).findFirst().orElseThrow())
+                .filter(at -> at.spineIndex() == section && at.offset() == character).isPresent();
     }
 
     /** As {@link #distance(String, int, int, long, int)}, but by the passage that the browser read at the CFI. */

@@ -171,7 +171,9 @@ final class RandomPlaces {
                 }
             }
             int[] start = randomPlace(texts, random);
-            if (start != null) {
+            if (start == null) {
+                results.notTried("a highlight in a part of Moon+'s without a text");
+            } else {
                 Chunk chunk = chunks.get(start[0]);
                 int end = randomEnd(texts.get(start[0]), start[1], random);
                 attempt(Way.HIGHLIGHT_TO_GRIMMORY, at(chunk, start[1]), () -> highlightToReader(chunk, start[1], end));
@@ -276,7 +278,9 @@ final class RandomPlaces {
                 attempt(Way.PLACE_TO_MOON, cfi, () -> placeToMoon(cfi));
             }
             int[] start = randomPlace(texts, random);
-            if (start != null) {
+            if (start == null) {
+                results.notTried("a highlight in a file without a text");
+            } else {
                 int end = randomEnd(texts.get(start[0]), start[1], random);
                 String cfi = EpubCfi.write(book.cfi(start[0]), new ChapterCfi(sections.get(start[0])).selection(start[1], end - 1).orElseThrow());
                 attempt(Way.HIGHLIGHT_TO_MOON, cfi, () -> highlightToMoon(cfi, texts.get(start[0]).substring(start[1], end)));
