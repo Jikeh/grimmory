@@ -107,7 +107,7 @@ test-moon-phone-checks check='*': (_with-phone 'test' 'org.booklore.service.moon
 # Highlight on the phone and in a Grimmory of its own, and check that the other side gets the same passages, notes and colors, also after changes. Writes the highlight file of the one test book it uses. Needs the same as test-moon-phone; `scenario` narrows it down. About 35 minutes.
 test-moon-phone-highlights scenario='*': (_with-phone 'databaseTest' 'org.booklore.service.moonsync.PhoneMoonHighlightScenariosDatabaseTest.' + scenario '')
 
-# Send random places in books to the phone, highlight what it shows there and some pages later, and check that Moon+ has the text and the places that it should. `books` as in test-moon-phone; MOON_PHONE_PLACES (5) is per book, MOON_RANDOM_SEED (1) picks others. About a minute a place; when it is stopped, the next run goes on there. The highlights stay in the books: give it copies, see "Random places on the phone" in tools/moon-device/README.md.
+# Send random places in books to the phone, highlight what it shows there and some pages later, and check that Moon+ has the text and the places that it should. `books` as in test-moon-phone; MOON_PHONE_PLACES (5) is per book, MOON_RANDOM_SEED (1) picks others. About a minute a place; when it is stopped, the next run goes on there. MOON_PHONE_CFI is one place in the one book named, instead, and MOON_PHONE_AGAIN=1 repeats those that were wrong. The highlights stay in the books: give it copies, see "Random places on the phone" in tools/moon-device/README.md.
 test-moon-phone-places books: (_with-phone 'test' 'org.booklore.service.moonsync.PhoneRandomPlacesTest' books)
 
 _with-phone task filter books:

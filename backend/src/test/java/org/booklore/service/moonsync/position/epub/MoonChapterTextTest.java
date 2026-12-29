@@ -4,6 +4,7 @@ import org.booklore.service.moonsync.position.epub.MoonChapterText.ChunkPosition
 import org.booklore.service.moonsync.position.epub.MoonChapterText.SpinePosition;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -54,12 +55,18 @@ class MoonChapterTextTest {
         assertThat(text.toMoon(0, 6)).contains(new ChunkPosition(0, 10, true));
     }
 
-    /** {@code Epub.getPageListTitle}: by the number in the page's name, not by where it leads. */
-    @Test
-    void aPrintPageIsCalledAsInTheListOfPages() {
+    /**
+     * {@code Epub.getPageListTitle}: by the number in the page's name, not by where it leads. {@code Epub.getChaptersFromToc} stops before the list at an
+     * {@code <a>} without {@code href}, and at a {@code <nav>} without {@code epub:type}.
+     */
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', value = {
+            "<nav epub:type='toc'><ol><li><a href='a.xhtml'>One</a></li><li><a href='b.xhtml'>Two</a></li></ol></nav>            | p. 5",
+            "<nav epub:type='toc'><ol><li><a href='a.xhtml'>One</a></li><li><a>Two</a></li></ol></nav>                           | Page 5",
+            "<nav epub:type='toc'><ol><li><a href='a.xhtml'>One</a></li><li><a href='b.xhtml'>Two</a></li></ol></nav><nav></nav> | Page 5"})
+    void aPrintPageIsCalledAsInTheListOfPages(String toc, String shown) {
         String nav = """
-                <html xmlns="http://www.w3.org/1999/xhtml" xmlns:epub="http://www.idpf.org/2007/ops"><body>
-                <nav epub:type="toc"><ol><li><a href="a.xhtml">One</a></li><li><a href="b.xhtml">Two</a></li></ol></nav>
+                <html xmlns="http://www.w3.org/1999/xhtml" xmlns:epub="http://www.idpf.org/2007/ops"><body>""" + toc + """
                 <nav epub:type="page-list"><ol><li><a href="a.xhtml#x">iv</a></li><li><a href="a.xhtml#y"> p. 5 </a></li>
                 <li><a href="gone.xhtml">6</a></li><li><a href="b.xhtml">p. 5 again</a></li></ol></nav></body></html>""";
         Map<String, String> files = Map.of("a.xhtml", "<html><body><p>one</p><a id=\"page5\"></a><p>two</p><a id=\"page6\"></a></body></html>",
@@ -71,7 +78,7 @@ class MoonChapterTextTest {
         EpubPackage epub = EpubPackage.read(TestEpubs.epub(dir, opf, ncx, files));
 
         assertThat(MoonChapterText.of(MoonChapterAssembly.of(epub).chapter(0).orElseThrow(), epub, MoonRenderMode.DEFAULT).rendered(0).text())
-                .startsWith("one\n\np. 5 \ntwo\n\nPage 6");
+                .startsWith("one\n\n" + shown + " \ntwo\n\nPage 6");
     }
 
     private MoonChapterText partTwo() {

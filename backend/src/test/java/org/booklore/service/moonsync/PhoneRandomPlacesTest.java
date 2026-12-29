@@ -86,7 +86,7 @@ class PhoneRandomPlacesTest {
     private static final String DRAW = ", draw ";
     private static final String CHECKED = ": checked";
     private static final String WRONG = ": WRONG";
-    private static final Pattern RESULT = Pattern.compile(" {3}(right|WRONG|off)( by [^,]+)?(?:, (?:though|but) uncertain \\((.+?)\\))?: .*");
+    private static final Pattern RESULT = Pattern.compile(" {3}(right|WRONG|off)( by -?\\d+)?(?:, (?:though|but) uncertain \\((.+?)\\))?: .*");
     /** In characters: how far a passage is looked for, to say how far off a place is. */
     private static final int AROUND = 3000;
 
@@ -98,7 +98,8 @@ class PhoneRandomPlacesTest {
         DeviceMoonReader phone = real.reader(_ -> "");
         return RealPhone.chosenBooks().stream().map(name -> DynamicTest.dynamicTest(name, () -> {
             List<String> problems = new ArrayList<>();
-            for (int i = 1; i <= CampaignSettings.number("MOON_PHONE_PLACES", 5); i++) {
+            int places = named().isPresent() ? 1 : CampaignSettings.number("MOON_PHONE_PLACES", 5);
+            for (int i = 1; i <= places; i++) {
                 String place = PLACE + name + (named().isPresent() ? ", at " + named().get() : ", seed %d, place %d".formatted(CampaignSettings.number("MOON_RANDOM_SEED", 1), i));
                 if (!reported().contains(place + CHECKED)) {
                     problems.addAll(check(real, phone, name, place));
@@ -302,7 +303,7 @@ class PhoneRandomPlacesTest {
             }
             report("%s: %s \"%s\" sent as %s%s".formatted(name, cfi, passages.inReader(cfi), MoonPlace.keyOf(sent), sent.exact() ? "" : ", uncertain"));
             String whySent = sent.exact() ? null : whyUncertain(sent.chapter(), sent.split());
-            expect(passages.distance(cfi, sent.chapter(), sent.split(), sent.offset(), AROUND), whySent, "at the place sent is \"%s\"".formatted(
+            expect(distance(cfi, sent.chapter(), sent.split(), (int) sent.offset()), whySent, "at the place sent is \"%s\"".formatted(
                     passages.onPhone(sent.chapter(), sent.split(), sent.offset())));
             made.forEach(this::checkHighlight);
             MoonPosition.Epub last = (MoonPosition.Epub) position(real, name);
@@ -319,6 +320,12 @@ class PhoneRandomPlacesTest {
                     "the page that opens has in line " + first + " " + describe(made.getFirst()));
             expect(isKnown(last.chapter(), last.split()) && isInLine(second, last.chapter(), last.split(), last.offset(), made.getLast(), shown(last.chapter(), last.split())), null, OptionalInt.empty(),
                     "the last page has in line " + second + " " + describe(made.getLast()));
+        }
+
+        /** 0 also where only text is in between that Moon+ hides, which the reader has in its files. */
+        private OptionalInt distance(String cfi, int chapter, int split, int offset) {
+            OptionalInt distance = passages.distance(cfi, chapter, split, offset, AROUND);
+            return !distance.equals(OptionalInt.of(0)) && passages.isSameWithoutHidden(cfi, chapter, split, offset) ? OptionalInt.of(0) : distance;
         }
 
         /** Whether the library has a part of a chapter that Moon+ gives a place in. */
@@ -391,7 +398,7 @@ class PhoneRandomPlacesTest {
                 return;
             }
             report("   Moon+ says %s%%, Grimmory %.1f%%".formatted(last.percentText(), converter.fraction(place.cfi()).orElse(Double.NaN) * 100));
-            expect(passages.distance(place.cfi(), last.chapter(), last.split(), last.offset(), AROUND), place.exact() ? null : whyUncertain(last.chapter(), last.split()),
+            expect(distance(place.cfi(), last.chapter(), last.split(), (int) last.offset()), place.exact() ? null : whyUncertain(last.chapter(), last.split()),
                     "%s is \"%s\", in Grimmory %s \"%s\"".formatted(last.serialize(), passages.onPhone(last.chapter(), last.split(), last.offset()), place.cfi(),
                             passages.inReader(place.cfi())));
         }

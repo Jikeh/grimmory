@@ -20,7 +20,7 @@ class PhoneRandomPlacesReportTest {
                 "   off, but uncertain (a floated image): nowhere near",
                 "== TEST - A.epub, seed 1, place 1: checked",
                 "== TEST - A.epub, seed 1, place 2, draw 1",
-                "   WRONG by 3: Moon+ has less",
+                "   WRONG by 3: Moon+ has 1@0#5+30 \"Chapter 2: The\", and more",
                 "== TEST - A.epub, seed 1, place 2: WRONG",
                 "== TEST - A.epub, seed 1, place 3, draw 1"))).isEqualTo("So far: 1 places checked, 1 wrong. Compared there: {WRONG by 3=1, "
                 + "off by -12, uncertain: a table (of two)=1, off, uncertain: a floated image=1, right=1, right, uncertain: a table (of two)=1}");

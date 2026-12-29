@@ -297,7 +297,7 @@ public final class Passages {
      * Whether it is the same passage as on the phone without the text that no chapter of Moon+'s has: it hides some, as a stylesheet says. The browser hides
      * that, too, and has it in the file all the same, as this library has. Whether both hide the same is for {@code tools/reader-cfi pages} to say.
      */
-    boolean isSameWithoutHidden(String cfi, int chapter, int split, int offset) {
+    public boolean isSameWithoutHidden(String cfi, int chapter, int split, int offset) {
         EpubCfi parsed = EpubCfi.parse(cfi).orElseThrow();
         int section = sectionOf(parsed);
         String text = textOf(fileOf(parsed));
