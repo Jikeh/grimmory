@@ -29,7 +29,8 @@ def main(book):
     with zipfile.ZipFile(book, 'w') as epub:
         for name, text in (('mimetype', 'application/epub+zip'), ('META-INF/container.xml', CONTAINER), ('content.opf', OPF), ('toc.ncx', NCX),
                            ('hidden.xhtml', page('Hidden', HIDDEN)), ('poems.xhtml', page('Poems', POEMS))):
-            entry = zipfile.ZipInfo(name, (2026, 1, 1, 0, 0, 0))  # the same file every time
+            entry = zipfile.ZipInfo(name, (2026, 1, 1, 0, 0, 0))  # the same file every time, on any system
+            entry.create_system = 0
             entry.compress_type = zipfile.ZIP_STORED if name == 'mimetype' else zipfile.ZIP_DEFLATED
             epub.writestr(entry, text)
 

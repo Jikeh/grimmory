@@ -3,6 +3,7 @@ package org.booklore.service.moonsync.position.epub;
 import org.booklore.service.moonsync.position.epub.MoonChapterText.ChunkPosition;
 import org.booklore.service.moonsync.position.epub.MoonChapterText.SpinePosition;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -398,6 +399,21 @@ class MoonChapterTextTest {
         assertThat(text.rendered(0).text()).isEqualTo("A text");
         assertThat(text.toSpine(0, 2)).isEmpty();
         assertThat(text.toMoon(0, 2)).isEmpty();
+    }
+
+    @Test
+    void aPictureInACommentIsNone() {
+        assertThat(MoonChapterText.pictureTags("<img/><!-- <img/> --><IMAGE/><!----><imgs/><img/>")).containsExactly(0, 21, 43);
+        assertThat(MoonChapterText.pictureTags("<!-- <img/> --><!-- <img/> <!-- --><img/>")).containsExactly(35);
+        assertThat(MoonChapterText.pictureTags("<!-- a --><!-- never ends <img/>")).containsExactly(26);
+    }
+
+    /** It takes hours to look for the end of each up to the end of the file. */
+    @Test
+    @Timeout(value = 20, threadMode = Timeout.ThreadMode.SEPARATE_THREAD)
+    void commentsWithoutAnEndTakeNoTime() {
+        String comments = "<!--".repeat(1_000_000);
+        assertThat(MoonChapterText.pictureTags(comments + "<img/>" + comments)).containsExactly(4_000_000);
     }
 
     @Test

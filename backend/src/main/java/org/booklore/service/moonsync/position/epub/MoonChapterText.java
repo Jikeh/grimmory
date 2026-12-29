@@ -11,7 +11,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.function.IntFunction;
 import java.util.function.Predicate;
-import java.util.regex.MatchResult;
+import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.IntStream;
 
@@ -63,8 +63,7 @@ public final class MoonChapterText {
     private record Origin(List<Span> spans, int sharedUntil) {
     }
 
-    /** Or a comment, which can have one in it that is none. */
-    private static final Pattern PICTURE_TAG = Pattern.compile("<!--.*?-->|<(?<picture>" + String.join("|", ChapterCfi.PICTURES) + ")\\b", Pattern.CASE_INSENSITIVE | Pattern.DOTALL);
+    private static final Pattern PICTURE_TAG = Pattern.compile("<(?:" + String.join("|", ChapterCfi.PICTURES) + ")\\b", Pattern.CASE_INSENSITIVE);
 
     private final ChapterHtml chapter;
     private final MoonRenderMode mode;
@@ -216,8 +215,23 @@ public final class MoonChapterText {
         return found;
     }
 
+    /** Not those in a comment. A pattern would look through the whole rest of the text for the end of each comment that has none. */
     static int[] pictureTags(String html) {
-        return PICTURE_TAG.matcher(html).results().filter(tag -> tag.group("picture") != null).mapToInt(MatchResult::start).toArray();
+        IntStream.Builder tags = IntStream.builder();
+        int comment = html.indexOf("<!--");
+        int commentEnd = 0;
+        Matcher tag = PICTURE_TAG.matcher(html);
+        while (tag.find()) {
+            while (comment >= 0 && comment < tag.start()) {
+                int end = html.indexOf("-->", comment + 4);
+                commentEnd = end < 0 ? commentEnd : end + 3;
+                comment = end < 0 ? -1 : html.indexOf("<!--", commentEnd);
+            }
+            if (tag.start() >= commentEnd) {
+                tags.add(tag.start());
+            }
+        }
+        return tags.build().toArray();
     }
 
     /** Whether the pictures come in the order of their tags for an HTML parser, too. It moves one that is in a table, but in no cell, before the table. */
