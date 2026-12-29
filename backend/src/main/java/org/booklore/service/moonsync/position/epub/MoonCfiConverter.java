@@ -95,7 +95,7 @@ public final class MoonCfiConverter {
     private static final int HIDDEN_AT_START = 100;
 
     /** Between two chapters. More would take long to go through, in a file that Moon+ shows nothing of. */
-    private static final int MOST_HIDDEN = 100;
+    private static final int MOST_LOOKED_AT = 100;
 
     /** For a book without a known Moon+ position. */
     public static final int NO_CHAPTER = -1;
@@ -167,7 +167,7 @@ public final class MoonCfiConverter {
     }
 
     /**
-     * The place in Grimmory's reader of a Moon+ position: the first character or picture shown from there on in the same file, or
+     * The place in Grimmory's reader of a Moon+ position: the first character or picture shown from there on, or
      * else the end of the file's text. An offset past the chunk's text is the text's end, not exact.
      */
     public Optional<ReaderPosition> toCfi(int chapter, int split, int offset) {
@@ -243,7 +243,17 @@ public final class MoonCfiConverter {
         // A player has no place of its own here.
         boolean atPicture = offset < chapter.rendered(split).text().length() && chapter.startsWithPicture(split, offset);
         return chapter.pictureFrom(split, offset).flatMap(picture -> atPicture(picture, chapter.rendered(split).isExactCharacter(picture.moonOffset())))
-                .or(() -> readerPosition(atPicture ? new SpinePosition(place.spineIndex(), place.offset(), false) : place));
+                .or(() -> readerPosition(atPicture ? new SpinePosition(place.spineIndex(), place.offset(), false) : withoutHidden(chapter, split, offset, place)));
+    }
+
+    /** A page can start with a line break or a line that Moon+ adds. What the file has next can be hidden, or nothing, and then it is what Moon+ shows next. */
+    private SpinePosition withoutHidden(MoonChapterText chapter, int split, int offset, SpinePosition place) {
+        return chapter.firstShownInFile(split, offset).filter(shown -> {
+            String text = sectionText(place.spineIndex()).orElseThrow();
+            boolean sameFile = shown.spineIndex() == place.spineIndex();
+            return !sameFile || shown.offset() > place.offset()
+                    && text.substring(place.offset(), shown.offset()).chars().anyMatch(c -> HighlightText.isVisible((char) c));
+        }).orElse(place);
     }
 
     private Optional<ReaderPosition> atPicture(MoonChapterText.PictureOfFile picture, boolean exact) {
@@ -407,7 +417,7 @@ public final class MoonCfiConverter {
 
     /** The first picture or text of a page that Moon+ shows: it hides some, as a stylesheet says. */
     private Optional<MoonPoint> firstShownInMoon(EpubCfi page, SpinePosition place, int lastChapter) {
-        for (ChapterCfi.Thing thing : new ChapterCfi(textOf(place.spineIndex())).thingsFrom(page.start(), MOST_HIDDEN)) {
+        for (ChapterCfi.Thing thing : new ChapterCfi(textOf(place.spineIndex())).thingsFrom(page.start(), MOST_LOOKED_AT)) {
             Optional<MoonPoint> shown = shownInMoon(thing, place, lastChapter);
             // One that no chapter has can be in a chapter that can't be read here. Asked last, as it can take all chapters of the file.
             if (shown.isPresent() || thing.picture() == null && !isInAChapter(new SpinePosition(place.spineIndex(), thing.offset(), place.exact()))) {
@@ -561,8 +571,8 @@ public final class MoonCfiConverter {
      * <p>The end of a page is the character after it. Mostly that is the first one of the next page, and isn't shown. But a
      * place at a blank where the line and the page break is one that the reader opens at the page before (tried in Chromium).
      *
-     * <p>A page of a book with a fixed layout is a whole file, and so is one in a file that only has pictures, as far as can be
-     * told.
+     * <p>A page of a book with a fixed layout is a whole file, and so is one in a file that only has pictures. But
+     * for a place at a picture itself, the page has to have that one.
      *
      * @param page the CFI of the text on the page, as the reader saves it
      */
@@ -638,7 +648,7 @@ public final class MoonCfiConverter {
         List<SpinePosition> texts = textsFrom(place).toList();
         return texts.stream().flatMap(text -> pointAt(text, lastChapter).stream()).filter(next -> !isAfterAllThatIsShown(next)).findFirst()
                 // After as many as that, there can still be some that Moon+ shows.
-                .or(() -> texts.size() < MOST_HIDDEN ? point : point.map(at -> new MoonPoint(at.chapter(), at.split(), at.offset(), false)));
+                .or(() -> texts.size() < MOST_LOOKED_AT ? point : point.map(at -> new MoonPoint(at.chapter(), at.split(), at.offset(), false)));
     }
 
     private boolean isAfterAllThatIsShown(MoonPoint point) {
@@ -659,7 +669,7 @@ public final class MoonCfiConverter {
         return textOf(place.spineIndex()).segments().stream().filter(segment -> segment.end() > place.offset()).flatMapToInt(segment -> {
             String text = segment.node().getWholeText();
             return IntStream.range(Math.max(place.offset(), segment.start()), segment.end()).filter(i -> HighlightText.isVisible(text.charAt(i - segment.start())) || i == segment.end() - 1).limit(1);
-        }).limit(MOST_HIDDEN).mapToObj(offset -> new SpinePosition(place.spineIndex(), offset, place.exact()));
+        }).limit(MOST_LOOKED_AT).mapToObj(offset -> new SpinePosition(place.spineIndex(), offset, place.exact()));
     }
 
     /** That very character's place, also where it is a blank at the end of a chapter: {@link #moonPoint(SpinePosition, int)} goes on from there. */

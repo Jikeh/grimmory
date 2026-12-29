@@ -181,6 +181,11 @@ public final class MoonChapterText {
         return firstShown(split, offset).flatMap(i -> pictures(split).stream().filter(picture -> picture.moonOffset() == i).findFirst());
     }
 
+    /** The place of the first character or picture that Moon+ shows from an offset on. */
+    Optional<SpinePosition> firstShownInFile(int split, int offset) {
+        return firstShown(split, offset).flatMap(i -> toSpine(split, i));
+    }
+
     private Optional<Integer> firstShown(int split, int offset) {
         MoonRendered shown = rendered(split);
         return IntStream.range(offset, shown.text().length()).filter(i -> shown.text().charAt(i) == MoonRender.OBJECT_REPLACEMENT

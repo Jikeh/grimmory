@@ -55,7 +55,7 @@ public final class HighlightText {
     }
 
     /**
-     * As {@link #key}, for a highlight of Moon+'s among its others only. Hashes of it are kept in the database, so it has to stay as it is: it has
+     * As {@link #key}, for a highlight of Moon+'s among its others, and for a text that is nothing but such lines. Hashes of it are kept in the database, so it has to stay as it is: it has
      * the lines that Moon+ draws, too.
      */
     public static String keyInMoon(String text) {

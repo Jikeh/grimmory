@@ -130,17 +130,17 @@ class RandomMarkupTest {
             for (Shown shown : chapters.get(chapter)) {
                 String what = shown.what().startsWith(PICTURE) ? "\uFFFC" : shown.what();
                 int found = text.indexOf(what, at);
+                // Also from the line breaks and the lines that Moon+ has before it: a page can start with one of them.
+                for (int from = at; from <= found && !shown.what().equals(PLAYER); from++) {
+                    String cfi = converter.toCfi(chapter, 0, from).map(ReaderPosition::cfi).orElse(null);
+                    if (cfi == null || !cfi.matches("epubcfi\\(/6/%d!/4/%d\\[.*".formatted(2 * shown.file() + 2, 2 * shown.element() + 2))
+                            || shownAt(converter, chapters, converter.startInMoon(cfi, MoonCfiConverter.NO_CHAPTER).orElseThrow()) != shown) {
+                        wrong.add("%d@0#%d, %s, is at %s in \"%s\", %s".formatted(chapter, from, shown, cfi, text, book));
+                    } else if (from == found) {
+                        places.put(shown, cfi);
+                    }
+                }
                 at = found + what.length();
-                if (shown.what().equals(PLAYER)) {
-                    continue;
-                }
-                String cfi = converter.toCfi(chapter, 0, found).map(ReaderPosition::cfi).orElse(null);
-                if (cfi == null || !cfi.matches("epubcfi\\(/6/%d!/4/%d\\[.*".formatted(2 * shown.file() + 2, 2 * shown.element() + 2))
-                        || shownAt(converter, chapters, converter.startInMoon(cfi, MoonCfiConverter.NO_CHAPTER).orElseThrow()) != shown) {
-                    wrong.add("%d@0#%d, %s, is at %s in %s".formatted(chapter, found, shown, cfi, book));
-                } else {
-                    places.put(shown, cfi);
-                }
             }
         }
         return places;

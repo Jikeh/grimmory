@@ -476,11 +476,11 @@ class MoonPushDatabaseTest extends MoonSyncDatabaseTest {
         settings.getProgress().getExactToGrimmory().setEpub(false);
         saveSettings();
         synced(PLACE);
-        readPage(userId, page(PLACE, "15@0#28000"), percent("15@0#28000"));
-        readPage(userId, page("15@0#28000", "15@0#31000"), percent("15@0#31000"));
+        readPage(userId, page(PLACE, "15@0#28001"), percent("15@0#28001"));
+        readPage(userId, page("15@0#28001", "15@0#31000"), percent("15@0#31000"));
         runPlanned(MoonReadingListener.AFTER_LAST_PAGE);
 
-        assertThat(placeSent()).isEqualTo("15@0#28000");
+        assertThat(placeSent()).isEqualTo("15@0#28001");
     }
 
     /** The phone goes back a bit; Grimmory's old page is further back than that, so nothing is lost by taking it over. */
