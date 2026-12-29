@@ -86,6 +86,8 @@ class PhoneRandomPlacesTest {
     private static final String DRAW = ", draw ";
     private static final String CHECKED = ": checked";
     private static final String WRONG = ": WRONG";
+    /** Such as a page on which nothing can be highlighted. The next run draws another place. */
+    private static final String NOT_CHECKED = ": not checked";
     /** At the start of a line about something that was found at a place. */
     private static final String FOUND = "   ";
     private static final String IS_WRONG = "WRONG";
@@ -143,7 +145,7 @@ class PhoneRandomPlacesTest {
             problems.addAll(notChecked(e.toString()));
             phone.forceStop();
         }
-        report(place + (problems.isEmpty() ? CHECKED : problems.stream().anyMatch(problem -> problem.startsWith(IS_WRONG)) ? WRONG : ": not checked"));
+        report(place + (problems.isEmpty() ? CHECKED : problems.stream().anyMatch(problem -> problem.startsWith(IS_WRONG)) ? WRONG : NOT_CHECKED));
         return problems;
     }
 
@@ -205,8 +207,9 @@ class PhoneRandomPlacesTest {
                 + (line.group(3) == null ? "" : ", uncertain: " + line.group(3)), 1, Integer::sum));
         long wrong = report.stream().filter(line -> line.startsWith(PLACE) && line.contains(DRAW)).map(line -> line.substring(0, line.lastIndexOf(DRAW))).distinct()
                 .filter(place -> wrongDraw(report, place).isPresent()).count();
-        return "So far: %d places checked, %d wrong. Compared there: %s".formatted(report.stream().filter(line -> line.startsWith(PLACE) && line.endsWith(CHECKED)).count(),
-                wrong, counts);
+        return "So far: %d places checked, %d wrong, and %d times one that couldn't be checked. Compared there: %s".formatted(
+                report.stream().filter(line -> line.startsWith(PLACE) && line.endsWith(CHECKED)).count(), wrong,
+                report.stream().filter(line -> line.startsWith(PLACE) && line.endsWith(NOT_CHECKED)).count(), counts);
     }
 
     /**
@@ -337,6 +340,9 @@ class PhoneRandomPlacesTest {
 
         /** 0 also where only text is in between that Moon+ hides, which the reader has in its files. */
         private OptionalInt distance(String cfi, int chapter, int split, int offset) {
+            if (passages.isAtOtherPicture(cfi, chapter, split, offset)) {
+                return OptionalInt.empty();
+            }
             OptionalInt distance = passages.distance(cfi, chapter, split, offset, AROUND);
             return !distance.equals(OptionalInt.of(0)) && passages.isSameWithoutHidden(cfi, chapter, split, offset) ? OptionalInt.of(0) : distance;
         }
@@ -441,10 +447,10 @@ class PhoneRandomPlacesTest {
                 && highlight.offset() < endOfLine(line, (int) offset, shown);
     }
 
-    /** Where one more line than {@code line} ends at the latest. A paragraph ends its line in Moon+'s text {@code shown}, and an empty line has next to no height. */
+    /** Where a line of the page ends at the latest: in small print, as that of footnotes, there are up to a quarter more down to there. A paragraph ends its line in Moon+'s text {@code shown}, and an empty line has next to no height. */
     static int endOfLine(int line, int offset, String shown) {
         int end = offset;
-        for (int i = 0; i <= line; i++) {
+        for (int i = 0; i < line + line / 4 + 2; i++) {
             int lineBreak = shown.indexOf('\n', end);
             end = lineBreak < 0 || lineBreak >= end + LONGEST_FULL_LINE ? end + LONGEST_FULL_LINE : lineBreak + 1;
             while (end < shown.length() && shown.charAt(end) == '\n') {

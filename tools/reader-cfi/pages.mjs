@@ -63,7 +63,7 @@ async function readBook({ name, count, seed, places }) {
     const walker = doc.createTreeWalker(doc.body ?? doc.documentElement, NodeFilter.SHOW_TEXT | NodeFilter.SHOW_CDATA_SECTION);
     const nodes = [];
     while (walker.nextNode()) {
-      if (walker.currentNode.parentElement.checkVisibility()) {
+      if (walker.currentNode.parentElement.checkVisibility({ visibilityProperty: true })) {
         nodes.push(walker.currentNode);
       }
     }
@@ -106,7 +106,7 @@ async function readBook({ name, count, seed, places }) {
       && (node === range.startContainer || range.comparePoint(node, 0) >= 0));
     return [...doc.querySelectorAll('img, svg, video, image')].filter((picture) => {
       const index = [...picture.parentNode.childNodes].indexOf(picture);
-      return picture.checkVisibility() && range.comparePoint(picture.parentNode, index) >= 0
+      return picture.checkVisibility({ visibilityProperty: true }) && range.comparePoint(picture.parentNode, index) >= 0
         && (!text || picture.compareDocumentPosition(text) & Node.DOCUMENT_POSITION_FOLLOWING);
     });
   };

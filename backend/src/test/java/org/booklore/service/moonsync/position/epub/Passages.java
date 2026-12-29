@@ -229,7 +229,7 @@ public final class Passages {
          *
          * @param other on the phone
          */
-        boolean isSame(Around other) {
+        boolean isSame(Around other) { // tools/reader-cfi/pages.mjs has the same rule for the places that it opens
             boolean sameAfter = other.endsFile() ? after().equals(other.after()) : after().startsWith(other.after()) && (after().isEmpty() || !other.after().isEmpty());
             boolean sameBefore = other.startsFile() ? before().equals(other.before()) : before().endsWith(other.before());
             return sameAfter && sameBefore && !(other.before() + other.after()).isEmpty();
@@ -377,6 +377,25 @@ public final class Passages {
                 .map(shown -> shown.stream().anyMatch(place -> place[0] == chapter && place[1] == split && place[2] == offset));
     }
 
+    /** Whether a CFI names the picture that is at a place on the phone. */
+    boolean isPictureAt(String cfi, int chapter, int split, int offset) {
+        EpubCfi parsed = EpubCfi.parse(cfi).orElseThrow();
+        List<Element> inFile = fileOf(parsed).document().select("img, image");
+        Element named = elementOf(parsed);
+        return chapter(chapter).orElseThrow().pictures(split).stream().filter(each -> each.moonOffset() == offset && each.spineIndex() == sectionOf(parsed))
+                .anyMatch(each -> each.number() < inFile.size() && inFile.get(each.number()) == named);
+    }
+
+    /** Whether a place on the phone is at another picture than the one that a CFI names, or at one although the CFI leads to a character. */
+    public boolean isAtOtherPicture(String cfi, int chapter, int split, int offset) {
+        if (!namesPicture(cfi)) {
+            return !EpubCfi.parse(cfi).orElseThrow().startsAtElement() && isBeforePictures(cfi, chapter, split, offset);
+        }
+        String text = rendered(chapter, split).text();
+        int first = IntStream.range(Math.min(offset, text.length()), text.length()).filter(i -> !Character.isWhitespace(text.charAt(i))).findFirst().orElse(text.length());
+        return !isPictureAt(cfi, chapter, split, first);
+    }
+
     /** Whether it can be told which picture on the phone is which. */
     boolean knowsPictures(int chapter, int split) {
         return rendered(chapter, split).pictures().isPresent();
@@ -397,12 +416,16 @@ public final class Passages {
 
     /** Whether a CFI starts at a picture itself, as far as the numbers in it say. */
     boolean namesPicture(String cfi) {
-        EpubCfi parsed = EpubCfi.parse(cfi).orElseThrow();
-        Element element = fileOf(parsed).document().firstElementChild();
-        for (EpubCfi.Step step : parsed.start()) {
-            element = element != null && step.element() && step.index() / 2 <= element.childrenSize() ? element.child(step.index() / 2 - 1) : null;
-        }
+        Element element = elementOf(EpubCfi.parse(cfi).orElseThrow());
         return element != null && Set.of("img", "image").contains(element.normalName());
+    }
+
+    private @Nullable Element elementOf(EpubCfi cfi) {
+        Element element = fileOf(cfi).document().firstElementChild();
+        for (EpubCfi.Step step : cfi.start()) {
+            element = element != null && step.element() && step.index() >= 2 && step.index() / 2 <= element.childrenSize() ? element.child(step.index() / 2 - 1) : null;
+        }
+        return element;
     }
 
     /** Whether a place on the phone is after a text, with none after it in its part of the chapter: so at a picture, before which the text is all there is to compare. */

@@ -14,6 +14,7 @@ import org.booklore.service.moonsync.position.mobi.MobiContentException;
 import org.jspecify.annotations.Nullable;
 
 import java.nio.file.Path;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Optional;
 import java.util.OptionalInt;
@@ -75,6 +76,8 @@ final class RandomPlaces {
     private static final int AROUND = 3000;
     /** One place in so many is at the start or the end of a file or of a part of Moon+'s, however short that is. */
     private static final int EDGES = 5;
+    /** One time in so many also a picture, if there is one in the part of Moon+'s that is drawn. */
+    private static final int PICTURES = 3;
     private static final String TITLE = "the title from the table of contents, which Moon+ shows for a chapter without a text";
     /** Of a highlight, in characters. Half of them are shorter than {@link #SHORT}. */
     private static final int LONGEST = 800;
@@ -142,6 +145,14 @@ final class RandomPlaces {
                 Chunk chunk = chunks.get(place[0]);
                 attempt(Way.PLACE_TO_GRIMMORY, at(chunk, place[1]), () -> placeToReader(chunk, place[1]));
             }
+            if (random.nextInt(PICTURES) == 0) {
+                Chunk chunk = chunks.get(random.nextInt(chunks.size()));
+                int[] pictures = chunk.shown().pictures().stream().flatMapToInt(Arrays::stream).filter(at -> at >= 0).toArray();
+                if (pictures.length > 0) {
+                    int picture = pictures[random.nextInt(pictures.length)];
+                    attempt(Way.PLACE_TO_GRIMMORY, at(chunk, picture), () -> pictureToReader(chunk, picture));
+                }
+            }
             int[] start = randomPlace(texts, random);
             if (start != null) {
                 Chunk chunk = chunks.get(start[0]);
@@ -170,6 +181,20 @@ final class RandomPlaces {
                 passages.onPhone(chunk.chapter(), chunk.split(), offset), passages.startsFileOnPhone(chunk.chapter(), chunk.split(), offset),
                 passages.endsFileOnPhone(chunk.chapter(), chunk.split(), offset), null, place.exact()));
         compare(Way.PLACE_TO_GRIMMORY, place.cfi(), new MoonPoint(chunk.chapter(), chunk.split(), offset, place.exact()));
+    }
+
+    /** A page of Moon+'s that starts with a picture. */
+    private void pictureToReader(Chunk chunk, int offset) {
+        ReaderPosition place = conversions.toReader(chunk.chapter(), chunk.split(), offset).orElse(null);
+        String what = at(chunk, offset) + " is a picture, and in Grimmory " + (place == null ? "nowhere" : place.cfi());
+        boolean right = place != null && passages.isPictureAt(place.cfi(), chunk.chapter(), chunk.split(), offset);
+        results.compared(Way.PLACE_TO_GRIMMORY, right ? OptionalInt.of(0) : OptionalInt.empty(), place != null && place.exact(),
+                whyUncertain(chunk.chapter(), chunk.split(), offset), what);
+        if (place != null) {
+            results.opensAt(new ReaderPlace(place.cfi(), passages.beforeOnPhone(chunk.chapter(), chunk.split(), offset),
+                    passages.onPhone(chunk.chapter(), chunk.split(), offset), passages.startsFileOnPhone(chunk.chapter(), chunk.split(), offset),
+                    passages.endsFileOnPhone(chunk.chapter(), chunk.split(), offset), null, place.exact()));
+        }
     }
 
     private void highlightToReader(Chunk chunk, int start, int end) {

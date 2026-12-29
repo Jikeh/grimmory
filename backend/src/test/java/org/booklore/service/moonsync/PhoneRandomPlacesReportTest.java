@@ -24,7 +24,8 @@ class PhoneRandomPlacesReportTest {
                 "== TEST - A.epub, seed 1, place 2, draw 1",
                 found(false, null, 3, "Moon+ has 1@0#5+30 \"Chapter 2: The\", and more"),
                 "== TEST - A.epub, seed 1, place 2: WRONG",
-                "== TEST - A.epub, seed 1, place 3, draw 1"))).isEqualTo("So far: 1 places checked, 1 wrong. Compared there: {WRONG by 3=1, "
+                "== TEST - A.epub, seed 1, place 3, draw 1",
+                "== TEST - A.epub, seed 1, place 3: not checked"))).isEqualTo("So far: 1 places checked, 1 wrong, and 1 times one that couldn't be checked. Compared there: {WRONG by 3=1, "
                 + "off by -12, uncertain: a table (of two)=1, off, uncertain: a floated image=1, right=1, right, uncertain: a table (of two)=1}");
     }
 
@@ -43,8 +44,8 @@ class PhoneRandomPlacesReportTest {
     @Test
     void anEmptyLineTakesNoRoomOnThePage() {
         String shown = "25.\n\nH\n\nHyle. See Interpret. Gen.\n\nI\n\nIntellect. Sometimes it is to be interpreted Soul.";
-        assertThat(PhoneRandomPlacesTest.endOfLine(3, 0, shown)).isEqualTo(shown.indexOf("Intellect"));
-        assertThat(PhoneRandomPlacesTest.endOfLine(1, 0, "a".repeat(200))).as("full lines").isEqualTo(150);
+        assertThat(PhoneRandomPlacesTest.endOfLine(2, 0, shown)).isEqualTo(shown.indexOf("Intellect"));
+        assertThat(PhoneRandomPlacesTest.endOfLine(27, 0, "a".repeat(5000))).as("full lines, fewer than the 40 of a page").isEqualTo(35 * 75);
     }
 
     /** A line as the run writes it. */
