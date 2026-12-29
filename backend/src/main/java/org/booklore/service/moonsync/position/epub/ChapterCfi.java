@@ -148,6 +148,19 @@ public final class ChapterCfi {
         }).toList();
     }
 
+    /** How many pictures come after the last visible text. */
+    int picturesAtEnd() {
+        int pictures = 0;
+        for (Node node = text.document().body(); node != null; node = next(node)) {
+            if (node instanceof TextNode chunk && segment(chunk) != null && chunk.getWholeText().chars().anyMatch(c -> HighlightText.isVisible((char) c))) {
+                pictures = 0;
+            } else if (node instanceof Element element && PICTURES.contains(element.normalName())) {
+                pictures++;
+            }
+        }
+        return pictures;
+    }
+
     /** In the order of the document. */
     private static @Nullable Node next(Node node) {
         if (node.childNodeSize() > 0) {

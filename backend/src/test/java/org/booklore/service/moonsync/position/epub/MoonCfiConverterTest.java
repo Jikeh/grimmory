@@ -228,6 +228,24 @@ class MoonCfiConverterTest {
         assertThat(converter.textInMoon(chapter, 0).orElseThrow().substring(point.offset()).strip()).isEqualTo(shown);
     }
 
+    /** As a picture that is alone in a section of a MOBI book. Moon+ has it between the texts of the files before and after it. */
+    @ParameterizedTest
+    @CsvSource({"4, 0", "6, 1", "8, 2"})
+    void aPageOfAFileWithoutTextIsAtItsPicture(int file, int picture) {
+        Map<String, String> files = new LinkedHashMap<>();
+        files.put("a.xhtml", page("<p>Before.</p>"));
+        files.put("b.xhtml", page("<div><img src=\"b.png\"/></div>"));
+        files.put("c.xhtml", page("<div><img src=\"c.png\"/></div>"));
+        files.put("d.xhtml", page("<div><img src=\"d.png\"/></div>"));
+        files.put("e.xhtml", page("<p>After.</p>"));
+        MoonCfiConverter converter = book(files, TestEpubs.navPoint("1", "One", "a.xhtml") + TestEpubs.navPoint("2", "Two", "e.xhtml"));
+        MoonPoint point = converter.startInMoon("epubcfi(/6/" + file + "!/4/2,,/2)", MoonCfiConverter.NO_CHAPTER).orElseThrow();
+        String shown = converter.textInMoon(0, 0).orElseThrow();
+        assertThat(point.chapter()).isZero();
+        assertThat(shown.charAt(point.offset())).isEqualTo('\uFFFC');
+        assertThat(shown.substring(0, point.offset()).chars().filter(c -> c == '\uFFFC')).hasSize(picture);
+    }
+
     /** It isn't looked through any further than this. */
     @ParameterizedTest
     @CsvSource({"10, 1, true", "300, 0, false"})

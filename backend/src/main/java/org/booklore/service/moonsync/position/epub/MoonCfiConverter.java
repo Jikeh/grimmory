@@ -389,6 +389,9 @@ public final class MoonCfiConverter {
 
     /** Where a chapter ends or starts with pictures, they can be in either of two. One that has the text after them, too, has the file once more. */
     private Optional<MoonPoint> pictureInMoon(SpinePosition place, ChapterCfi.Picture picture, int lastChapter) {
+        if (!isWithText(place.spineIndex())) {
+            return pictureOfFileWithoutText(place, picture, lastChapter);
+        }
         List<Integer> withFile = content.assembly().chaptersWith(place.spineIndex());
         Optional<Integer> chapter = pointAt(place, lastChapter).map(MoonPoint::chapter);
         List<MoonPoint> there = chapter.stream().flatMap(number -> picturesAt(number, place)).toList();
@@ -404,6 +407,32 @@ public final class MoonCfiConverter {
         MoonPoint found = there.get(Math.min(picture.index(), there.size() - 1));
         // Moon+ leaves some out: then it can be the one next to it.
         return Optional.of(there.size() == picture.count() && isKnown ? found : new MoonPoint(found.chapter(), found.split(), found.offset(), false));
+    }
+
+    /**
+     * Where a file has no text, Moon+'s text doesn't tell which of the pictures between two others are its own: those of the files before it come first. Only
+     * certain when there are no others, as Moon+ can hide some.
+     */
+    private Optional<MoonPoint> pictureOfFileWithoutText(SpinePosition place, ChapterCfi.Picture picture, int lastChapter) {
+        int before = 0;
+        boolean hasText = false;
+        List<Integer> chapters = content.assembly().chaptersWith(place.spineIndex());
+        for (int file = place.spineIndex() - 1; file >= 0 && !hasText && content.assembly().chaptersWith(file).stream().anyMatch(chapters::contains); file--) {
+            hasText = isWithText(file);
+            before += content.section(file).map(each -> new ChapterCfi(each.text()).picturesAtEnd()).orElse(0);
+        }
+        int index = before + picture.index();
+        return pointAt(place, lastChapter).flatMap(point -> {
+            MoonRendered text = chapter(point.chapter()).orElseThrow().rendered(point.split());
+            int[] pictures = IntStream.range(point.offset(), text.text().length()).takeWhile(i -> !isShown(text, i, false))
+                    .filter(i -> text.text().charAt(i) == MoonRender.OBJECT_REPLACEMENT).toArray();
+            boolean isCertain = point.exact() && index == picture.index() && pictures.length == picture.count();
+            return index < pictures.length ? Optional.of(new MoonPoint(point.chapter(), point.split(), pictures[index], isCertain)) : Optional.empty();
+        });
+    }
+
+    private boolean isWithText(int file) {
+        return sectionText(file).filter(text -> text.chars().anyMatch(c -> HighlightText.isVisible((char) c))).isPresent();
     }
 
     /** The pictures that a chapter has right before the text at an offset. */
