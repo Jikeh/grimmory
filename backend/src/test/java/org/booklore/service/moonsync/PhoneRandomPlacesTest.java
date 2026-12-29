@@ -420,7 +420,8 @@ class PhoneRandomPlacesTest {
                 return;
             }
             report(FOUND + "Moon+ says %s%%, Grimmory %.1f%%".formatted(last.percentText(), converter.fraction(place.cfi()).orElse(Double.NaN) * 100));
-            expect(distance(place.cfi(), last.chapter(), last.split(), (int) last.offset()), place.exact() ? null : whyUncertain(last.chapter(), last.split()),
+            boolean isShown = passages.isShownStart(place.cfi(), last.chapter(), last.split(), (int) last.offset());
+            expect(isShown ? distance(place.cfi(), last.chapter(), last.split(), (int) last.offset()) : OptionalInt.empty(), place.exact() ? null : whyUncertain(last.chapter(), last.split()),
                     "%s is \"%s\", in Grimmory %s \"%s\"".formatted(last.serialize(), passages.onPhone(last.chapter(), last.split(), last.offset()), place.cfi(),
                             passages.inReader(place.cfi())));
         }

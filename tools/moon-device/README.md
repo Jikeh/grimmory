@@ -177,7 +177,7 @@ places, highlights there and compares what Moon+ writes down. It leaves highligh
 1. Copy books into a folder under names that start with `TEST - `, and write these names into a file, one per line.
 2. Copy that folder's books to `/storage/emulated/0/Books/MoonReader/TEST/` on the phone.
 3. `export MOON_TEST_BOOKS=<the file> MOON_PHONE_BOOKS=<the folder>` and run `just api test-moon-phone-places '<name>|<name>'`. The driver and the backend's
-   tests then only touch the books in that file, and refuse one with a name that doesn't start with `TEST - `. Moon+ makes the `.po` and `.an`
+   tests then only touch the books in that file, and refuse a list with a name that doesn't start with `TEST - `. Moon+ makes the `.po` and `.an`
    files itself.
    It can be stopped at any time, and goes on where it was when you run it again: what it found is in the report at once (`build/reports/moon-random/phone.txt`,
    in the backend's Docker volume), and what is in there isn't done again. More `MOON_PHONE_PLACES`, or another `MOON_RANDOM_SEED`, add to it. A place that was

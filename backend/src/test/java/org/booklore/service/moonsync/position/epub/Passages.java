@@ -402,6 +402,11 @@ public final class Passages {
         return !isPictureAt(cfi, chapter, split, first);
     }
 
+    /** Whether a CFI made from a place on the phone leads to something that Moon+ shows, too: to its picture, or to a text that isn't hidden there. */
+    public boolean isShownStart(String cfi, int chapter, int split, int offset) {
+        return !isAtOtherPicture(cfi, chapter, split, offset) && (namesPicture(cfi) || isStartInMoon(cfi));
+    }
+
     /** Whether it can be told which picture on the phone is which. */
     boolean knowsPictures(int chapter, int split) {
         return rendered(chapter, split).pictures().isPresent();

@@ -78,6 +78,8 @@ final class RandomPlaces {
     private static final int EDGES = 5;
     /** One time in so many also a picture, if there is one in the part of Moon+'s that is drawn. */
     private static final int PICTURES = 3;
+    /** One time in so many also a line break or a line that Moon+ adds itself, which a page can start with. */
+    private static final int ADDED = 3;
     private static final String TITLE = "the title from the table of contents, which Moon+ shows for a chapter without a text";
     /** Of a highlight, in characters. Half of them are shorter than {@link #SHORT}. */
     private static final int LONGEST = 800;
@@ -131,6 +133,13 @@ final class RandomPlaces {
         String ofTheBook() {
             return IntStream.range(0, shown.text().length()).mapToObj(i -> shown.isFromSource(i) ? shown.text().substring(i, i + 1) : " ").collect(Collectors.joining());
         }
+
+        /** Whether a character of the book is what Moon+ shows next, and not a picture. */
+        boolean nextIsText(int offset) {
+            String text = shown.text();
+            return IntStream.range(offset, text.length()).filter(i -> text.charAt(i) == MoonRender.OBJECT_REPLACEMENT || shown.isFromSource(i) && Passages.isVisible(text.charAt(i)))
+                    .limit(1).anyMatch(i -> text.charAt(i) != MoonRender.OBJECT_REPLACEMENT);
+        }
     }
 
     private void fromMoon(int count, Random random) {
@@ -144,6 +153,14 @@ final class RandomPlaces {
             } else {
                 Chunk chunk = chunks.get(place[0]);
                 attempt(Way.PLACE_TO_GRIMMORY, at(chunk, place[1]), () -> placeToReader(chunk, place[1]));
+            }
+            if (!chunks.isEmpty() && random.nextInt(ADDED) == 0) {
+                Chunk chunk = chunks.get(random.nextInt(chunks.size()));
+                int[] added = IntStream.range(0, chunk.shown().text().length()).filter(at -> !chunk.shown().isFromSource(at) && chunk.nextIsText(at)).toArray();
+                if (added.length > 0) {
+                    int start = added[random.nextInt(added.length)];
+                    attempt(Way.PLACE_TO_GRIMMORY, at(chunk, start), () -> placeToReader(chunk, start));
+                }
             }
             if (!chunks.isEmpty() && random.nextInt(PICTURES) == 0) {
                 Chunk chunk = chunks.get(random.nextInt(chunks.size()));
@@ -178,6 +195,12 @@ final class RandomPlaces {
             return;
         }
         results.opensAt(ReaderPlace.of(place.cfi(), passages, chunk.chapter(), chunk.split(), offset, place.exact()));
+        // The reader doesn't open a place in a text that is hidden, or it shows a picture that isn't there on the phone.
+        if (!passages.isShownStart(place.cfi(), chunk.chapter(), chunk.split(), offset)) {
+            results.compared(Way.PLACE_TO_GRIMMORY, OptionalInt.empty(), place.exact(), whyUncertain(chunk.chapter(), chunk.split(), offset),
+                    "at a hidden text or a picture, " + describe(place.cfi(), chunk.chapter(), chunk.split(), offset));
+            return;
+        }
         compare(Way.PLACE_TO_GRIMMORY, place.cfi(), new MoonPoint(chunk.chapter(), chunk.split(), offset, place.exact()));
     }
 
