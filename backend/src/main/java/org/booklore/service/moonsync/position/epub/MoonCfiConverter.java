@@ -191,7 +191,7 @@ public final class MoonCfiConverter {
         MoonPlaceTrace.Chunk chunk = null;
         try {
             chunk = text.trace(split, offset);
-            SpinePosition inFile = text.toSpine(split, offset).orElse(null);
+            SpinePosition inFile = text.toSpine(split, offset).map(place -> withoutHidden(text, split, offset, place)).orElse(null);
             return trace(found, chunk, inFile, inFile == null ? null : readerPosition(text, split, offset, inFile).orElse(null));
         } catch (EpubContentException e) {
             return new MoonPlaceTrace(found, chunk, null, null, Failure.CHAPTER_UNREADABLE, e.getMessage());
@@ -243,7 +243,7 @@ public final class MoonCfiConverter {
         // A player has no place of its own here.
         boolean atPicture = offset < chapter.rendered(split).text().length() && chapter.startsWithPicture(split, offset);
         return chapter.pictureFrom(split, offset).flatMap(picture -> atPicture(picture, chapter.rendered(split).isExactCharacter(picture.moonOffset())))
-                .or(() -> readerPosition(atPicture ? new SpinePosition(place.spineIndex(), place.offset(), false) : withoutHidden(chapter, split, offset, place)));
+                .or(() -> readerPosition(atPicture ? new SpinePosition(place.spineIndex(), place.offset(), false) : place));
     }
 
     /** A page can start with a line break or a line that Moon+ adds. What the file has next can be hidden, or nothing, and then it is what Moon+ shows next. */
@@ -657,8 +657,7 @@ public final class MoonCfiConverter {
     }
 
     private static boolean isShown(MoonRendered text, int offset, boolean picturesToo) {
-        char c = text.text().charAt(offset);
-        return c == MoonRender.OBJECT_REPLACEMENT ? picturesToo : text.isFromSource(offset) && HighlightText.isVisible(c);
+        return text.text().charAt(offset) == MoonRender.OBJECT_REPLACEMENT ? picturesToo : text.isTextOfTheBook(offset);
     }
 
     /**

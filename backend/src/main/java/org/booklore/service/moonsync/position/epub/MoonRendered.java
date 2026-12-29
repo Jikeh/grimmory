@@ -109,6 +109,11 @@ public final class MoonRendered {
         return moonOffset < map.length && map[moonOffset] % 2 == 0;
     }
 
+    /** Whether the character at {@code moonOffset} is one of the plain text that can be seen. */
+    boolean isTextOfTheBook(int moonOffset) {
+        return isFromSource(moonOffset) && HighlightText.isVisible(text.charAt(moonOffset));
+    }
+
     /** Whether Moon+ shows the character at {@code moonOffset} for the second time: that of a drop cap that it took back ({@code removeFloatInSameLine}). */
     boolean isShownAgain(int moonOffset) {
         return moonOffset > 0 && isFromSource(moonOffset) && isFromSource(moonOffset - 1) && map[moonOffset] == map[moonOffset - 1];

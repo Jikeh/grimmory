@@ -459,6 +459,9 @@ public final class MoonRender {
 
     private void handleStartTag(String tag, Element element) {
         if (ignoreStart || displayNoneTag != null) {
+            if (ChapterCfi.PICTURES.contains(tag)) {
+                pictures.add(GONE);
+            }
             return;
         }
         MoonCssStyle style = CSS_TAGS.contains(tag) ? startCss(tag, element) : null;

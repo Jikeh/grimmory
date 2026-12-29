@@ -149,7 +149,7 @@ class RandomMarkupTest {
     private static Element element(Random random, String id) {
         String text = "Text" + id + ".";
         String picture = "<img src=\"" + id + ".png\" " + OWN_LINE + "/>";
-        return switch (random.nextInt(17)) {
+        return switch (random.nextInt(20)) {
             case 0, 1 -> new Element("<div>" + picture + "</div>", List.of(PICTURE), "/2");
             case 2 -> new Element("<div>" + picture + picture + "</div>", List.of(PICTURE, PICTURE), "/4");
             case 3 -> new Element("<p " + HIDDEN + ">Hidden</p>", List.of(), "");
@@ -165,6 +165,10 @@ class RandomMarkupTest {
             case 13 -> new Element("<div><hr/></div>", List.of(), "");
             case 14 -> new Element("<div></div>", List.of(), "");
             case 15 -> new Element("<table><tr><td>" + text + "</td><td>" + picture + "</td></tr></table>", List.of(text, PICTURE), "/2/4/2");
+            // Not as the first element of a chapter: Moon+'s parser takes that for the root, and then hides all of the chapter.
+            case 16 -> new Element("<div><aside xmlns:epub=\"http://www.idpf.org/2007/ops\" epub:type=\"footnote\"><p>" + picture + "Note</p></aside></div>", List.of(), "");
+            case 17 -> new Element("<ul " + HIDDEN + "><li>" + picture + "</li></ul>", List.of(), "");
+            case 18 -> new Element("<div><!-- " + picture + " --></div>", List.of(), "");
             default -> new Element("<p>" + text + "</p>", List.of(text), "/1:" + text.length());
         };
     }

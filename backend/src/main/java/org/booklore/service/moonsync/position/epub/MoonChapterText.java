@@ -63,7 +63,8 @@ public final class MoonChapterText {
     private record Origin(List<Span> spans, int sharedUntil) {
     }
 
-    private static final Pattern PICTURE_TAG = Pattern.compile("<(?:" + String.join("|", ChapterCfi.PICTURES) + ")\\b", Pattern.CASE_INSENSITIVE);
+    /** Or a comment, which can have one in it that is none. */
+    private static final Pattern PICTURE_TAG = Pattern.compile("<!--.*?-->|<(?<picture>" + String.join("|", ChapterCfi.PICTURES) + ")\\b", Pattern.CASE_INSENSITIVE | Pattern.DOTALL);
 
     private final ChapterHtml chapter;
     private final MoonRenderMode mode;
@@ -188,8 +189,7 @@ public final class MoonChapterText {
 
     private Optional<Integer> firstShown(int split, int offset) {
         MoonRendered shown = rendered(split);
-        return IntStream.range(offset, shown.text().length()).filter(i -> shown.text().charAt(i) == MoonRender.OBJECT_REPLACEMENT
-                || shown.isFromSource(i) && HighlightText.isVisible(shown.text().charAt(i))).boxed().findFirst();
+        return IntStream.range(offset, shown.text().length()).filter(i -> shown.text().charAt(i) == MoonRender.OBJECT_REPLACEMENT || shown.isTextOfTheBook(i)).boxed().findFirst();
     }
 
     private List<PictureOfFile> findPictures(int split) {
@@ -217,7 +217,7 @@ public final class MoonChapterText {
     }
 
     static int[] pictureTags(String html) {
-        return PICTURE_TAG.matcher(html).results().mapToInt(MatchResult::start).toArray();
+        return PICTURE_TAG.matcher(html).results().filter(tag -> tag.group("picture") != null).mapToInt(MatchResult::start).toArray();
     }
 
     /** Whether the pictures come in the order of their tags for an HTML parser, too. It moves one that is in a table, but in no cell, before the table. */
