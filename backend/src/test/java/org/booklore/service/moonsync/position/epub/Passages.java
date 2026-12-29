@@ -4,6 +4,7 @@ import org.booklore.service.moonsync.position.epub.MoonChapterText.ChunkPosition
 import org.booklore.service.moonsync.position.epub.MoonPlaceTrace.Failure;
 import org.booklore.service.moonsync.position.format.MoonAnnotationRecord;
 
+import org.jsoup.nodes.Element;
 import org.jspecify.annotations.Nullable;
 
 import java.nio.file.Path;
@@ -36,7 +37,7 @@ public final class Passages {
     /** In visible characters: more than a number of a page, or the like. A few more would do for some other text to have the same letters in the same order. */
     private static final int HIDDEN = 40;
     /** In characters of a file: how much is looked through for text that isn't hidden. */
-    private static final int FAR = 1500;
+    private static final int FAR = 5000;
     private static final Set<Failure> NOT_IN_LIST = Set.of(Failure.NO_CHAPTER, Failure.BOOK_UNSUPPORTED);
 
     private final SyncedBook book;
@@ -386,6 +387,27 @@ public final class Passages {
             at = 0;
         }
         return false;
+    }
+
+    boolean isAtPicture(int chapter, int split, int offset) {
+        String text = rendered(chapter, split).text();
+        return offset < text.length() && text.charAt(offset) == MoonRender.OBJECT_REPLACEMENT;
+    }
+
+    /** Whether a CFI starts at a picture itself, as far as the numbers in it say. */
+    boolean namesPicture(String cfi) {
+        EpubCfi parsed = EpubCfi.parse(cfi).orElseThrow();
+        Element element = fileOf(parsed).document().firstElementChild();
+        for (EpubCfi.Step step : parsed.start()) {
+            element = element != null && step.element() && step.index() / 2 <= element.childrenSize() ? element.child(step.index() / 2 - 1) : null;
+        }
+        return element != null && Set.of("img", "image").contains(element.normalName());
+    }
+
+    /** Whether Moon+ shows none of a section's text. */
+    boolean isHidden(int section) {
+        String text = textOf(book.section(section).orElseThrow().text());
+        return IntStream.range(0, text.length()).filter(i -> isVisible(text.charAt(i))).noneMatch(i -> isInMoon(section, i));
     }
 
     /** Whether a place on the phone is before pictures that come before the next text of the section: then it isn't at that text. */

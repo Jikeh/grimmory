@@ -146,13 +146,15 @@ class ReaderPagesTest {
         String what = "%s \"%s\" | %d@%d#%d \"%s\"".formatted(cfi, after, point.chapter(), point.split(), point.offset(),
                 passages.onPhone(point.chapter(), point.split(), point.offset()));
         String why = places.whyUncertain(point.chapter(), point.split(), point.offset());
-        int pictures = page.get("pictures").asInt();
+        // Of a file without text, see below.
+        int pictures = before.isEmpty() && after.isEmpty() ? 0 : page.get("pictures").asInt();
         int section = page.get("section").asInt();
         if (pictures > 0 && !passages.hasPictures(pictures, section, point.chapter(), point.split(), point.offset())) {
             results.compared(Way.PAGE_TO_MOON, OptionalInt.empty(), point.exact(), why, "not at the first of " + pictures + " pictures that the page starts with, " + what);
             return;
         }
-        if (pictures == 0 && !after.isEmpty() && passages.isBeforePictures(section, point.chapter(), point.split(), point.offset())) {
+        // The reader can name the picture right before the page itself.
+        if (pictures == 0 && !after.isEmpty() && !passages.namesPicture(cfi) && passages.isBeforePictures(section, point.chapter(), point.split(), point.offset())) {
             results.compared(Way.PAGE_TO_MOON, OptionalInt.empty(), point.exact(), why, "at a picture before the page, " + what);
             return;
         }
@@ -166,8 +168,12 @@ class ReaderPagesTest {
             return;
         }
         if (before.isEmpty() && after.isEmpty()) {
-            if (passages.isAtSectionWithoutText(section, point.chapter(), point.split(), point.offset())) {
+            // Which picture it is can't be told here.
+            boolean isAtPicture = page.get("pictures").asInt() == 0 || passages.isAtPicture(point.chapter(), point.split(), point.offset());
+            if (isAtPicture && passages.isAtSectionWithoutText(section, point.chapter(), point.split(), point.offset())) {
                 results.right(Way.PAGE_TO_MOON, Outcome.NO_TEXT, true, why, what);
+            } else if (passages.isAtSectionWithoutText(section, point.chapter(), point.split(), point.offset())) {
+                results.compared(Way.PAGE_TO_MOON, OptionalInt.empty(), point.exact(), why, "not at a picture, " + what);
             } else {
                 results.wrong(Way.PAGE_TO_MOON, "in another file: " + what);
             }
