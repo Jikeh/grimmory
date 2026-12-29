@@ -331,6 +331,15 @@ class MoonCfiConverterTest {
         assertThat(converter.startInMoon("epubcfi(/6/2!/4/" + 2 * picture + ",,/2)", MoonCfiConverter.NO_CHAPTER)).map(MoonPoint::chapter).contains(picture - 1);
     }
 
+    /** Moon+ may leave out the entry of the file that is missing: then the number of the one after it isn't known, and so not what is in it. */
+    @Test
+    void aPageInAChapterThatIsNotKnownIsNotCertain() {
+        MoonCfiConverter converter = book(Map.of("a.xhtml", page("<p>One.</p><h2 id=\"two\">Two</h2><p>More.</p>")),
+                TestEpubs.navPoint("1", "One", "a.xhtml") + TestEpubs.navPoint("2", "Missing", "missing.xhtml") + TestEpubs.navPoint("3", "Two", "a.xhtml#two"));
+        assertThat(converter.startInMoon("epubcfi(/6/2!/4,/2,/6/1:3)", MoonCfiConverter.NO_CHAPTER)).map(MoonPoint::exact).contains(true);
+        assertThat(converter.startInMoon("epubcfi(/6/2!/4,/4,/6/1:3)", MoonCfiConverter.NO_CHAPTER).filter(MoonPoint::exact)).isEmpty();
+    }
+
     /** The reader names the file for a page of a book with a fixed layout. */
     @ParameterizedTest
     @ValueSource(strings = {"<div><img src='a.png'/></div>\n<p>Caption</p>", "\n<div><img src='a.png'/></div><p>Caption</p>", "<img src='a.png'/><p>Caption</p>"})
@@ -578,9 +587,9 @@ class MoonCfiConverterTest {
     }
 
     @Test
-    void aPictureInAFileWithoutTextHasNoCfiButIsFoundByOne() {
+    void aPictureInAFileWithoutTextHasThePicturesCfi() {
         MoonCfiConverter converter = book(Map.of("a.xhtml", page("<img src=\"a.png\"/>")));
-        assertThat(converter.toCfi(0, 0, 0)).isEmpty();
+        assertThat(converter.toCfi(0, 0, 0)).contains(new ReaderPosition("epubcfi(/6/2!/4/2)", "OEBPS/a.xhtml", true));
         assertThat(converter.toMoon("epubcfi(/6/2!/4/2)")).contains(at(0, 0, 0));
     }
 

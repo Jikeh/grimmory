@@ -114,6 +114,43 @@ public final class ChapterCfi {
                 || element.getAllElements().stream().filter(each -> PICTURES.contains(each.normalName())).count() > 1);
     }
 
+    /**
+     * The steps to a picture, as the reader has them for a page with nothing else.
+     *
+     * @param number which of the file's pictures it is, from 0
+     * @param total  how many there should be
+     */
+    Optional<String> picture(int number, int total) {
+        List<Element> pictures = pictures();
+        return pictures.size() == total ? Optional.of(path(pictures.get(number))) : Optional.empty();
+    }
+
+    private List<Element> pictures() {
+        return text.document().getAllElements().stream().filter(each -> PICTURES.contains(each.normalName())).toList();
+    }
+
+    boolean isPicture(List<Step> steps) {
+        Element element = elementAt(steps);
+        return element != null && PICTURES.contains(element.normalName());
+    }
+
+    /** Whether an element is one of those from a place up to another one, or in it. */
+    boolean isBetween(List<Step> element, List<Step> from, List<Step> to) {
+        Node there = nodeAt(element);
+        Node first = nodeAt(from);
+        Node last = nodeAt(to);
+        while (last != null && last.childNodeSize() > 0) {
+            last = last.childNode(last.childNodeSize() - 1);
+        }
+        return there != null && first != null && last != null && text.order(first) <= text.order(there) && text.order(there) <= text.order(last);
+    }
+
+    private @Nullable Node nodeAt(List<Step> steps) {
+        Element element = elementAt(steps);
+        return element != null ? element : offset(steps).flatMap(offset -> text.segments().stream()
+                .filter(segment -> offset >= segment.start() && offset < segment.end()).findFirst()).map(Segment::node).orElse(null);
+    }
+
     private @Nullable Element elementAt(List<Step> steps) {
         Element element = text.document().firstElementChild();
         for (Step step : steps) {
@@ -148,7 +185,7 @@ public final class ChapterCfi {
         int offset = offset(steps).orElse(Integer.MAX_VALUE);
         Node first = element != null ? element : text.segments().stream().filter(segment -> offset >= segment.start() && offset < segment.end())
                 .<Node>map(Segment::node).findFirst().orElse(null);
-        List<Element> pictures = text.document().getAllElements().stream().filter(each -> PICTURES.contains(each.normalName())).toList();
+        List<Element> pictures = pictures();
         Map<Integer, List<Element>> byOffset = pictures.stream().collect(Collectors.groupingBy(text::offsetFrom));
         List<Thing> things = new ArrayList<>();
         for (Node node = first; node != null && things.size() < most; node = next(node)) {

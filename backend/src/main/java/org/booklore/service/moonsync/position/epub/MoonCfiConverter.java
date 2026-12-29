@@ -167,7 +167,7 @@ public final class MoonCfiConverter {
     }
 
     /**
-     * The place in Grimmory's reader of a Moon+ position: the first character shown from there on in the same file, or
+     * The place in Grimmory's reader of a Moon+ position: the first character or picture shown from there on in the same file, or
      * else the end of the file's text. An offset past the chunk's text is the text's end, not exact.
      */
     public Optional<ReaderPosition> toCfi(int chapter, int split, int offset) {
@@ -191,19 +191,20 @@ public final class MoonCfiConverter {
         MoonPlaceTrace.Chunk chunk = null;
         try {
             chunk = text.trace(split, offset);
-            return trace(found, chunk, text.toSpine(split, offset).orElse(null));
+            SpinePosition inFile = text.toSpine(split, offset).orElse(null);
+            return trace(found, chunk, inFile, inFile == null ? null : readerPosition(text, split, offset, inFile).orElse(null));
         } catch (EpubContentException e) {
             return new MoonPlaceTrace(found, chunk, null, null, Failure.CHAPTER_UNREADABLE, e.getMessage());
         }
     }
 
-    private MoonPlaceTrace trace(MoonPlaceTrace.Chapter chapter, MoonPlaceTrace.Chunk chunk, @Nullable SpinePosition inFile) {
+    private MoonPlaceTrace trace(MoonPlaceTrace.Chapter chapter, MoonPlaceTrace.Chunk chunk, @Nullable SpinePosition inFile,
+                                        @Nullable ReaderPosition place) {
         if (inFile == null) {
             return new MoonPlaceTrace(chapter, chunk, null, null, Failure.NOT_IN_BOOK, null);
         }
         MoonPlaceTrace.Section section = new MoonPlaceTrace.Section(inFile.spineIndex(), book.href(inFile.spineIndex()), inFile.offset(), inFile.exact(),
                 excerpt(inFile));
-        ReaderPosition place = readerPosition(inFile).orElse(null);
         return new MoonPlaceTrace(chapter, chunk, section, place, place == null ? Failure.NO_CFI : null, null);
     }
 
@@ -236,6 +237,20 @@ public final class MoonCfiConverter {
         } catch (EpubContentException e) {
             return Optional.empty();
         }
+    }
+
+    private Optional<ReaderPosition> readerPosition(MoonChapterText chapter, int split, int offset, SpinePosition place) {
+        // A player has no place of its own here.
+        boolean atPicture = offset < chapter.rendered(split).text().length() && chapter.startsWithPicture(split, offset);
+        return chapter.pictureFrom(split, offset).flatMap(picture -> atPicture(picture, chapter.rendered(split).isExactCharacter(picture.moonOffset())))
+                .or(() -> readerPosition(atPicture ? new SpinePosition(place.spineIndex(), place.offset(), false) : place));
+    }
+
+    private Optional<ReaderPosition> atPicture(MoonChapterText.PictureOfFile picture, boolean exact) {
+        int section = picture.spineIndex();
+        return content.sectionWithPlaces(section).flatMap(file -> new ChapterCfi(file.text()).picture(picture.number(), MoonChapterText.pictureTags(file.written().html()).length)
+                .map(steps -> new ReaderPosition(EpubCfi.write(book.cfi(section), steps), book.href(section),
+                        exact && file.exact() && MoonChapterText.staysInOrder(file.written().html()))));
     }
 
     private Optional<ReaderPosition> readerPosition(SpinePosition place) {
@@ -388,9 +403,21 @@ public final class MoonCfiConverter {
         Optional<EpubCfi> page = EpubCfi.parse(cfi).filter(parsed -> parsed.range() || parsed.startsAtElement());
         return startPlace(cfi).flatMap(place -> ifReadable(() -> page.stream()
                 .flatMap(parsed -> new ChapterCfi(textOf(place.spineIndex())).thingsFrom(parsed.start(), MOST_HIDDEN).stream())
-                // Moon+ hides some, as a stylesheet says.
+                // Moon+ hides some, as a stylesheet says. But one that no chapter has can be in a chapter that can't be read here.
+                .takeWhile(thing -> thing.picture() != null || isInAChapter(new SpinePosition(place.spineIndex(), thing.offset(), place.exact())))
                 .flatMap(thing -> shownInMoon(thing, place, lastChapter).stream()).findFirst()
-                .or(() -> moonPoint(page.flatMap(_ -> firstTextFrom(place)).orElse(place), lastChapter))));
+                .or(() -> atFirstText(page.flatMap(_ -> firstTextFrom(place)).orElse(place), lastChapter))));
+    }
+
+    /** Not certain where no chapter has a text that is there: this is the end of the one before it, then. */
+    private Optional<MoonPoint> atFirstText(SpinePosition place, int lastChapter) {
+        String text = sectionText(place.spineIndex()).orElseThrow();
+        boolean isKnown = place.offset() >= text.length() || !HighlightText.isVisible(text.charAt(place.offset())) || isInAChapter(place);
+        return moonPoint(place, lastChapter).map(point -> isKnown ? point : new MoonPoint(point.chapter(), point.split(), point.offset(), false));
+    }
+
+    private boolean isInAChapter(SpinePosition place) {
+        return content.assembly().chaptersWith(place.spineIndex()).stream().anyMatch(number -> holds(number, place));
     }
 
     /** @param place in the same file */
@@ -530,14 +557,28 @@ public final class MoonCfiConverter {
      */
     public boolean covers(@Nullable String page, @Nullable String cfi) {
         OptionalInt file = namedFile(page);
-        if (file.isPresent() && file.equals(namedFile(cfi)) && isOnePage(page, file.getAsInt())) {
-            return true;
+        if (file.isPresent() && file.equals(namedFile(cfi))) {
+            Optional<Boolean> hasPicture = ifReadable(() -> hasPicture(page, cfi, file.getAsInt()));
+            if (hasPicture.isPresent()) {
+                return hasPicture.get();
+            }
+            if (isOnePage(page, file.getAsInt())) {
+                return true;
+            }
         }
         return ifReadable(() -> EpubCfi.parse(page).flatMap(shown -> EpubCfi.parse(cfi).flatMap(there ->
                 start(shown).flatMap(from -> place(shown.spine(), shown.end()).flatMap(to ->
                         start(there).map(at -> at.spineIndex() == from.spineIndex() && at.offset() >= from.offset()
                                 && (at.offset() < to.offset() || at.offset() == to.offset()
                                 && (from.offset() == to.offset() || isShownAtEnd(at, there.range()))))))))).orElse(false);
+    }
+
+    /** Whether a page has the picture that a CFI names. Empty when it names none, or the page is a whole file. */
+    private Optional<Boolean> hasPicture(@Nullable String page, @Nullable String cfi, int file) {
+        return content.sectionWithPlaces(file).map(section -> new ChapterCfi(section.text())).flatMap(places -> EpubCfi.parse(page).flatMap(shown -> EpubCfi.parse(cfi)
+                .filter(there -> !there.range() && places.isPicture(there.start()) && !shown.isWholeFile()
+                        && (shown.range() || !places.isElementWithSeveralPlaces(shown.start())))
+                .map(there -> places.isBetween(there.start(), shown.start(), shown.end()))));
     }
 
     private boolean isOnePage(@Nullable String page, int file) {

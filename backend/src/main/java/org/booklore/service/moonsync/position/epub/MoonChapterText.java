@@ -171,6 +171,22 @@ public final class MoonChapterText {
         return pictures.computeIfAbsent(split, this::findPictures);
     }
 
+    /** Whether a picture or a player comes first from an offset on, and not a character of the book. */
+    boolean startsWithPicture(int split, int offset) {
+        return firstShown(split, offset).filter(i -> rendered(split).text().charAt(i) == MoonRender.OBJECT_REPLACEMENT).isPresent();
+    }
+
+    /** The picture that comes first from an offset on. Empty when a character of the book does, or a player, or when it can't be told which one it is. */
+    Optional<PictureOfFile> pictureFrom(int split, int offset) {
+        return firstShown(split, offset).flatMap(i -> pictures(split).stream().filter(picture -> picture.moonOffset() == i).findFirst());
+    }
+
+    private Optional<Integer> firstShown(int split, int offset) {
+        MoonRendered shown = rendered(split);
+        return IntStream.range(offset, shown.text().length()).filter(i -> shown.text().charAt(i) == MoonRender.OBJECT_REPLACEMENT
+                || shown.isFromSource(i) && HighlightText.isVisible(shown.text().charAt(i))).boxed().findFirst();
+    }
+
     private List<PictureOfFile> findPictures(int split) {
         MoonSplit.Chunk chunk = chunks.get(split);
         int[] tags = pictureTags(chunk.html());

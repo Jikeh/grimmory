@@ -127,7 +127,8 @@ public final class ChapterText {
                 .map(Segment::start).orElse(length());
     }
 
-    private int order(Node node) {
+    /** Its position in the document. */
+    int order(Node node) {
         if (order == null) {
             Map<Node, Integer> positions = new IdentityHashMap<>();
             NodeTraversor.traverse((each, depth) -> positions.put(each, positions.size()), document);

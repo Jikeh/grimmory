@@ -1,12 +1,14 @@
 package org.booklore.service.moonsync.position.epub;
 
 import org.booklore.service.moonsync.position.epub.MoonCfiConverter.MoonPoint;
+import org.booklore.service.moonsync.position.epub.MoonCfiConverter.ReaderPosition;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.IdentityHashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -82,6 +84,7 @@ class RandomMarkupTest {
             return 0;
         }
         MoonCfiConverter converter = new MoonCfiConverter(EpubPackage.read(book), MoonRenderMode.DEFAULT);
+        Map<Shown, String> places = placesInReader(converter, chapters, name + "%n%s%n%s".formatted(written, toc), wrong);
         int pages = 0;
         for (int file = 0; file < files.size(); file++) {
             for (int element = 0; element < files.get(file).size(); element++) {
@@ -96,6 +99,16 @@ class RandomMarkupTest {
                 pages++;
                 MoonPoint point = converter.startInMoon(cfi, MoonCfiConverter.NO_CHAPTER).orElse(null);
                 Shown there = point == null ? null : shownAt(converter, chapters, point);
+                int last = files.get(file).size() - 1;
+                // The reader's page ends with a character of the last text, and this one before it.
+                next.stream().filter(shown -> shown.what().equals(PICTURE) || shown.what().startsWith("Text") && shown.element() < last).forEach(shown -> {
+                    String place = places.get(shown);
+                    if (place != null && !converter.covers(cfi, place)) {
+                        wrong.add("%s: %s doesn't have %s (%s)%n%s%n%s".formatted(name, cfi, place, shown, written, toc));
+                    }
+                });
+                chapters.stream().flatMap(List::stream).filter(shown -> shown.file() == inFile && shown.element() < from && places.get(shown) != null
+                        && converter.covers(cfi, places.get(shown))).forEach(shown -> wrong.add("%s: %s has %s (%s)%n%s%n%s".formatted(name, cfi, places.get(shown), shown, written, toc)));
                 if (next.subList(0, first + 1).stream().noneMatch(shown -> shown == there)) {
                     wrong.add("%s: %s is at %s (%s), not at %s in \"%s\"%n%s%n%s".formatted(name, cfi, there, point, next.get(first),
                             point == null ? "" : converter.textInMoon(point.chapter(), point.split()).orElseThrow(), written, toc));
@@ -103,6 +116,31 @@ class RandomMarkupTest {
             }
         }
         return pages;
+    }
+
+    /** The other way round: whatever comes first on Moon+'s page leads to its element, and from there back to where it was. */
+    private static Map<Shown, String> placesInReader(MoonCfiConverter converter, List<List<Shown>> chapters, String book, List<String> wrong) {
+        Map<Shown, String> places = new IdentityHashMap<>();
+        for (int chapter = 0; chapter < chapters.size(); chapter++) {
+            String text = converter.textInMoon(chapter, 0).orElse("");
+            int at = 0;
+            for (Shown shown : chapters.get(chapter)) {
+                String what = shown.what().startsWith(PICTURE) ? "\uFFFC" : shown.what();
+                int found = text.indexOf(what, at);
+                at = found + what.length();
+                if (shown.what().equals(PLAYER)) {
+                    continue;
+                }
+                String cfi = converter.toCfi(chapter, 0, found).map(ReaderPosition::cfi).orElse(null);
+                if (cfi == null || !cfi.matches("epubcfi\\(/6/%d!/4/%d\\[.*".formatted(2 * shown.file() + 2, 2 * shown.element() + 2))
+                        || shownAt(converter, chapters, converter.startInMoon(cfi, MoonCfiConverter.NO_CHAPTER).orElseThrow()) != shown) {
+                    wrong.add("%d@0#%d, %s, is at %s in %s".formatted(chapter, found, shown, cfi, book));
+                } else {
+                    places.put(shown, cfi);
+                }
+            }
+        }
+        return places;
     }
 
     private static Element element(Random random, String id) {
