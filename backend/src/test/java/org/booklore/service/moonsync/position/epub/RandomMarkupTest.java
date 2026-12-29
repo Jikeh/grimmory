@@ -113,6 +113,16 @@ class RandomMarkupTest {
                     chapters.stream().flatMap(List::stream).filter(shown -> !end.isEmpty() && shown.file() == inFile && places.get(shown) != null
                             && converter.covers(page, places.get(shown)) != (shown.element() >= from && shown.element() <= last))
                             .forEach(shown -> wrong.add("%s: whether %s has %s (%s)%n%s%n%s".formatted(name, page, places.get(shown), shown, written, toc)));
+                    // And the page that someone was on before, or is on now.
+                    for (int other = 0; other < files.get(file).size() && !end.isEmpty(); other++) {
+                        if (files.get(file).get(other).shown().equals(List.of(PLAYER))) {
+                            continue;
+                        }
+                        String otherPage = "epubcfi(/6/%d!/4,/%d,/%d%s)".formatted(2 * file + 2, 2 * other + 2, 2 * other + 2, files.get(file).get(other).end());
+                        if (!files.get(file).get(other).end().isEmpty() && converter.covers(page, otherPage) != (other >= from && other <= last)) {
+                            wrong.add("%s: whether %s has the start of %s%n%s%n%s".formatted(name, page, otherPage, written, toc));
+                        }
+                    }
                 }
                 if (next.subList(0, first + 1).stream().noneMatch(shown -> shown == there)) {
                     wrong.add("%s: %s is at %s (%s), not at %s in \"%s\"%n%s%n%s".formatted(name, cfi, there, point, next.get(first),

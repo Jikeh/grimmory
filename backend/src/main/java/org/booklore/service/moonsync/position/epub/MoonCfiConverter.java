@@ -572,7 +572,7 @@ public final class MoonCfiConverter {
      * place at a blank where the line and the page break is one that the reader opens at the page before (tried in Chromium).
      *
      * <p>A page of a book with a fixed layout is a whole file, and so is one in a file that only has pictures. But
-     * for a place at a picture itself, the page has to have that one.
+     * for a place or a page that starts with a picture, it has to have that one.
      *
      * @param page the CFI of the text on the page, as the reader saves it
      */
@@ -595,12 +595,15 @@ public final class MoonCfiConverter {
                                 && (from.offset() == to.offset() || isShownAtEnd(at, there.range()))))))))).orElse(false);
     }
 
-    /** Whether a page has the picture that a CFI names. Empty when it names none, or the page is a whole file. */
+    /** The reader names a whole file, or its body, for what can be anywhere in there. */
+    private static boolean isPage(EpubCfi cfi, ChapterCfi places) {
+        return cfi.range() || !cfi.isWholeFile() && !places.isElementWithSeveralPlaces(cfi.start());
+    }
+
+    /** Whether a page has the picture that a CFI starts with. Empty when it starts with none, or one of them is a whole file. */
     private Optional<Boolean> hasPicture(@Nullable String page, @Nullable String cfi, int file) {
         return content.sectionWithPlaces(file).map(section -> new ChapterCfi(section.text())).flatMap(places -> EpubCfi.parse(page).flatMap(shown -> EpubCfi.parse(cfi)
-                .filter(there -> !there.range() && places.isPicture(there.start()) && !shown.isWholeFile()
-                        && (shown.range() || !places.isElementWithSeveralPlaces(shown.start())))
-                .map(there -> places.isBetween(there.start(), shown.start(), shown.end()))));
+                .filter(there -> isPage(shown, places) && isPage(there, places)).flatMap(there -> places.hasPictureOf(there.start(), shown.start(), shown.end()))));
     }
 
     private boolean isOnePage(@Nullable String page, int file) {

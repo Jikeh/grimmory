@@ -134,12 +134,18 @@ public final class ChapterCfi {
         return element != null && PICTURES.contains(element.normalName());
     }
 
-    /** Whether an element is one of those on a page, whose end is an element or the offset after its last character. */
-    boolean isBetween(List<Step> element, List<Step> from, List<Step> to) {
-        Node there = elementAt(element);
-        Node first = nodeAt(from, 0);
-        Node last = nodeAt(to, -1);
-        return there != null && first != null && last != null && text.order(first) <= text.order(there) && text.order(there) <= text.order(lastIn(last));
+    /**
+     * Whether the picture that a place starts with is on a page, whose end is an element or the offset after its last character.
+     *
+     * @return empty when it doesn't start with one
+     */
+    Optional<Boolean> hasPictureOf(List<Step> place, List<Step> from, List<Step> to) {
+        return thingsFrom(place, 1).stream().filter(thing -> thing.picture() != null).findFirst().map(thing -> {
+            Element there = pictures().get(thing.picture().number());
+            Node first = nodeAt(from, 0);
+            Node last = nodeAt(to, -1);
+            return first != null && last != null && text.order(first) <= text.order(there) && text.order(there) <= text.order(lastIn(last));
+        });
     }
 
     /** Whether a place comes after the element that a page ends with, as a picture. Their offsets are the same when nothing else is in between. */
