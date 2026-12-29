@@ -84,7 +84,7 @@ final class MoonHighlightSending {
     private static Optional<MoonAnnotationRecord> template(MoonAnnotationFile file) {
         List<MoonAnnotationRecord> live = file.records().stream().filter(record -> !record.isDeleted()).toList();
         return file.header().flatMap(_ -> live.stream().filter(MoonAnnotationRecord::isHighlight).findFirst().or(() -> live.stream().findFirst())
-                .or(() -> file.records().stream().filter(record -> !record.path().equals(NO_PATH)).findFirst()));
+                .or(() -> file.records().stream().filter(MoonHighlightSending::isDeletedByGrimmory).findFirst()));
     }
 
     /**
@@ -277,6 +277,11 @@ final class MoonHighlightSending {
      */
     static boolean isRemains(MoonAnnotationRecord record) {
         return record.isDeleted() || record.isHighlight() && record.length() == 0;
+    }
+
+    /** Whether Grimmory wrote it ({@link MoonAnnotationRecord#asDeleted}), and not Moon+. */
+    static boolean isDeletedByGrimmory(MoonAnnotationRecord record) {
+        return record.isDeleted() && !record.path().equals(NO_PATH);
     }
 
     /**

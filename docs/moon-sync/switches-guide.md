@@ -457,15 +457,17 @@ deleted can be [restored](#recently-deleted-by-sync) for 30 days.
   deleted here also comes back when you change it on the phone later, and one that you deleted in Moon+ if Grimmory never saw a file of Moon+'s with it.
 - **While *Enable Moon+ sync* is off**, Grimmory doesn't write down what you delete here. Such a highlight comes back with the next change to the book's highlights in Moon+.
 - **When both sides did something, the later one counts.** A highlight that you change on the phone after you deleted it here comes back here. One that
-  you change here after the phone uploaded that it is gone goes back to Moon+.
+  you change here after the phone uploaded that it is gone stays, and goes back to Moon+ with *Grimmory to Moon+* on. That goes by the phone's clock and Grimmory's, so a phone
+  whose clock is ahead can bring back a highlight that you deleted here right after you had made it there.
 - **In Moon+, a highlight can be gone without a word.** Moon+ says in its file what was deleted, but only until the book is opened there again. After that,
-  the highlight is just missing. Grimmory takes that for deleted if the file still has another one of the highlights and bookmarks that it had before, or if the missing one was the
+  the highlight is just missing. Grimmory takes that for deleted if the file still has another one of the highlights and bookmarks that it had before, or says that one of them was deleted, or if the missing one was the
   only one.
 - **A phone that lost its highlights doesn't delete yours.** After Moon+ was reset or installed again, its file can have only what you highlighted since. If
-  none of two or more highlights and bookmarks is left, Grimmory keeps them, and sends them to Moon+ again. So when you delete all highlights of a book on the phone, open it again and make a
+  none of two or more highlights and bookmarks is left, Grimmory keeps them, and with *Grimmory to Moon+* on sends them to Moon+ again. So when you delete all highlights of a book on the phone, open it again and make a
   new one before Grimmory has looked, the old ones come back once: delete them again. If there was only one, it is deleted: restore it if that was wrong.
 - **With Moon+ on two devices** that sync with the same folder, a device that had the book open can upload its highlights without those that you made on the
   other one meanwhile. Grimmory takes them for deleted. They are in the list, and come back by themselves when the other device uploads its highlights.
+  A highlight that you delete here can come back in the same way, if one of the two uploads its highlights without it before the other one has opened the book.
 - **The phone deletes it when you open the book there**, or come back to it from another app. If the book was open all the time, Moon+ uploads the highlight once more. Grimmory deletes it
   again, and the history says so a second time.
 - **One that shares its first character with a bookmark** or another highlight can't be deleted in Moon+ from here, as Moon+ would delete both. A
@@ -476,9 +478,9 @@ deleted can be [restored](#recently-deleted-by-sync) for 30 days.
 
 ### Recently deleted by sync
 
-The book's page lists, above the sync history, the highlights that sync deleted in the last 30 days, here or in Moon+, with their notes. The linked user and admins see it, and only when
-there are any. **Restore** makes the highlight anew here, with its text, note, color and style. With *Grimmory to Moon+* on, Moon+ gets it, too, as a new one. It leaves the list when both
-sides have it again, also when you highlighted the same passage again yourself.
+The book's page lists, below the sync history, the highlights that sync deleted in the last 30 days, here or in Moon+, with their notes. The linked user and admins see it, and only when
+there are any, also while Moon+ sync is off. **Restore** makes the highlight anew here, with its text, note, color and style. With *Grimmory to Moon+* on, Moon+ gets it, too, as a new one. It leaves the list then, as
+one does whose passage you highlighted again yourself, once both sides have that.
 
 Nothing can be restored in a dry run, nor when there is another highlight at the same place here by now. What you deleted on both sides yourself isn't listed.
 

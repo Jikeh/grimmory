@@ -419,6 +419,7 @@ public class MoonBookLinkService {
             match.setOpenedUnsent(false);
             match.setHighlightsMd5(null);
             match.setHighlightsPlaces(null);
+            match.setHighlightsDeletionsSeen(false);
             match.setHighlightsSentHash(null);
             match.setHighlightsWrittenMd5(null);
             match.setHighlightsWritingMd5(null);

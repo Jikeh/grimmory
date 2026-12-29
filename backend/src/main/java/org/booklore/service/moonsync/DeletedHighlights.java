@@ -3,6 +3,7 @@ package org.booklore.service.moonsync;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.booklore.exception.ApiError;
+import org.booklore.mapper.MoonDeletedHighlightMapper;
 import org.booklore.model.dto.Annotation;
 import org.booklore.model.dto.CreateAnnotationRequest;
 import org.booklore.model.dto.moonsync.MoonDeletedHighlights;
@@ -38,6 +39,7 @@ class DeletedHighlights {
     private final MoonHighlightRepository highlightRepository;
     private final AnnotationService annotationService;
     private final AppSettingService appSettingService;
+    private final MoonDeletedHighlightMapper mapper;
 
     // ---- Deleted here ----
 
@@ -129,8 +131,7 @@ class DeletedHighlights {
     @Transactional(readOnly = true)
     public MoonDeletedHighlights recent(long userId, long bookId, boolean restorable) {
         return new MoonDeletedHighlights(restorable, repository.findByUserIdAndBookIdAndSyncedAtAfterOrderBySyncedAtDescIdDesc(userId, bookId, oldest()).stream()
-                .map(one -> new MoonDeletedHighlights.Highlight(one.getId(), one.getDirection(), one.getText(), one.getColor(), one.getStyle(), one.getNote(),
-                        one.getChapterTitle(), one.getSyncedAt(), one.getSyncedAt().plus(KEEP))).toList());
+                .map(one -> mapper.toDto(one, one.getSyncedAt().plus(KEEP))).toList());
     }
 
     /** Makes it anew in Grimmory. For Moon+ it is a new one, too: the next sync of the highlights sends it. */

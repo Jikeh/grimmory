@@ -22,7 +22,7 @@ import {MOON_LINK_COLORS} from '../moon-link-colors';
 
 /**
  * How a book's files stand with Moon+ Reader. Opening the book takes over what is new in Moon+, and links it if Moon+ has it by now.
- * Shows nothing while Moon+ sync is off or isn't the user's.
+ * Shows nothing while Moon+ sync is off or isn't the user's, except highlights that it deleted before: someone may have turned it off because of them.
  */
 @Component({
   selector: 'app-moon-book-links',
@@ -71,12 +71,12 @@ import {MOON_LINK_COLORS} from '../moon-link-colors';
         @if (canInspect()) {
           <a class="self-start text-text-secondary underline underline-offset-2 hover:text-text" [routerLink]="['/book', bookId(), 'moon-sync']">{{ t('inspect.link') }}</a>
         }
-        <app-moon-deleted-highlights [bookId]="bookId()" />
         <app-accordion class="max-w-2xl" [items]="[t('history.title')]">
           <ng-template appAccordionContent><app-moon-history [bookId]="bookId()" /></ng-template>
         </app-accordion>
       </div>
     }
+    <app-moon-deleted-highlights class="mt-2" [bookId]="bookId()" />
   `,
 })
 export class MoonBookLinksComponent {

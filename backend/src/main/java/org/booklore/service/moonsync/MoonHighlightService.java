@@ -231,7 +231,7 @@ class MoonHighlightService {
             Here here = readHere();
             boolean hasUnsent = sends && !sentHash(file, here).equals(match.getHighlightsSentHash());
             // What was deleted in Moon+ before that was synced.
-            boolean hasOldDeletions = file != null && deletesHere && match.getHighlightsPlaces() == null;
+            boolean hasOldDeletions = file != null && deletesHere && !match.isHighlightsDeletionsSeen();
             if (!hasUnsent && !hasOldDeletions && !(takesOver && hasNews)) {
                 return true;
             }
@@ -245,7 +245,7 @@ class MoonHighlightService {
             }
             boolean isOurs = file.md5().equals(match.getHighlightsWrittenMd5()) || file.md5().equals(match.getHighlightsWritingMd5());
             Settled settled = settle(file, notes.records(), new MoonHighlightPlan.Source(takesOver, deletesHere, hasNews, isOurs, file.modifiedAt(),
-                    MoonNotePlace.split(match.getHighlightsPlaces()))).orElse(null);
+                    MoonNotePlace.parse(match.getHighlightsPlaces()))).orElse(null);
             return settled == null || !sends || send(store, file, notes, settled);
         }
 
@@ -257,6 +257,12 @@ class MoonHighlightService {
                         .collect(Collectors.partitioningBy(one -> inBook.contains(one.getAnnotationId())));
                 return new Here(annotations, known.get(true), deletedHighlights.awaitingPhone(link), known.get(false));
             });
+        }
+
+        /** Without what was deleted here since the plan was made, which it says nothing about: that is news for the next sync. */
+        private Here readAfter(Here planned) {
+            Here now = readHere();
+            return new Here(now.annotations(), now.known(), now.deleted().stream().filter(planned.deleted()::contains).toList(), now.elsewhere());
         }
 
         private MoonCfiConverter book(List<MoonAnnotationRecord> records) {
@@ -286,7 +292,7 @@ class MoonHighlightService {
                     switch (commit.end()) {
                         case DONE -> {
                             commit.entry().ifPresent(entries::add);
-                            return Optional.of(new Settled(dryRun ? asPlanned(here, plan, source.isOurs()) : readHere(), plan));
+                            return Optional.of(new Settled(dryRun ? asPlanned(here, plan, source.isOurs()) : readAfter(here), plan));
                         }
                         case UNLINKED -> {
                             return Optional.empty();
@@ -335,7 +341,7 @@ class MoonHighlightService {
         private void rememberSeen(MoonFile file, List<MoonAnnotationRecord> records) {
             if (takesOver) {
                 matchRepository.setHighlightsSeen(link.matchId(), link.moonFileName(), file.md5(), link.bookId(),
-                        deletesHere ? MoonNotePlace.join(MoonNotePlace.ofLive(records)) : null);
+                        MoonNotePlace.format(MoonNotePlace.ofLive(records)), deletesHere);
             }
         }
 
@@ -350,7 +356,8 @@ class MoonHighlightService {
                         UpdateAnnotationRequest.builder().color(content.color()).style(content.style()).note(content.note()).build());
             }
             MoonHighlightEntity known = known(step, annotationId, isOurs);
-            known.setMadeHere(deletedHighlights.forget(link.matchId(), step.key()) || known.isMadeHere());
+            boolean wasMadeHere = deletedHighlights.forget(link.matchId(), step.key());
+            known.setMadeHere(known.isMadeHere() || wasMadeHere);
             highlightRepository.save(known);
         }
 
@@ -497,7 +504,7 @@ class MoonHighlightService {
                     return true;
                 }
                 byte[] content = sending.toWrite().toBytes();
-                matchRepository.setHighlightsWriting(link.matchId(), link.moonFileName(), DigestUtils.md5DigestAsHex(content));
+                matchRepository.setHighlightsWriting(link.matchId(), link.moonFileName(), file.md5(), DigestUtils.md5DigestAsHex(content));
                 written = store.writeIfUnchanged(file.name(), content, Optional.of(file)).orElse(null);
                 if (written == null) {
                     return false;

@@ -169,6 +169,48 @@ class MoonHighlightDeletionDatabaseTest extends HighlightSyncDatabaseTest {
         assertThat(annotations()).hasSize(4);
     }
 
+    /** By then, its file has highlights that were there before, too: those made after it lost the others. */
+    @Test
+    void whatAPhoneLostIsNotDeletedWhenTheSwitchIsTurnedOnLaterEither() {
+        settings.getHighlights().setToMoon(false);
+        settings.getHighlights().setDeleteInGrimmory(false);
+        saveSettings();
+        synced(highlight(NAVY), highlight(CITIZEN));
+        moonHas(SOON, highlight(BLOODY));
+        pull();
+
+        settings.getHighlights().setDeleteInGrimmory(true);
+        saveSettings();
+        pull();
+        moonHas(LATER_ON, highlight(BLOODY), highlight("says Joe"));
+        pull();
+
+        assertThat(annotations()).hasSize(4);
+        assertThat(recentlyDeleted()).isEmpty();
+    }
+
+    /** Someone tried it out after Moon+ was installed again. */
+    @Test
+    void whatAPhoneLostIsNotDeletedByTheRecordOfAnotherNote() {
+        synced(highlight(NAVY), highlight(CITIZEN));
+        moonHasOnlyDeleted(SOON, highlight(BLOODY));
+
+        sync();
+
+        assertThat(annotations()).hasSize(2);
+        assertThat(recentlyDeleted()).isEmpty();
+    }
+
+    /** They were deleted one after the other, and only the record of the last one is left. */
+    @Test
+    void allHighlightsGoWithTheLastOne() {
+        synced(highlight(NAVY), highlight(CITIZEN));
+        moonHasOnlyDeleted(SOON, highlight(CITIZEN));
+
+        assertThat(syncOne().highlights()).isEqualTo(deletions(2));
+        assertThat(annotations()).isEmpty();
+    }
+
     /** Moon+ adds its list of deleted notes to the file of any book, and a passage can be highlighted anew right after that. */
     @Test
     void aRecordOfADeletedNoteDoesNothingToOthers() {
@@ -221,6 +263,26 @@ class MoonHighlightDeletionDatabaseTest extends HighlightSyncDatabaseTest {
 
         assertThat(annotations()).hasSize(4);
         assertThat(notes().highlights()).extracting(MoonAnnotationRecord::text).contains(NAVY);
+    }
+
+    /** The file is still the one whose answer was lost. */
+    @Test
+    void whenTheNextWriteFailsTooTheHighlightIsNotTakenForADeletedOne() {
+        synced(highlight(CITIZEN), highlight("says Joe"));
+        highlightHere(cfiOf(NAVY), NAVY, "#FACC15", null, NOW);
+        withLostAnswer(this::sync);
+        sync();
+        highlightHere(cfiOf(BLOODY), BLOODY, "#FACC15", null, NOW);
+        store.readOnly = true;
+        sync();
+        store.readOnly = false;
+        sync();
+
+        moonHas(SOON, highlight(CITIZEN), highlight("says Joe"), highlight("your glorious"));
+        sync();
+
+        assertThat(annotations()).hasSize(5);
+        assertThat(recentlyDeleted()).isEmpty();
     }
 
     @Test
@@ -442,6 +504,23 @@ class MoonHighlightDeletionDatabaseTest extends HighlightSyncDatabaseTest {
         moonHas(SOON, highlight(CITIZEN));
 
         assertThat(sync()).isEmpty();
+        assertThat(deletedRepository.findAll()).isEmpty();
+    }
+
+    /** Grimmory wrote the file in between, but not about this one. */
+    @Test
+    void oneThatWasDeletedOnThePhoneBeforeThatSwitchWasOnIsNothingToBringBackEither() {
+        settings.getHighlights().setDeleteInGrimmory(false);
+        saveSettings();
+        synced(highlight(NAVY), highlight(CITIZEN));
+        moonHas(SOON, highlight(CITIZEN));
+        sync();
+        highlightHere(cfiOf(BLOODY), BLOODY, "#FACC15", null, SOON);
+        sync();
+        deleteHere(NAVY);
+        sync();
+
+        assertThat(recentlyDeleted()).isEmpty();
         assertThat(deletedRepository.findAll()).isEmpty();
     }
 

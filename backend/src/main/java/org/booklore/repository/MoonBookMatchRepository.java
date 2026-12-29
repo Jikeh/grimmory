@@ -41,11 +41,12 @@ public interface MoonBookMatchRepository extends JpaRepository<MoonBookMatchEnti
     /** Only that, and not if another of Moon+'s files was linked meanwhile, as {@link #setOpened}. */
     @Modifying
     @Query("""
-            UPDATE MoonBookMatchEntity m SET m.highlightsMd5 = :md5, m.highlightsBookId = :bookId, m.highlightsPlaces = :places
+            UPDATE MoonBookMatchEntity m
+            SET m.highlightsMd5 = :md5, m.highlightsBookId = :bookId, m.highlightsPlaces = :places, m.highlightsDeletionsSeen = :deletionsSeen
             WHERE m.id = :id AND m.moonFileName = :moonFileName
             """)
     void setHighlightsSeen(@Param("id") Long id, @Param("moonFileName") String moonFileName, @Param("md5") String md5, @Param("bookId") Long bookId,
-                           @Param("places") String places);
+                           @Param("places") String places, @Param("deletionsSeen") boolean deletionsSeen);
 
     /** As {@link #setHighlightsSeen}. */
     @Modifying
@@ -56,11 +57,20 @@ public interface MoonBookMatchRepository extends JpaRepository<MoonBookMatchEnti
     void setHighlightsSent(@Param("id") Long id, @Param("moonFileName") String moonFileName, @Param("sentHash") String sentHash,
                            @Param("writtenMd5") String writtenMd5);
 
-    /** As {@link #setHighlightsSeen}. */
+    /**
+     * As {@link #setHighlightsSeen}. When the file that is there is the last one that Grimmory set out to write, it did write it: that has to
+     * stay known when this write comes to nothing.
+     *
+     * @param there the MD5 of the file that is to be replaced
+     */
     @Transactional
     @Modifying
-    @Query("UPDATE MoonBookMatchEntity m SET m.highlightsWritingMd5 = :md5 WHERE m.id = :id AND m.moonFileName = :moonFileName")
-    void setHighlightsWriting(@Param("id") Long id, @Param("moonFileName") String moonFileName, @Param("md5") String md5);
+    @Query("""
+            UPDATE MoonBookMatchEntity m
+            SET m.highlightsWrittenMd5 = CASE WHEN m.highlightsWritingMd5 = :there THEN :there ELSE m.highlightsWrittenMd5 END, m.highlightsWritingMd5 = :md5
+            WHERE m.id = :id AND m.moonFileName = :moonFileName
+            """)
+    void setHighlightsWriting(@Param("id") Long id, @Param("moonFileName") String moonFileName, @Param("there") String there, @Param("md5") String md5);
 
     /** @return how many were made for something else than this content */
     @Modifying

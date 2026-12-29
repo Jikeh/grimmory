@@ -28,10 +28,11 @@ CREATE TABLE IF NOT EXISTS moon_deleted_highlight
     INDEX idx_moon_deleted_highlight_book (user_id, book_id)
 );
 
--- Where the notes in Moon+'s highlight file started when Grimmory last looked for deleted ones. A file that has none of them any more is from a phone
--- that lost its notes, and says nothing about what was deleted. Null as long as Grimmory never looked.
+-- Where the notes in Moon+'s highlight file started when its highlights last came to Grimmory. A file that has none of them any more is from a phone
+-- that lost its notes, and says nothing about what was deleted. Null for files from before this. And whether what was deleted in Moon+ was deleted here then, too.
 -- And the file that Grimmory set out to write last, by its checksum: when Google's answer to that is lost, it mustn't be taken for Moon+'s own, or
 -- what the phone never got would count as deleted there.
 ALTER TABLE moon_book_match
     ADD COLUMN IF NOT EXISTS highlights_places MEDIUMTEXT NULL,
+    ADD COLUMN IF NOT EXISTS highlights_deletions_seen BOOLEAN NOT NULL DEFAULT FALSE,
     ADD COLUMN IF NOT EXISTS highlights_writing_md5 VARCHAR(32) NULL;

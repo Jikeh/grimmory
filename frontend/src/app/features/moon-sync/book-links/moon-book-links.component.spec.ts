@@ -119,6 +119,16 @@ describe('MoonBookLinksComponent', () => {
     expect(textOf(element())).toContain('Recently deleted by sync (1)');
   });
 
+  it('still lists deleted highlights while sync is off', async () => {
+    deleted = [{
+      id: 7, direction: 'TO_GRIMMORY', text: 'I must not fear.', color: null, style: null, note: null, chapterTitle: null, deletedAt: '2026-12-24T10:00:00Z',
+      keptUntil: '2027-01-23T10:00:00Z',
+    }];
+    await show();
+
+    expect(textOf(element())).toBe('Recently deleted by sync (1)');
+  });
+
   it('names the format when the book has several files', async () => {
     await show(LINKED, NOT_LINKED);
     await answerPull();

@@ -56,7 +56,7 @@ final class MoonHighlightPlan {
      * @param hasNews   whether Moon+'s file can have highlights that weren't brought over yet; those it had before were deleted here
      * @param isOurs    whether Grimmory wrote the file, so that it doesn't show what the phone has
      * @param savedAt   when the file was written
-     * @param before    where the notes were in the file that was last looked through for deleted ones; null when none was
+     * @param before    where the notes were in the file that was looked at last; null when that isn't known
      */
     record Source(boolean takesOver, boolean deletes, boolean hasNews, boolean isOurs, Instant savedAt, @Nullable Set<MoonNotePlace> before) {
 
@@ -217,8 +217,8 @@ final class MoonHighlightPlan {
             match(finder, place(finder, unknown));
         }
         settleDeletedHere();
-        if (source.deletes()) {
-            deleteHere(known, byId);
+        if (source.takesOver()) {
+            settleMissing(known, byId);
         }
     }
 
@@ -250,7 +250,13 @@ final class MoonHighlightPlan {
         deletedHere.forEach((key, deleted) -> {
             MoonAnnotationRecord highlight = inMoon.get(key);
             if (highlight == null) {
-                (source.isOurs() ? sentAsDeleted : goneThere).add(deleted);
+                boolean isOurRecord = records.stream().anyMatch(record -> MoonHighlightSending.isDeletedByGrimmory(record) && MoonNotePlace.of(record).equals(MoonNotePlace.of(key)));
+                if (source.isOurs() && isOurRecord) {
+                    sentAsDeleted.add(deleted);
+                } else if (!source.isOurs() || deleted.getSyncedAt() == null) {
+                    // In a file of Grimmory's, it is only missing without that when the phone had deleted it before.
+                    goneThere.add(deleted);
+                }
             } else if (!settled.contains(key) && isDeletedHere(highlight)) {
                 stillThere.add(deleted);
             }
@@ -262,8 +268,10 @@ final class MoonHighlightPlan {
     /**
      * Moon+ writes a record of a deleted note, but only until the book is opened there again ({@code ActivityTxt.initExtras}), so mostly the
      * highlight is just missing. One that the phone never had is missing, too, and is only deleted if there is such a record.
+     *
+     * <p>What the phone lost has to be told from that at once, also when nothing is deleted here: its next files have what this one has.
      */
-    private void deleteHere(List<MoonHighlightEntity> known, Map<Long, Annotation> byId) {
+    private void settleMissing(List<MoonHighlightEntity> known, Map<Long, Annotation> byId) {
         Set<Long> settled = steps.stream().map(Step::annotation).collect(Collectors.toSet());
         List<MoonHighlightEntity> missing = known.stream()
                 .filter(one -> !inMoon.containsKey(MoonHighlightKey.of(one)) && !settled.contains(one.getAnnotationId())).toList();
@@ -272,6 +280,9 @@ final class MoonHighlightPlan {
             Annotation annotation = byId.get(one.getAnnotationId());
             boolean wasThere = one.getSent() != MoonSentHighlight.NEW;
             boolean isDeleted = wasThere && isComplete || records.stream().anyMatch(record -> isRecordOf(record, one, annotation));
+            if (isDeleted && !source.deletes()) {
+                continue;
+            }
             if (isDeleted && !isChangedHereSince(annotation, one)) {
                 deletedThere.add(one);
             } else if (wasThere) {
@@ -291,19 +302,16 @@ final class MoonHighlightPlan {
 
     /**
      * Whether the file has all of Moon+'s notes, so that what is missing was deleted. A phone that lost its notes, as when Moon+ was installed again,
-     * and couldn't get them from Drive either, uploads only what was made there since. So one of those that were there before has to be left, unless
-     * the missing one was the only one, or there is none at all: then Moon+ only writes records of deleted notes.
+     * and couldn't get them from Drive either, uploads only what was made there since. So the file has to have one of those that were there before,
+     * if only as deleted, as when none is left. Unless there was only one.
      */
     private boolean isComplete(List<MoonHighlightEntity> missing) {
-        Set<MoonNotePlace> there = MoonNotePlace.ofLive(records);
-        if (there.isEmpty()) {
-            return !records.isEmpty();
-        }
+        Set<MoonNotePlace> there = records.stream().map(MoonNotePlace::of).collect(Collectors.toSet());
         Set<MoonNotePlace> before = new HashSet<>(source.before() != null ? source.before() : knownByAnnotation.values().stream().map(MoonNotePlace::of).toList());
         // The phone needn't ever have had the first, nor have kept the second.
         missing.stream().filter(one -> one.getSent() == MoonSentHighlight.NEW).map(MoonNotePlace::of).forEach(before::remove);
         deletedHere.keySet().stream().map(MoonNotePlace::of).filter(place -> !there.contains(place)).forEach(before::remove);
-        return before.size() <= 1 || before.stream().anyMatch(there::contains);
+        return before.size() <= 1 && !records.isEmpty() || before.stream().anyMatch(there::contains);
     }
 
     /** Then the newer of the two counts, as with two changes. Nobody knows when it was deleted, only that it was before the file was written. */

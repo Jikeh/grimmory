@@ -32,12 +32,13 @@ record MoonNotePlace(int chapter, int split, long position) {
         return records.stream().filter(record -> !MoonHighlightSending.isRemains(record)).map(MoonNotePlace::of).collect(Collectors.toSet());
     }
 
-    static String join(Set<MoonNotePlace> places) {
+    /** To store them, for {@link #parse}. */
+    static String format(Set<MoonNotePlace> places) {
         return places.stream().map(place -> place.chapter + PART_SEPARATOR + place.split + PART_SEPARATOR + place.position).sorted().collect(Collectors.joining(SEPARATOR));
     }
 
     /** @return null for null: nobody looked yet */
-    static @Nullable Set<MoonNotePlace> split(@Nullable String places) {
+    static @Nullable Set<MoonNotePlace> parse(@Nullable String places) {
         if (places == null) {
             return null;
         }

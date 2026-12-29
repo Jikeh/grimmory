@@ -233,10 +233,7 @@ public class MoonSyncService {
     /** A book's highlights that sync deleted in the last 30 days; none for anyone but the linked user and admins. Also while sync is off. */
     public MoonDeletedHighlights deletedHighlights(long bookId) {
         MoonSyncSettings settings = currentSettings();
-        Long userId = settings.getConnection().getLinkedUserId();
-        return userId == null || !MoonBookLinkService.concerns(authenticationService.getAuthenticatedUser(), settings)
-                ? MoonDeletedHighlights.NONE
-                : deletedHighlights.recent(userId, bookId, !settings.getRunning().isDryRun());
+        return linkedUserFor(settings).map(userId -> deletedHighlights.recent(userId, bookId, !settings.getRunning().isDryRun())).orElse(MoonDeletedHighlights.NONE);
     }
 
     /**
@@ -247,10 +244,7 @@ public class MoonSyncService {
      */
     public List<MoonSyncHistoryEntry> restoreHighlight(long bookId, long deletedId) {
         MoonSyncSettings settings = currentSettings();
-        Long userId = settings.getConnection().getLinkedUserId();
-        if (userId == null || !MoonBookLinkService.concerns(authenticationService.getAuthenticatedUser(), settings)) {
-            throw ApiError.FORBIDDEN.createException("Moon+ sync isn't linked to you");
-        }
+        long userId = linkedUserFor(settings).orElseThrow(() -> ApiError.FORBIDDEN.createException("Moon+ sync isn't linked to you"));
         if (settings.getRunning().isDryRun()) {
             throw ApiError.GENERIC_BAD_REQUEST.createException("Nothing is brought back in a dry run");
         }
@@ -495,11 +489,13 @@ public class MoonSyncService {
      * @param before {@link MoonSyncHistoryPage#next} of the page before, or null for the first
      */
     public MoonSyncHistoryPage historyOf(long bookId, Long before) {
-        MoonSyncSettings settings = currentSettings();
-        Long userId = settings.getConnection().getLinkedUserId();
-        return userId == null || !MoonBookLinkService.concerns(authenticationService.getAuthenticatedUser(), settings)
-                ? MoonSyncHistoryPage.EMPTY
-                : history.ofBook(userId, bookId, before);
+        return linkedUserFor(currentSettings()).map(userId -> history.ofBook(userId, bookId, before)).orElse(MoonSyncHistoryPage.EMPTY);
+    }
+
+    /** The linked user, if their sync is any business of whoever asks. */
+    private Optional<Long> linkedUserFor(MoonSyncSettings settings) {
+        return Optional.ofNullable(settings.getConnection().getLinkedUserId())
+                .filter(_ -> MoonBookLinkService.concerns(authenticationService.getAuthenticatedUser(), settings));
     }
 
     /** As {@link #historyOf}, of every book. */
