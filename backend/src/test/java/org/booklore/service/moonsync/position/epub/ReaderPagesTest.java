@@ -109,7 +109,7 @@ class ReaderPagesTest {
                 places.attempt(Way.PAGE_TO_MOON, cfi, () -> toMoon(page, cfi, tested, converter, passages, places, results));
                 OptionalDouble fraction = converter.fraction(cfi);
                 if (fraction.isPresent()) {
-                    if (!isShare(page, fraction.getAsDouble())) {
+                    if (passages.isFileCertain(cfi) && !isShare(page, fraction.getAsDouble())) {
                         results.wrong(Way.PAGE_TO_MOON, "%s: %.2f%% of the book, but its file goes from %.2f%% to %.2f%%, and %.1f%% of that come before it".formatted(
                                 cfi, fraction.getAsDouble() * 100, page.get("sectionFrom").asDouble() * 100, page.get("sectionTo").asDouble() * 100, page.get("share").asDouble() * 100));
                     }
@@ -169,7 +169,7 @@ class ReaderPagesTest {
             }
             return;
         }
-        OptionalInt distance = passages.distance(before, after, section, point.chapter(), point.split(), point.offset(), AROUND);
+        OptionalInt distance = passages.distance(cfi, before, after, point.chapter(), point.split(), point.offset(), AROUND);
         // The browser said what it hides, so this is text that only Moon+ does: it goes to what comes after it. That the CFI leads to that text goes by the
         // browser, too.
         if (!distance.equals(OptionalInt.of(0)) && passages.isReadAs(cfi, before, after)

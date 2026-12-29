@@ -86,7 +86,10 @@ class PhoneRandomPlacesTest {
     private static final String DRAW = ", draw ";
     private static final String CHECKED = ": checked";
     private static final String WRONG = ": WRONG";
-    private static final Pattern RESULT = Pattern.compile(" {3}(right|WRONG|off)( by -?\\d+)?(?:, (?:though|but) uncertain \\((.+?)\\))?: .*");
+    /** At the start of a line about something that was found at a place. */
+    private static final String FOUND = "   ";
+    private static final String IS_WRONG = "WRONG";
+    private static final Pattern RESULT = Pattern.compile(FOUND + "(right|" + IS_WRONG + "|off)( by -?\\d+)?(?:, (?:though|but) uncertain \\((.+?)\\))?: .*");
     /** In characters: how far a passage is looked for, to say how far off a place is. */
     private static final int AROUND = 3000;
 
@@ -140,12 +143,19 @@ class PhoneRandomPlacesTest {
             problems.addAll(notChecked(e.toString()));
             phone.forceStop();
         }
-        report(place + (problems.isEmpty() ? CHECKED : problems.stream().anyMatch(problem -> problem.startsWith("WRONG")) ? WRONG : ": not checked"));
+        report(place + (problems.isEmpty() ? CHECKED : problems.stream().anyMatch(problem -> problem.startsWith(IS_WRONG)) ? WRONG : ": not checked"));
         return problems;
     }
 
     private static int drawOf(String line) {
         return Integer.parseInt(line.substring(line.lastIndexOf(DRAW) + DRAW.length()));
+    }
+
+    /** What {@link #RESULT} reads, after {@link #FOUND}. */
+    static String result(boolean right, @Nullable String whyUncertain, OptionalInt off, String what) {
+        String distance = off.isPresent() ? " by " + off.getAsInt() : "";
+        return (right ? "right" + (whyUncertain == null ? "" : ", though uncertain (" + whyUncertain + ")")
+                : whyUncertain == null ? IS_WRONG + distance : "off" + distance + ", but uncertain (" + whyUncertain + ")") + ": " + what;
     }
 
     /** The draw of a place that was found wrong, also when the run was stopped right after that, and wasn't right since. */
@@ -158,7 +168,7 @@ class PhoneRandomPlacesTest {
             } else if (line.startsWith(PLACE)) {
                 wrong = line.equals(place + CHECKED) && wrong.equals(draw) ? OptionalInt.empty() : wrong;
                 draw = OptionalInt.empty();
-            } else if (line.startsWith("   WRONG") && draw.isPresent()) {
+            } else if (line.startsWith(FOUND + IS_WRONG) && draw.isPresent()) {
                 wrong = draw;
             }
         }
@@ -184,7 +194,7 @@ class PhoneRandomPlacesTest {
     }
 
     private List<String> notChecked(String why) {
-        report("   not checked: " + why);
+        report(FOUND + "not checked: " + why);
         return List.of("not checked: " + why);
     }
 
@@ -230,8 +240,8 @@ class PhoneRandomPlacesTest {
         }
         String wanted = MoonPlace.positionAt(String.valueOf(page + turned - 1), last.deviceId(), pdf.percentInMoon(
                 new GrimmoryPlace(String.valueOf(page + turned), 0f, null))).serialize();
-        String line = (there.equals(wanted) ? "right" : "WRONG") + ": page %d sent, %d turned, Moon+ is at %s, wanted %s".formatted(page, turned, there, wanted);
-        report("   " + line);
+        String line = result(there.equals(wanted), null, OptionalInt.empty(), "page %d sent, %d turned, Moon+ is at %s, wanted %s".formatted(page, turned, there, wanted));
+        report(FOUND + line);
         return there.equals(wanted) ? List.of() : List.of(line);
     }
 
@@ -354,7 +364,7 @@ class PhoneRandomPlacesTest {
                     phone.highlightBetween(new Line(300, y, 800, y + 3 * LINE_HEIGHT));
                     return line;
                 } catch (RuntimeException e) {
-                    report("   nothing to highlight in line " + line + ": " + e.getMessage());
+                    report(FOUND + "nothing to highlight in line " + line + ": " + e.getMessage());
                 }
             }
             return NONE;
@@ -397,7 +407,7 @@ class PhoneRandomPlacesTest {
                 expect(false, null, OptionalInt.empty(), last.serialize() + " has no place in Grimmory");
                 return;
             }
-            report("   Moon+ says %s%%, Grimmory %.1f%%".formatted(last.percentText(), converter.fraction(place.cfi()).orElse(Double.NaN) * 100));
+            report(FOUND + "Moon+ says %s%%, Grimmory %.1f%%".formatted(last.percentText(), converter.fraction(place.cfi()).orElse(Double.NaN) * 100));
             expect(distance(place.cfi(), last.chapter(), last.split(), (int) last.offset()), place.exact() ? null : whyUncertain(last.chapter(), last.split()),
                     "%s is \"%s\", in Grimmory %s \"%s\"".formatted(last.serialize(), passages.onPhone(last.chapter(), last.split(), last.offset()), place.cfi(),
                             passages.inReader(place.cfi())));
@@ -410,10 +420,8 @@ class PhoneRandomPlacesTest {
 
         /** @param whyUncertain null when the library is certain */
         private void expect(boolean right, @Nullable String whyUncertain, OptionalInt off, String what) {
-            String distance = off.isPresent() ? " by " + off.getAsInt() : "";
-            String line = (right ? "right" + (whyUncertain == null ? "" : ", though uncertain (" + whyUncertain + ")")
-                    : whyUncertain == null ? "WRONG" + distance : "off" + distance + ", but uncertain (" + whyUncertain + ")") + ": " + what;
-            report("   " + line);
+            String line = result(right, whyUncertain, off, what);
+            report(FOUND + line);
             if (!right && whyUncertain == null) {
                 problems.add(line);
             }

@@ -84,15 +84,15 @@ final class RandomPlaces {
     private final Passages passages;
     private final Conversions conversions;
     private final PlaceResults results;
-    /** Only to say why something isn't as it should be. */
-    private final MoonCfiConverter reasons;
+    /** The library itself, whichever conversions are checked: for why something isn't as it should be, and for {@link #staysInItsChapter}. */
+    private final MoonCfiConverter library;
 
     RandomPlaces(SyncedBook book, Passages passages, Conversions conversions, PlaceResults results) {
         this.book = book;
         this.passages = passages;
         this.conversions = conversions;
         this.results = results;
-        this.reasons = new MoonCfiConverter(book, MoonRenderMode.DEFAULT);
+        this.library = new MoonCfiConverter(book, MoonRenderMode.DEFAULT);
     }
 
     /** @param count of places and of highlights, each way */
@@ -247,7 +247,7 @@ final class RandomPlaces {
             noPlace(Way.PLACE_TO_MOON, passages.isStartInMoon(cfi), whyNot(cfi), cfi + " \"" + passages.inReader(cfi) + "\"");
             return;
         }
-        int section = reasons.sectionOf(cfi).orElseThrow();
+        int section = library.sectionOf(cfi).orElseThrow();
         if (passages.isBeforePictures(section, point.chapter(), point.split(), point.offset())) {
             // It is at a visible character.
             results.compared(Way.PLACE_TO_MOON, OptionalInt.empty(), point.exact(), whyUncertain(point.chapter(), point.split(), point.offset()),
@@ -260,8 +260,8 @@ final class RandomPlaces {
 
     /** As the sync asks for it, with the chapter that Moon+ was in the last time. */
     void staysInItsChapter(Way way, String cfi) {
-        Optional<MoonPoint> first = reasons.startInMoon(cfi, MoonCfiConverter.NO_CHAPTER);
-        Optional<MoonPoint> again = first.flatMap(point -> reasons.startInMoon(cfi, point.chapter()));
+        Optional<MoonPoint> first = library.startInMoon(cfi, MoonCfiConverter.NO_CHAPTER);
+        Optional<MoonPoint> again = first.flatMap(point -> library.startInMoon(cfi, point.chapter()));
         if (!again.equals(first)) {
             results.wrong(way, cfi + " is " + first + ", and " + again + " when Moon+ is there");
         }
@@ -269,7 +269,7 @@ final class RandomPlaces {
 
     private void compare(Way way, String cfi, MoonPoint point) {
         OptionalInt distance = passages.distance(cfi, point.chapter(), point.split(), point.offset(), AROUND);
-        int section = reasons.sectionOf(cfi).orElseThrow();
+        int section = library.sectionOf(cfi).orElseThrow();
         // Moon+ can hide all of a file, as one with only the number of a page: then it is where the file would be.
         boolean isHidden = isOff(distance) && (passages.isSameWithoutHidden(cfi, point.chapter(), point.split(), point.offset())
                 || passages.isAtSectionWithoutText(section, point.chapter(), point.split(), point.offset()) && passages.isHidden(section));
@@ -347,7 +347,7 @@ final class RandomPlaces {
 
     /** Of a place on the phone. */
     private String whyNot(Chunk chunk, int offset) {
-        return String.valueOf(reasons.trace(chunk.chapter(), chunk.split(), offset).failure());
+        return String.valueOf(library.trace(chunk.chapter(), chunk.split(), offset).failure());
     }
 
     private String whyNot(String cfi) {

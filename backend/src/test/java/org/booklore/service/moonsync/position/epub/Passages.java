@@ -148,8 +148,12 @@ public final class Passages {
 
     /** Whether both ends of a CFI are at a text that the library has of the reader's file, or the library says itself that it isn't certain of the file, or can't read it. */
     boolean isKnownOrUncertain(String cfi) {
-        EpubCfi parsed = EpubCfi.parse(cfi).orElseThrow();
-        return hasPlaces(parsed) || book.section(sectionOf(parsed)).filter(SyncedBook.Section::exact).isEmpty();
+        return hasPlaces(cfi) || !isFileCertain(cfi);
+    }
+
+    /** Whether the library is certain that it has the same text of a CFI's file as the reader. */
+    boolean isFileCertain(String cfi) {
+        return book.section(sectionOf(EpubCfi.parse(cfi).orElseThrow())).filter(SyncedBook.Section::exact).isPresent();
     }
 
     boolean hasPlaces(String cfi) {
@@ -515,9 +519,10 @@ public final class Passages {
         return chapter(chapter).orElseThrow().toSpine(split, onPhone).filter(at -> at.offset() == here).isPresent();
     }
 
-    /** As {@link #distance(String, int, int, long, int)}, from a passage that something else than this library read. */
-    OptionalInt distance(String before, String after, int section, int chapter, int split, long offset, int atMost) {
-        return distance(Around.of(before, after), section, chapter, split, offset, atMost);
+    /** As {@link #distance(String, int, int, long, int)}, but by the passage that the browser read at the CFI. */
+    OptionalInt distance(String cfi, String before, String after, int chapter, int split, long offset, int atMost) {
+        OptionalInt distance = distance(Around.of(before, after), sectionOf(EpubCfi.parse(cfi).orElseThrow()), chapter, split, offset, atMost);
+        return distance.equals(OptionalInt.of(0)) && isReadAs(cfi, before, after) && !isSameCharacter(cfi, chapter, split, offset) ? OptionalInt.empty() : distance;
     }
 
     private OptionalInt distance(Around passage, int section, int chapter, int split, long offset, int atMost) {

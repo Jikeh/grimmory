@@ -96,6 +96,9 @@ class PassagesTest {
         assertThat(passages.distance("epubcfi(/6/2!/4/2/1:0)", 0, 0, 0, 0)).hasValue(0);
         assertThat(passages.distance("epubcfi(/6/2!/4/4/1:0)", 1, 0, 0, 0)).hasValue(0);
         assertThat(passages.distance("epubcfi(/6/2!/4/4/1:0)", 0, 0, 0, 0)).isEmpty();
+        assertThat(passages.distance("epubcfi(/6/2!/4/2/1:0)", "", "PARTPARTONEText", 0, 0, 0, 0)).as("read by the browser").hasValue(0);
+        assertThat(passages.distance("epubcfi(/6/2!/4/4/1:0)", "PART", "PARTONEText", 1, 0, 0, 0)).hasValue(0);
+        assertThat(passages.distance("epubcfi(/6/2!/4/4/1:0)", "PART", "PARTONEText", 0, 0, 0, 0)).isEmpty();
         String second = passages.chapter(1).orElseThrow().rendered(0).text();
         assertThat(passages.isBeforePictures(0, 1, 0, second.indexOf('\uFFFC'))).as("the picture isn't the text after it").isTrue();
         assertThat(passages.isBeforePictures(0, 1, 0, second.indexOf("Text"))).isFalse();
