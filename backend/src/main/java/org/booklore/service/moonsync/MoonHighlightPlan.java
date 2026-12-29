@@ -164,7 +164,7 @@ final class MoonHighlightPlan {
      * Set when Moon+ is about to lose one of its highlights without anyone deleting it, and without a word: its file has something else at the same place, the
      * record of a deleted highlight or another note. When the book is opened again, the import then deletes both ({@code BookDb.importNotesFromText}).
      *
-     * @return the time from which on Moon+'s record of a deleted highlight at that place is of this one; null when it isn't at risk
+     * @return the time from which on Moon+'s record of a deleted highlight at that place is of this one, and not of another one; null when it isn't at risk
      */
     @Nullable Long atRiskTime(MoonHighlightKey key) {
         MoonAnnotationRecord highlight = inMoon.get(key);
@@ -176,9 +176,9 @@ final class MoonHighlightPlan {
         if (others.isEmpty()) {
             return null;
         }
-        // Moon+'s record of a deleted highlight has the highlight's time.
-        long afterOthers = others.stream().filter(other -> other.kind() != MoonAnnotationRecord.Kind.BOOKMARK).mapToLong(other -> other.time() + 1).max().orElse(0);
-        return Math.max(highlight.time(), afterOthers);
+        // Not the time that the file has for this one: in the record of a highlight that was made or changed since the book was opened, Moon+ has
+        // an earlier one, from before it was stored (A.removeNote, BookDb.insertNote).
+        return others.stream().filter(other -> other.kind() != MoonAnnotationRecord.Kind.BOOKMARK).mapToLong(other -> other.time() + 1).max().orElse(0);
     }
 
     /** Those that were deleted here, and are still in Moon+'s file. */
@@ -321,12 +321,13 @@ final class MoonHighlightPlan {
     }
 
     /**
-     * Whether Moon+ can have dropped it for another one of the same text a few words later, which it does without a word when it loads the highlights
-     * ({@code BookDb.getNotesHighlights}). They have the same colour then, but that can have been changed on the phone just before.
+     * Whether Moon+ can have dropped it for another one of the same text within a few words, which it does without a word when it loads the highlights
+     * ({@code BookDb.getNotesHighlights}): mostly the first of the two, but not if that has a note. They have the same colour then, but that can have
+     * been changed on the phone just before.
      */
     private boolean isMerged(MoonHighlightEntity known) {
         return inMoon.keySet().stream().anyMatch(other -> other.chapter() == known.getChapter() && other.split() == known.getSplit()
-                && other.textHash().equals(known.getTextHash()) && other.position() > known.getPosition() && other.position() - known.getPosition() < MERGED_WITHIN);
+                && other.textHash().equals(known.getTextHash()) && Math.abs(other.position() - known.getPosition()) < MERGED_WITHIN);
     }
 
     /**

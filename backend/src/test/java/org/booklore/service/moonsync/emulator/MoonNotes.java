@@ -59,9 +59,9 @@ final class MoonNotes {
         deleted.clear();
     }
 
-    /** {@code A.addNote}. */
+    /** {@code A.addNote}: the row gets the current time, and the one in memory got its time a moment before. */
     void addHighlight(MoonNote highlight) {
-        highlights.add(highlight);
+        highlights.add(highlight.withTime(highlight.time() - 1));
         insert(highlight);
     }
 

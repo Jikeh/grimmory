@@ -456,6 +456,9 @@ Consequences for Grimmory:
 - a highlight that was next to another note, or to the `*DELETED*` record of a highlight, and is gone from the next upload wasn't deleted by anyone
   (`MoonHighlightPlan.atRiskTime`);
 - never write a `*DELETED*` record where the phone has two notes: both would go.
+- a `*DELETED*` record has the highlight's time in the `.an` only if the book was opened again since the highlight was made or changed. Otherwise it has an
+  earlier one: Moon+ gives the stored note a new time, and not the one in memory (`BookDb.insertNote`, `A.removeNote`) [decompiled 10.8; not yet seen on
+  the device].
 
 ### Import
 

@@ -368,12 +368,12 @@ class MoonHighlightService {
         /**
          * What is known from now on. When Moon+'s own file has it, the phone has seen what was sent before, or has something newer.
          *
-         * @param isOurs whether Grimmory wrote the file, so that it says nothing about that. One of Grimmory's that nothing is known of can have been
-         *               sent with it then, when Google's answer was lost
+         * @param isOurs whether Grimmory wrote the file, so that it says nothing about that. One of Grimmory's that nothing is known of, or that had
+         *               another place, can have been sent with it then, when Google's answer was lost
          */
         private MoonHighlightEntity known(MoonHighlightPlan.Step step, long annotationId, boolean isOurs) {
             boolean staysUnseen = isOurs && step.known() != null && step.key().equals(MoonHighlightKey.of(step.known()));
-            boolean canBeSent = isOurs && step.known() == null && step.toMake() == null;
+            boolean canBeSent = isOurs && !staysUnseen && step.toMake() == null;
             MoonHighlightEntity known = known(step.known(), step.key(), annotationId);
             known.setLookHash(step.lookHash());
             known.setNoteHash(step.noteHash());

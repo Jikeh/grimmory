@@ -376,6 +376,27 @@ abstract class MoonHighlightScenariosDatabaseTest extends MoonSyncDatabaseTest {
         highlightOn(second());
     }
 
+    /** With Grimmory's sync in between, while the book stays open. Moon+'s record then has an earlier time than the highlight had in its file. */
+    @Test
+    void aHighlightMadeAgainOnThePhoneCanBeDeletedThereBeforeTheBookIsClosed() {
+        bothWithDeletions();
+        onPhone(() -> {
+            deleteThere(first(), DeleteWay.TRASH_BIN);
+            highlight(first(), "");
+            timePasses();
+            phone.changeColor(first());
+            phone.pause();
+            pull();
+            highlightOn(first());
+            phone.resume();
+            deleteThere(first(), DeleteWay.TRASH_BIN);
+        });
+
+        assertThat(pullChanges()).isEqualTo(deletions(1));
+        assertThat(isHere(first())).isFalse();
+        highlightOn(second());
+    }
+
     /** Moon+ gets it back from its own file then, which still has it. So it is on both sides until someone deletes it again. */
     @Test
     void aHighlightDeletedOnThePhoneWithoutAnUploadIsBackThereAndStaysHere() {

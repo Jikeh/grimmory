@@ -87,7 +87,7 @@ public class MoonHighlightEntity {
 
     /**
      * Set when Moon+'s own file had something else at the same place, by which the phone loses this one without anyone deleting it. A record of a deleted
-     * highlight at that place is of this one if its time, in milliseconds, is at least this. Null when the last such file had nothing else there.
+     * highlight at that place is of this one, and not of another one, if its time, in milliseconds, is at least this. Null when the last such file had nothing else there.
      */
     @Column(name = "at_risk_time")
     private Long atRiskTime;
