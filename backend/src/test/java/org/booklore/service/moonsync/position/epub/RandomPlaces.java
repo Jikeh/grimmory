@@ -136,7 +136,9 @@ final class RandomPlaces {
         List<String> texts = chunks.stream().map(Chunk::ofTheBook).toList();
         for (int i = 0; i < count; i++) {
             int[] place = randomPlace(texts, random);
-            if (place != null) {
+            if (place == null) {
+                results.notTried("a part of Moon+'s without a text");
+            } else {
                 Chunk chunk = chunks.get(place[0]);
                 attempt(Way.PLACE_TO_GRIMMORY, at(chunk, place[1]), () -> placeToReader(chunk, place[1]));
             }
@@ -224,7 +226,9 @@ final class RandomPlaces {
         List<String> texts = sections.stream().map(Passages::textOf).toList();
         for (int i = 0; i < count; i++) {
             int[] place = randomPlace(texts, random);
-            if (place != null) {
+            if (place == null) {
+                results.notTried("a file without a text");
+            } else {
                 String cfi = EpubCfi.write(book.cfi(place[0]), new ChapterCfi(sections.get(place[0])).point(place[1]).orElseThrow());
                 attempt(Way.PLACE_TO_MOON, cfi, () -> placeToMoon(cfi));
             }
@@ -241,6 +245,13 @@ final class RandomPlaces {
         MoonPoint point = conversions.toMoon(cfi).orElse(null);
         if (point == null) {
             noPlace(Way.PLACE_TO_MOON, passages.isStartInMoon(cfi), whyNot(cfi), cfi + " \"" + passages.inReader(cfi) + "\"");
+            return;
+        }
+        int section = reasons.sectionOf(cfi).orElseThrow();
+        if (passages.isBeforePictures(section, point.chapter(), point.split(), point.offset())) {
+            // It is at a visible character.
+            results.compared(Way.PLACE_TO_MOON, OptionalInt.empty(), point.exact(), whyUncertain(point.chapter(), point.split(), point.offset()),
+                    "at a picture before it, " + describe(cfi, point.chapter(), point.split(), point.offset()));
             return;
         }
         compare(Way.PLACE_TO_MOON, cfi, point);

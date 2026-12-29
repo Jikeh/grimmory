@@ -86,6 +86,20 @@ async function readBook({ name, count, seed, places }) {
     }
     return { before: visible(before.slice(-FAR)).slice(-SHOWN), after: visible(after.slice(0, FAR)).slice(0, SHOWN) };
   };
+  /** How much of the file's text comes before where a range starts, with what a stylesheet hides, but without scripts and styles. */
+  const shareBefore = (doc, range) => {
+    const walker = doc.createTreeWalker(doc.body ?? doc.documentElement, NodeFilter.SHOW_TEXT | NodeFilter.SHOW_CDATA_SECTION);
+    let before = 0;
+    let all = 0;
+    while (walker.nextNode()) {
+      const node = walker.currentNode;
+      if (!node.parentElement.closest('script, style')) {
+        all += node.data.length;
+        before += node === range.startContainer ? range.startOffset : range.comparePoint(node, 0) < 0 ? node.data.length : 0;
+      }
+    }
+    return all === 0 ? 0 : before / all;
+  };
   /** The pictures that come from where a range starts on, before any text. */
   const picturesAtStart = (doc, range) => {
     const text = texts(doc).find((node) => seen.test(node === range.startContainer ? node.data.slice(range.startOffset) : node.data)
@@ -119,6 +133,7 @@ async function readBook({ name, count, seed, places }) {
   };
 
   const pages = [];
+  let notShown = 0;
   for (let i = 0; i < count; i++) {
     shown = null;
     await view.goToFraction(random());
@@ -126,6 +141,7 @@ async function readBook({ name, count, seed, places }) {
       await view.next();
     }
     if (!shown) {
+      notShown++; // the last page, from which there is no next one
       continue;
     }
     const { index, range, fraction = 0, size = 1 } = shown;
@@ -144,6 +160,7 @@ async function readBook({ name, count, seed, places }) {
       to: (partsBefore + (fraction + size) * sizes[index]) / total,
       sectionFrom: partsBefore / total,
       sectionTo: (partsBefore + sizes[index]) / total,
+      share: shareBefore(doc, start),
       ...around(doc, start), // empty when there are only pictures
       picture: pictures.length > 0,
       pictures: pictures.filter((picture) => /^(img|image)$/i.test(picture.localName)).length,
@@ -174,7 +191,7 @@ async function readBook({ name, count, seed, places }) {
       (place.exact ? wrong : off).push({ ...place, problem: `covers "${found.toString()}"` });
     }
   }
-  return { pages, opened: places.length, wrong, off };
+  return { pages, notShown, opened: places.length, wrong, off };
 }
 
 const server = await serve(foliate, books);
@@ -184,6 +201,7 @@ const problems = [];
 let done = 0;
 let pagesDone = 0;
 let opened = 0;
+let notShown = 0;
 const uncertain = [];
 async function work() {
   for (let name = todo.shift(); name; name = todo.shift()) {
@@ -201,6 +219,7 @@ async function work() {
       ]);
       writeFileSync(pagesFile, `[\n${result.pages.map((each) => JSON.stringify(each)).join(',\n')}\n]\n`);
       pagesDone += result.pages.length;
+      notShown += result.notShown;
       opened += result.opened;
       uncertain.push(...result.off.map((each) => `uncertain: ${name}: ${each.cfi} ${each.problem}`));
       problems.push(...result.wrong.map((each) => `${name}: ${each.cfi} ${each.problem}, not "${(each.text ?? each.after).slice(0, 80)}"`));
@@ -216,5 +235,5 @@ await Promise.all(Array.from({ length: AT_ONCE }, work));
 await browser.close();
 server.close();
 [...uncertain.sort(), ...problems.sort()].forEach((problem) => console.log(problem));
-console.log(`${done} books, ${pagesDone} pages written, ${opened} places opened, ${problems.length} problems, ${uncertain.length} off that Java wasn't certain of`);
+console.log(`${done} books, ${pagesDone} pages written (${notShown} fewer, as the reader showed no other), ${opened} places opened, ${problems.length} problems, ${uncertain.length} off that Java wasn't certain of`);
 process.exitCode = problems.length > 0 || done === 0 ? 1 : 0;

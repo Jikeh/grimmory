@@ -83,6 +83,11 @@ final class PlaceResults {
         unsupported = reason;
     }
 
+    /** One place less than was asked for, as nothing can be drawn there. */
+    void notTried(String why) {
+        reasons.merge("not tried: " + why, 1, Integer::sum);
+    }
+
     /** Chapters of Moon+'s, or files. */
     void leftOut(String why) {
         leftOut++;

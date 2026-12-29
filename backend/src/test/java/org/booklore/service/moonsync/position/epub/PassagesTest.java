@@ -85,6 +85,22 @@ class PassagesTest {
         assertThat(passages.distance("epubcfi(/6/6!/4/2/1:0)", 1, 0, 0, 0)).hasValue(0);
     }
 
+    /** Of one file, so that only the place in it tells. */
+    @Test
+    void aShortChapterIsNotTheNextOneThatStartsTheSame(@TempDir Path directory) {
+        Path book = TestEpubs.epub(directory, TestEpubs.opf(true, "one.xhtml"),
+                TestEpubs.ncx(TestEpubs.navPoint("1", "One", "one.xhtml") + TestEpubs.navPoint("2", "Two", "one.xhtml#two")),
+                Map.of("one.xhtml", "<html><body><h2>PART</h2><h2 id=\"two\">PART ONE</h2><p><img src=\"a.png\"/></p><p>Text</p></body></html>"));
+        Passages passages = Passages.of(book);
+
+        assertThat(passages.distance("epubcfi(/6/2!/4/2/1:0)", 0, 0, 0, 0)).hasValue(0);
+        assertThat(passages.distance("epubcfi(/6/2!/4/4/1:0)", 1, 0, 0, 0)).hasValue(0);
+        assertThat(passages.distance("epubcfi(/6/2!/4/4/1:0)", 0, 0, 0, 0)).isEmpty();
+        String second = passages.chapter(1).orElseThrow().rendered(0).text();
+        assertThat(passages.isBeforePictures(0, 1, 0, second.indexOf('\uFFFC'))).as("the picture isn't the text after it").isTrue();
+        assertThat(passages.isBeforePictures(0, 1, 0, second.indexOf("Text"))).isFalse();
+    }
+
     @Test
     void doesNotFindItAnywhereElse() {
         assertThat(passages.distance(cfi, 15, 0, PAGE_13 + 1, 0)).isEmpty();

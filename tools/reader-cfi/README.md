@@ -35,7 +35,7 @@ turns to random pages of every book in the reader, set up as in Grimmory (`pages
 change them there, too), in windows of three sizes, and writes `<book>.pages.json` (the book's whole file
 name). Per page: the CFI that Grimmory would save, the section, how much of the book comes before the page and before its end (`from`, `to`), 40 characters
 before the page and from its start on, whether it starts with a picture (`pictures`: with how many, as far as Moon+ shows them as one), and a passage selected on it, as for a highlight. `sectionFrom` and `sectionTo` are
-as `from` and `to`, of the whole section. Blanks and what a stylesheet hides are left out of `before` and `after`, but not of the selection's text, which is
+as `from` and `to`, of the whole section, and `share` is how much of the section's text comes before the page. Blanks and what a stylesheet hides are left out of `before` and `after`, but not of the selection's text, which is
 as the browser gives it. `ReaderPagesTest` brings these to Moon+; those of the committed books are in `moonsync/reader/pages/` (`just reader-cfi fixtures`).
 
 The other way round, it opens every CFI of `<book>.places.json` in the output folder, and fails where the reader is at another text or shows another page. Those that Java itself wasn't certain of are only listed.

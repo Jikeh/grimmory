@@ -40,7 +40,8 @@ class ReaderPagesTest {
     /** Ulysses and Alice. The others are made to be odd. */
     private static final int REAL = 2;
     private static final int AROUND = 3000;
-    private static final double ROUNDING = 1e-6;
+    /** A tenth of a percentage point: blanks at the start of a page. */
+    private static final double SHARE_OFF = 0.001;
 
     /**
      * @param percentOff     by how many percentage points the reader gives another percentage for a page of the book, at most
@@ -107,9 +108,9 @@ class ReaderPagesTest {
                 places.attempt(Way.PAGE_TO_MOON, cfi, () -> toMoon(page, cfi, tested, converter, passages, places, results));
                 OptionalDouble fraction = converter.fraction(cfi);
                 if (fraction.isPresent()) {
-                    if (!isInSection(page, fraction.getAsDouble())) {
-                        results.wrong(Way.PAGE_TO_MOON, "%s: %.2f%% of the book, and its file goes from %.2f%% to %.2f%%".formatted(cfi, fraction.getAsDouble() * 100,
-                                page.get("sectionFrom").asDouble() * 100, page.get("sectionTo").asDouble() * 100));
+                    if (!isShare(page, fraction.getAsDouble())) {
+                        results.wrong(Way.PAGE_TO_MOON, "%s: %.2f%% of the book, but its file goes from %.2f%% to %.2f%%, and %.1f%% of that come before it".formatted(
+                                cfi, fraction.getAsDouble() * 100, page.get("sectionFrom").asDouble() * 100, page.get("sectionTo").asDouble() * 100, page.get("share").asDouble() * 100));
                     }
                     percentOff = Math.max(percentOff, percentOff(page, fraction.getAsDouble()));
                 } else {
@@ -151,6 +152,10 @@ class ReaderPagesTest {
             results.compared(Way.PAGE_TO_MOON, OptionalInt.empty(), point.exact(), why, "not at the first of " + pictures + " pictures that the page starts with, " + what);
             return;
         }
+        if (pictures == 0 && !after.isEmpty() && passages.isBeforePictures(section, point.chapter(), point.split(), point.offset())) {
+            results.compared(Way.PAGE_TO_MOON, OptionalInt.empty(), point.exact(), why, "at a picture before the page, " + what);
+            return;
+        }
         // At the start of a file, Moon+ can have the picture at the end of the chapter before: then there is no text to compare.
         if (pictures > 0 && before.isEmpty() && passages.isAtStartWithoutText(section, point.chapter(), point.split(), point.offset())) {
             results.right(Way.PAGE_TO_MOON, Outcome.SAME, point.exact(), why, what);
@@ -179,9 +184,13 @@ class ReaderPagesTest {
         results.compared(Way.PAGE_TO_MOON, distance, point.exact(), why, what);
     }
 
-    /** By the reader's own sizes of the files. Within one, the two count differently: the reader by its pages, Grimmory's sync by the characters. */
-    private static boolean isInSection(JsonNode page, double fraction) {
-        return fraction >= page.get("sectionFrom").asDouble() - ROUNDING && fraction <= page.get("sectionTo").asDouble() + ROUNDING;
+    /**
+     * By the reader's own sizes of the files, and by how many characters the browser has before the page in the file. The reader itself counts pages within a file
+     * and not characters, so its own percentage is another one.
+     */
+    private static boolean isShare(JsonNode page, double fraction) {
+        double from = page.get("sectionFrom").asDouble();
+        return Math.abs(from + page.get("share").asDouble() * (page.get("sectionTo").asDouble() - from) - fraction) < SHARE_OFF;
     }
 
     /** From the page's start and end, between which the place of its first character has to be. */

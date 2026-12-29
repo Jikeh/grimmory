@@ -29,6 +29,8 @@ public final class Passages {
     /** In visible characters: long enough that it isn't found by chance in the line before or after. */
     private static final int COMPARED = 40;
     private static final int TRIES = 20;
+    /** Of Moon+'s: how many are looked through for the pictures that a page starts with. */
+    private static final int PARTS = 5;
     /** A section that there is none of. */
     private static final int NOT_IN_BOOK = -1;
     /** In visible characters: more than a number of a page, or the like. A few more would do for some other text to have the same letters in the same order. */
@@ -359,13 +361,39 @@ public final class Passages {
      * others can be in the next one.
      */
     boolean hasPictures(int count, int section, int chapter, int split, int offset) {
+        int found = 0;
+        int at = offset;
+        for (int number = chapter, part = split, parts = 0; parts < PARTS; parts++) {
+            MoonRendered text = rendered(number, part);
+            int length = text.text().length();
+            int from = Math.min(at, length);
+            int next = IntStream.range(from, length).filter(i -> isShown(text, i)).findFirst().orElse(length);
+            int inChapter = number;
+            int inPart = part;
+            found += (int) IntStream.range(from, next).filter(i -> text.text().charAt(i) == MoonRender.OBJECT_REPLACEMENT && isIn(section, inChapter, inPart, i)).count();
+            if (next < length || found >= count) {
+                return found == count;
+            }
+            if (part + 1 < chapter(number).orElseThrow().chunkCount()) {
+                part++;
+            } else {
+                number++;
+                part = 0;
+                if (chapter(number).isEmpty()) {
+                    return false;
+                }
+            }
+            at = 0;
+        }
+        return false;
+    }
+
+    /** Whether a place on the phone is before pictures that come before the next text of the section: then it isn't at that text. */
+    boolean isBeforePictures(int section, int chapter, int split, int offset) {
         MoonRendered text = rendered(chapter, split);
         int length = text.text().length();
-        int from = Math.min(offset, length);
-        int next = IntStream.range(from, length).filter(i -> isShown(text, i)).findFirst().orElse(length);
-        long there = IntStream.range(from, next).filter(i -> text.text().charAt(i) == MoonRender.OBJECT_REPLACEMENT
-                && sectionOnPhone(chapter, split, i).equals(OptionalInt.of(section))).count();
-        return there == count || next == length && there > 0 && there < count;
+        int next = IntStream.range(Math.min(offset, length), length).filter(i -> isShown(text, i)).findFirst().orElse(length);
+        return next < length && IntStream.range(Math.min(offset, length), next).anyMatch(i -> text.text().charAt(i) == MoonRender.OBJECT_REPLACEMENT && isIn(section, chapter, split, i));
     }
 
     /** Whether a place on the phone is at the start of a section, and the chapter has none of the section's text. */
@@ -481,7 +509,26 @@ public final class Passages {
      * @return empty when it isn't within {@code atMost} characters
      */
     public OptionalInt distance(String cfi, int chapter, int split, long offset, int atMost) {
-        return distance(at(cfi), sectionOf(EpubCfi.parse(cfi).orElseThrow()), chapter, split, offset, atMost);
+        OptionalInt distance = distance(at(cfi), sectionOf(EpubCfi.parse(cfi).orElseThrow()), chapter, split, offset, atMost);
+        return distance.equals(OptionalInt.of(0)) && !isSameCharacter(cfi, chapter, split, offset) ? OptionalInt.empty() : distance;
+    }
+
+    /**
+     * Whether a place on the phone has the character that a CFI leads to next, where its part of a chapter ends so soon that the text can be the same elsewhere, as
+     * that of the chapter "PART" is before "PART ONE". True where there is more to tell by.
+     */
+    private boolean isSameCharacter(String cfi, int chapter, int split, long offset) {
+        EpubCfi parsed = EpubCfi.parse(cfi).orElseThrow();
+        Around there = at(chapter, split, offset, sectionOf(parsed));
+        if (there.after().isEmpty() || there.after().length() == COMPARED || there.endsFile()) {
+            return true;
+        }
+        String text = textOf(fileOf(parsed));
+        int start = new ChapterCfi(fileOf(parsed)).offset(parsed.start()).orElseThrow();
+        MoonRendered shown = rendered(chapter, split);
+        int here = IntStream.range(start, text.length()).filter(i -> isVisible(text.charAt(i))).findFirst().orElse(NOT_IN_BOOK);
+        int onPhone = IntStream.range((int) offset, shown.text().length()).filter(i -> isShown(shown, i)).findFirst().orElseThrow();
+        return chapter(chapter).orElseThrow().toSpine(split, onPhone).filter(at -> at.offset() == here).isPresent();
     }
 
     /** As {@link #distance(String, int, int, long, int)}, from a passage that something else than this library read. */
