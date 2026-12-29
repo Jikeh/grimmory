@@ -463,8 +463,11 @@ deleted can be [restored](#recently-deleted-by-sync) for 30 days.
   the highlight is just missing. Grimmory takes that for deleted if the file still has another one of the highlights and bookmarks that it had before, or says that one of them was deleted, or if the missing one was the
   only one.
 - **A phone that lost its highlights doesn't delete yours.** After Moon+ was reset or installed again, its file can have only what you highlighted since. If
-  none of two or more highlights and bookmarks is left, Grimmory keeps them, and with *Grimmory to Moon+* on sends them to Moon+ again. So when you delete all highlights of a book on the phone, open it again and make a
+  none of two or more highlights and bookmarks that the phone had is left, Grimmory keeps them, and with *Grimmory to Moon+* on sends them to Moon+ again. So when you delete all highlights of a book on the phone, open it again and make a
   new one before Grimmory has looked, the old ones come back once: delete them again. If there was only one, it is deleted: restore it if that was wrong.
+  The same goes for what the phone lost before you installed the first version of Grimmory that syncs deletions.
+- **When you delete a highlight on the phone and highlight the same passage again** before you close the book, Moon+ itself deletes the new one the next time that you open the book. With *Grimmory to
+  Moon+* on, Grimmory prevents that if it syncs the book before you open it there. If not, but Grimmory saw the new one, it keeps it.
 - **With Moon+ on two devices** that sync with the same folder, a device that had the book open can upload its highlights without those that you made on the
   other one meanwhile. Grimmory takes them for deleted. They are in the list, and come back by themselves when the other device uploads its highlights.
   A highlight that you delete here can come back in the same way, if one of the two uploads its highlights without it before the other one has opened the book.
@@ -473,8 +476,8 @@ deleted can be [restored](#recently-deleted-by-sync) for 30 days.
 - **One that shares its first character with a bookmark** or another highlight can't be deleted in Moon+ from here, as Moon+ would delete both. A
   [warning](#warnings) says so. Delete it on the phone.
 - **A delete on the phone that Moon+ doesn't upload is undone by Moon+ itself.** That happens when the app is stopped before the book is closed, when the phone has no connection, or when the
-  book is closed within one and a half seconds after you came back to it from another app. Moon+ tries only once, and its file still has the highlight, so it is back on the phone the next time that you open the
-  book. Nothing is deleted here then: delete it there again.
+  book is closed within one and a half seconds after you came back to it from another app. Moon+'s file still has the highlight then, so it is back on the phone the next time that you open the
+  book with a connection. Nothing is deleted here: delete it there again.
 
 ### Recently deleted by sync
 

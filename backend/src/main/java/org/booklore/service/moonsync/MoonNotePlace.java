@@ -29,7 +29,7 @@ record MoonNotePlace(int chapter, int split, long position) {
 
     /** Of all the notes that the phone had when it wrote the file. */
     static Set<MoonNotePlace> ofLive(List<MoonAnnotationRecord> records) {
-        return records.stream().filter(record -> !MoonHighlightSending.isRemains(record)).map(MoonNotePlace::of).collect(Collectors.toSet());
+        return records.stream().filter(record -> !record.isRemains()).map(MoonNotePlace::of).collect(Collectors.toSet());
     }
 
     /** To store them, for {@link #parse}. */

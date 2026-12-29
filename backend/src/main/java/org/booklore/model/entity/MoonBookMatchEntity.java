@@ -77,11 +77,14 @@ public class MoonBookMatchEntity {
     @Column(name = "highlights_book_id")
     private Long highlightsBookId;
 
-    /** Where the notes in that file started, bookmarks as well. Null before that, or when it was looked at by a version that didn't write it down. */
+    /**
+     * Where the notes started, bookmarks as well, in the last highlight file that was looked at, whichever way highlights were synced. Null before
+     * that, or when a version did that didn't write it down.
+     */
     @Column(name = "highlights_places", columnDefinition = "MEDIUMTEXT")
     private String highlightsPlaces;
 
-    /** Whether what was deleted in Moon+ was deleted here then, too. */
+    /** Whether what was deleted in Moon+ was deleted here, too, when its highlights last came to Grimmory. */
     @Column(name = "highlights_deletions_seen", nullable = false)
     private boolean highlightsDeletionsSeen;
 

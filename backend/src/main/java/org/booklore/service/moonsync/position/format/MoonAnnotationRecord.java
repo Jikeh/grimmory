@@ -58,6 +58,8 @@ public record MoonAnnotationRecord(
 
     /** The {@code bak} value {@code BookDb.deletedNotesToText} writes on deleted-notes records. */
     public static final String DELETED_MARKER = "*DELETED*";
+    /** The path in the records that it writes there. */
+    private static final String NO_PATH = "0";
 
     /** What {@code BookDb.exportNotesToText} writes for each line break in a column, and import reads back as one. */
     private static final String LINE_BREAK_ESCAPE = "<BR>";
@@ -95,6 +97,19 @@ public record MoonAnnotationRecord(
 
     public boolean isDeleted() {
         return kind() == Kind.DELETED;
+    }
+
+    /** Whether Grimmory wrote it ({@link #asDeleted}), and not Moon+. */
+    public boolean isDeletedByGrimmory() {
+        return isDeleted() && !path.equals(NO_PATH);
+    }
+
+    /**
+     * Moon+'s record of a deleted note, or a highlight without a length: that is what Moon+ makes of such a record when the note had two
+     * lines ({@code BookDb.deletedNotesToText}).
+     */
+    public boolean isRemains() {
+        return isDeleted() || isHighlight() && length == 0;
     }
 
     /** Whether it starts at the same character: Moon+'s import replaces what it has there, and only looks past highlights for a bookmark. */

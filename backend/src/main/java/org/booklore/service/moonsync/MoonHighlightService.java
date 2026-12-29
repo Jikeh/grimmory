@@ -319,7 +319,7 @@ class MoonHighlightService {
             }
             if (!dryRun) {
                 highlightRepository.deleteAllInBatch(before.elsewhere());
-                plan.steps().forEach(step -> take(step, isOurs));
+                plan.steps().forEach(step -> take(step, isOurs, plan.isAtRisk(step.key())));
                 plan.arrived().forEach(this::confirm);
                 plan.lostThere().forEach(this::sendAgain);
                 Map<Long, Annotation> annotations = byId(before);
@@ -337,15 +337,16 @@ class MoonHighlightService {
             return here.annotations().stream().collect(Collectors.toMap(Annotation::getId, Function.identity()));
         }
 
-        /** Nothing in the file is news any more. */
+        /** Nothing in the file is news any more. What it had is needed for the next one, whichever way highlights are synced. */
         private void rememberSeen(MoonFile file, List<MoonAnnotationRecord> records) {
+            matchRepository.setHighlightsPlaces(link.matchId(), link.moonFileName(), MoonNotePlace.format(MoonNotePlace.ofLive(records)));
             if (takesOver) {
-                matchRepository.setHighlightsSeen(link.matchId(), link.moonFileName(), file.md5(), link.bookId(),
-                        MoonNotePlace.format(MoonNotePlace.ofLive(records)), deletesHere);
+                matchRepository.setHighlightsSeen(link.matchId(), link.moonFileName(), file.md5(), link.bookId(), deletesHere);
             }
         }
 
-        private void take(MoonHighlightPlan.Step step, boolean isOurs) {
+        /** @param isAtRisk whether the phone may lose it: then it is to get it again, as one that it doesn't have yet */
+        private void take(MoonHighlightPlan.Step step, boolean isOurs, boolean isAtRisk) {
             Long annotationId = step.annotation();
             if (step.toMake() != null) {
                 annotationId = annotationService.createAnnotation(link.userId(), step.toMake()).getId();
@@ -358,6 +359,9 @@ class MoonHighlightService {
             MoonHighlightEntity known = known(step, annotationId, isOurs);
             boolean wasMadeHere = deletedHighlights.forget(link.matchId(), step.key());
             known.setMadeHere(known.isMadeHere() || wasMadeHere);
+            if (isAtRisk) {
+                known.setSent(MoonSentHighlight.NEW);
+            }
             highlightRepository.save(known);
         }
 
@@ -402,7 +406,7 @@ class MoonHighlightService {
             highlightRepository.save(seen(known));
         }
 
-        /** It is gone from the phone without having been deleted there, or was changed here since. */
+        /** It is gone from the phone without having been deleted there, or will be, or was changed here since. */
         private void sendAgain(MoonHighlightEntity known) {
             seen(known).setSent(MoonSentHighlight.NEW);
             highlightRepository.save(known);
@@ -499,7 +503,7 @@ class MoonHighlightService {
             found.put(MoonWarningKind.HIGHLIGHTS_WAITING, Optional.empty());
             found.put(MoonWarningKind.HIGHLIGHT_BLOCKED, sending.isBlocked() ? Optional.of(new Cause(MoonSyncResult.UNRESOLVABLE, null)) : Optional.empty());
             MoonFile written = null;
-            if (!dryRun && sending.hasNews()) {
+            if (!dryRun && sending.isToBeWritten()) {
                 if (!isStillLinked()) {
                     return true;
                 }

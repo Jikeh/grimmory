@@ -149,9 +149,17 @@ final class MoonHighlightPlan {
         return deletedThere;
     }
 
-    /** Those that are gone from Moon+'s file, but stay here. Moon+ is to get them again. */
+    /** Those that are gone from Moon+'s file, or will be, but stay here. Moon+ is to get them again. */
     List<MoonHighlightEntity> lostThere() {
         return lostThere;
+    }
+
+    /**
+     * Whether Moon+ is about to lose one of its highlights without anyone deleting it: its file also has the record of a note that was deleted at
+     * the same place, which the phone takes for this one when the book is opened again ({@code BookDb.importNotesFromText}).
+     */
+    boolean isAtRisk(MoonHighlightKey key) {
+        return !source.isOurs() && records.stream().anyMatch(record -> record.isDeleted() && MoonNotePlace.of(record).equals(MoonNotePlace.of(key)));
     }
 
     /** Those that were deleted here, and are still in Moon+'s file. */
@@ -217,9 +225,8 @@ final class MoonHighlightPlan {
             match(finder, place(finder, unknown));
         }
         settleDeletedHere();
-        if (source.takesOver()) {
-            settleMissing(known, byId);
-        }
+        settleMissing(known, byId);
+        known.stream().filter(one -> inMoon.containsKey(MoonHighlightKey.of(one)) && isAtRisk(MoonHighlightKey.of(one))).forEach(lostThere::add);
     }
 
     /**
@@ -250,7 +257,7 @@ final class MoonHighlightPlan {
         deletedHere.forEach((key, deleted) -> {
             MoonAnnotationRecord highlight = inMoon.get(key);
             if (highlight == null) {
-                boolean isOurRecord = records.stream().anyMatch(record -> MoonHighlightSending.isDeletedByGrimmory(record) && MoonNotePlace.of(record).equals(MoonNotePlace.of(key)));
+                boolean isOurRecord = records.stream().anyMatch(record -> record.isDeletedByGrimmory() && MoonNotePlace.of(record).equals(MoonNotePlace.of(key)));
                 if (source.isOurs() && isOurRecord) {
                     sentAsDeleted.add(deleted);
                 } else if (!source.isOurs() || deleted.getSyncedAt() == null) {

@@ -451,6 +451,8 @@ Consequences for Grimmory:
 - never write two notes at the same (chapter, split, position);
 - take a `*DELETED*` record for a position out of the `.an` in the same write that puts a note there, as when a deleted highlight is restored
   (`MoonHighlightSending`);
+- take such a record out, too, when Moon+'s own file has it next to a live note at the same position (a note deleted and made again): opening the book
+  would delete the live one;
 - never write a `*DELETED*` record where the phone has two notes: both would go.
 
 ### Import

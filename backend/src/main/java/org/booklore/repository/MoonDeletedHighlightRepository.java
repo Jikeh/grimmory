@@ -16,8 +16,6 @@ public interface MoonDeletedHighlightRepository extends JpaRepository<MoonDelete
 
     List<MoonDeletedHighlightEntity> findByMatchIdAndAwaitsPhoneTrue(Long matchId);
 
-    List<MoonDeletedHighlightEntity> findByMatchIdAndBookIdAndAwaitsPhoneTrue(Long matchId, Long bookId);
-
     List<MoonDeletedHighlightEntity> findByMatchIdAndChapterAndSplitAndPositionAndTextHash(Long matchId, int chapter, int split, long position, String textHash);
 
     List<MoonDeletedHighlightEntity> findByUserIdAndBookIdAndSyncedAtAfterOrderBySyncedAtDescIdDesc(Long userId, Long bookId, Instant after);

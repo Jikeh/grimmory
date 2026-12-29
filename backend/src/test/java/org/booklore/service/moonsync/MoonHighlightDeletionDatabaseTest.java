@@ -189,6 +189,49 @@ class MoonHighlightDeletionDatabaseTest extends HighlightSyncDatabaseTest {
         assertThat(recentlyDeleted()).isEmpty();
     }
 
+    /** Only what is made here went to Moon+ until then. */
+    @Test
+    void whatAPhoneLostWhileNothingCameFromItIsNotDeletedLaterEither() {
+        synced(highlight(NAVY), highlight(CITIZEN));
+        settings.getHighlights().setToGrimmory(false);
+        settings.getHighlights().setDeleteInGrimmory(false);
+        saveSettings();
+        moonHas(SOON, highlight(BLOODY));
+        assertThat(syncOne().highlights()).isEqualTo(new MoonHighlightChanges(2, 0, 0, 0, 0, 0, 0, List.of()));
+        highlightHere(cfiOf("says Joe"), "says Joe", "#FACC15", null, SOON);
+        sync();
+
+        settings.getHighlights().setToGrimmory(true);
+        settings.getHighlights().setDeleteInGrimmory(true);
+        saveSettings();
+        sync();
+
+        assertThat(annotations()).hasSize(4);
+        assertThat(notes().highlights()).hasSize(4);
+        assertThat(recentlyDeleted()).isEmpty();
+    }
+
+    /** Moon+ then deletes the new one itself when the book is opened, by its own record of the old one. */
+    @Test
+    void aHighlightThatWasDeletedAndMadeAgainOnThePhoneStaysHereWhenMoonLosesIt() {
+        settings.getHighlights().setToMoon(false);
+        saveSettings();
+        synced(highlight(NAVY), highlight(CITIZEN));
+        String longer = NAVY + ", " + CITIZEN;
+        moonHas(SOON, at(SOON, highlight(NAVY)), highlight(CITIZEN), deleted(highlight(NAVY)));
+        pull();
+        moonHas(LATER_ON, highlight(CITIZEN), highlight(BLOODY));
+        pull();
+        assertThat(annotations()).hasSize(3);
+
+        moonHas(TOMORROW, highlight(CITIZEN), highlight(BLOODY), at(TOMORROW, highlight(longer)), deleted(highlight(NAVY)));
+        pull();
+        moonHas(TOMORROW.plusSeconds(60), highlight(CITIZEN), highlight(BLOODY));
+        pull();
+
+        assertThat(annotations()).extracting(AnnotationEntity::getText).contains(CITIZEN, BLOODY, longer);
+    }
+
     /** Someone tried it out after Moon+ was installed again. */
     @Test
     void whatAPhoneLostIsNotDeletedByTheRecordOfAnotherNote() {
@@ -219,6 +262,10 @@ class MoonHighlightDeletionDatabaseTest extends HighlightSyncDatabaseTest {
 
         assertThat(sync()).isEmpty();
         assertThat(annotations()).hasSize(2);
+        assertThat(notes().records()).as("without the one that would delete the live highlight on the phone").extracting(MoonAnnotationRecord::kind, MoonAnnotationRecord::offset)
+                .containsExactly(tuple(MoonAnnotationRecord.Kind.HIGHLIGHT, highlight(NAVY).offset()), tuple(MoonAnnotationRecord.Kind.HIGHLIGHT, highlight(CITIZEN).offset()),
+                        tuple(MoonAnnotationRecord.Kind.DELETED, highlight(BLOODY).offset()));
+        assertThat(sync()).isEmpty();
     }
 
     /** The phone had the book open, and uploads its own without it. */

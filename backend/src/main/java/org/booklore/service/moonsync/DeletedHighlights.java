@@ -5,7 +5,6 @@ import lombok.extern.slf4j.Slf4j;
 import org.booklore.exception.ApiError;
 import org.booklore.mapper.MoonDeletedHighlightMapper;
 import org.booklore.model.dto.Annotation;
-import org.booklore.model.dto.CreateAnnotationRequest;
 import org.booklore.model.dto.moonsync.MoonDeletedHighlights;
 import org.booklore.model.dto.settings.MoonSyncSettings;
 import org.booklore.model.entity.MoonDeletedHighlightEntity;
@@ -72,10 +71,10 @@ class DeletedHighlights {
         repository.save(deleted);
     }
 
-    /** Those that the phone may still have. */
+    /** Those that the phone may still have. Also of the book that the file was in before: they don't come to the new one either. */
     @Transactional(readOnly = true)
     public List<MoonDeletedHighlightEntity> awaitingPhone(MoonLinkedFile link) {
-        return repository.findByMatchIdAndBookIdAndAwaitsPhoneTrue(link.matchId(), link.bookId());
+        return repository.findByMatchIdAndAwaitsPhoneTrue(link.matchId());
     }
 
     /** Moon+'s file says now that it is deleted. */
@@ -139,8 +138,7 @@ class DeletedHighlights {
     public void restore(long userId, long bookId, long id) {
         MoonDeletedHighlightEntity deleted = repository.findByIdAndUserIdAndBookIdAndSyncedAtAfter(id, userId, bookId, oldest())
                 .orElseThrow(() -> ApiError.GENERIC_NOT_FOUND.createException("This highlight can't be brought back any more"));
-        annotationService.createAnnotation(userId, CreateAnnotationRequest.builder().bookId(bookId).cfi(deleted.getCfi()).text(deleted.getText())
-                .color(deleted.getColor()).style(deleted.getStyle()).note(deleted.getNote()).chapterTitle(deleted.getChapterTitle()).build());
+        annotationService.createAnnotation(userId, mapper.toRequest(deleted));
         repository.delete(deleted);
     }
 

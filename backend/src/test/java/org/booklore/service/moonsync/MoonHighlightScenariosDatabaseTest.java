@@ -340,6 +340,24 @@ abstract class MoonHighlightScenariosDatabaseTest extends MoonSyncDatabaseTest {
         highlightOn(first());
     }
 
+    /** Moon+'s file has the new one and the record of the old one, which would delete the new one when the book is opened again. */
+    @Test
+    void aHighlightDeletedAndMadeAgainOnThePhoneStaysOnBothSides() {
+        bothWithDeletions();
+        onPhone(() -> {
+            deleteThere(first(), DeleteWay.TRASH_BIN);
+            highlight(first(), "");
+        });
+        pull();
+        highlightOn(first());
+
+        onPhone(() -> phone.changeColor(second()));
+
+        assertThat(noteInMoon(first())).isEmpty();
+        assertThat(pullChanges()).isEqualTo(changed(1));
+        highlightOn(first());
+    }
+
     /** Moon+ gets it back from its own file then, which still has it. So it is on both sides until someone deletes it again. */
     @Test
     void aHighlightDeletedOnThePhoneWithoutAnUploadIsBackThereAndStaysHere() {
