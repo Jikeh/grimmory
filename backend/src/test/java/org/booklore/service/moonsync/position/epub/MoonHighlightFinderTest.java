@@ -275,6 +275,10 @@ class MoonHighlightFinderTest {
     void goesOverALetterThatMoonHasTwice() {
         MoonHighlightFinder book = book("<p>One two.</p><p><span style=\"float:left\">T</span><span style=\"float:left\">h</span>ree four.</p>");
         assertThat(book.findInMoon("epubcfi(/6/2!/4,/2/1:4,/4/3:3)", "two.Three")).isEqualTo(new FoundInMoon(new MoonPassage(0, 0, 4, "two.\nTThree", true), null));
+        MoonHighlightFinder spaced = book("<p>One two.</p><p><span style=\"float:left\">I </span><span style=\"float:left\">W</span>e four.</p>");
+        FoundInMoon found = spaced.findInMoon("epubcfi(/6/2!/4,/2/1:4,/4/3:1)", "two.I We");
+        assertThat(found.failure()).isNull();
+        assertThat(found.passage().text()).startsWith("two.\nI").contains("I I").endsWith("We");
     }
 
     /** The print page number, and what is written in the file without being shown by the reader. */

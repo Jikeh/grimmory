@@ -324,14 +324,11 @@ public final class MoonCfiConverter {
         int before = -1;
         for (int i = passage.offset(); i < passage.offset() + passage.text().length(); i++) {
             char c = shown.text().charAt(i);
-            if (!HighlightText.isVisible(c) || !shown.isFromSource(i)) {
+            if (!HighlightText.isVisible(c) || !shown.isFromSource(i) || shown.isShownAgain(i)) {
                 continue;
             }
             int at = chapter.toSpine(passage.split(), i).filter(there -> there.spineIndex() == place.section())
                     .map(SpinePosition::offset).orElse(-1);
-            if (at >= 0 && at == before) {
-                continue;
-            }
             if (at <= before || before < 0 && at != first || text.charAt(at) != c) {
                 return false;
             }

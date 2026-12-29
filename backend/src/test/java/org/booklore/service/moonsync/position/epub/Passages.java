@@ -269,8 +269,7 @@ public final class Passages {
 
     /** Without the second time of what Moon+ shows twice: a letter that it first took for a drop cap. */
     private static boolean isShown(MoonRendered text, int offset) {
-        boolean again = offset > 0 && text.isFromSource(offset - 1) && text.toSource(offset) == text.toSource(offset - 1);
-        return text.isFromSource(offset) && !again && isVisible(text.text().charAt(offset));
+        return text.isFromSource(offset) && !text.isShownAgain(offset) && isVisible(text.text().charAt(offset));
     }
 
     private static String shown(MoonRendered text, int from, int to) {
