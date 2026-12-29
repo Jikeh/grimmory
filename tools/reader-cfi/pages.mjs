@@ -229,7 +229,7 @@ async function work() {
       notShown += result.notShown;
       opened += result.opened;
       uncertain.push(...result.off.map((each) => `uncertain: ${name}: ${each.cfi} ${each.problem}`));
-      problems.push(...result.wrong.map((each) => `${name}: ${each.cfi} ${each.problem}, not "${(each.text ?? each.after).slice(0, 80)}"`));
+      problems.push(...result.wrong.map((each) => `${name}: ${each.cfi} ${each.problem}, not ${each.picture === undefined ? `"${(each.text ?? each.after).slice(0, 80)}"` : `at picture ${each.picture}`}`));
     } catch (error) {
       problems.push(`${name}: ${String(error).split('\n')[0]}`);
     } finally {

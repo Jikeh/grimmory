@@ -427,9 +427,19 @@ public final class Passages {
         return element != null && Set.of("img", "image").contains(element.normalName());
     }
 
+    boolean endsWithPicture(String cfi) {
+        EpubCfi parsed = EpubCfi.parse(cfi).orElseThrow();
+        Element element = elementAt(parsed, parsed.end());
+        return element != null && Set.of("img", "image", "svg").contains(element.normalName());
+    }
+
     private @Nullable Element elementOf(EpubCfi cfi) {
+        return elementAt(cfi, cfi.start());
+    }
+
+    private @Nullable Element elementAt(EpubCfi cfi, List<EpubCfi.Step> steps) {
         Element element = fileOf(cfi).document().firstElementChild();
-        for (EpubCfi.Step step : cfi.start()) {
+        for (EpubCfi.Step step : steps) {
             element = element != null && step.element() && step.index() >= 2 && step.index() / 2 <= element.childrenSize() ? element.child(step.index() / 2 - 1) : null;
         }
         return element;

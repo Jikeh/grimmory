@@ -72,6 +72,16 @@ class ReaderPagesTest {
         });
     }
 
+    /** There is nothing but text in it, but also what a browser takes for a part of an earlier page ({@code tools/reader-cfi/make_page_ends.py}). */
+    @Test
+    void aPageEndsWithTheLastTextOnIt() throws IOException {
+        String name = "moonsync/reader/pages/page-ends.epub";
+        assertThat(check(TestEpubs.resource(name), TestEpubs.resource(name + ".pages.json"), Real::new).results().problems()).isEmpty();
+        for (JsonNode page : JSON.readTree(Files.readString(TestEpubs.resource(name + ".pages.json")))) {
+            assertThat(EpubCfi.parse(page.get("cfi").asString()).orElseThrow().end().getLast()).matches(end -> !end.element(), page.get("cfi").asString());
+        }
+    }
+
     @Test
     void noticesPagesThatAreOff() throws IOException {
         for (String name : OWN.subList(0, REAL)) {
@@ -105,7 +115,7 @@ class ReaderPagesTest {
             RandomPlaces places = new RandomPlaces(book, passages, tested, results);
             JsonNode all = JSON.readTree(Files.readString(pages));
             for (JsonNode page : all) {
-                all.valueStream().filter(later -> isLater(later, page)).forEach(later -> endsBefore(page, later, converter, results));
+                all.valueStream().filter(later -> isLater(later, page)).forEach(later -> endsBefore(page, later, converter, passages, results));
             }
             for (JsonNode page : all) {
                 String cfi = page.get("cfi").asString();
@@ -142,11 +152,11 @@ class ReaderPagesTest {
     }
 
     /** Someone who has read on from there isn't on the page any more. Except that a picture can be next to it, before the text that goes around it. */
-    private static void endsBefore(JsonNode page, JsonNode later, MoonCfiConverter converter, PlaceResults results) {
+    private static void endsBefore(JsonNode page, JsonNode later, MoonCfiConverter converter, Passages passages, PlaceResults results) {
         String cfi = page.get("cfi").asString();
         String next = later.get("cfi").asString();
         if (!cfi.equals(next) && converter.covers(cfi, next)) {
-            if (EpubCfi.parse(cfi).orElseThrow().end().getLast().element()) {
+            if (passages.endsWithPicture(cfi)) {
                 results.notTried("whether a page ends before a later one, as it ends with a picture");
             } else {
                 results.wrong(Way.PAGE_TO_MOON, "the page " + cfi + " goes on up to the later one " + next);
