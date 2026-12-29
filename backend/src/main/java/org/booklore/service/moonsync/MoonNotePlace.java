@@ -27,7 +27,7 @@ record MoonNotePlace(int chapter, int split, long position) {
         return of(MoonHighlightKey.of(known));
     }
 
-    /** Of all the notes that the phone had when it wrote the file. */
+    /** Of all the notes that a file has, whoever wrote it, without the deleted ones. */
     static Set<MoonNotePlace> ofLive(List<MoonAnnotationRecord> records) {
         return records.stream().filter(record -> !record.isRemains()).map(MoonNotePlace::of).collect(Collectors.toSet());
     }

@@ -358,6 +358,24 @@ abstract class MoonHighlightScenariosDatabaseTest extends MoonSyncDatabaseTest {
         highlightOn(first());
     }
 
+    /** With no other upload of Moon+'s in between. */
+    @Test
+    void aHighlightDeletedAndMadeAgainOnThePhoneCanBeDeletedThereAgain() {
+        bothWithDeletions();
+        onPhone(() -> {
+            deleteThere(first(), DeleteWay.TRASH_BIN);
+            highlight(first(), "");
+        });
+        pull();
+        highlightOn(first());
+
+        onPhone(() -> deleteThere(first(), DeleteWay.TRASH_BIN));
+
+        assertThat(pullChanges()).isEqualTo(deletions(1));
+        assertThat(isHere(first())).isFalse();
+        highlightOn(second());
+    }
+
     /** Moon+ gets it back from its own file then, which still has it. So it is on both sides until someone deletes it again. */
     @Test
     void aHighlightDeletedOnThePhoneWithoutAnUploadIsBackThereAndStaysHere() {

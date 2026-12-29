@@ -85,6 +85,13 @@ public class MoonHighlightEntity {
     @Column(name = "note_sent_time")
     private Long noteSentTime;
 
+    /**
+     * The time in milliseconds that it had in Moon+'s own file, when that also had the record of another note that was deleted at the same place. The phone
+     * deletes this one by that when it opens the book before Grimmory took the record out. Null when the last such file had none.
+     */
+    @Column(name = "at_risk_time")
+    private Long atRiskTime;
+
     /** The hashes of the colours and styles that Grimmory replaced there meanwhile, by blanks: what the phone may still have. Null for none. */
     @Column(name = "replaced_looks", columnDefinition = "TEXT")
     private String replacedLooks;

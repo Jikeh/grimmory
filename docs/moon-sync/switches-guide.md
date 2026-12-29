@@ -425,7 +425,7 @@ new here. That happens
 - **Moon+ must have a highlight file for the book.** Grimmory adds to it, but doesn't make one yet. Without one, your highlights wait, and a
   [warning](#warnings) says so. Make one highlight or bookmark in the book on the phone and close it. The next sync of the book sends all that
   wait. The same goes once you have deleted every highlight and bookmark of the book on the phone, as Moon+'s file is of no use then. When you
-  delete the last one here, it still is.
+  delete the last one here instead, Grimmory can go on using the file.
 - **Two can't start at the same character.** Moon+ would lose one of them without a word. So a highlight that starts where Moon+ has a
   bookmark or another highlight isn't sent. A warning says so, and the history says which. A bookmark is at the first character
   of its page, so that mostly happens at the start of a chapter. Delete one of the two; on the phone, close the book afterwards.
@@ -468,6 +468,7 @@ deleted can be [restored](#recently-deleted-by-sync) for 30 days.
   The same goes for what the phone lost before you installed the first version of Grimmory that syncs deletions.
 - **When you delete a highlight on the phone and highlight the same passage again** before you close the book, Moon+ itself deletes the new one the next time that you open the book. With *Grimmory to
   Moon+* on, Grimmory prevents that if it syncs the book before you open it there. If not, but Grimmory saw the new one, it keeps it.
+  If you delete the new one as well, and open the book again before Grimmory syncs it, it comes back once: delete it again.
 - **With Moon+ on two devices** that sync with the same folder, a device that had the book open can upload its highlights without those that you made on the
   other one meanwhile. Grimmory takes them for deleted. They are in the list, and come back by themselves when the other device uploads its highlights.
   A highlight that you delete here can come back in the same way, if one of the two uploads its highlights without it before the other one has opened the book.
@@ -661,7 +662,7 @@ The runs were on Moon+ 11.0 on a Galaxy S25, unless it says otherwise: those of 
 - `just api test-moon-phone` plays the progress scenarios with the phone: someone reads by turns there and in Grimmory, and after each
   step both have to be at the same passage, give or take the line at the top of the screen.
 - `just api test-moon-phone-highlights` plays the highlight scenarios: someone highlights on the phone, and finds the same passage
-  highlighted in Grimmory, or highlights in Grimmory, and finds it on the phone. All of them passed on 2026-12-28.
+  highlighted in Grimmory, or highlights in Grimmory, and finds it on the phone. All of them passed on 2026-12-28, except those with deletions, which are newer and haven't been played yet.
 - `just api test-moon-phone-places` goes to random places in copies of many books, and highlights there: whether Moon+ has the text that Grimmory says it
   has. See [section 8](#8-random-places-in-many-books).
 

@@ -111,8 +111,8 @@ class MoonHighlightService {
     }
 
     /**
-     * Brings the highlights to Grimmory that are new or changed in Moon+, and then sends those to Moon+ that are in Grimmory. Unlike a
-     * position, a highlight doesn't come from only opening the book, so there is no sync that only looks at Moon+.
+     * Brings the highlights to Grimmory that are new or changed in Moon+, and then sends those to Moon+ that are in Grimmory. What was deleted on one
+     * side is deleted on the other. Unlike a position, a highlight doesn't come from only opening the book, so there is no sync that only looks at Moon+.
      *
      * @return what was done or decided, in that order; empty when neither side has anything new
      */
@@ -319,8 +319,8 @@ class MoonHighlightService {
             }
             if (!dryRun) {
                 highlightRepository.deleteAllInBatch(before.elsewhere());
-                plan.steps().forEach(step -> take(step, isOurs, plan.isAtRisk(step.key())));
-                plan.arrived().forEach(this::confirm);
+                plan.steps().forEach(step -> take(step, isOurs, plan.atRiskTime(step.key())));
+                plan.arrived().forEach(known -> confirm(known, plan.atRiskTime(MoonHighlightKey.of(known))));
                 plan.lostThere().forEach(this::sendAgain);
                 Map<Long, Annotation> annotations = byId(before);
                 plan.deletedThere().forEach(known -> deletedHighlights.deleteHere(known, annotations.get(known.getAnnotationId())));
@@ -345,8 +345,8 @@ class MoonHighlightService {
             }
         }
 
-        /** @param isAtRisk whether the phone may lose it: then it is to get it again, as one that it doesn't have yet */
-        private void take(MoonHighlightPlan.Step step, boolean isOurs, boolean isAtRisk) {
+        /** @param atRiskTime {@link MoonHighlightPlan#atRiskTime} */
+        private void take(MoonHighlightPlan.Step step, boolean isOurs, @Nullable Long atRiskTime) {
             Long annotationId = step.annotation();
             if (step.toMake() != null) {
                 annotationId = annotationService.createAnnotation(link.userId(), step.toMake()).getId();
@@ -359,8 +359,8 @@ class MoonHighlightService {
             MoonHighlightEntity known = known(step, annotationId, isOurs);
             boolean wasMadeHere = deletedHighlights.forget(link.matchId(), step.key());
             known.setMadeHere(known.isMadeHere() || wasMadeHere);
-            if (isAtRisk) {
-                known.setSent(MoonSentHighlight.NEW);
+            if (atRiskTime != null) {
+                known.setAtRiskTime(atRiskTime);
             }
             highlightRepository.save(known);
         }
@@ -398,15 +398,21 @@ class MoonHighlightService {
             known.setNoteSentTime(null);
             known.setReplacedLooks(null);
             known.setReplacedNotes(null);
+            known.setAtRiskTime(null);
             return known;
         }
 
-        /** Nothing that was sent about it is still on its way. */
-        private void confirm(MoonHighlightEntity known) {
-            highlightRepository.save(seen(known));
+        /**
+         * Nothing that was sent about it is still on its way.
+         *
+         * @param atRiskTime {@link MoonHighlightPlan#atRiskTime}
+         */
+        private void confirm(MoonHighlightEntity known, @Nullable Long atRiskTime) {
+            seen(known).setAtRiskTime(atRiskTime);
+            highlightRepository.save(known);
         }
 
-        /** It is gone from the phone without having been deleted there, or will be, or was changed here since. */
+        /** It is gone from the phone without having been deleted there, or was changed here since. */
         private void sendAgain(MoonHighlightEntity known) {
             seen(known).setSent(MoonSentHighlight.NEW);
             highlightRepository.save(known);
@@ -535,7 +541,7 @@ class MoonHighlightService {
                 sending.sent().stream().filter(one -> one.known() == null && !stillHere.contains(one.annotationId()))
                         .forEach(one -> deletedHighlights.addDeletedOnTheWay(link.matchId(), one.key(), annotations.get(one.annotationId())));
                 sending.deleted().forEach(deletedHighlights::setSent);
-                sending.deletedThere().stream().filter(one -> stillHere.contains(one.getAnnotationId())).forEach(this::confirm);
+                sending.deletedThere().stream().filter(one -> stillHere.contains(one.getAnnotationId())).forEach(one -> confirm(one, null));
                 rememberSent(sentHash(written == null ? file : written, here), written);
                 if (written != null) {
                     rememberSeen(written, sending.toWrite().records());

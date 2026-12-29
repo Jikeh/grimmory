@@ -27,6 +27,8 @@ import org.booklore.service.moonsync.store.MoonStoreException.Problem;
 import org.booklore.test.DatabaseTest;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 
@@ -230,6 +232,47 @@ class MoonHighlightDeletionDatabaseTest extends HighlightSyncDatabaseTest {
         pull();
 
         assertThat(annotations()).extracting(AnnotationEntity::getText).contains(CITIZEN, BLOODY, longer);
+    }
+
+    /** The phone's time of the highlight is before the sync that brought it here, and so is that of Moon+'s record when it is deleted. */
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', value = {NAVY + "|" + BLUE, NAVY + ", " + CITIZEN + "|" + BLUE, NAVY + "|" + RED})
+    void aHighlightThatWasMadeAgainOnThePhoneCanBeDeletedThere(String text, int color) {
+        MoonAnnotationRecord again = highlight(text).withLook(color, "0", "0", "0");
+        syncedMadeAgain(again);
+
+        moonHas(TOMORROW, highlight(BLOODY), deleted(at(SOON, again)));
+        sync();
+
+        assertThat(annotations()).extracting(AnnotationEntity::getText).containsExactly(BLOODY);
+        assertThat(notes().highlights()).extracting(MoonAnnotationRecord::text).containsExactly(BLOODY);
+        assertThat(sync()).isEmpty();
+    }
+
+    /** Also once Moon+ has forgotten that it was deleted. */
+    @Test
+    void aHighlightThatWasMadeAgainOnThePhoneAndDeletedDoesNotComeBackThereWhileNothingIsDeletedHere() {
+        settings.getHighlights().setDeleteInGrimmory(false);
+        saveSettings();
+        syncedMadeAgain(highlight(NAVY));
+
+        moonHas(TOMORROW, highlight(BLOODY), deleted(at(SOON, highlight(NAVY))));
+        assertThat(sync()).isEmpty();
+        moonHas(TOMORROW.plusSeconds(60), highlight(BLOODY), highlight(CITIZEN));
+        sync();
+
+        assertThat(annotations()).extracting(AnnotationEntity::getText).containsExactlyInAnyOrder(NAVY, BLOODY, CITIZEN);
+        assertThat(notes().highlights()).extracting(MoonAnnotationRecord::text).containsExactlyInAnyOrder(BLOODY, CITIZEN);
+    }
+
+    /** Two highlights, of which the first was deleted on the phone and made again at the same place. */
+    private void syncedMadeAgain(MoonAnnotationRecord again) {
+        synced(highlight(NAVY), highlight(BLOODY));
+        moonHas(SOON, at(SOON, again), highlight(BLOODY), deleted(highlight(NAVY)));
+        sync();
+        annotations().forEach(one -> updatedAt(one.getId(), SOON.plusSeconds(60)));
+        assertThat(sync()).isEmpty();
+        assertThat(annotations()).hasSize(2);
     }
 
     /** Someone tried it out after Moon+ was installed again. */
