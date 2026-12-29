@@ -163,6 +163,13 @@ class PassagesTest {
     }
 
     @Test
+    void aCfiCoversATextWhereverMoonHasIt(@TempDir Path directory) {
+        Passages passages = Passages.of(TestEpubs.epub(directory, TestEpubs.opf(false, "one.xhtml"), null, Map.of("one.xhtml", "<html><body><p>One two</p><p>three.</p></body></html>")));
+        assertThat(passages.covers("epubcfi(/6/2!/4,/2/1:4,/4/1:5)", "two\n\uFFFCthree")).isTrue();
+        assertThat(passages.covers("epubcfi(/6/2!/4,/2/1:4,/4/1:5)", "two three.")).isFalse();
+    }
+
+    @Test
     void doesNotFindItAnywhereElse() {
         assertThat(passages.distance(cfi, 15, 0, PAGE_13 + 1, 0)).isEmpty();
         assertThat(passages.distance(cfi, 15, 0, PAGE_13 + 70, 60)).isEmpty();

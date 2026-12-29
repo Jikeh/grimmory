@@ -369,6 +369,15 @@ public final class Passages {
         return coveredInMoon(cfi).equals(there);
     }
 
+    /** Whether a CFI covers just a text that Moon+ has, blanks and pictures aside. Where that is in Moon+ doesn't matter: the library can be uncertain of it, as after a table. */
+    public boolean covers(String cfi, String text) {
+        return allVisible(covered(cfi)).equals(allVisible(text));
+    }
+
+    private static String allVisible(String text) {
+        return IntStream.range(0, text.length()).filter(i -> isVisible(text.charAt(i))).mapToObj(i -> String.valueOf(text.charAt(i))).collect(Collectors.joining());
+    }
+
     /**
      * Whether a place on the phone is at the first of some pictures of a section that Moon+ shows.
      *

@@ -406,7 +406,8 @@ class PhoneRandomPlacesTest {
             }
             // Without what only Moon+ shows or only the file has, and not whether the finder is certain: it isn't when it is at another text.
             boolean isFileCertain = passages.isCertain(found.cfi(), highlight.chapter(), highlight.split(), 0, 0);
-            expect(passages.isSamePassage(found.cfi(), highlight), isFileCertain ? why : "the reader's text of the file", OptionalInt.empty(), "in Grimmory it is " + found.cfi());
+            boolean isSame = passages.isSamePassage(found.cfi(), highlight) || why != null && passages.covers(found.cfi(), highlight.highlightedText());
+            expect(isSame, isFileCertain ? why : "the reader's text of the file", OptionalInt.empty(), "in Grimmory it is " + found.cfi());
         }
 
         /** How far from its place the library has the text of a highlight. */
