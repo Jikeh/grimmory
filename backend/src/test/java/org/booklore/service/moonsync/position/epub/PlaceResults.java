@@ -10,6 +10,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.OptionalInt;
 import java.util.TreeMap;
+import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
 /** What became of the places in one book that were brought from one side to the other, and a report over many books. */
@@ -202,6 +203,8 @@ final class PlaceResults {
             }));
             book.reasons.forEach((reason, n) -> reasons.merge(reason, n, Integer::sum));
         }
+        Map<String, Long> formats = books.stream().collect(Collectors.groupingBy(book -> book.kind, TreeMap::new, Collectors.counting()));
+        report.append("formats: ").append(formats).append('\n');
         report.append("all: ").append(total).append('\n');
         byKind.forEach((kind, counts) -> report.append(kind).append(": ").append(counts).append('\n'));
         reasons.forEach((reason, n) -> report.append(n).append(" x ").append(reason).append('\n'));

@@ -244,6 +244,16 @@ final class RandomPlaces {
             return;
         }
         compare(Way.PLACE_TO_MOON, cfi, point);
+        staysInItsChapter(Way.PLACE_TO_MOON, cfi);
+    }
+
+    /** As the sync asks for it, with the chapter that Moon+ was in the last time. */
+    void staysInItsChapter(Way way, String cfi) {
+        Optional<MoonPoint> first = reasons.startInMoon(cfi, MoonCfiConverter.NO_CHAPTER);
+        Optional<MoonPoint> again = first.flatMap(point -> reasons.startInMoon(cfi, point.chapter()));
+        if (!again.equals(first)) {
+            results.wrong(way, cfi + " is " + first + ", and " + again + " when Moon+ is there");
+        }
     }
 
     private void compare(Way way, String cfi, MoonPoint point) {

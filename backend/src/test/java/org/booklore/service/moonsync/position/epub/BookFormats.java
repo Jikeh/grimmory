@@ -3,8 +3,8 @@ package org.booklore.service.moonsync.position.epub;
 import org.booklore.model.enums.BookFileType;
 
 import java.io.IOException;
-import java.io.UncheckedIOException;
 import java.nio.ByteBuffer;
+import java.nio.charset.Charset;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.regex.Matcher;
@@ -31,13 +31,14 @@ final class BookFormats {
     static String of(Path book) {
         try {
             return SyncedBooks.typeOf(book) == BookFileType.EPUB ? epub(book) : mobi(Files.readAllBytes(book));
-        } catch (IOException e) {
-            throw new UncheckedIOException(e);
+        } catch (IOException | RuntimeException _) {
+            return SyncedBooks.typeOf(book) + " that can't be read";
         }
     }
 
     private static String epub(Path book) throws IOException {
-        try (ZipFile zip = new ZipFile(book.toFile())) {
+        // Names that aren't UTF-8 don't matter here.
+        try (ZipFile zip = new ZipFile(book.toFile(), Charset.forName("IBM437"))) {
             ZipEntry opf = zip.stream().filter(entry -> entry.getName().endsWith(".opf")).findFirst().orElse(null);
             Matcher version = VERSION.matcher(opf == null ? "" : new String(zip.getInputStream(opf).readAllBytes(), UTF_8));
             return version.find() ? "EPUB " + version.group(1) : "EPUB";

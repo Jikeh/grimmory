@@ -103,6 +103,7 @@ class ReaderPagesTest {
             RandomPlaces places = new RandomPlaces(book, passages, tested, results);
             for (JsonNode page : JSON.readTree(Files.readString(pages))) {
                 String cfi = page.get("cfi").asString();
+                places.attempt(Way.PAGE_TO_MOON, cfi, () -> places.staysInItsChapter(Way.PAGE_TO_MOON, cfi));
                 places.attempt(Way.PAGE_TO_MOON, cfi, () -> toMoon(page, cfi, tested, converter, passages, places, results));
                 OptionalDouble fraction = converter.fraction(cfi);
                 if (fraction.isPresent()) {

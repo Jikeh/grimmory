@@ -1,8 +1,11 @@
 # Moon+ differential harness
 
-Runs **readsync** (the reference) and Grimmory's **Java Moon+ position library** on the same inputs and fails on
+Runs **readsync** (called the reference here) and Grimmory's **Java Moon+ position library** on the same inputs and fails on
 any difference. Test-only: nothing here ships in Grimmory's image. One comparison, `mobi-sections`, has Grimmory's own
 reader as its reference instead.
+
+readsync wasn't reliable itself: a difference says that the two disagree, not that Java is wrong. What decides is Moon+ on the phone, its decompiled code, or
+Grimmory's reader in Chromium. Don't change Java code only to match readsync.
 
 ```
 just harness run            # build the reference image, write readsync's outputs, compare the Java side

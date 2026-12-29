@@ -82,6 +82,8 @@ class PhoneRandomPlacesTest {
 
     /** At the start of a line of the report about a whole place. */
     private static final String PLACE = "== ";
+    /** Which one of the places it drew, as more than one can be drawn until one is checked. */
+    private static final String DRAW = ", draw ";
     private static final String CHECKED = ": checked";
     private static final String WRONG = ": WRONG";
     private static final Pattern RESULT = Pattern.compile(" {3}(right|WRONG|off)( by [^,]+)?(?:, (?:though|but) uncertain \\((.+?)\\))?: .*");
@@ -97,7 +99,7 @@ class PhoneRandomPlacesTest {
         return RealPhone.chosenBooks().stream().map(name -> DynamicTest.dynamicTest(name, () -> {
             List<String> problems = new ArrayList<>();
             for (int i = 1; i <= CampaignSettings.number("MOON_PHONE_PLACES", 5); i++) {
-                String place = "%s%s, seed %d, place %d".formatted(PLACE, name, CampaignSettings.number("MOON_RANDOM_SEED", 1), i);
+                String place = PLACE + name + (named().isPresent() ? ", at " + named().get() : ", seed %d, place %d".formatted(CampaignSettings.number("MOON_RANDOM_SEED", 1), i));
                 if (!reported().contains(place + CHECKED)) {
                     problems.addAll(check(real, phone, name, place));
                 }
@@ -107,18 +109,23 @@ class PhoneRandomPlacesTest {
         }));
     }
 
+    /** In {@code MOON_PHONE_CFI}. */
+    private static Optional<String> named() {
+        return Optional.ofNullable(System.getenv("MOON_PHONE_CFI")).filter(cfi -> !cfi.isBlank());
+    }
+
     /**
-     * Another place than in a run that was stopped there: the highlights of that one can be in the book already. But one that was wrong is the same again, if
-     * {@code MOON_PHONE_AGAIN} is 1.
+     * Draws another place than a run that was stopped there: the highlights of that one can be in the book already. But one that was wrong is the same again, if
+     * {@code MOON_PHONE_AGAIN} is 1, until it is right.
      */
     private List<String> check(RealPhone real, DeviceMoonReader phone, String name, String place) {
-        boolean wasWrong = reported().stream().filter(line -> line.startsWith(place + ":")).reduce((_, last) -> last).filter((place + WRONG)::equals).isPresent();
-        if (wasWrong && CampaignSettings.number("MOON_PHONE_AGAIN", 0) == 0) {
+        OptionalInt wrong = wrongDraw(reported(), place);
+        if (wrong.isPresent() && CampaignSettings.number("MOON_PHONE_AGAIN", 0) == 0) {
             return List.of(place + WRONG + " in an earlier run");
         }
-        long tried = reported().stream().filter(line -> line.startsWith(place + ", try ")).count() - (wasWrong ? 1 : 0);
-        report(place + ", try " + (tried + 1));
-        Random random = new Random((place + tried).hashCode());
+        int draw = wrong.orElse(1 + reported().stream().filter(line -> line.startsWith(place + DRAW)).mapToInt(PhoneRandomPlacesTest::drawOf).max().orElse(0));
+        report(place + DRAW + draw);
+        Random random = new Random((place + DRAW + draw).hashCode());
         // What is found wrong stays so, whatever fails after it.
         List<String> problems = new ArrayList<>();
         try {
@@ -134,6 +141,27 @@ class PhoneRandomPlacesTest {
         }
         report(place + (problems.isEmpty() ? CHECKED : problems.stream().anyMatch(problem -> problem.startsWith("WRONG")) ? WRONG : ": not checked"));
         return problems;
+    }
+
+    private static int drawOf(String line) {
+        return Integer.parseInt(line.substring(line.lastIndexOf(DRAW) + DRAW.length()));
+    }
+
+    /** The draw of a place that was found wrong, also when the run was stopped right after that, and wasn't right since. */
+    static OptionalInt wrongDraw(List<String> report, String place) {
+        OptionalInt wrong = OptionalInt.empty();
+        OptionalInt draw = OptionalInt.empty();
+        for (String line : report) {
+            if (line.startsWith(place + DRAW)) {
+                draw = OptionalInt.of(drawOf(line));
+            } else if (line.startsWith(PLACE)) {
+                wrong = line.equals(place + CHECKED) && wrong.equals(draw) ? OptionalInt.empty() : wrong;
+                draw = OptionalInt.empty();
+            } else if (line.startsWith("   WRONG") && draw.isPresent()) {
+                wrong = draw;
+            }
+        }
+        return wrong;
     }
 
     /** All runs' so far. */
@@ -164,8 +192,10 @@ class PhoneRandomPlacesTest {
         Map<String, Integer> counts = new TreeMap<>();
         report.stream().map(RESULT::matcher).filter(Matcher::matches).forEach(line -> counts.merge(line.group(1) + (line.group(2) == null ? "" : line.group(2))
                 + (line.group(3) == null ? "" : ", uncertain: " + line.group(3)), 1, Integer::sum));
+        long wrong = report.stream().filter(line -> line.startsWith(PLACE) && line.contains(DRAW)).map(line -> line.substring(0, line.lastIndexOf(DRAW))).distinct()
+                .filter(place -> wrongDraw(report, place).isPresent()).count();
         return "So far: %d places checked, %d wrong. Compared there: %s".formatted(report.stream().filter(line -> line.startsWith(PLACE) && line.endsWith(CHECKED)).count(),
-                report.stream().filter(line -> line.startsWith(PLACE) && line.endsWith(WRONG) && !report.contains(line.replace(WRONG, CHECKED))).distinct().count(), counts);
+                wrong, counts);
     }
 
     /**
@@ -246,9 +276,8 @@ class PhoneRandomPlacesTest {
 
         private void check(Random random) {
             // Moon+ doesn't show all that is in the files.
-            String named = System.getenv("MOON_PHONE_CFI");
-            String cfi = named != null && !named.isBlank() ? named
-                    : Stream.generate(() -> passages.randomCfi(ROOM, random)).limit(TRIES).flatMap(Optional::stream).filter(passages::isStartInMoon).findFirst().orElse(null);
+            String cfi = named().or(() -> Stream.generate(() -> passages.randomCfi(ROOM, random)).limit(TRIES).flatMap(Optional::stream)
+                    .filter(passages::isStartInMoon).findFirst()).orElse(null);
             if (cfi == null) {
                 problems.addAll(notChecked("no text"));
                 return;
