@@ -106,13 +106,14 @@ public final class ChapterCfi {
         return last.element() ? elementOffset(parent, last) : characterOffset(parent, last);
     }
 
-    /** Whether {@code steps} lead to an element that has text in it, which can be a whole file. */
-    boolean isElementWithText(List<Step> steps) {
+    /** Whether {@code steps} lead to an element, which can be a whole file, that has text or more than one picture in it. */
+    boolean isElementWithSeveralPlaces(List<Step> steps) {
         Element parent = text.document().firstElementChild();
         for (Step step : steps) {
             parent = parent != null && step.element() ? element(parent, step) : null;
         }
-        return parent != null && text.visibleBefore(text.offsetAfter(parent)) > text.visibleBefore(text.offsetFrom(parent));
+        return parent != null && (text.visibleBefore(text.offsetAfter(parent)) > text.visibleBefore(text.offsetFrom(parent))
+                || parent.getAllElements().stream().filter(each -> PICTURES.contains(each.normalName())).count() > 1);
     }
 
     /**

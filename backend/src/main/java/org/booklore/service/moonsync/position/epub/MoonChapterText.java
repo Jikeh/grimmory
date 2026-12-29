@@ -199,6 +199,12 @@ public final class MoonChapterText {
         return PICTURE_TAG.matcher(html).results().mapToInt(MatchResult::start).toArray();
     }
 
+    /** Whether the pictures come in the order of their tags for an HTML parser, too. It moves one that is in a table, but in no cell, before the table. */
+    static boolean staysInOrder(String html) {
+        int[] tags = MoonHtml.parse(html).select("img, image").stream().mapToInt(picture -> picture.sourceRange().startPos()).toArray();
+        return Arrays.equals(tags, Arrays.stream(tags).sorted().toArray());
+    }
+
     /** The span of the chunk that holds the character at a plain offset; at the text's end, the last file's there. */
     private Optional<Span> spanAt(int split, int plain) {
         List<Span> chunkSpans = origin(split).spans();

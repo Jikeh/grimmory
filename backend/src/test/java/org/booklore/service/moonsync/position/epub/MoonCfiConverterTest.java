@@ -646,6 +646,27 @@ class MoonCfiConverterTest {
                 .hasValue("Before.\n".length());
     }
 
+    /** The reader names the body when no picture is wholly in the window, as while scrolling. That can be at any of them. */
+    @Test
+    void aWholeFileWithSeveralPicturesIsNoPlace() {
+        Map<String, String> files = new LinkedHashMap<>();
+        files.put("one.xhtml", page("<img src=\"a.png\"/>"));
+        files.put("two.xhtml", page("<img src=\"a.png\"/>\n<img src=\"b.png\"/>"));
+        MoonCfiConverter converter = book(files);
+        assertThat(converter.startInMoon("epubcfi(/6/2!/4)", MoonCfiConverter.NO_CHAPTER)).isPresent();
+        assertThat(converter.startInMoon("epubcfi(/6/4!/4)", MoonCfiConverter.NO_CHAPTER)).isEmpty();
+        assertThat(converter.leadsToAPlace("epubcfi(/6/4!/4)")).isFalse();
+        assertThat(converter.startInMoon("epubcfi(/6/4!/4/4)", MoonCfiConverter.NO_CHAPTER)).as("the second one").isPresent();
+    }
+
+    /** The browser shows b.png first, as it reads a file that isn't well-formed as HTML. */
+    @ParameterizedTest
+    @CsvSource({"<td><img src='a.png' style='display:block'></td></tr><img src='b.png' style='display:block'>, false", "<td><img src='a.png' style='display:block'><img src='b.png' style='display:block'></td></tr>, true"})
+    void aPictureThatTheBrowserMovesOutOfATableIsNotCertain(String row, boolean exact) {
+        MoonCfiConverter converter = book(Map.of("a.xhtml", page("<p>Before.</p><div><table><tr>" + row + "</table></div><p>After.<br></p>")));
+        assertThat(converter.startInMoon("epubcfi(/6/2!/4,/4,/6/1:3)", MoonCfiConverter.NO_CHAPTER)).map(MoonPoint::exact).contains(exact);
+    }
+
     @Test
     void aWholeFileWithTextIsNoPlace() {
         MoonCfiConverter converter = smallAndLargeFile();

@@ -393,11 +393,12 @@ public final class MoonCfiConverter {
         List<Integer> withFile = content.assembly().chaptersWith(place.spineIndex());
         Optional<Integer> chapter = pointAt(place, lastChapter).map(MoonPoint::chapter);
         List<Integer> near = chapter.stream().flatMap(number -> Stream.of(number, number - 1, number + 1)).filter(withFile::contains).toList();
-        boolean sameTags = MoonChapterText.pictureTags(content.section(place.spineIndex()).orElseThrow().written().html()).length == picture.total();
+        String html = content.section(place.spineIndex()).orElseThrow().written().html();
+        boolean sameTags = MoonChapterText.pictureTags(html).length == picture.total();
         Optional<PictureInChapter> known = near.stream().filter(_ -> sameTags).flatMap(number -> pictureOfFile(number, place.spineIndex(), picture.number()).stream()).findFirst();
         if (known.isPresent()) {
             return known.filter(there -> there.picture().moonOffset() >= 0).map(there -> new MoonPoint(there.chapter(), there.split(), there.picture().moonOffset(),
-                    place.exact() && chapter(there.chapter()).orElseThrow().rendered(there.split()).isExactCharacter(there.picture().moonOffset())));
+                    place.exact() && MoonChapterText.staysInOrder(html) && chapter(there.chapter()).orElseThrow().rendered(there.split()).isExactCharacter(there.picture().moonOffset())));
         }
         // By the text after it. Moon+ can have left some out, and then it can be the one next to it.
         List<MoonPoint> there = near.stream().filter(number -> chapter.get().equals(number) || !holds(number, place)).flatMap(number -> picturesAt(number, place)).toList();
@@ -474,12 +475,12 @@ public final class MoonCfiConverter {
 
     /**
      * Grimmory's reader names a single element for a page that only shows a picture. When that is larger than the window, it
-     * names the whole body ({@code /4}), wherever in the file the picture is: with text in there, this is no place. Neither is a
+     * names the whole body ({@code /4}), wherever in the file the picture is: with text or another picture in there, this is no place. Neither is a
      * paragraph from KOReader sync, which can be another one than KOReader was at ({@link EpubCfi#isFromKoreader}).
      */
     private Optional<SpinePosition> start(EpubCfi cfi) {
         return place(cfi.spine(), cfi.start()).filter(place -> cfi.range()
-                || !new ChapterCfi(textOf(place.spineIndex())).isElementWithText(cfi.start()));
+                || !new ChapterCfi(textOf(place.spineIndex())).isElementWithSeveralPlaces(cfi.start()));
     }
 
     private ChapterText textOf(int spineIndex) {
