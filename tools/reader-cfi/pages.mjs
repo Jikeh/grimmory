@@ -86,6 +86,17 @@ async function readBook({ name, count, seed, places }) {
     }
     return { before: visible(before.slice(-FAR)).slice(-SHOWN), after: visible(after.slice(0, FAR)).slice(0, SHOWN) };
   };
+  /** Whether a text of at most SHOWN characters has another one in it but for a few more in between: what Moon+ hides, such as the number of a page. */
+  const hasInOrder = (text, wanted) => {
+    let found = 0;
+    let more = 0;
+    for (const c of text) {
+      if (found < wanted.length) {
+        c === wanted[found] ? found++ : more++;
+      }
+    }
+    return more <= SHOWN / 2 && (found === wanted.length || text.length === SHOWN);
+  };
   /** How much of the file's text comes before where a range starts, with what a stylesheet hides, but without scripts and styles. */
   const shareBefore = (doc, range) => {
     const walker = doc.createTreeWalker(doc.body ?? doc.documentElement, NodeFilter.SHOW_TEXT | NodeFilter.SHOW_CDATA_SECTION);
@@ -190,7 +201,9 @@ async function readBook({ name, count, seed, places }) {
       // Moon+ can have less, as a part of its chapter can end anywhere. But not where the file ends, and not at the place itself. As Passages does it.
       const sameAfter = place.endsFile ? after === place.after : after.startsWith(place.after) && (after === '' || place.after !== '');
       const sameBefore = place.startsFile ? before === place.before : before.endsWith(place.before);
-      if (!sameAfter || !sameBefore || place.before + place.after === '') {
+      const isSame = sameAfter && sameBefore
+        || place.withoutHidden && hasInOrder(after, place.after) && hasInOrder([...before].reverse().join(''), [...place.before].reverse().join(''));
+      if (!isSame || place.before + place.after === '') {
         isOff(place, `is at "${after}"`);
       } else if (shown.range && shown.range.comparePoint(found.startContainer, found.startOffset) !== 0) {
         isOff(place, 'is not on the page that opens');

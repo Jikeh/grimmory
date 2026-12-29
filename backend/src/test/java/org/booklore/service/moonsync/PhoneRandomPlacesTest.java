@@ -384,6 +384,10 @@ class PhoneRandomPlacesTest {
 
         /** Whether Moon+ has the text at its place that the library says it has, and Grimmory gets the same passage. */
         private void checkHighlight(MoonAnnotationRecord highlight) {
+            if (highlight.offset() < 0 || highlight.length() == 0) {
+                report(FOUND + "nothing to compare: Moon+ made an empty highlight at " + highlight.chapter() + "@" + highlight.split() + "#" + highlight.offset());
+                return;
+            }
             if (!isKnown(highlight.chapter(), highlight.split())) {
                 expect(false, null, OptionalInt.empty(), "Moon+ has " + describe(highlight) + ", and the library has no such part of a chapter");
                 return;

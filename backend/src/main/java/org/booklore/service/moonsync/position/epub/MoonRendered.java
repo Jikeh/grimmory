@@ -114,6 +114,11 @@ public final class MoonRendered {
         return isFromSource(moonOffset) && HighlightText.isVisible(text.charAt(moonOffset));
     }
 
+    /** Whether it is something that a page can start with: also a picture, or a player. */
+    boolean isPictureOrTextOfTheBook(int moonOffset) {
+        return text.charAt(moonOffset) == MoonRender.OBJECT_REPLACEMENT || isTextOfTheBook(moonOffset);
+    }
+
     /** Whether Moon+ shows the character at {@code moonOffset} for the second time: that of a drop cap that it took back ({@code removeFloatInSameLine}). */
     boolean isShownAgain(int moonOffset) {
         return moonOffset > 0 && isFromSource(moonOffset) && isFromSource(moonOffset - 1) && map[moonOffset] == map[moonOffset - 1];

@@ -68,24 +68,26 @@ final class PlaceResults {
      * @param text       of a highlight; null for a place, which is at a picture or has {@code before} and {@code after} it, as far as Moon+'s chapter has them
      * @param startsFile whether the file has no more than {@code before}
      * @param endsFile   whether it has no more than {@code after}
+     * @param withoutHidden whether the browser shows some more there, such as the number of a page, that Moon+ hides
      * @param picture    which of the file's {@code <img>} and {@code <image>} tags it is at, from 0
      * @param exact      as in {@link MoonCfiConverter.ReaderPosition}
      */
     @JsonInclude(JsonInclude.Include.NON_NULL)
-    record ReaderPlace(String cfi, @Nullable String before, @Nullable String after, boolean startsFile, boolean endsFile, @Nullable String text,
-                       @Nullable Integer picture, boolean exact) {
+    record ReaderPlace(String cfi, @Nullable String before, @Nullable String after, boolean startsFile, boolean endsFile, boolean withoutHidden,
+                       @Nullable String text, @Nullable Integer picture, boolean exact) {
 
         static ReaderPlace of(String cfi, Passages passages, int chapter, int split, int offset, boolean exact) {
+            boolean withoutHidden = !passages.distance(cfi, chapter, split, offset, 0).equals(OptionalInt.of(0)) && passages.isSameWithoutHidden(cfi, chapter, split, offset);
             return new ReaderPlace(cfi, passages.beforeOnPhone(chapter, split, offset), passages.onPhone(chapter, split, offset),
-                    passages.startsFileOnPhone(chapter, split, offset), passages.endsFileOnPhone(chapter, split, offset), null, null, exact);
+                    passages.startsFileOnPhone(chapter, split, offset), passages.endsFileOnPhone(chapter, split, offset), withoutHidden, null, null, exact);
         }
 
         static ReaderPlace ofHighlight(String cfi, String text, boolean exact) {
-            return new ReaderPlace(cfi, null, null, false, false, text, null, exact);
+            return new ReaderPlace(cfi, null, null, false, false, false, text, null, exact);
         }
 
         static ReaderPlace ofPicture(String cfi, int picture, boolean exact) {
-            return new ReaderPlace(cfi, null, null, false, false, null, picture, exact);
+            return new ReaderPlace(cfi, null, null, false, false, false, null, picture, exact);
         }
     }
 

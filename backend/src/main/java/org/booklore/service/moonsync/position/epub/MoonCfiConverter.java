@@ -660,7 +660,7 @@ public final class MoonCfiConverter {
     }
 
     private static boolean isShown(MoonRendered text, int offset, boolean picturesToo) {
-        return text.text().charAt(offset) == MoonRender.OBJECT_REPLACEMENT ? picturesToo : text.isTextOfTheBook(offset);
+        return picturesToo ? text.isPictureOrTextOfTheBook(offset) : text.isTextOfTheBook(offset);
     }
 
     /**

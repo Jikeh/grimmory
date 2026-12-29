@@ -744,12 +744,12 @@ Gutenberg and from a private library, some of them converted with Calibre: 338 E
 
 | What | How many | Result |
 |---|---|---|
-| Places and highlights in the books' text, both ways | 199,923 | none wrong |
-| Pages as Grimmory's reader shows them in Chromium, and highlights on them, to Moon+ | 32,031 | none wrong |
-| Places and highlights from Moon+, opened in Grimmory's reader | 104,620 | all at the right text or picture. For 32 of them the reader counts the page as starting after the place, most in one book whose layout doesn't fit its window |
+| Places and highlights in the books' text, both ways | 192,039 | none wrong |
+| Pages as Grimmory's reader shows them in Chromium, and highlights on them, to Moon+ | 28,503 | none wrong. Two pages were flagged only because they share a table that is wider than a page |
+| Places and highlights from Moon+, opened in Grimmory's reader | 104,620 | all at the right text or picture. For 30 of them the reader counts the page as starting after the place, most in one book whose layout doesn't fit its window |
 | Every page of the PDFs, and of six made-up ones, both ways | 9,601 | none wrong |
 
-These runs go by Moon+'s rules as Grimmory has them. Whether Moon+ itself shows the same was checked **on the phone**, with 103 of the files, 25 of them in five places or more
+These runs go by Moon+'s rules as Grimmory has them. Whether Moon+ itself shows the same was checked **on the phone**, with 103 of the files, 23 of them in five places or more
 (`just api test-moon-phone-places`): Grimmory sends a place, Moon+ goes there, a passage is highlighted there and another one some pages further on, and Moon+ uploads where it has
 them, with their text.
 
@@ -757,7 +757,7 @@ them, with their text.
 |---|---|---|
 | Places sent, and Moon+'s own place some pages later | 282 | the same passage, but for uncertain ones (below) and one PDF that Moon+ opens a page too far (7c) |
 | Highlights | 547 | Moon+ has 527 where Grimmory has them, to the character, and 20 a bit off, all of them uncertain. In Grimmory they are on the same words, as it goes by the text |
-| Places that couldn't be checked | 3 | nothing could be highlighted at two pictures; Moon+ never asked to go to a cover |
+| Places that couldn't be checked | 3 | nothing could be highlighted at two pictures; Moon+ never asked to go to a cover. In seven other books something else got in the way, and another place was drawn |
 
 What was found wrong on the way is fixed. Seven of the 282 places were still sent some words off, by an earlier version, at printed page numbers. After that was fixed, such places were
 right on the phone.

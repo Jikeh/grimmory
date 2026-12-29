@@ -188,7 +188,7 @@ public final class MoonChapterText {
 
     private Optional<Integer> firstShown(int split, int offset) {
         MoonRendered shown = rendered(split);
-        return IntStream.range(offset, shown.text().length()).filter(i -> shown.text().charAt(i) == MoonRender.OBJECT_REPLACEMENT || shown.isTextOfTheBook(i)).boxed().findFirst();
+        return IntStream.range(offset, shown.text().length()).filter(shown::isPictureOrTextOfTheBook).boxed().findFirst();
     }
 
     private List<PictureOfFile> findPictures(int split) {
