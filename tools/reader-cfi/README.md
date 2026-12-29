@@ -37,6 +37,7 @@ name). Per page: the CFI that Grimmory would save, the section, how much of the 
 before the page and from its start on, whether it starts with a picture (`pictures`: with which `<img>` and `<image>` tags of the file, from 0), and a passage selected on it, as for a highlight. `sectionFrom` and `sectionTo` are
 as `from` and `to`, of the whole section, and `share` is how much of the section's text comes before the page. Blanks and what a stylesheet hides are left out of `before` and `after`, but not of the selection's text, which is
 as the browser gives it. `ReaderPagesTest` brings these to Moon+; those of the committed books are in `moonsync/reader/pages/` (`just reader-cfi fixtures`).
+There, `page-ends.epub` is a book only for this: in it, a browser says of things far on in a file that they are on its first page. `make_page_ends.py` makes it, and `fixtures` runs that first.
 
 The other way round, it opens every CFI of `<book>.places.json` in the output folder, and fails where the reader is at another text or picture, or shows another page. Those that Java itself wasn't certain of are only listed.
 `RandomPlacesTest` writes these. So for a folder of your own books, both ways:

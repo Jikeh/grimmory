@@ -72,6 +72,28 @@ class RandomPlacesTest {
         assertThat(OWN).allSatisfy(path -> assertNoticed(path, real -> new Off(real, 0, 1)));
     }
 
+    @Test
+    void noticesLostPlaces() {
+        assertThat(OWN).allSatisfy(path -> assertNoticed(path, Lost::new));
+    }
+
+    @Test
+    void noticesPagesThatStartWithPicturesAndAreOffOrLost() {
+        Path withPictures = OWN.getLast();
+        assertThat(pictures(withPictures, real -> real).right(Way.PLACE_TO_GRIMMORY)).isPositive();
+        for (Mistake mistake : List.<Mistake>of(Lost::new, real -> new Off(real, 200, 0))) {
+            PlaceResults results = pictures(withPictures, mistake);
+            assertThat(results.count(Way.PLACE_TO_GRIMMORY, Outcome.WRONG)).isGreaterThan(TRIED / 2);
+        }
+    }
+
+    private static PlaceResults pictures(Path path, Mistake mistake) {
+        SyncedBook book = SyncedBooks.read(path);
+        PlaceResults results = new PlaceResults(path);
+        new RandomPlaces(book, Passages.of(path), mistake.in(new Real(book)), results).startsWithoutText(TRIED, new Random(1));
+        return results;
+    }
+
     private interface Mistake {
         Conversions in(Real real);
     }
@@ -83,6 +105,30 @@ class RandomPlacesTest {
         for (Way way : WAYS) {
             assertThat(results.right(way)).as("%s taken for right, %s", way, path.getFileName()).isLessThan(TRIED / 2);
             assertThat(results.count(way, Outcome.WRONG)).as("%s noticed, %s", way, path.getFileName()).isGreaterThan(TRIED * 3 / 10);
+        }
+    }
+
+    /** Nothing has a place. */
+    record Lost(Real real) implements Conversions {
+
+        @Override
+        public Optional<ReaderPosition> toReader(int chapter, int split, int offset) {
+            return Optional.empty();
+        }
+
+        @Override
+        public Optional<MoonPoint> toMoon(String cfi) {
+            return Optional.empty();
+        }
+
+        @Override
+        public Found toReader(MoonAnnotationRecord highlight) {
+            return new Found(null, MoonHighlightFinder.Failure.NO_PLACE);
+        }
+
+        @Override
+        public FoundInMoon toMoon(String cfi, String text) {
+            return new FoundInMoon(null, MoonHighlightFinder.Failure.NO_PLACE);
         }
     }
 

@@ -79,6 +79,7 @@ final class RandomPlaces {
     /** For so many places also one start of a page without a text, of each kind. */
     private static final int STARTS = 3;
     private static final String TITLE = "the title from the table of contents, which Moon+ shows for a chapter without a text";
+    static final String WITHOUT_PLACES = "the library knows no places of the reader's in the file";
     /** Of a highlight, in characters. Half of them are shorter than {@link #SHORT}. */
     private static final int LONGEST = 800;
     private static final int SHORT = 60;
@@ -144,7 +145,7 @@ final class RandomPlaces {
     }
 
     /** A page of Moon+'s can also start with a picture, and with a line break or a line that Moon+ adds itself. */
-    private void startsWithoutText(int count, Random random) {
+    void startsWithoutText(int count, Random random) {
         List<Chunk> chunks = passages.unsupportedReason().isPresent() ? List.of() : chunks();
         for (int i = 0; i < count && !chunks.isEmpty(); i++) {
             Chunk chunk = chunks.get(random.nextInt(chunks.size()));
@@ -152,6 +153,9 @@ final class RandomPlaces {
             if (added.length > 0) {
                 int start = added[random.nextInt(added.length)];
                 attempt(Way.PLACE_TO_GRIMMORY, at(chunk, start), () -> placeToReader(chunk, start));
+            }
+            if (chunk.shown().pictures().isEmpty() && chunk.shown().text().indexOf(MoonRender.OBJECT_REPLACEMENT) >= 0) {
+                results.notTried("a picture, as it can't be told which one it is");
             }
             int[] pictures = chunk.shown().pictures().stream().flatMapToInt(Arrays::stream).filter(at -> at >= 0).toArray();
             if (pictures.length > 0) {
@@ -216,10 +220,14 @@ final class RandomPlaces {
     /** A page of Moon+'s that starts with a picture. */
     private void pictureToReader(Chunk chunk, int offset) {
         ReaderPosition place = conversions.toReader(chunk.chapter(), chunk.split(), offset).orElse(null);
-        String what = at(chunk, offset) + " is a picture, and in Grimmory " + (place == null ? "nowhere" : place.cfi());
-        boolean right = place != null && passages.isPictureAt(place.cfi(), chunk.chapter(), chunk.split(), offset);
-        results.compared(Way.PLACE_TO_GRIMMORY, right ? OptionalInt.of(0) : OptionalInt.empty(), place != null && place.exact(),
-                whyUncertain(chunk.chapter(), chunk.split(), offset), what);
+        if (place == null) {
+            OptionalInt section = passages.sectionOfPicture(chunk.chapter(), chunk.split(), offset);
+            noPlace(Way.PLACE_TO_GRIMMORY, section.isEmpty() || passages.knowsPlacesIn(section.getAsInt()), WITHOUT_PLACES, at(chunk, offset) + ", a picture");
+            return;
+        }
+        boolean right = passages.isPictureAt(place.cfi(), chunk.chapter(), chunk.split(), offset);
+        results.compared(Way.PLACE_TO_GRIMMORY, right ? OptionalInt.of(0) : OptionalInt.empty(), place.exact(), whyUncertain(chunk.chapter(), chunk.split(), offset),
+                at(chunk, offset) + " is a picture, and in Grimmory " + place.cfi());
         if (right) {
             results.opensAt(ReaderPlace.ofPicture(place.cfi(), passages.numberOfPicture(place.cfi()), place.exact()));
         }

@@ -12,8 +12,12 @@ _abs := 'abs() { (cd "$1" && (pwd -W 2>/dev/null || pwd)); }'
 help:
     @just --list
 
-# Rewrite the committed captures (moonsync/reader/) and pages (moonsync/reader/pages/) of the committed EPUB and MOBI books. One more, page-ends.epub (make_page_ends.py), is among the pages.
-fixtures: (capture (fixtures_dir + '/books') (fixtures_dir + '/reader')) (pages (fixtures_dir + '/books') (fixtures_dir + '/reader/pages')) (pages (fixtures_dir + '/reader/pages') (fixtures_dir + '/reader/pages') '30')
+# Rewrite the committed captures (moonsync/reader/) and pages (moonsync/reader/pages/) of the committed EPUB and MOBI books. One more, page-ends.epub, is among the pages.
+fixtures: page-ends (capture (fixtures_dir + '/books') (fixtures_dir + '/reader')) (pages (fixtures_dir + '/books') (fixtures_dir + '/reader/pages')) (pages (fixtures_dir + '/reader/pages') (fixtures_dir + '/reader/pages') '30')
+
+# Make the committed page-ends.epub again.
+page-ends:
+    uv run python make_page_ends.py "{{ fixtures_dir }}/reader/pages/page-ends.epub"
 
 # Capture every EPUB and MOBI book of a folder into another one (the same one for `MOON_READER_CAPTURES`), e.g. `just reader-cfi capture /path/to/books /path/to/books`.
 capture books out:

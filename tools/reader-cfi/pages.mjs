@@ -169,20 +169,21 @@ async function readBook({ name, count, seed, places }) {
 
   const wrong = [];
   const off = [];
+  const isOff = (place, problem) => (place.exact ? wrong : off).push({ ...place, problem });
   for (const place of places) {
     await view.goTo(place.cfi);
     const { index, anchor } = view.resolveNavigation(place.cfi);
     const doc = await documentOf(index);
     const found = doc && anchor(doc);
     if (!found?.startContainer) {
-      (place.exact ? wrong : off).push({ ...place, problem: 'leads nowhere' });
+      isOff(place, 'leads nowhere');
     } else if (place.picture !== undefined) {
       const { startContainer, startOffset } = found;
       const picture = [...doc.querySelectorAll('img, image')][place.picture];
       if (!picture || startContainer !== picture && startContainer.childNodes[startOffset] !== picture) {
-        (place.exact ? wrong : off).push({ ...place, problem: 'is not at the picture' });
+        isOff(place, 'is not at the picture');
       } else if (shown.range && !shown.range.intersectsNode(picture)) {
-        (place.exact ? wrong : off).push({ ...place, problem: 'is not on the page that opens' });
+        isOff(place, 'is not on the page that opens');
       }
     } else if (place.text === undefined) {
       const { before, after } = around(doc, found);
@@ -190,12 +191,12 @@ async function readBook({ name, count, seed, places }) {
       const sameAfter = place.endsFile ? after === place.after : after.startsWith(place.after) && (after === '' || place.after !== '');
       const sameBefore = place.startsFile ? before === place.before : before.endsWith(place.before);
       if (!sameAfter || !sameBefore || place.before + place.after === '') {
-        (place.exact ? wrong : off).push({ ...place, problem: `is at "${after}"` });
+        isOff(place, `is at "${after}"`);
       } else if (shown.range && shown.range.comparePoint(found.startContainer, found.startOffset) !== 0) {
-        (place.exact ? wrong : off).push({ ...place, problem: 'is not on the page that opens' });
+        isOff(place, 'is not on the page that opens');
       }
     } else if (visible(found.toString()) !== place.text) {
-      (place.exact ? wrong : off).push({ ...place, problem: `covers "${found.toString()}"` });
+      isOff(place, `covers "${found.toString()}"`);
     }
   }
   return { pages, notShown, opened: places.length, wrong, off };

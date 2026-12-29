@@ -156,6 +156,18 @@ public final class Passages {
         return textOf(fileOf(EpubCfi.parse(cfi).orElseThrow())).indexOf('\r') < 0;
     }
 
+    /** Whether the library knows any of the reader's places in a section. It doesn't in a drawing that is a file of its own, nor where the reader's text isn't certain. */
+    boolean knowsPlacesIn(int section) {
+        return book.hasPlaces(section);
+    }
+
+    /** Whether a CFI names an element with several pictures, or one with a text, such as the whole body: it doesn't say where in there the page is. */
+    boolean namesSeveralPlaces(String cfi) {
+        Element element = EpubCfi.parse(cfi).filter(EpubCfi::isElement).map(this::elementOf).orElse(null);
+        return element != null && (element.select("img, image").size() > 1 || element.wholeText().chars().anyMatch(c -> isVisible((char) c)));
+    }
+
+    /** Whether both ends of a CFI are at a text that the library has of the reader's file. */
     boolean hasPlaces(String cfi) {
         return hasPlaces(EpubCfi.parse(cfi).orElseThrow());
     }
@@ -371,6 +383,17 @@ public final class Passages {
                         .forEach(picture -> places.computeIfAbsent(picture.number(), _ -> new ArrayList<>()).add(new int[]{number, part, picture.moonOffset()})))));
         return numbers.stream().map(number -> places.getOrDefault(number, List.of()).stream().filter(place -> place[2] >= 0).toList()).filter(shown -> !shown.isEmpty()).findFirst()
                 .map(shown -> shown.stream().anyMatch(place -> place[0] == chapter && place[1] == split && place[2] == offset));
+    }
+
+    /** Whether some chapter of Moon+'s shows one of the pictures of a section. The numbers are as in {@link #isAtFirstPicture}. */
+    boolean isAPictureInMoon(List<Integer> numbers, int section) {
+        return assembly.chaptersWith(section).stream().flatMap(number -> chapter(number).stream()).anyMatch(text -> IntStream.range(0, text.chunkCount())
+                .anyMatch(part -> text.pictures(part).stream().anyMatch(each -> each.spineIndex() == section && each.moonOffset() >= 0 && numbers.contains(each.number()))));
+    }
+
+    /** The section that a picture on the phone is in. Empty when it can't be told which one it is. */
+    OptionalInt sectionOfPicture(int chapter, int split, int offset) {
+        return chapter(chapter).orElseThrow().pictures(split).stream().filter(each -> each.moonOffset() == offset).mapToInt(PictureOfFile::spineIndex).findFirst();
     }
 
     /** Whether a CFI names the picture that is at a place on the phone. */

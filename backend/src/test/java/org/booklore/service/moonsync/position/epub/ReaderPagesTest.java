@@ -91,6 +91,17 @@ class ReaderPagesTest {
         }
     }
 
+    /** None of them passes for a page that Moon+ doesn't have. */
+    @Test
+    void noticesLostPages() throws IOException {
+        for (String name : OWN) {
+            PlaceResults real = checkOwn(name, Real::new).results();
+            PlaceResults lost = checkOwn(name, book -> new RandomPlacesTest.Lost(new Real(book))).results();
+            assertThat(lost.count(Way.PAGE_TO_MOON, Outcome.NO_PLACE)).as(name).isEqualTo(real.count(Way.PAGE_TO_MOON, Outcome.NO_PLACE));
+            assertThat(lost.right(Way.PAGE_TO_MOON)).as(name).isZero();
+        }
+    }
+
     private static Checked checkOwn(String name, Function<SyncedBook, Conversions> conversions) throws IOException {
         return check(TestEpubs.resource("moonsync/books/" + name), TestEpubs.resource("moonsync/reader/pages/" + name + ".pages.json"), conversions);
     }
@@ -120,7 +131,7 @@ class ReaderPagesTest {
             for (JsonNode page : all) {
                 String cfi = page.get("cfi").asString();
                 places.attempt(Way.PAGE_TO_MOON, cfi, () -> places.staysInItsChapter(Way.PAGE_TO_MOON, cfi));
-                places.attempt(Way.PAGE_TO_MOON, cfi, () -> toMoon(page, cfi, tested, converter, passages, places, results));
+                places.attempt(Way.PAGE_TO_MOON, cfi, () -> toMoon(page, cfi, tested, passages, places, results));
                 OptionalDouble fraction = converter.fraction(cfi);
                 if (fraction.isPresent()) {
                     if (!passages.hasSameLength(cfi)) {
@@ -164,25 +175,19 @@ class ReaderPagesTest {
         }
     }
 
-    private static void toMoon(JsonNode page, String cfi, Conversions tested, MoonCfiConverter converter, Passages passages, RandomPlaces places,
-                               PlaceResults results) {
+    private static void toMoon(JsonNode page, String cfi, Conversions tested, Passages passages, RandomPlaces places, PlaceResults results) {
         String before = page.get("before").asString();
         String after = page.get("after").asString();
         MoonPoint point = tested.toMoon(cfi).orElse(null);
+        int section = page.get("section").asInt();
+        List<Integer> pictures = page.get("pictures").valueStream().map(JsonNode::asInt).toList();
         if (point == null) {
-            boolean named = converter.leadsToAPlace(cfi);
-            // The reader names an element, and no range, for a page with only a picture. The library has that, too.
-            boolean isElement = passages.hasPlaces(cfi);
-            places.noPlace(Way.PAGE_TO_MOON, named ? passages.isStartInMoon(cfi) : !passages.isKnownOrUncertain(cfi),
-                    named ? "Moon+ doesn't have the text" : isElement ? "the CFI only names a picture, or the whole file" : "the reader's text of the file isn't certain",
-                    cfi + " \"" + after + "\"");
+            withoutPlace(cfi, section, pictures, passages, places, cfi + " \"" + after + "\"");
             return;
         }
         String what = "%s \"%s\" | %d@%d#%d \"%s\"".formatted(cfi, after, point.chapter(), point.split(), point.offset(),
                 passages.onPhone(point.chapter(), point.split(), point.offset()));
         String why = places.whyUncertain(point.chapter(), point.split(), point.offset());
-        int section = page.get("section").asInt();
-        List<Integer> pictures = page.get("pictures").valueStream().map(JsonNode::asInt).toList();
         Optional<Boolean> atPicture = passages.isAtFirstPicture(pictures, section, point.chapter(), point.split(), point.offset());
         if (atPicture.isPresent() && (!atPicture.get() || before.isEmpty() && after.isEmpty()
                 || passages.isPictureAtTheEnd(before, section, point.chapter(), point.split(), point.offset()))) {
@@ -215,6 +220,21 @@ class ReaderPagesTest {
             return;
         }
         results.compared(Way.PAGE_TO_MOON, distance, point.exact(), why, what);
+    }
+
+    /** Not by the converter, which can be wrong about it. */
+    private static void withoutPlace(String cfi, int section, List<Integer> pictures, Passages passages, RandomPlaces places, String what) {
+        if (!passages.knowsPlacesIn(section)) {
+            places.noPlace(Way.PAGE_TO_MOON, false, RandomPlaces.WITHOUT_PLACES, what);
+        } else if (!passages.hasPlaces(cfi)) {
+            places.noPlace(Way.PAGE_TO_MOON, !passages.isKnownOrUncertain(cfi), "the reader's text of the file isn't certain", what);
+        } else if (passages.namesSeveralPlaces(cfi)) {
+            // The reader names an element, and no range, for a page with only a picture. That can be the whole body.
+            places.noPlace(Way.PAGE_TO_MOON, false, "the CFI only names an element with several places", what);
+        } else {
+            places.noPlace(Way.PAGE_TO_MOON, passages.isAPictureInMoon(pictures, section) || passages.isStartInMoon(cfi) || !passages.coveredInMoon(cfi).isEmpty(),
+                    "Moon+ has neither the text nor a picture", what);
+        }
     }
 
     /**
