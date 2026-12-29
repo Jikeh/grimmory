@@ -39,6 +39,14 @@ class PhoneRandomPlacesReportTest {
         assertThat(PhoneRandomPlacesTest.wrongDraw(found, "== TEST - B.epub, seed 1, place 1")).isEmpty();
     }
 
+    /** A page of a glossary. Moon+ shows "I" in the fourth line of it (seen on the phone). */
+    @Test
+    void anEmptyLineTakesNoRoomOnThePage() {
+        String shown = "25.\n\nH\n\nHyle. See Interpret. Gen.\n\nI\n\nIntellect. Sometimes it is to be interpreted Soul.";
+        assertThat(PhoneRandomPlacesTest.endOfLine(3, 0, shown)).isEqualTo(shown.indexOf("Intellect"));
+        assertThat(PhoneRandomPlacesTest.endOfLine(1, 0, "a".repeat(200))).as("full lines").isEqualTo(150);
+    }
+
     /** A line as the run writes it. */
     private static String found(boolean right, @Nullable String whyUncertain, @Nullable Integer off, String what) {
         return "   " + PhoneRandomPlacesTest.result(right, whyUncertain, off == null ? OptionalInt.empty() : OptionalInt.of(off), what);

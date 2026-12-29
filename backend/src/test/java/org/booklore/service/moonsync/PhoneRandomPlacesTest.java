@@ -430,16 +430,25 @@ class PhoneRandomPlacesTest {
 
     /**
      * Whether a highlight can start in a line of the page that has a place in its first line. That line can start before the place. The lines were counted on
-     * one book's page, and are one further down in others. A paragraph ends its line in Moon+'s text {@code shown}. A page has 40 lines, so that doesn't let one
-     * pass that is a page off. Except to the front, for a highlight in a low line: that is there because of a picture, or of nothing, above it.
+     * one book's page, and are one further down in others. A page has 40 lines, so that doesn't let one pass that is a page off. Except to the front, for a
+     * highlight in a low line: that is there because of a picture, or of nothing, above it.
      */
     private static boolean isInLine(int line, int chapter, int split, long offset, MoonAnnotationRecord highlight, String shown) {
-        int end = (int) offset;
+        return highlight.chapter() == chapter && highlight.split() == split && highlight.offset() > offset - LONGEST_FULL_LINE
+                && highlight.offset() < endOfLine(line, (int) offset, shown);
+    }
+
+    /** Where one more line than {@code line} ends at the latest. A paragraph ends its line in Moon+'s text {@code shown}, and an empty line has next to no height. */
+    static int endOfLine(int line, int offset, String shown) {
+        int end = offset;
         for (int i = 0; i <= line; i++) {
             int lineBreak = shown.indexOf('\n', end);
             end = lineBreak < 0 || lineBreak >= end + LONGEST_FULL_LINE ? end + LONGEST_FULL_LINE : lineBreak + 1;
+            while (end < shown.length() && shown.charAt(end) == '\n') {
+                end++;
+            }
         }
-        return highlight.chapter() == chapter && highlight.split() == split && highlight.offset() > offset - LONGEST_FULL_LINE && highlight.offset() < end;
+        return end;
     }
 
     private static void sleep() {
