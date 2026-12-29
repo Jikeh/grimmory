@@ -1,6 +1,7 @@
 package org.booklore.service.moonsync.position.epub;
 
 import org.booklore.service.moonsync.position.epub.MoonChapterText.ChunkPosition;
+import org.booklore.service.moonsync.position.epub.MoonChapterText.PictureOfFile;
 import org.booklore.service.moonsync.position.epub.MoonPlaceTrace.Failure;
 import org.booklore.service.moonsync.position.format.MoonAnnotationRecord;
 
@@ -8,6 +9,7 @@ import org.jsoup.nodes.Element;
 import org.jspecify.annotations.Nullable;
 
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -30,8 +32,6 @@ public final class Passages {
     /** In visible characters: long enough that it isn't found by chance in the line before or after. */
     private static final int COMPARED = 40;
     private static final int TRIES = 20;
-    /** Of Moon+'s: how many are looked through for the pictures that a page starts with. */
-    private static final int PARTS = 5;
     /** A section that there is none of. */
     private static final int NOT_IN_BOOK = -1;
     /** In visible characters: more than a number of a page, or the like. A few more would do for some other text to have the same letters in the same order. */
@@ -351,47 +351,25 @@ public final class Passages {
         return coveredInMoon(cfi).equals(there);
     }
 
-    /** Whether the first thing from a place on that Moon+ shows is a picture. */
-    private boolean isPictureOnPhone(int chapter, int split, int offset) {
-        String text = rendered(chapter, split).text();
-        return text.substring(Math.min(offset, text.length())).stripLeading().startsWith(String.valueOf(MoonRender.OBJECT_REPLACEMENT));
-    }
-
     /**
-     * Whether so many pictures come from a place on the phone on, before any text, that are in the section. Where the part of the chapter ends with pictures, the
-     * others can be in the next one.
+     * Whether a place on the phone is at the first of some pictures of a section that Moon+ shows.
+     *
+     * @param numbers which of the file's {@code <img>} and {@code <image>} tags they are, as the browser counts them
+     * @return empty when Moon+ shows none of them, or it can't be told which is which
      */
-    boolean hasPictures(int count, int section, int chapter, int split, int offset) {
-        int found = 0;
-        int at = offset;
-        for (int number = chapter, part = split, parts = 0; parts < PARTS; parts++) {
-            MoonRendered text = rendered(number, part);
-            int length = text.text().length();
-            int from = Math.min(at, length);
-            int next = IntStream.range(from, length).filter(i -> isShown(text, i)).findFirst().orElse(length);
-            int inChapter = number;
-            int inPart = part;
-            found += (int) IntStream.range(from, next).filter(i -> text.text().charAt(i) == MoonRender.OBJECT_REPLACEMENT && isIn(section, inChapter, inPart, i)).count();
-            if (next < length || found >= count) {
-                return found == count;
-            }
-            if (part + 1 < chapter(number).orElseThrow().chunkCount()) {
-                part++;
-            } else {
-                number++;
-                part = 0;
-                if (chapter(number).isEmpty()) {
-                    return false;
-                }
-            }
-            at = 0;
-        }
-        return false;
+    Optional<Boolean> isAtFirstPicture(List<Integer> numbers, int section, int chapter, int split, int offset) {
+        // A chapter can end with some, and the next one start with the others.
+        Map<Integer, List<int[]>> places = new HashMap<>();
+        IntStream.rangeClosed(chapter - 1, chapter + 1).filter(assembly.chaptersWith(section)::contains).forEach(number -> chapter(number).ifPresent(text ->
+                IntStream.range(0, text.chunkCount()).forEach(part -> text.pictures(part).stream().filter(picture -> picture.spineIndex() == section)
+                        .forEach(picture -> places.computeIfAbsent(picture.number(), _ -> new ArrayList<>()).add(new int[]{number, part, picture.moonOffset()})))));
+        return numbers.stream().map(number -> places.getOrDefault(number, List.of()).stream().filter(place -> place[2] >= 0).toList()).filter(shown -> !shown.isEmpty()).findFirst()
+                .map(shown -> shown.stream().anyMatch(place -> place[0] == chapter && place[1] == split && place[2] == offset));
     }
 
-    boolean isAtPicture(int chapter, int split, int offset) {
-        String text = rendered(chapter, split).text();
-        return offset < text.length() && text.charAt(offset) == MoonRender.OBJECT_REPLACEMENT;
+    private boolean isPictureOf(int section, int chapter, int split, int offset) {
+        List<PictureOfFile> pictures = chapter(chapter).orElseThrow().pictures(split);
+        return pictures.isEmpty() ? isIn(section, chapter, split, offset) : pictures.stream().anyMatch(each -> each.moonOffset() == offset && each.spineIndex() == section);
     }
 
     /** Whether a CFI starts at a picture itself, as far as the numbers in it say. */
@@ -415,13 +393,8 @@ public final class Passages {
         MoonRendered text = rendered(chapter, split);
         int length = text.text().length();
         int next = IntStream.range(Math.min(offset, length), length).filter(i -> isShown(text, i)).findFirst().orElse(length);
-        return next < length && IntStream.range(Math.min(offset, length), next).anyMatch(i -> text.text().charAt(i) == MoonRender.OBJECT_REPLACEMENT && isIn(section, chapter, split, i));
-    }
-
-    /** Whether a place on the phone is at the start of a section, and the chapter has none of the section's text. */
-    boolean isAtStartWithoutText(int section, int chapter, int split, int offset) {
-        Around there = at(chapter, split, offset, section);
-        return isIn(section, chapter, split, offset) && there.before().isEmpty() && there.after().isEmpty();
+        return next < length && IntStream.range(Math.min(offset, length), next).anyMatch(i -> text.text().charAt(i) == MoonRender.OBJECT_REPLACEMENT
+                && isPictureOf(section, chapter, split, i));
     }
 
     /** Whether a place on the phone is where a section without a text is: after the text of the files before it, and before that of those after it. */
@@ -512,17 +485,6 @@ public final class Passages {
             }
         }
         return found == wanted.length();
-    }
-
-    /**
-     * Whether a place on the phone is at a picture, and the text around it is that around one in the reader. A picture can be the last thing in a
-     * chapter: then only the text before it can tell, and has to.
-     */
-    boolean isSamePicture(String before, String after, int section, int chapter, int split, int offset) {
-        Around there = at(chapter, split, offset, section);
-        // At the end of a chapter in the middle of the file, the text after the picture is in the next one.
-        boolean isLast = there.after().isEmpty() && !there.endsFile();
-        return isPictureOnPhone(chapter, split, offset) && Around.of(before, isLast ? "" : after).isSame(there);
     }
 
     /**

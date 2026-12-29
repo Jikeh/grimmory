@@ -163,7 +163,7 @@ async function readBook({ name, count, seed, places }) {
       share: shareBefore(doc, start),
       ...around(doc, start), // empty when there are only pictures
       picture: pictures.length > 0,
-      pictures: pictures.filter((picture) => /^(img|image)$/i.test(picture.localName)).length,
+      pictures: pictures.filter((picture) => /^(img|image)$/i.test(picture.localName)).map((picture) => [...doc.querySelectorAll('img, image')].indexOf(picture)),
       selection: select(doc, index, start),
     });
   }

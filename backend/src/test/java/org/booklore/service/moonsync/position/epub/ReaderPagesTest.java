@@ -17,6 +17,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.OptionalDouble;
+import java.util.Optional;
 import java.util.OptionalInt;
 import java.util.TreeMap;
 import java.util.function.Function;
@@ -146,34 +147,23 @@ class ReaderPagesTest {
         String what = "%s \"%s\" | %d@%d#%d \"%s\"".formatted(cfi, after, point.chapter(), point.split(), point.offset(),
                 passages.onPhone(point.chapter(), point.split(), point.offset()));
         String why = places.whyUncertain(point.chapter(), point.split(), point.offset());
-        // Of a file without text, see below.
-        int pictures = before.isEmpty() && after.isEmpty() ? 0 : page.get("pictures").asInt();
         int section = page.get("section").asInt();
-        if (pictures > 0 && !passages.hasPictures(pictures, section, point.chapter(), point.split(), point.offset())) {
-            results.compared(Way.PAGE_TO_MOON, OptionalInt.empty(), point.exact(), why, "not at the first of " + pictures + " pictures that the page starts with, " + what);
+        List<Integer> pictures = page.get("pictures").valueStream().map(JsonNode::asInt).toList();
+        Optional<Boolean> atPicture = passages.isAtFirstPicture(pictures, section, point.chapter(), point.split(), point.offset());
+        if (atPicture.isPresent()) {
+            OptionalInt distance = atPicture.get() ? OptionalInt.of(0) : OptionalInt.empty();
+            results.compared(Way.PAGE_TO_MOON, distance, point.exact(), why, "not at the picture that the page starts with, " + what);
             return;
         }
         // The reader can name the picture right before the page itself.
-        if (pictures == 0 && !after.isEmpty() && !passages.namesPicture(cfi) && passages.isBeforePictures(section, point.chapter(), point.split(), point.offset())) {
+        if (pictures.isEmpty() && !after.isEmpty() && !passages.namesPicture(cfi) && passages.isBeforePictures(section, point.chapter(), point.split(), point.offset())) {
             results.compared(Way.PAGE_TO_MOON, OptionalInt.empty(), point.exact(), why, "at a picture before the page, " + what);
             return;
         }
-        // At the start of a file, Moon+ can have the picture at the end of the chapter before: then there is no text to compare.
-        if (pictures > 0 && before.isEmpty() && passages.isAtStartWithoutText(section, point.chapter(), point.split(), point.offset())) {
-            results.right(Way.PAGE_TO_MOON, Outcome.SAME, point.exact(), why, what);
-            return;
-        }
-        if (page.get("picture").asBoolean() && passages.isSamePicture(before, after, section, point.chapter(), point.split(), point.offset())) {
-            results.right(Way.PAGE_TO_MOON, Outcome.SAME, point.exact(), why, what);
-            return;
-        }
         if (before.isEmpty() && after.isEmpty()) {
-            // Which picture it is can't be told here.
-            boolean isAtPicture = page.get("pictures").asInt() == 0 || passages.isAtPicture(point.chapter(), point.split(), point.offset());
-            if (isAtPicture && passages.isAtSectionWithoutText(section, point.chapter(), point.split(), point.offset())) {
-                results.right(Way.PAGE_TO_MOON, Outcome.NO_TEXT, true, why, what);
-            } else if (passages.isAtSectionWithoutText(section, point.chapter(), point.split(), point.offset())) {
-                results.compared(Way.PAGE_TO_MOON, OptionalInt.empty(), point.exact(), why, "not at a picture, " + what);
+            // With pictures of which Moon+ shows none, or it can't be told which is which.
+            if (passages.isAtSectionWithoutText(section, point.chapter(), point.split(), point.offset())) {
+                results.right(Way.PAGE_TO_MOON, Outcome.NO_TEXT, point.exact(), why, what);
             } else {
                 results.wrong(Way.PAGE_TO_MOON, "in another file: " + what);
             }
