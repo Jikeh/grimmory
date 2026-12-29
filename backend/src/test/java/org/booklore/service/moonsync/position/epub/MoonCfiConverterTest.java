@@ -691,6 +691,7 @@ class MoonCfiConverterTest {
         files.put("one.xhtml", page("<p>Before.</p><div><img src=\"a.png\"/></div><p>After.</p>"));
         MoonCfiConverter converter = book(files);
         assertThat(converter.isAtStart("epubcfi(/6/2!/4/2)")).as("KOReader's look the same").isEmpty();
+        assertThat(converter.isAtStart("epubcfi(/6/4!/4/4/2)")).as("in the next file").hasValue(false);
         assertThat(converter.covers("epubcfi(/6/2!/4)", "epubcfi(/6/2!/4/3:1)")).as("the blank after the picture").isTrue();
         assertThat(converter.covers("epubcfi(/6/2!/4/2)", "epubcfi(/6/4!/4/2/1:0)")).isFalse();
         assertThat(converter.startInMoon("epubcfi(/6/4!/4/4)", MoonCfiConverter.NO_CHAPTER)).map(MoonPoint::offset)

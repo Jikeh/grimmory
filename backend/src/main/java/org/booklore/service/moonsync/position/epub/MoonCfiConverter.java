@@ -401,19 +401,28 @@ public final class MoonCfiConverter {
      */
     public Optional<MoonPoint> startInMoon(String cfi, int lastChapter) {
         Optional<EpubCfi> page = EpubCfi.parse(cfi).filter(parsed -> parsed.range() || parsed.startsAtElement());
-        return startPlace(cfi).flatMap(place -> ifReadable(() -> page.stream()
-                .flatMap(parsed -> new ChapterCfi(textOf(place.spineIndex())).thingsFrom(parsed.start(), MOST_HIDDEN).stream())
-                // Moon+ hides some, as a stylesheet says. But one that no chapter has can be in a chapter that can't be read here.
-                .takeWhile(thing -> thing.picture() != null || isInAChapter(new SpinePosition(place.spineIndex(), thing.offset(), place.exact())))
-                .flatMap(thing -> shownInMoon(thing, place, lastChapter).stream()).findFirst()
+        return startPlace(cfi).flatMap(place -> ifReadable(() -> page.flatMap(parsed -> firstShownInMoon(parsed, place, lastChapter))
                 .or(() -> atFirstText(page.flatMap(_ -> firstTextFrom(place)).orElse(place), lastChapter))));
+    }
+
+    /** The first picture or text of a page that Moon+ shows: it hides some, as a stylesheet says. */
+    private Optional<MoonPoint> firstShownInMoon(EpubCfi page, SpinePosition place, int lastChapter) {
+        for (ChapterCfi.Thing thing : new ChapterCfi(textOf(place.spineIndex())).thingsFrom(page.start(), MOST_HIDDEN)) {
+            Optional<MoonPoint> shown = shownInMoon(thing, place, lastChapter);
+            // One that no chapter has can be in a chapter that can't be read here. Asked last, as it can take all chapters of the file.
+            if (shown.isPresent() || thing.picture() == null && !isInAChapter(new SpinePosition(place.spineIndex(), thing.offset(), place.exact()))) {
+                return shown;
+            }
+        }
+        return Optional.empty();
     }
 
     /** Not certain where no chapter has a text that is there: this is the end of the one before it, then. */
     private Optional<MoonPoint> atFirstText(SpinePosition place, int lastChapter) {
         String text = sectionText(place.spineIndex()).orElseThrow();
-        boolean isKnown = place.offset() >= text.length() || !HighlightText.isVisible(text.charAt(place.offset())) || isInAChapter(place);
-        return moonPoint(place, lastChapter).map(point -> isKnown ? point : new MoonPoint(point.chapter(), point.split(), point.offset(), false));
+        boolean isText = place.offset() < text.length() && HighlightText.isVisible(text.charAt(place.offset()));
+        return moonPoint(place, lastChapter).map(point -> !isText || holds(point.chapter(), place) || isInAChapter(place) ? point
+                : new MoonPoint(point.chapter(), point.split(), point.offset(), false));
     }
 
     private boolean isInAChapter(SpinePosition place) {
@@ -509,10 +518,12 @@ public final class MoonCfiConverter {
      * come before the first thing that a page shows, and maybe a heading that a stylesheet hides.
      *
      * @return empty when the CFI can't tell: it leads to no certain place, or to an element, which can be another one than
-     * KOReader was at. A cover can be such a place, but so can a page far on in a book that is a single file.
+     * KOReader was at. A cover can be such a place, but so can a page far on in a book that is a single file. A picture in a later file isn't.
      */
     public Optional<Boolean> isAtStart(String cfi) {
-        return EpubCfi.parse(cfi).filter(parsed -> !parsed.isElement()).flatMap(_ -> startPlace(cfi))
+        boolean isLaterPicture = EpubCfi.parse(cfi).filter(EpubCfi::isElement).flatMap(parsed -> startPlace(cfi)
+                .filter(place -> place.spineIndex() > 0 && new ChapterCfi(textOf(place.spineIndex())).isPicture(parsed.start()))).isPresent();
+        return isLaterPicture ? Optional.of(false) : EpubCfi.parse(cfi).filter(parsed -> !parsed.isElement()).flatMap(_ -> startPlace(cfi))
                 .map(place -> place.spineIndex() == 0 && textOf(0).visibleBefore(place.offset()) <= HIDDEN_AT_START);
     }
 

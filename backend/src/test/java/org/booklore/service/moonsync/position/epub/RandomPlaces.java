@@ -145,7 +145,7 @@ final class RandomPlaces {
                 Chunk chunk = chunks.get(place[0]);
                 attempt(Way.PLACE_TO_GRIMMORY, at(chunk, place[1]), () -> placeToReader(chunk, place[1]));
             }
-            if (random.nextInt(PICTURES) == 0) {
+            if (!chunks.isEmpty() && random.nextInt(PICTURES) == 0) {
                 Chunk chunk = chunks.get(random.nextInt(chunks.size()));
                 int[] pictures = chunk.shown().pictures().stream().flatMapToInt(Arrays::stream).filter(at -> at >= 0).toArray();
                 if (pictures.length > 0) {
