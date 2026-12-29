@@ -610,8 +610,11 @@ public final class MoonCfiConverter {
     }
 
     private Optional<MoonPoint> moonPoint(int number, SpinePosition place) {
+        String text = sectionText(place.spineIndex()).orElseThrow();
+        // A text that Moon+ hides is on the page after the picture, too.
+        boolean isText = place.offset() < text.length() && HighlightText.isVisible(text.charAt(place.offset()));
         return chapter(number).flatMap(chapter -> chapter.toMoon(place.spineIndex(), place.offset())
-                .map(at -> new MoonPoint(number, at.split(), pictureBefore(chapter, at, place).orElse(at.offset()),
+                .map(at -> new MoonPoint(number, at.split(), isText ? at.offset() : pictureBefore(chapter, at, place).orElse(at.offset()),
                         at.exact() && place.exact())));
     }
 

@@ -321,6 +321,19 @@ class MoonCfiConverterTest {
         assertThat(converter.textInMoon(chapter, 0).orElseThrow().substring(point.offset()).strip().replaceAll("[\\n ]*\uFFFC[\\n ]*", "#")).isEqualTo(shown);
     }
 
+    /** As the bracket before a page number. The picture is on the page before the first one's, and on the second one's. */
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', value = {
+            "<div><img src='a.png' style='display:block'/></div><p><span style='display:none'>12</span>After.</p>        | /6 | After.",
+            "<div><img src='a.png' style='display:block'/></div><p><span style='display:none'>12</span>After.</p>        | /4 | #After.",
+            "<div><p><span style='display:none'>12</span><img src='a.png' style='display:block'/></p></div><p>After.</p> | /4 | #After."})
+    void aPageThatStartsWithHiddenTextIsAtWhatComesAfterIt(String body, String start, String shown) {
+        MoonCfiConverter converter = book(Map.of("a.xhtml", page("<p>Before.</p>" + body)));
+        MoonPoint point = converter.startInMoon("epubcfi(/6/2!/4," + start + ",/8)", MoonCfiConverter.NO_CHAPTER)
+                .or(() -> converter.startInMoon("epubcfi(/6/2!/4," + start + ",/6)", MoonCfiConverter.NO_CHAPTER)).orElseThrow();
+        assertThat(converter.textInMoon(0, 0).orElseThrow().substring(point.offset()).replaceAll("\\s", "").replace('\uFFFC', '#')).isEqualTo(shown);
+    }
+
     /** Neither app shows the stars, so the page's text is the heading here, too. */
     @Test
     void aPageThatStartsWithHiddenTextIsWhereItsTextIs() {

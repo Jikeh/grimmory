@@ -247,8 +247,7 @@ final class RandomPlaces {
             noPlace(Way.PLACE_TO_MOON, passages.isStartInMoon(cfi), whyNot(cfi), cfi + " \"" + passages.inReader(cfi) + "\"");
             return;
         }
-        int section = library.sectionOf(cfi).orElseThrow();
-        if (passages.isBeforePictures(section, point.chapter(), point.split(), point.offset())) {
+        if (passages.isBeforePictures(cfi, point.chapter(), point.split(), point.offset())) {
             // It is at a visible character.
             results.compared(Way.PLACE_TO_MOON, OptionalInt.empty(), point.exact(), whyUncertain(point.chapter(), point.split(), point.offset()),
                     "at a picture before it, " + describe(cfi, point.chapter(), point.split(), point.offset()));

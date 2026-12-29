@@ -148,12 +148,12 @@ public final class Passages {
 
     /** Whether both ends of a CFI are at a text that the library has of the reader's file, or the library says itself that it isn't certain of the file, or can't read it. */
     boolean isKnownOrUncertain(String cfi) {
-        return hasPlaces(cfi) || !isFileCertain(cfi);
+        return hasPlaces(cfi) || book.section(sectionOf(EpubCfi.parse(cfi).orElseThrow())).filter(SyncedBook.Section::exact).isEmpty();
     }
 
-    /** Whether the library is certain that it has the same text of a CFI's file as the reader. */
-    boolean isFileCertain(String cfi) {
-        return book.section(sectionOf(EpubCfi.parse(cfi).orElseThrow())).filter(SyncedBook.Section::exact).isPresent();
+    /** Whether the library's text of a CFI's file is as long as the browser's, which makes one character of a line end with a carriage return ({@code &#13;}). */
+    boolean hasSameLength(String cfi) {
+        return textOf(fileOf(EpubCfi.parse(cfi).orElseThrow())).indexOf('\r') < 0;
     }
 
     boolean hasPlaces(String cfi) {
@@ -371,9 +371,17 @@ public final class Passages {
                 .map(shown -> shown.stream().anyMatch(place -> place[0] == chapter && place[1] == split && place[2] == offset));
     }
 
-    private boolean isPictureOf(int section, int chapter, int split, int offset) {
+    /** Whether a picture on the phone is one that the file of a CFI has before the place, as far as can be told. */
+    private boolean isPictureBefore(EpubCfi cfi, int chapter, int split, int offset) {
         List<PictureOfFile> pictures = chapter(chapter).orElseThrow().pictures(split);
-        return pictures.isEmpty() ? isIn(section, chapter, split, offset) : pictures.stream().anyMatch(each -> each.moonOffset() == offset && each.spineIndex() == section);
+        if (pictures.isEmpty()) {
+            return isIn(sectionOf(cfi), chapter, split, offset);
+        }
+        ChapterText file = fileOf(cfi);
+        List<Element> inFile = file.document().select("img, image");
+        int start = new ChapterCfi(file).offset(cfi.start()).orElseThrow();
+        return pictures.stream().filter(each -> each.moonOffset() == offset && each.spineIndex() == sectionOf(cfi))
+                .anyMatch(each -> each.number() >= inFile.size() || file.offsetFrom(inFile.get(each.number())) <= start);
     }
 
     /** Whether a CFI starts at a picture itself, as far as the numbers in it say. */
@@ -392,13 +400,17 @@ public final class Passages {
         return IntStream.range(0, text.length()).filter(i -> isVisible(text.charAt(i))).noneMatch(i -> isInMoon(section, i));
     }
 
-    /** Whether a place on the phone is before pictures that come before the next text of the section: then it isn't at that text. */
-    boolean isBeforePictures(int section, int chapter, int split, int offset) {
+    /**
+     * Whether a place on the phone is before pictures that come before the one of a CFI, with no text in between: then it isn't at the CFI's text. A picture
+     * after a text that Moon+ hides, which the CFI leads to, is where it should be.
+     */
+    boolean isBeforePictures(String cfi, int chapter, int split, int offset) {
+        EpubCfi parsed = EpubCfi.parse(cfi).orElseThrow();
         MoonRendered text = rendered(chapter, split);
         int length = text.text().length();
         int next = IntStream.range(Math.min(offset, length), length).filter(i -> isShown(text, i)).findFirst().orElse(length);
         return next < length && IntStream.range(Math.min(offset, length), next).anyMatch(i -> text.text().charAt(i) == MoonRender.OBJECT_REPLACEMENT
-                && isPictureOf(section, chapter, split, i));
+                && isPictureBefore(parsed, chapter, split, i));
     }
 
     /** Whether a place on the phone is where a section without a text is: after the text of the files before it, and before that of those after it. */

@@ -2,6 +2,8 @@ package org.booklore.service.moonsync.position.epub;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 
 import java.nio.file.Path;
 import java.util.Map;
@@ -100,8 +102,20 @@ class PassagesTest {
         assertThat(passages.distance("epubcfi(/6/2!/4/4/1:0)", "PART", "PARTONEText", 1, 0, 0, 0)).hasValue(0);
         assertThat(passages.distance("epubcfi(/6/2!/4/4/1:0)", "PART", "PARTONEText", 0, 0, 0, 0)).isEmpty();
         String second = passages.chapter(1).orElseThrow().rendered(0).text();
-        assertThat(passages.isBeforePictures(0, 1, 0, second.indexOf('\uFFFC'))).as("the picture isn't the text after it").isTrue();
-        assertThat(passages.isBeforePictures(0, 1, 0, second.indexOf("Text"))).isFalse();
+        assertThat(passages.isBeforePictures("epubcfi(/6/2!/4/8/1:0)", 1, 0, second.indexOf('\uFFFC'))).as("the picture isn't the text after it").isTrue();
+        assertThat(passages.isBeforePictures("epubcfi(/6/2!/4/8/1:0)", 1, 0, second.indexOf("Text"))).isFalse();
+    }
+
+    /** The place is at the hidden number, which comes before the picture or after it. */
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', value = {
+            "<p><span style='display:none'>12</span><img src='a.png'/></p><p>After.</p> | /4/2/1:0 | false",
+            "<p><img src='a.png'/><span style='display:none'>12</span></p><p>After.</p> | /4/4/1:0 | true"})
+    void aPictureAfterHiddenTextIsWhereThatTextIs(String body, String place, boolean before, @TempDir Path directory) {
+        Passages passages = Passages.of(TestEpubs.epub(directory, TestEpubs.opf(false, "one.xhtml"), null,
+                Map.of("one.xhtml", "<html><body><p>Before.</p>" + body + "</body></html>")));
+        int picture = passages.chapter(0).orElseThrow().rendered(0).text().indexOf('\uFFFC');
+        assertThat(passages.isBeforePictures("epubcfi(/6/2!/4" + place + ")", 0, 0, picture)).isEqualTo(before);
     }
 
     @Test

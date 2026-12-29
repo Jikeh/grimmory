@@ -120,11 +120,10 @@ public final class ChapterCfi {
      * A picture, by the offset of the text after it. Pictures without a text in between, not even a blank one, have the same.
      *
      * @param index  which of the pictures at the offset it is
-     * @param count  how many there are at the offset
      * @param number which of the file's pictures it is, from 0
      * @param total  how many there are in the file
      */
-    record Picture(int offset, int index, int count, int number, int total) {
+    record Picture(int offset, int index, int number, int total) {
     }
 
     /** The pictures from where {@code steps} lead to on, before any visible text. */
@@ -147,7 +146,7 @@ public final class ChapterCfi {
         Map<Integer, List<Element>> byOffset = all.stream().collect(Collectors.groupingBy(text::offsetFrom));
         return pictures.stream().map(picture -> {
             int offset = text.offsetFrom(picture);
-            return new Picture(offset, byOffset.get(offset).indexOf(picture), byOffset.get(offset).size(), all.indexOf(picture), all.size());
+            return new Picture(offset, byOffset.get(offset).indexOf(picture), all.indexOf(picture), all.size());
         }).toList();
     }
 

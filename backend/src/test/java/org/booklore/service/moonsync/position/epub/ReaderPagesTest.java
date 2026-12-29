@@ -109,7 +109,7 @@ class ReaderPagesTest {
                 places.attempt(Way.PAGE_TO_MOON, cfi, () -> toMoon(page, cfi, tested, converter, passages, places, results));
                 OptionalDouble fraction = converter.fraction(cfi);
                 if (fraction.isPresent()) {
-                    if (passages.isFileCertain(cfi) && !isShare(page, fraction.getAsDouble())) {
+                    if (passages.hasSameLength(cfi) && !isShare(page, fraction.getAsDouble())) {
                         results.wrong(Way.PAGE_TO_MOON, "%s: %.2f%% of the book, but its file goes from %.2f%% to %.2f%%, and %.1f%% of that come before it".formatted(
                                 cfi, fraction.getAsDouble() * 100, page.get("sectionFrom").asDouble() * 100, page.get("sectionTo").asDouble() * 100, page.get("share").asDouble() * 100));
                     }
@@ -156,7 +156,7 @@ class ReaderPagesTest {
             return;
         }
         // The reader can name the picture right before the page itself.
-        if (pictures.isEmpty() && !after.isEmpty() && !passages.namesPicture(cfi) && passages.isBeforePictures(section, point.chapter(), point.split(), point.offset())) {
+        if (pictures.isEmpty() && !after.isEmpty() && !passages.namesPicture(cfi) && passages.isBeforePictures(cfi, point.chapter(), point.split(), point.offset())) {
             results.compared(Way.PAGE_TO_MOON, OptionalInt.empty(), point.exact(), why, "at a picture before the page, " + what);
             return;
         }
