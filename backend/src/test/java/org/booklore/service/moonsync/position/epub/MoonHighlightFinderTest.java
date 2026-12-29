@@ -239,6 +239,14 @@ class MoonHighlightFinderTest {
         assertThat(cfi(book.find(highlight(5000, shown.replace("\n", "<BR>"))))).as("by its text").isEqualTo("epubcfi(/6/2!/4,/2/1:4,/6/1:5)");
     }
 
+    /** The browser moves it in front of the table, so it isn't in what someone selects there. The line isn't in either, but only Moon+ has it. */
+    @Test
+    void textThatMoonShowsInAnotherPlaceIsNotOnlyMoons() {
+        String table = "<p>Before.</p><table><tr><td>cell</td></tr>LOOSE</table>%s<p>After.<br></p>";
+        assertThat(book(table.formatted("")).findInMoon("epubcfi(/6/2!/4,/4/2/2/2/1:0,/6/1:5)", "cellAfter").failure()).isEqualTo(Failure.OTHER_TEXT);
+        assertThat(book(table.replace("LOOSE", "").formatted("<hr>")).findInMoon("epubcfi(/6/2!/4,/4/2/2/2/1:0,/8/1:5)", "cellAfter").passage()).isNotNull();
+    }
+
     /** The first two chapters have a part of it each, and the third one all of the file. */
     @Test
     void goesOverTwoChaptersWhereAnotherHasBoth() {

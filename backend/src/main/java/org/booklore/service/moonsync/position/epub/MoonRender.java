@@ -1430,7 +1430,7 @@ public final class MoonRender {
             int[] keys = ascendingKeys();
             markMisplacedText(keys);
             int exact = Math.min(inexactAt, text.length());
-            return MoonRendered.withKeys(text, cursor, keys, exact, misreadAt > exact, Optional.ofNullable(inexactReason), placesOfPictures(text));
+            return MoonRendered.withKeys(text, cursor, keys, exact, misreadAt, Optional.ofNullable(inexactReason), placesOfPictures(text));
         }
         // table[s]: a plain character read as the s-th counts from s on; one Moon+ added after it, from s + 1 on.
         int[] table = new int[cursor + 2];

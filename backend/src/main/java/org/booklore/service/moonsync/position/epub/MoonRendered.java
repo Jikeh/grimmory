@@ -27,34 +27,34 @@ public final class MoonRendered {
     private final int[] map;
     private final boolean readsyncTable;
     private final int exactLength;
-    private final boolean plainOffsetKnownThere;
+    private final int misreadFrom;
     private final Optional<String> inexactReason;
     private final Optional<int[]> pictures;
 
     private MoonRendered(String text, int sourceLength, int[] map, boolean readsyncTable, int exactLength,
-                         boolean plainOffsetKnownThere, Optional<String> inexactReason, Optional<int[]> pictures) {
+                         int misreadFrom, Optional<String> inexactReason, Optional<int[]> pictures) {
         this.text = text;
         this.sourceLength = sourceLength;
         this.map = map;
         this.readsyncTable = readsyncTable;
         this.exactLength = exactLength;
-        this.plainOffsetKnownThere = plainOffsetKnownThere;
+        this.misreadFrom = misreadFrom;
         this.inexactReason = inexactReason;
         this.pictures = pictures;
     }
 
     /** By readsync's rules, which leave nothing uncertain. */
     static MoonRendered withTable(String text, int[] table) {
-        return new MoonRendered(text, table.length - 1, table, true, text.length(), true, Optional.empty(), Optional.empty());
+        return new MoonRendered(text, table.length - 1, table, true, text.length(), Integer.MAX_VALUE, Optional.empty(), Optional.empty());
     }
 
     /**
-     * @param plainOffsetKnownThere whether the plain offset is still certain at {@code exactLength}
-     * @param pictures              see {@link #pictures()}
+     * @param misreadFrom from where on the plain offsets aren't certain: Moon+'s parser and the plain text's read different characters
+     * @param pictures    see {@link #pictures()}
      */
-    static MoonRendered withKeys(String text, int sourceLength, int[] keys, int exactLength, boolean plainOffsetKnownThere,
+    static MoonRendered withKeys(String text, int sourceLength, int[] keys, int exactLength, int misreadFrom,
                                  Optional<String> inexactReason, Optional<int[]> pictures) {
-        return new MoonRendered(text, sourceLength, keys, false, exactLength, plainOffsetKnownThere, inexactReason, pictures);
+        return new MoonRendered(text, sourceLength, keys, false, exactLength, misreadFrom, inexactReason, pictures);
     }
 
     /**
@@ -96,7 +96,12 @@ public final class MoonRendered {
      * next plain character is the same. It isn't when Moon+'s parser and the plain text's read different characters.
      */
     boolean isExactPlainOffset(int moonOffset) {
-        return isExactCharacter(moonOffset) || moonOffset == exactLength && plainOffsetKnownThere;
+        return isExactCharacter(moonOffset) || moonOffset == exactLength && !isMisread(moonOffset);
+    }
+
+    /** Whether the character at {@code moonOffset} can be one of the book that the plain text has in another place. */
+    boolean isMisread(int moonOffset) {
+        return moonOffset >= misreadFrom;
     }
 
     /** Whether the character at {@code moonOffset} is one of the plain text, not one that Moon+ inserted. Not for readsync's rules. */
