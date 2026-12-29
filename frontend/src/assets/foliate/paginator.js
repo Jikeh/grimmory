@@ -98,6 +98,8 @@ const getVisibleRange = (doc, start, end, mapRect) => {
         // ignore all scripts, styles, and their children
         if (name === 'script' || name === 'style') return FILTER_REJECT
         if (node.nodeType === 1) {
+            // without a box, as with `display: none`, all it has is 0, which is on the first page
+            if (!node.getClientRects().length) return FILTER_SKIP
             const { left, right } = mapRect(node.getBoundingClientRect())
             // no need to check child nodes if it's completely out of view
             if (right < start || left > end) return FILTER_REJECT
@@ -113,6 +115,7 @@ const getVisibleRange = (doc, start, end, mapRect) => {
             // create range to get rect
             const range = doc.createRange()
             range.selectNodeContents(node)
+            if (!range.getClientRects().length) return FILTER_SKIP
             const { left, right } = mapRect(range.getBoundingClientRect())
             // it's visible if any part of it is in view
             if (right >= start && left <= end) return FILTER_ACCEPT
@@ -126,7 +129,11 @@ const getVisibleRange = (doc, start, end, mapRect) => {
 
     // we're only interested in the first and last visible nodes
     const from = nodes[0] ?? doc.body
-    const to = nodes[nodes.length - 1] ?? from
+    // but not line breaks at the end: where a paragraph goes on in the next column, Chromium has
+    // all that come after the column break at the end of this one, however far away they are
+    let last = nodes.length - 1
+    while (last > 0 && nodes[last].localName === 'br') last--
+    const to = nodes[last] ?? from
 
     // find the offset at which visibility changes
     const startOffset = from.nodeType === 1 ? 0
