@@ -226,6 +226,16 @@ class MoonCfiConverterTest {
         assertThat(converter.textInMoon(chapter, 0).orElseThrow().substring(point.offset()).strip()).isEqualTo(shown);
     }
 
+    /** Two entries of the table of contents that lead to the same file: Moon+ has all of it in both chapters. */
+    @Test
+    void aPictureIsInTheChapterThatMoonIsIn() {
+        MoonCfiConverter converter = book(Map.of("a.xhtml", page("<p>Before.</p><div><img src=\"a.png\"/></div><p>After.</p>")),
+                TestEpubs.navPoint("1", "One", "a.xhtml") + TestEpubs.navPoint("2", "Two", "a.xhtml"));
+        String cfi = "epubcfi(/6/2!/4,/4,/6/1:3)";
+        assertThat(converter.startInMoon(cfi, 0)).map(MoonPoint::chapter).contains(converter.startInMoon("epubcfi(/6/2!/4/2/1:0)", 0).orElseThrow().chapter());
+        assertThat(converter.startInMoon(cfi, 1)).map(MoonPoint::chapter).contains(converter.startInMoon("epubcfi(/6/2!/4/2/1:0)", 1).orElseThrow().chapter());
+    }
+
     /** Moon+ has it on the last page of the chapter before, or on the first one of its own. */
     @ParameterizedTest
     @CsvSource(delimiter = '|', value = {

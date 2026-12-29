@@ -392,8 +392,12 @@ public final class MoonCfiConverter {
     /** Where a chapter ends or starts with pictures, they can be in either of two. */
     private Optional<MoonPoint> pictureInMoon(SpinePosition place, ChapterCfi.Picture picture, int lastChapter) {
         List<Integer> withFile = content.assembly().chaptersWith(place.spineIndex());
-        List<MoonPoint> there = pointAt(place, lastChapter).stream().flatMapToInt(point -> IntStream.rangeClosed(point.chapter() - 1, point.chapter() + 1))
-                .filter(withFile::contains).boxed().flatMap(number -> picturesAt(number, place)).toList();
+        Optional<Integer> chapter = pointAt(place, lastChapter).map(MoonPoint::chapter);
+        List<MoonPoint> there = chapter.stream().flatMap(number -> picturesAt(number, place)).toList();
+        if (there.size() != picture.count()) {
+            there = chapter.stream().flatMapToInt(number -> IntStream.rangeClosed(number - 1, number + 1)).filter(withFile::contains).boxed()
+                    .flatMap(number -> picturesAt(number, place)).toList();
+        }
         if (there.isEmpty()) {
             return Optional.empty();
         }
