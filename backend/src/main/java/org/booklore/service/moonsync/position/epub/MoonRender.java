@@ -17,6 +17,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.function.IntUnaryOperator;
+import java.util.stream.IntStream;
 
 /**
  * The text Moon+ renders for one chunk of a chapter (its {@code Spanned} buffer), whose character positions are the
@@ -144,6 +145,8 @@ public final class MoonRender {
     private static final char IDEOGRAPHIC_SPACE = '\u3000';
     private static final char NO_BREAK_SPACE = '\u00A0';
     static final char OBJECT_REPLACEMENT = '\uFFFC';
+    /** The place of a picture that Moon+ hides. */
+    private static final int GONE = -1;
     /** {@code characters}: blank text shorter than this right after a line break is dropped (trimming on). */
     private static final int SHORT_BLANK_TEXT = 5;
     /** Moon+ draws an {@code <hr>} with it. */
@@ -173,8 +176,10 @@ public final class MoonRender {
 
     private int inexactAt = Integer.MAX_VALUE;
     private @Nullable String inexactReason;
-    /** Whether each {@code <img>} and {@code <image>} became a character, in their order. */
-    private final List<Boolean> picturesShown = new ArrayList<>();
+    /** Where the character of each {@code <img>} and {@code <image>} is, in their order, or {@link #GONE}. */
+    private final List<Integer> pictures = new ArrayList<>();
+    /** Where those of players are, which are the same character. */
+    private final List<Integer> players = new ArrayList<>();
     /** From where on the plain offsets aren't certain either: the two parsers read different text. */
     private int misreadAt = Integer.MAX_VALUE;
     /** The first plain offset whose character isn't where the plain text has it. */
@@ -952,7 +957,7 @@ public final class MoonRender {
      * {@code href} or {@code l:href}) is one U+FFFC, on a line of its own when it is wide enough.
      */
     private void startImg(String tag, Element element) {
-        picturesShown.add(false);
+        pictures.add(GONE);
         String source = imageSource(tag, element);
         if (source == null) {
             return;
@@ -979,7 +984,7 @@ public final class MoonRender {
             markInexact(Math.max(0, out.length() - 1), UNKNOWN_IMAGE);
         }
         appendMoonText(String.valueOf(OBJECT_REPLACEMENT));
-        picturesShown.set(picturesShown.size() - 1, true);
+        pictures.set(pictures.size() - 1, out.length() - 1);
         if (line == ImageLine.OWN) {
             handleBr2();
         }
@@ -1055,6 +1060,7 @@ public final class MoonRender {
             handleBrSingle();
         }
         appendMoonText(String.valueOf(OBJECT_REPLACEMENT));
+        players.add(out.length() - 1);
         if (ownLine) {
             handleBr2();
         }
@@ -1318,7 +1324,7 @@ public final class MoonRender {
         System.arraycopy(stamps, to, stamps, from, length - to);
         System.arraycopy(fromSource, to, fromSource, from, length - to);
         out.delete(from, to);
-        moveUnknownImages(at -> at < from ? at : at < to ? -1 : at - (to - from));
+        moveImages(at -> at < from ? at : at < to ? GONE : at - (to - from));
         // An image that may have a line of its own ends the text again when what came after it goes.
         afterUnknownImage = unknownImages.contains(out.length() - 1);
         dropCaps.removeIf(d -> d.start() >= from && d.end() <= to);
@@ -1366,7 +1372,7 @@ public final class MoonRender {
         System.arraycopy(characters.stamps(), 0, stamps, at, count);
         System.arraycopy(characters.fromSource(), 0, fromSource, at, count);
         out.insert(at, characters.text());
-        moveUnknownImages(image -> image < at ? image : image + count);
+        moveImages(image -> image < at ? image : image + count);
         marks.forEach(m -> m.start = m.start > at ? m.start + count : m.start);
         characters.marks().forEach((mark, offset) -> {
             if (!marks.contains(mark)) {
@@ -1391,11 +1397,19 @@ public final class MoonRender {
         }
     }
 
-    /** @param moved an image's new position, negative when it is gone */
-    private void moveUnknownImages(IntUnaryOperator moved) {
+    /** @param moved an image's new position, {@link #GONE} when it isn't there any more */
+    private void moveImages(IntUnaryOperator moved) {
+        pictures.replaceAll(moved::applyAsInt);
+        players.replaceAll(moved::applyAsInt);
         List<Integer> positions = unknownImages.stream().map(moved::applyAsInt).filter(at -> at >= 0).toList();
         unknownImages.clear();
         unknownImages.addAll(positions);
+    }
+
+    /** Empty when that can't be told: Moon+ has moved one, together with the text around it. */
+    private Optional<int[]> placesOfPictures(String text) {
+        boolean known = IntStream.range(0, text.length()).filter(i -> text.charAt(i) == OBJECT_REPLACEMENT).allMatch(i -> pictures.contains(i) || players.contains(i));
+        return known ? Optional.of(pictures.stream().mapToInt(Integer::intValue).toArray()) : Optional.empty();
     }
 
     private void markInexact(int at, String reason) {
@@ -1416,7 +1430,7 @@ public final class MoonRender {
             int[] keys = ascendingKeys();
             markMisplacedText(keys);
             int exact = Math.min(inexactAt, text.length());
-            return MoonRendered.withKeys(text, cursor, keys, exact, misreadAt > exact, Optional.ofNullable(inexactReason), picturesShown);
+            return MoonRendered.withKeys(text, cursor, keys, exact, misreadAt > exact, Optional.ofNullable(inexactReason), placesOfPictures(text));
         }
         // table[s]: a plain character read as the s-th counts from s on; one Moon+ added after it, from s + 1 on.
         int[] table = new int[cursor + 2];

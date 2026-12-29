@@ -321,6 +321,25 @@ class MoonCfiConverterTest {
         assertThat(converter.textInMoon(chapter, 0).orElseThrow().substring(point.offset()).strip().replaceAll("[\\n ]*\uFFFC[\\n ]*", "#")).isEqualTo(shown);
     }
 
+    /** The reader names the file for a page of a book with a fixed layout. */
+    @ParameterizedTest
+    @ValueSource(strings = {"<div><img src='a.png'/></div>\n<p>Caption</p>", "\n<div><img src='a.png'/></div><p>Caption</p>", "<img src='a.png'/><p>Caption</p>"})
+    void aWholePageThatStartsWithAPictureIsAtThePicture(String body) {
+        MoonCfiConverter converter = book(Map.of("a.xhtml", page(body)));
+        assertThat(converter.startInMoon("epubcfi(/6/2)", MoonCfiConverter.NO_CHAPTER)).map(MoonPoint::offset).contains(converter.textInMoon(0, 0).orElseThrow().indexOf('\uFFFC'));
+    }
+
+    /** A hidden picture and a player, which is the same character in Moon+'s text as a picture. */
+    @Test
+    void aPlayerIsNotThePictureThatIsHidden() {
+        String own = " style=\"display:block\"/>";
+        MoonCfiConverter converter = book(Map.of("a.xhtml", page("<p>Before.</p><div style=\"display:none\"><img src=\"a.png\"" + own + "</div><p><img src=\"b.png\"" + own
+                + "</p><p>Text.</p><audio src=\"x.mp3\"></audio><p>End.</p>")));
+        String shown = converter.textInMoon(0, 0).orElseThrow();
+        assertThat(shown.chars().filter(c -> c == '\uFFFC')).hasSize(2);
+        assertThat(converter.startInMoon("epubcfi(/6/2!/4,/6,/8/1:3)", MoonCfiConverter.NO_CHAPTER)).map(MoonPoint::offset).contains(shown.indexOf('\uFFFC'));
+    }
+
     /** As the bracket before a page number. The picture is on the page before the first one's, and on the second one's. */
     @ParameterizedTest
     @CsvSource(delimiter = '|', value = {

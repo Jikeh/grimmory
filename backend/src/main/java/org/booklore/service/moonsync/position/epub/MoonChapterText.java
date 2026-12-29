@@ -63,7 +63,7 @@ public final class MoonChapterText {
     private record Origin(List<Span> spans, int sharedUntil) {
     }
 
-    private static final Pattern PICTURE_TAG = Pattern.compile("<(?:img|image)\\b", Pattern.CASE_INSENSITIVE);
+    private static final Pattern PICTURE_TAG = Pattern.compile("<(?:" + String.join("|", ChapterCfi.PICTURES) + ")\\b", Pattern.CASE_INSENSITIVE);
 
     private final ChapterHtml chapter;
     private final MoonRenderMode mode;
@@ -201,7 +201,7 @@ public final class MoonChapterText {
 
     /** Whether the pictures come in the order of their tags for an HTML parser, too. It moves one that is in a table, but in no cell, before the table. */
     static boolean staysInOrder(String html) {
-        int[] tags = MoonHtml.parse(html).select("img, image").stream().mapToInt(picture -> picture.sourceRange().startPos()).toArray();
+        int[] tags = MoonHtml.parse(html).select(String.join(",", ChapterCfi.PICTURES)).stream().mapToInt(picture -> picture.sourceRange().startPos()).toArray();
         return Arrays.equals(tags, Arrays.stream(tags).sorted().toArray());
     }
 

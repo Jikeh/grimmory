@@ -1,10 +1,6 @@
 package org.booklore.service.moonsync.position.epub;
 
-import java.util.Arrays;
-import java.util.List;
 import java.util.Optional;
-import java.util.PrimitiveIterator;
-import java.util.stream.IntStream;
 
 /**
  * The text Moon+ renders for one chunk, and the map between its offsets and the chunk's plain-text offsets
@@ -33,10 +29,10 @@ public final class MoonRendered {
     private final int exactLength;
     private final boolean plainOffsetKnownThere;
     private final Optional<String> inexactReason;
-    private final List<Boolean> picturesShown;
+    private final Optional<int[]> pictures;
 
     private MoonRendered(String text, int sourceLength, int[] map, boolean readsyncTable, int exactLength,
-                         boolean plainOffsetKnownThere, Optional<String> inexactReason, List<Boolean> picturesShown) {
+                         boolean plainOffsetKnownThere, Optional<String> inexactReason, Optional<int[]> pictures) {
         this.text = text;
         this.sourceLength = sourceLength;
         this.map = map;
@@ -44,36 +40,31 @@ public final class MoonRendered {
         this.exactLength = exactLength;
         this.plainOffsetKnownThere = plainOffsetKnownThere;
         this.inexactReason = inexactReason;
-        this.picturesShown = picturesShown;
+        this.pictures = pictures;
     }
 
     /** By readsync's rules, which leave nothing uncertain. */
     static MoonRendered withTable(String text, int[] table) {
-        return new MoonRendered(text, table.length - 1, table, true, text.length(), true, Optional.empty(), List.of());
+        return new MoonRendered(text, table.length - 1, table, true, text.length(), true, Optional.empty(), Optional.empty());
     }
 
     /**
      * @param plainOffsetKnownThere whether the plain offset is still certain at {@code exactLength}
-     * @param picturesShown         whether each picture's tag became a character, in their order
+     * @param pictures              see {@link #pictures()}
      */
     static MoonRendered withKeys(String text, int sourceLength, int[] keys, int exactLength, boolean plainOffsetKnownThere,
-                                 Optional<String> inexactReason, List<Boolean> picturesShown) {
-        return new MoonRendered(text, sourceLength, keys, false, exactLength, plainOffsetKnownThere, inexactReason, picturesShown);
+                                 Optional<String> inexactReason, Optional<int[]> pictures) {
+        return new MoonRendered(text, sourceLength, keys, false, exactLength, plainOffsetKnownThere, inexactReason, pictures);
     }
 
     /**
      * Where the picture of each {@code <img>} and {@code <image>} is, in their order, or -1 for one that Moon+ hides. A picture is no plain text, so its plain
      * offset is that of others next to it, too.
      *
-     * @return empty when that can't be told: in a hidden element, or with players, which are the same character
+     * @return empty when that can't be told
      */
     Optional<int[]> pictures() {
-        int[] shown = IntStream.range(0, text.length()).filter(i -> text.charAt(i) == MoonRender.OBJECT_REPLACEMENT).toArray();
-        if (shown.length != picturesShown.stream().filter(is -> is).count()) {
-            return Optional.empty();
-        }
-        PrimitiveIterator.OfInt next = Arrays.stream(shown).iterator();
-        return Optional.of(picturesShown.stream().mapToInt(is -> is ? next.nextInt() : -1).toArray());
+        return pictures;
     }
 
     /** The rendered text, marker included. */

@@ -42,7 +42,7 @@ import java.util.stream.Collectors;
 public final class ChapterCfi {
 
     /** What Moon+ shows as one: also the {@code image} of an SVG drawing. */
-    private static final Set<String> PICTURES = Set.of("img", "image");
+    static final Set<String> PICTURES = Set.of("img", "image");
 
     private final ChapterText text;
 
@@ -108,12 +108,17 @@ public final class ChapterCfi {
 
     /** Whether {@code steps} lead to an element, which can be a whole file, that has text or more than one picture in it. */
     boolean isElementWithSeveralPlaces(List<Step> steps) {
-        Element parent = text.document().firstElementChild();
+        Element element = elementAt(steps);
+        return element != null && (text.visibleBefore(text.offsetAfter(element)) > text.visibleBefore(text.offsetFrom(element))
+                || element.getAllElements().stream().filter(each -> PICTURES.contains(each.normalName())).count() > 1);
+    }
+
+    private @Nullable Element elementAt(List<Step> steps) {
+        Element element = text.document().firstElementChild();
         for (Step step : steps) {
-            parent = parent != null && step.element() ? element(parent, step) : null;
+            element = element != null && step.element() ? element(element, step) : null;
         }
-        return parent != null && (text.visibleBefore(text.offsetAfter(parent)) > text.visibleBefore(text.offsetFrom(parent))
-                || parent.getAllElements().stream().filter(each -> PICTURES.contains(each.normalName())).count() > 1);
+        return element;
     }
 
     /**
@@ -128,10 +133,8 @@ public final class ChapterCfi {
 
     /** The pictures from where {@code steps} lead to on, before any visible text. */
     List<Picture> picturesAtStart(List<Step> steps) {
-        Element element = text.document().firstElementChild();
-        for (Step step : steps) {
-            element = element != null && step.element() ? element(element, step) : null;
-        }
+        // The standard's place before the first child, as for a whole file, is that of the element itself.
+        Element element = elementAt(!steps.isEmpty() && steps.getLast().index() == 0 && steps.getLast().element() ? steps.subList(0, steps.size() - 1) : steps);
         List<Element> pictures = new ArrayList<>();
         for (Node node = element != null ? element : afterBlank(steps); node != null && !(node instanceof TextNode chunk && segment(chunk) != null
                 && chunk.getWholeText().chars().anyMatch(c -> HighlightText.isVisible((char) c))); node = next(node)) {
