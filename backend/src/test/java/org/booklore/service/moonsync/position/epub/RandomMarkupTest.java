@@ -31,8 +31,11 @@ class RandomMarkupTest {
     /** Moon+ has the same character for one as for a picture. The reader doesn't say what is in it, so a page can also be at what comes after it. */
     private static final String PLAYER = "#player";
 
-    /** @param shown what Moon+ shows of it, in this order: texts, {@link #PICTURE} and {@link #PLAYER} */
-    private record Element(String html, List<String> shown) {
+    /**
+     * @param shown what Moon+ shows of it, in this order: texts, {@link #PICTURE} and {@link #PLAYER}
+     * @param end   the steps to its end, as the reader gives them for a page that ends with it; empty when it shows nothing
+     */
+    private record Element(String html, List<String> shown, String end) {
     }
 
     /** What a chapter shows, with the element that each is from. */
@@ -43,8 +46,10 @@ class RandomMarkupTest {
     void aPageStartsWithTheFirstThingThatIsShownFromThereOn(@TempDir Path directory) throws Exception {
         List<String> wrong = new ArrayList<>();
         int pages = 0;
-        for (int seed = 1; seed <= BOOKS; seed++) {
-            pages += check(new Random(seed), Files.createDirectory(directory.resolve(String.valueOf(seed))), "book " + seed, wrong);
+        // Not the number of the book: from small numbers, the first ones that are drawn are nearly the same.
+        Random seeds = new Random(1);
+        for (int i = 1; i <= BOOKS; i++) {
+            pages += check(new Random(seeds.nextLong()), Files.createDirectory(directory.resolve(String.valueOf(i))), "book " + i, wrong);
         }
         assertThat(wrong).as("of %d pages", pages).isEmpty();
         assertThat(pages).isGreaterThan(3 * BOOKS);
@@ -99,16 +104,14 @@ class RandomMarkupTest {
                 pages++;
                 MoonPoint point = converter.startInMoon(cfi, MoonCfiConverter.NO_CHAPTER).orElse(null);
                 Shown there = point == null ? null : shownAt(converter, chapters, point);
-                int last = files.get(file).size() - 1;
-                // The reader's page ends with a character of the last text, and this one before it.
-                next.stream().filter(shown -> shown.what().equals(PICTURE) || shown.what().startsWith("Text") && shown.element() < last).forEach(shown -> {
-                    String place = places.get(shown);
-                    if (place != null && !converter.covers(cfi, place)) {
-                        wrong.add("%s: %s doesn't have %s (%s)%n%s%n%s".formatted(name, cfi, place, shown, written, toc));
-                    }
-                });
-                chapters.stream().flatMap(List::stream).filter(shown -> shown.file() == inFile && shown.element() < from && places.get(shown) != null
-                        && converter.covers(cfi, places.get(shown))).forEach(shown -> wrong.add("%s: %s has %s (%s)%n%s%n%s".formatted(name, cfi, places.get(shown), shown, written, toc)));
+                for (int to = element; to < files.get(file).size(); to++) {
+                    String end = files.get(file).get(to).end();
+                    int last = to;
+                    String page = "epubcfi(/6/%d!/4,/%d,/%d%s)".formatted(2 * file + 2, 2 * element + 2, 2 * to + 2, end);
+                    chapters.stream().flatMap(List::stream).filter(shown -> !end.isEmpty() && shown.file() == inFile && places.get(shown) != null
+                            && converter.covers(page, places.get(shown)) != (shown.element() >= from && shown.element() <= last))
+                            .forEach(shown -> wrong.add("%s: whether %s has %s (%s)%n%s%n%s".formatted(name, page, places.get(shown), shown, written, toc)));
+                }
                 if (next.subList(0, first + 1).stream().noneMatch(shown -> shown == there)) {
                     wrong.add("%s: %s is at %s (%s), not at %s in \"%s\"%n%s%n%s".formatted(name, cfi, there, point, next.get(first),
                             point == null ? "" : converter.textInMoon(point.chapter(), point.split()).orElseThrow(), written, toc));
@@ -147,22 +150,22 @@ class RandomMarkupTest {
         String text = "Text" + id + ".";
         String picture = "<img src=\"" + id + ".png\" " + OWN_LINE + "/>";
         return switch (random.nextInt(17)) {
-            case 0, 1 -> new Element("<div>" + picture + "</div>", List.of(PICTURE));
-            case 2 -> new Element("<div>" + picture + picture + "</div>", List.of(PICTURE, PICTURE));
-            case 3 -> new Element("<p " + HIDDEN + ">Hidden</p>", List.of());
-            case 4 -> new Element("<div " + HIDDEN + ">" + picture + "</div>", List.of());
-            case 5 -> new Element("<p> </p>", List.of());
-            case 6 -> new Element("<p><span " + HIDDEN + ">Hidden</span>" + text + "</p>", List.of(text));
-            case 7 -> new Element("<p><span " + HIDDEN + ">Hidden</span>" + picture + "</p>", List.of(PICTURE));
-            case 8 -> new Element("<div><audio src=\"" + id + ".mp3\"></audio></div>", List.of(PLAYER));
-            case 9 -> new Element("<div>" + picture + "<p>" + text + "</p></div>", List.of(PICTURE, text));
-            case 10 -> new Element("<p>" + picture.replace(OWN_LINE, "") + text + "</p>", List.of(PICTURE, text));
-            case 11 -> new Element("<p>" + text + picture.replace(OWN_LINE, "") + " More" + text + "</p>", List.of(text, PICTURE, "More" + text));
-            case 12 -> new Element("<div><svg xmlns=\"http://www.w3.org/2000/svg\"><image href=\"" + id + ".png\"/></svg></div>", List.of(PICTURE));
-            case 13 -> new Element("<div><hr/></div>", List.of());
-            case 14 -> new Element("<div></div>", List.of());
-            case 15 -> new Element("<table><tr><td>" + text + "</td><td>" + picture + "</td></tr></table>", List.of(text, PICTURE));
-            default -> new Element("<p>" + text + "</p>", List.of(text));
+            case 0, 1 -> new Element("<div>" + picture + "</div>", List.of(PICTURE), "/2");
+            case 2 -> new Element("<div>" + picture + picture + "</div>", List.of(PICTURE, PICTURE), "/4");
+            case 3 -> new Element("<p " + HIDDEN + ">Hidden</p>", List.of(), "");
+            case 4 -> new Element("<div " + HIDDEN + ">" + picture + "</div>", List.of(), "");
+            case 5 -> new Element("<p> </p>", List.of(), "");
+            case 6 -> new Element("<p><span " + HIDDEN + ">Hidden</span>" + text + "</p>", List.of(text), "/3:" + text.length());
+            case 7 -> new Element("<p><span " + HIDDEN + ">Hidden</span>" + picture + "</p>", List.of(PICTURE), "/4");
+            case 8 -> new Element("<div><audio src=\"" + id + ".mp3\"></audio></div>", List.of(PLAYER), "/2");
+            case 9 -> new Element("<div>" + picture + "<p>" + text + "</p></div>", List.of(PICTURE, text), "/4/1:" + text.length());
+            case 10 -> new Element("<p>" + picture.replace(OWN_LINE, "") + text + "</p>", List.of(PICTURE, text), "/3:" + text.length());
+            case 11 -> new Element("<p>" + text + picture.replace(OWN_LINE, "") + " More" + text + "</p>", List.of(text, PICTURE, "More" + text), "/3:" + (" More" + text).length());
+            case 12 -> new Element("<div><svg xmlns=\"http://www.w3.org/2000/svg\"><image href=\"" + id + ".png\"/></svg></div>", List.of(PICTURE), "/2/2");
+            case 13 -> new Element("<div><hr/></div>", List.of(), "");
+            case 14 -> new Element("<div></div>", List.of(), "");
+            case 15 -> new Element("<table><tr><td>" + text + "</td><td>" + picture + "</td></tr></table>", List.of(text, PICTURE), "/2/4/2");
+            default -> new Element("<p>" + text + "</p>", List.of(text), "/1:" + text.length());
         };
     }
 

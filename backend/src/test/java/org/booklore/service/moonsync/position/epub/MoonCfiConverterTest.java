@@ -697,6 +697,16 @@ class MoonCfiConverterTest {
                 .hasValue("Before.\n".length());
     }
 
+    /** The end of a page is the offset after its last character, which can be the last one of the file, or the one right before the picture. */
+    @ParameterizedTest
+    @CsvSource({"/2, /2/1:4, false", "/2, /4/2, true", "/4, /6/1:4, true", "/6, /6/1:4, false"})
+    void aPageCoversThePicturesOnIt(String start, String end, boolean covers) {
+        MoonCfiConverter converter = book(Map.of("a.xhtml", page("<p>One.</p><div><img src=\"a.png\"/></div><p>Two.</p>")));
+        String picture = converter.toCfi(0, 0, converter.textInMoon(0, 0).orElseThrow().indexOf('\uFFFC')).orElseThrow().cfi();
+        assertThat(picture).isEqualTo("epubcfi(/6/2!/4/4/2)");
+        assertThat(converter.covers("epubcfi(/6/2!/4," + start + "," + end + ")", picture)).isEqualTo(covers);
+    }
+
     /** The reader names the body when no picture is wholly in the window, as while scrolling. That can be at any of them. */
     @Test
     void aWholeFileWithSeveralPicturesIsNoPlace() {

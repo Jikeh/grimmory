@@ -26,8 +26,8 @@ import java.util.stream.Stream;
  *
  * <p>A Moon+ position goes through the chapter Moon+ assembled to the same character in a section of Grimmory's reader, in an
  * EPUB a spine file ({@link MoonChapterText} over {@link SyncedBook.Section}), and from there to its steps
- * ({@link ChapterCfi}); a CFI goes the same way back. A picture has no character in the file: its place is the text
- * after it. Only for a page that starts with one, {@link #startInMoon} gives the picture itself.
+ * ({@link ChapterCfi}); a CFI goes the same way back. A picture has no character in the file. A page of either app that starts with
+ * one is at its element ({@link #toCfi}, {@link #startInMoon}); {@link #toMoon} takes it for the text after it.
  *
  * <p>What can't be converted is empty, whatever is wrong with it, and never throws: a caller falls back to the percent
  * (into Grimmory) or leaves Moon+ alone.
@@ -569,6 +569,7 @@ public final class MoonCfiConverter {
         return ifReadable(() -> EpubCfi.parse(page).flatMap(shown -> EpubCfi.parse(cfi).flatMap(there ->
                 start(shown).flatMap(from -> place(shown.spine(), shown.end()).flatMap(to ->
                         start(there).map(at -> at.spineIndex() == from.spineIndex() && at.offset() >= from.offset()
+                                && !new ChapterCfi(textOf(at.spineIndex())).isAfterElement(there.start(), shown.end())
                                 && (at.offset() < to.offset() || at.offset() == to.offset()
                                 && (from.offset() == to.offset() || isShownAtEnd(at, there.range()))))))))).orElse(false);
     }

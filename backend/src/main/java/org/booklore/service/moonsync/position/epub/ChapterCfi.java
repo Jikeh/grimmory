@@ -134,20 +134,33 @@ public final class ChapterCfi {
         return element != null && PICTURES.contains(element.normalName());
     }
 
-    /** Whether an element is one of those from a place up to another one, or in it. */
+    /** Whether an element is one of those on a page, whose end is an element or the offset after its last character. */
     boolean isBetween(List<Step> element, List<Step> from, List<Step> to) {
-        Node there = nodeAt(element);
-        Node first = nodeAt(from);
-        Node last = nodeAt(to);
-        while (last != null && last.childNodeSize() > 0) {
-            last = last.childNode(last.childNodeSize() - 1);
-        }
-        return there != null && first != null && last != null && text.order(first) <= text.order(there) && text.order(there) <= text.order(last);
+        Node there = elementAt(element);
+        Node first = nodeAt(from, 0);
+        Node last = nodeAt(to, -1);
+        return there != null && first != null && last != null && text.order(first) <= text.order(there) && text.order(there) <= text.order(lastIn(last));
     }
 
-    private @Nullable Node nodeAt(List<Step> steps) {
+    /** Whether a place comes after the element that a page ends with, as a picture. Their offsets are the same when nothing else is in between. */
+    boolean isAfterElement(List<Step> place, List<Step> end) {
+        Node there = nodeAt(place, 0);
+        Element element = elementAt(end);
+        return there != null && element != null && text.order(there) > text.order(lastIn(element));
+    }
+
+    private static Node lastIn(Node node) {
+        Node last = node;
+        while (last.childNodeSize() > 0) {
+            last = last.childNode(last.childNodeSize() - 1);
+        }
+        return last;
+    }
+
+    /** The element that steps lead to, or the text with the character that is so many after the one they lead to. */
+    private @Nullable Node nodeAt(List<Step> steps, int further) {
         Element element = elementAt(steps);
-        return element != null ? element : offset(steps).flatMap(offset -> text.segments().stream()
+        return element != null ? element : offset(steps).map(offset -> offset + further).flatMap(offset -> text.segments().stream()
                 .filter(segment -> offset >= segment.start() && offset < segment.end()).findFirst()).map(Segment::node).orElse(null);
     }
 
