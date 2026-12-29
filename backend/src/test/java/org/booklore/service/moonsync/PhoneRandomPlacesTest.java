@@ -343,6 +343,9 @@ class PhoneRandomPlacesTest {
             if (passages.isAtOtherPicture(cfi, chapter, split, offset)) {
                 return OptionalInt.empty();
             }
+            if (passages.namesPicture(cfi)) {
+                return OptionalInt.of(0); // there can be no text around it
+            }
             OptionalInt distance = passages.distance(cfi, chapter, split, offset, AROUND);
             return !distance.equals(OptionalInt.of(0)) && passages.isSameWithoutHidden(cfi, chapter, split, offset) ? OptionalInt.of(0) : distance;
         }

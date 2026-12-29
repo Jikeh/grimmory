@@ -38,7 +38,7 @@ before the page and from its start on, whether it starts with a picture (`pictur
 as `from` and `to`, of the whole section, and `share` is how much of the section's text comes before the page. Blanks and what a stylesheet hides are left out of `before` and `after`, but not of the selection's text, which is
 as the browser gives it. `ReaderPagesTest` brings these to Moon+; those of the committed books are in `moonsync/reader/pages/` (`just reader-cfi fixtures`).
 
-The other way round, it opens every CFI of `<book>.places.json` in the output folder, and fails where the reader is at another text or shows another page. Those that Java itself wasn't certain of are only listed.
+The other way round, it opens every CFI of `<book>.places.json` in the output folder, and fails where the reader is at another text or picture, or shows another page. Those that Java itself wasn't certain of are only listed.
 `RandomPlacesTest` writes these. So for a folder of your own books, both ways:
 
 ```

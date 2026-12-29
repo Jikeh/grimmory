@@ -177,9 +177,7 @@ final class RandomPlaces {
             results.wrong(Way.PLACE_TO_GRIMMORY, "no place (" + whyNot(chunk, offset) + "): " + at(chunk, offset) + describe(chunk, offset));
             return;
         }
-        results.opensAt(new ReaderPlace(place.cfi(), passages.beforeOnPhone(chunk.chapter(), chunk.split(), offset),
-                passages.onPhone(chunk.chapter(), chunk.split(), offset), passages.startsFileOnPhone(chunk.chapter(), chunk.split(), offset),
-                passages.endsFileOnPhone(chunk.chapter(), chunk.split(), offset), null, place.exact()));
+        results.opensAt(ReaderPlace.of(place.cfi(), passages, chunk.chapter(), chunk.split(), offset, place.exact()));
         compare(Way.PLACE_TO_GRIMMORY, place.cfi(), new MoonPoint(chunk.chapter(), chunk.split(), offset, place.exact()));
     }
 
@@ -190,10 +188,8 @@ final class RandomPlaces {
         boolean right = place != null && passages.isPictureAt(place.cfi(), chunk.chapter(), chunk.split(), offset);
         results.compared(Way.PLACE_TO_GRIMMORY, right ? OptionalInt.of(0) : OptionalInt.empty(), place != null && place.exact(),
                 whyUncertain(chunk.chapter(), chunk.split(), offset), what);
-        if (place != null) {
-            results.opensAt(new ReaderPlace(place.cfi(), passages.beforeOnPhone(chunk.chapter(), chunk.split(), offset),
-                    passages.onPhone(chunk.chapter(), chunk.split(), offset), passages.startsFileOnPhone(chunk.chapter(), chunk.split(), offset),
-                    passages.endsFileOnPhone(chunk.chapter(), chunk.split(), offset), null, place.exact()));
+        if (right) {
+            results.opensAt(ReaderPlace.ofPicture(place.cfi(), passages.numberOfPicture(place.cfi()), place.exact()));
         }
     }
 
@@ -213,8 +209,7 @@ final class RandomPlaces {
         }
         // It can start in the title, but not in Grimmory.
         int from = Math.max(start, passages.titleEnd(chunk.chapter(), chunk.split()));
-        results.opensAt(new ReaderPlace(found.place().cfi(), null, null, false, false, passages.onPhone(chunk.chapter(), chunk.split(), from, end - from),
-                found.place().exact()));
+        results.opensAt(ReaderPlace.ofHighlight(found.place().cfi(), passages.onPhone(chunk.chapter(), chunk.split(), from, end - from), found.place().exact()));
         compareHighlight(Way.HIGHLIGHT_TO_GRIMMORY, found.place().cfi(), new MoonPassage(chunk.chapter(), chunk.split(), from, chunk.shown().text().substring(from, end),
                 found.place().exact()));
     }

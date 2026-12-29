@@ -386,6 +386,12 @@ public final class Passages {
                 .anyMatch(each -> each.number() < inFile.size() && inFile.get(each.number()) == named);
     }
 
+    /** Which of its file's pictures a CFI names. */
+    int numberOfPicture(String cfi) {
+        EpubCfi parsed = EpubCfi.parse(cfi).orElseThrow();
+        return fileOf(parsed).document().select("img, image").indexOf(elementOf(parsed));
+    }
+
     /** Whether a place on the phone is at another picture than the one that a CFI names, or at one although the CFI leads to a character. */
     public boolean isAtOtherPicture(String cfi, int chapter, int split, int offset) {
         if (!namesPicture(cfi)) {
@@ -415,7 +421,7 @@ public final class Passages {
     }
 
     /** Whether a CFI starts at a picture itself, as far as the numbers in it say. */
-    boolean namesPicture(String cfi) {
+    public boolean namesPicture(String cfi) {
         Element element = elementOf(EpubCfi.parse(cfi).orElseThrow());
         return element != null && Set.of("img", "image").contains(element.normalName());
     }

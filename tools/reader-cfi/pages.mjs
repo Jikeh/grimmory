@@ -176,6 +176,14 @@ async function readBook({ name, count, seed, places }) {
     const found = doc && anchor(doc);
     if (!found?.startContainer) {
       (place.exact ? wrong : off).push({ ...place, problem: 'leads nowhere' });
+    } else if (place.picture !== undefined) {
+      const { startContainer, startOffset } = found;
+      const picture = [...doc.querySelectorAll('img, image')][place.picture];
+      if (!picture || startContainer !== picture && startContainer.childNodes[startOffset] !== picture) {
+        (place.exact ? wrong : off).push({ ...place, problem: 'is not at the picture' });
+      } else if (shown.range && !shown.range.intersectsNode(picture)) {
+        (place.exact ? wrong : off).push({ ...place, problem: 'is not on the page that opens' });
+      }
     } else if (place.text === undefined) {
       const { before, after } = around(doc, found);
       // Moon+ can have less, as a part of its chapter can end anywhere. But not where the file ends, and not at the place itself. As Passages does it.
