@@ -106,6 +106,27 @@ class PassagesTest {
         assertThat(passages.isBeforePictures("epubcfi(/6/2!/4/8/1:0)", 1, 0, second.indexOf("Text"))).isFalse();
     }
 
+    /** Gothic letters, each of two halves. */
+    @Test
+    void knowsTheTextBeforeAPlaceWhateverItsCharacters(@TempDir Path directory) {
+        String letters = "\uD800\uDF30\uD800\uDF31\uD800\uDF32";
+        Passages passages = Passages.of(TestEpubs.epub(directory, TestEpubs.opf(false, "one.xhtml"), null, Map.of("one.xhtml", "<html><body><p>" + letters + " end</p></body></html>")));
+        assertThat(passages.distance("epubcfi(/6/2!/4/2/1:7)", letters, "end", 0, 0, 7, 0)).hasValue(0);
+        assertThat(passages.distance("epubcfi(/6/2!/4/2/1:7)", 0, 0, 7, 0)).hasValue(0);
+    }
+
+    /** The next chapter starts with the text after the picture. */
+    @Test
+    void aPictureAtTheEndOfAChapterHasTheTextBeforeIt(@TempDir Path directory) {
+        Passages passages = Passages.of(TestEpubs.epub(directory, TestEpubs.opf(true, "one.xhtml"),
+                TestEpubs.ncx(TestEpubs.navPoint("1", "One", "one.xhtml") + TestEpubs.navPoint("2", "Two", "one.xhtml#two")),
+                Map.of("one.xhtml", "<html><body><p>One.</p><div><img src='a.png'/></div><h2 id='two'>Two</h2></body></html>")));
+        String first = passages.chapter(0).orElseThrow().rendered(0).text();
+        assertThat(passages.isPictureAtTheEnd("One.", 0, 0, 0, first.indexOf('\uFFFC'))).isTrue();
+        assertThat(passages.isPictureAtTheEnd("Other.", 0, 0, 0, first.indexOf('\uFFFC'))).isFalse();
+        assertThat(passages.isPictureAtTheEnd("", 0, 0, 0, 0)).as("there is text after it").isFalse();
+    }
+
     /** The dots between a title and its page in a table of contents: they all look the same. */
     @Test
     void aDotIsNotTheNextOne(@TempDir Path directory) {

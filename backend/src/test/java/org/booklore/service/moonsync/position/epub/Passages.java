@@ -252,7 +252,7 @@ public final class Passages {
         for (int i = at - 1; i >= 0 && !startsFile && before.length() < COMPARED; i--) {
             if (isShown(text, i)) {
                 startsFile = !isIn(section, chapter, split, i);
-                before.append(startsFile ? "" : text.text().charAt(i));
+                before.insert(0, startsFile ? "" : text.text().charAt(i));
             }
         }
         StringBuilder after = new StringBuilder();
@@ -263,7 +263,7 @@ public final class Passages {
                 after.append(endsFile ? "" : text.text().charAt(i));
             }
         }
-        return new Around(before.reverse().toString(), after.toString(), startsFile, endsFile);
+        return new Around(before.toString(), after.toString(), startsFile, endsFile);
     }
 
     private boolean isIn(int section, int chapter, int split, int offset) {
@@ -334,10 +334,10 @@ public final class Passages {
                 return false;
             }
             if (isVisible(text.charAt(i)) && isInMoon(section, i)) {
-                before.append(text.charAt(i));
+                before.insert(0, text.charAt(i));
             }
         }
-        return Around.of(before.reverse().toString(), after.toString()).isSame(there);
+        return Around.of(before.toString(), after.toString()).isSame(there);
     }
 
     /** Whether any chapter of Moon+'s shows a character of a section. */
@@ -398,6 +398,12 @@ public final class Passages {
             element = element != null && step.element() && step.index() / 2 <= element.childrenSize() ? element.child(step.index() / 2 - 1) : null;
         }
         return element != null && Set.of("img", "image").contains(element.normalName());
+    }
+
+    /** Whether a place on the phone is after a text, with none after it in its part of the chapter: so at a picture, before which the text is all there is to compare. */
+    boolean isPictureAtTheEnd(String before, int section, int chapter, int split, int offset) {
+        Around there = at(chapter, split, offset, section);
+        return there.after().isEmpty() && !there.endsFile() && lastVisible(before).endsWith(there.before());
     }
 
     /** Whether Moon+ shows none of a section's text. */
@@ -560,7 +566,13 @@ public final class Passages {
     }
 
     private static String lastVisible(String text) {
-        return new StringBuilder(visible(new StringBuilder(text).reverse().toString())).reverse().toString();
+        StringBuilder visible = new StringBuilder(); // not reversed: that turns two halves of a character round
+        for (int i = text.length() - 1; i >= 0 && visible.length() < COMPARED; i--) {
+            if (isVisible(text.charAt(i))) {
+                visible.insert(0, text.charAt(i));
+            }
+        }
+        return visible.toString();
     }
 
     /** The first characters without blanks, which the two apps lay out differently, what marks a picture, and characters that show nothing. */
