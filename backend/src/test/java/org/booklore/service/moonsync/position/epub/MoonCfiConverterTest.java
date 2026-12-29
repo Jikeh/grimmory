@@ -321,6 +321,16 @@ class MoonCfiConverterTest {
         assertThat(converter.textInMoon(chapter, 0).orElseThrow().substring(point.offset()).strip().replaceAll("[\\n ]*\uFFFC[\\n ]*", "#")).isEqualTo(shown);
     }
 
+    /** All of them are at the same place in the text, as there is none, not even a blank one, in between. */
+    @ParameterizedTest
+    @CsvSource({"1, ''", "2, ''", "3, ''", "4, ''", "1, <p>After.</p>", "2, <p>After.</p>", "3, <p>After.</p>", "4, <p>After.</p>"})
+    void aPictureOfSeveralChaptersWithNothingElseIsInItsOwn(int picture, String after) {
+        String body = IntStream.rangeClosed(1, 4).mapToObj(i -> "<div id=\"p" + i + "\"><img src=\"" + i + ".png\"/></div>").collect(Collectors.joining());
+        MoonCfiConverter converter = book(Map.of("a.xhtml", page(body + after)), IntStream.rangeClosed(1, 4)
+                .mapToObj(i -> TestEpubs.navPoint(String.valueOf(i), "Plate " + i, "a.xhtml" + (i == 1 ? "" : "#p" + i))).collect(Collectors.joining()));
+        assertThat(converter.startInMoon("epubcfi(/6/2!/4/" + 2 * picture + ",,/2)", MoonCfiConverter.NO_CHAPTER)).map(MoonPoint::chapter).contains(picture - 1);
+    }
+
     /** The reader names the file for a page of a book with a fixed layout. */
     @ParameterizedTest
     @ValueSource(strings = {"<div><img src='a.png'/></div>\n<p>Caption</p>", "\n<div><img src='a.png'/></div><p>Caption</p>", "<img src='a.png'/><p>Caption</p>"})

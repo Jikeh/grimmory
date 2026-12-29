@@ -8,6 +8,7 @@ import org.booklore.service.moonsync.position.format.MoonAnnotationRecord;
 import org.jspecify.annotations.Nullable;
 
 import java.time.Instant;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -94,7 +95,7 @@ public final class MoonCfiConverter {
     private static final int HIDDEN_AT_START = 100;
 
     /** Between two chapters. More would take long to go through, in a file that Moon+ shows nothing of. */
-    private static final int MOST_HIDDEN_TEXTS = 100;
+    private static final int MOST_HIDDEN = 100;
 
     /** For a book without a known Moon+ position. */
     public static final int NO_CHAPTER = -1;
@@ -301,13 +302,17 @@ public final class MoonCfiConverter {
             if (text.visible().isEmpty()) {
                 return Optional.empty();
             }
-            int start = passage.start() + text.placeOf(0);
-            int last = passage.start() + text.placeOf(text.visible().length() - 1);
-            return moonPoint(new SpinePosition(passage.section(), start, passage.exact()), NO_CHAPTER)
-                    .flatMap(from -> moonPoint(new SpinePosition(passage.section(), last, passage.exact()), from.chapter())
-                            .filter(to -> to.chapter() == from.chapter() && to.split() == from.split() && to.offset() >= from.offset())
-                            .map(to -> passage(from, to)));
+            SpinePosition start = new SpinePosition(passage.section(), passage.start() + text.placeOf(0), passage.exact());
+            SpinePosition last = new SpinePosition(passage.section(), passage.start() + text.placeOf(text.visible().length() - 1), passage.exact());
+            // When it goes on in the next chapter, there can be another one that has the file once more.
+            return moonPoint(start, NO_CHAPTER).flatMap(from -> passage(from, moonPoint(last, from.chapter())))
+                    .or(() -> content.assembly().chaptersWith(passage.section()).stream().filter(number -> holds(number, start) && holds(number, last))
+                            .flatMap(number -> moonPoint(number, start).flatMap(from -> passage(from, moonPoint(number, last))).stream()).findFirst());
         });
+    }
+
+    private Optional<MoonPassage> passage(MoonPoint from, Optional<MoonPoint> end) {
+        return end.filter(to -> to.chapter() == from.chapter() && to.split() == from.split() && to.offset() >= from.offset()).map(to -> passage(from, to));
     }
 
     /**
@@ -376,10 +381,24 @@ public final class MoonCfiConverter {
     public Optional<MoonPoint> startInMoon(String cfi, int lastChapter) {
         Optional<EpubCfi> page = EpubCfi.parse(cfi).filter(parsed -> parsed.range() || parsed.startsAtElement());
         return startPlace(cfi).flatMap(place -> ifReadable(() -> page.stream()
-                .flatMap(parsed -> new ChapterCfi(textOf(place.spineIndex())).picturesAtStart(parsed.start()).stream())
+                .flatMap(parsed -> new ChapterCfi(textOf(place.spineIndex())).thingsFrom(parsed.start(), MOST_HIDDEN).stream())
                 // Moon+ hides some, as a stylesheet says.
-                .flatMap(picture -> pictureInMoon(new SpinePosition(place.spineIndex(), picture.offset(), place.exact()), picture, lastChapter).stream()).findFirst()
+                .flatMap(thing -> shownInMoon(thing, place, lastChapter).stream()).findFirst()
                 .or(() -> moonPoint(page.flatMap(_ -> firstTextFrom(place)).orElse(place), lastChapter))));
+    }
+
+    /** @param place in the same file */
+    private Optional<MoonPoint> shownInMoon(ChapterCfi.Thing thing, SpinePosition place, int lastChapter) {
+        SpinePosition start = new SpinePosition(place.spineIndex(), thing.offset(), place.exact());
+        if (thing.picture() != null) {
+            return pictureInMoon(start, thing.picture(), lastChapter);
+        }
+        boolean isShown = Stream.of(start, new SpinePosition(place.spineIndex(), thing.last(), place.exact())).anyMatch(there -> pointAt(there, lastChapter)
+                .filter(point -> chapter(point.chapter()).orElseThrow().toSpine(point.split(), point.offset())
+                        .filter(at -> at.spineIndex() == there.spineIndex() && at.offset() == there.offset()).isPresent()
+                        && point.offset() < chapter(point.chapter()).orElseThrow().rendered(point.split()).text().length()
+                        && isShown(chapter(point.chapter()).orElseThrow().rendered(point.split()), point.offset(), false)).isPresent());
+        return isShown ? moonPoint(start, lastChapter) : Optional.empty();
     }
 
     /** The first visible character from a place on. Empty when the file has none. */
@@ -388,20 +407,24 @@ public final class MoonCfiConverter {
         return textsFrom(place).filter(there -> HighlightText.isVisible(text.charAt(there.offset()))).findFirst();
     }
 
-    /** Where a chapter ends or starts with pictures, they can be in either of two. One that has the text after them, too, has the file once more. */
+    /**
+     * Where a chapter ends or starts with pictures, they can be in either of two, and in others next to them that have nothing but pictures. One that has the
+     * text after them, too, has the file once more.
+     */
     private Optional<MoonPoint> pictureInMoon(SpinePosition place, ChapterCfi.Picture picture, int lastChapter) {
         List<Integer> withFile = content.assembly().chaptersWith(place.spineIndex());
         Optional<Integer> chapter = pointAt(place, lastChapter).map(MoonPoint::chapter);
-        List<Integer> near = chapter.stream().flatMap(number -> Stream.of(number, number - 1, number + 1)).filter(withFile::contains).toList();
+        List<Integer> nearest = withFile.stream().sorted(Comparator.comparingInt(number -> Math.abs(number - chapter.orElse(lastChapter)))).toList();
         String html = content.section(place.spineIndex()).orElseThrow().written().html();
         boolean sameTags = MoonChapterText.pictureTags(html).length == picture.total();
-        Optional<PictureInChapter> known = near.stream().filter(_ -> sameTags).flatMap(number -> pictureOfFile(number, place.spineIndex(), picture.number()).stream()).findFirst();
+        Optional<PictureInChapter> known = nearest.stream().filter(_ -> sameTags).flatMap(number -> pictureOfFile(number, place.spineIndex(), picture.number()).stream()).findFirst();
         if (known.isPresent()) {
             return known.filter(there -> there.picture().moonOffset() >= 0).map(there -> new MoonPoint(there.chapter(), there.split(), there.picture().moonOffset(),
                     place.exact() && MoonChapterText.staysInOrder(html) && chapter(there.chapter()).orElseThrow().rendered(there.split()).isExactCharacter(there.picture().moonOffset())));
         }
         // By the text after it. Moon+ can have left some out, and then it can be the one next to it.
-        List<MoonPoint> there = near.stream().filter(number -> chapter.get().equals(number) || !holds(number, place)).flatMap(number -> picturesAt(number, place)).toList();
+        List<MoonPoint> there = nearest.stream().filter(number -> chapter.isPresent() && Math.abs(number - chapter.get()) <= 1)
+                .filter(number -> chapter.get().equals(number) || !holds(number, place)).flatMap(number -> picturesAt(number, place)).toList();
         return there.isEmpty() ? Optional.empty() : Optional.of(there.get(Math.min(picture.index(), there.size() - 1)))
                 .map(found -> new MoonPoint(found.chapter(), found.split(), found.offset(), false));
     }
@@ -543,7 +566,7 @@ public final class MoonCfiConverter {
 
     /**
      * The reader names the first element on a page, which can be an empty or hidden paragraph above a heading. Where that is the end of a chapter, Moon+
-     * would show the chapter's last page. So what comes after it is meant, which starts the next one: its text, or a picture before that.
+     * would show the chapter's last page. So what comes after it is meant, which starts the next one.
      */
     private Optional<MoonPoint> moonPoint(SpinePosition place, int lastChapter) {
         Optional<MoonPoint> point = pointAt(place, lastChapter);
@@ -554,19 +577,9 @@ public final class MoonCfiConverter {
             return point;
         }
         List<SpinePosition> texts = textsFrom(place).toList();
-        return texts.stream().flatMap(text -> pointAt(text, lastChapter).stream()).filter(next -> !isAfterAllThatIsShown(next)).findFirst().map(this::atPicturesBefore)
+        return texts.stream().flatMap(text -> pointAt(text, lastChapter).stream()).filter(next -> !isAfterAllThatIsShown(next)).findFirst()
                 // After as many as that, there can still be some that Moon+ shows.
-                .or(() -> texts.size() < MOST_HIDDEN_TEXTS ? point : point.map(at -> new MoonPoint(at.chapter(), at.split(), at.offset(), false)));
-    }
-
-    /** The first of the pictures that come before a place with nothing but blanks in between, or the place without one. */
-    private MoonPoint atPicturesBefore(MoonPoint point) {
-        MoonRendered text = chapter(point.chapter()).orElseThrow().rendered(point.split());
-        int first = point.offset();
-        for (int i = point.offset() - 1; i >= 0 && !isShown(text, i, false); i--) {
-            first = text.text().charAt(i) == MoonRender.OBJECT_REPLACEMENT ? i : first;
-        }
-        return new MoonPoint(point.chapter(), point.split(), first, point.exact());
+                .or(() -> texts.size() < MOST_HIDDEN ? point : point.map(at -> new MoonPoint(at.chapter(), at.split(), at.offset(), false)));
     }
 
     private boolean isAfterAllThatIsShown(MoonPoint point) {
@@ -587,7 +600,7 @@ public final class MoonCfiConverter {
         return textOf(place.spineIndex()).segments().stream().filter(segment -> segment.end() > place.offset()).flatMapToInt(segment -> {
             String text = segment.node().getWholeText();
             return IntStream.range(Math.max(place.offset(), segment.start()), segment.end()).filter(i -> HighlightText.isVisible(text.charAt(i - segment.start())) || i == segment.end() - 1).limit(1);
-        }).limit(MOST_HIDDEN_TEXTS).mapToObj(offset -> new SpinePosition(place.spineIndex(), offset, place.exact()));
+        }).limit(MOST_HIDDEN).mapToObj(offset -> new SpinePosition(place.spineIndex(), offset, place.exact()));
     }
 
     /** That very character's place, also where it is a blank at the end of a chapter: {@link #moonPoint(SpinePosition, int)} goes on from there. */
@@ -611,18 +624,18 @@ public final class MoonCfiConverter {
 
     private Optional<MoonPoint> moonPoint(int number, SpinePosition place) {
         String text = sectionText(place.spineIndex()).orElseThrow();
-        // A text that Moon+ hides is on the page after the picture, too.
-        boolean isText = place.offset() < text.length() && HighlightText.isVisible(text.charAt(place.offset()));
         return chapter(number).flatMap(chapter -> chapter.toMoon(place.spineIndex(), place.offset())
-                .map(at -> new MoonPoint(number, at.split(), isText ? at.offset() : pictureBefore(chapter, at, place).orElse(at.offset()),
+                .map(at -> new MoonPoint(number, at.split(), pictureBefore(chapter, at, place, text).orElse(at.offset()),
                         at.exact() && place.exact())));
     }
 
     /**
      * A place in the blank text after a picture (a cover page has no other) means the picture, not the text after it,
-     * which can be another page's. Empty when there is no picture right before it.
+     * which can be another page's. Empty when there is no picture right before it, or a text in between, also one that Moon+ hides.
+     *
+     * @param inReader the text of the place's file
      */
-    private static OptionalInt pictureBefore(MoonChapterText chapter, ChunkPosition at, SpinePosition place) {
+    private static OptionalInt pictureBefore(MoonChapterText chapter, ChunkPosition at, SpinePosition place, String inReader) {
         String text = chapter.rendered(at.split()).text();
         for (int i = at.offset(); i >= 0; i--) {
             // Of a picture, or of a line break Moon+ added: that of the text after it.
@@ -630,7 +643,8 @@ public final class MoonCfiConverter {
                     .map(SpinePosition::offset).orElse(Integer.MAX_VALUE);
             boolean picture = i < text.length() && text.charAt(i) == MoonRender.OBJECT_REPLACEMENT;
             if (picture && from <= place.offset()) {
-                return OptionalInt.of(i);
+                String between = inReader.substring(from, Math.min(place.offset() + 1, inReader.length()));
+                return between.chars().noneMatch(c -> HighlightText.isVisible((char) c)) ? OptionalInt.of(i) : OptionalInt.empty();
             }
             boolean placeItself = i == at.offset();
             boolean shown = placeItself ? from == place.offset() : !picture && !Character.isWhitespace(text.charAt(i));

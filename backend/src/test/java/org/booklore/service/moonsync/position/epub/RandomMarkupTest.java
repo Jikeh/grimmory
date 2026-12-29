@@ -1,0 +1,146 @@
+package org.booklore.service.moonsync.position.epub;
+
+import org.booklore.service.moonsync.position.epub.MoonCfiConverter.MoonPoint;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Random;
+import java.util.stream.IntStream;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+/**
+ * Pages of the reader in small books made of what is seldom next to each other in real ones: pictures, hidden text, blanks and players, with chapters that start
+ * anywhere. Each page has to lead to the first thing that Moon+ shows from there on. What that is goes by how the book was made, not by the converter.
+ */
+class RandomMarkupTest {
+
+    private static final int BOOKS = 1500;
+    private static final int MOST_ELEMENTS = 9;
+    private static final String OWN_LINE = "style=\"display:block\"";
+    private static final String HIDDEN = "style=\"display:none\"";
+    private static final String PICTURE = "#";
+    /** Moon+ has the same character for one as for a picture. The reader doesn't say what is in it, so a page can also be at what comes after it. */
+    private static final String PLAYER = "#player";
+
+    /** @param shown what Moon+ shows of it, in this order: texts, {@link #PICTURE} and {@link #PLAYER} */
+    private record Element(String html, List<String> shown) {
+    }
+
+    /** What a chapter shows, with the element that each is from. */
+    private record Shown(int file, int element, String what) {
+    }
+
+    @Test
+    void aPageStartsWithTheFirstThingThatIsShownFromThereOn(@TempDir Path directory) throws Exception {
+        List<String> wrong = new ArrayList<>();
+        int pages = 0;
+        for (int seed = 1; seed <= BOOKS; seed++) {
+            pages += check(new Random(seed), Files.createDirectory(directory.resolve(String.valueOf(seed))), "book " + seed, wrong);
+        }
+        assertThat(wrong).as("of %d pages", pages).isEmpty();
+        assertThat(pages).isGreaterThan(3 * BOOKS);
+    }
+
+    private static int check(Random random, Path directory, String name, List<String> wrong) {
+        List<List<Element>> files = new ArrayList<>();
+        Map<String, String> written = new LinkedHashMap<>();
+        StringBuilder toc = new StringBuilder();
+        List<List<Shown>> chapters = new ArrayList<>();
+        String between = List.of("", "", " ", "\n").get(random.nextInt(4));
+        for (int file = 0; file < 1 + random.nextInt(3); file++) {
+            List<Element> elements = new ArrayList<>();
+            StringBuilder body = new StringBuilder(between);
+            // Moon+ leaves out what a file has before its first chapter. Without one, the file goes on with the last chapter.
+            boolean hasChapters = file == 0 || random.nextBoolean();
+            for (int i = 0; i < 1 + random.nextInt(MOST_ELEMENTS); i++) {
+                String id = "f" + file + "e" + i;
+                Element element = element(random, id);
+                if (hasChapters && (i == 0 || random.nextInt(4) == 0)) {
+                    chapters.add(new ArrayList<>());
+                    toc.append(TestEpubs.navPoint(String.valueOf(chapters.size()), "Chapter " + chapters.size(), file + ".xhtml" + (i == 0 ? "" : "#" + id)));
+                }
+                int number = i;
+                int inFile = file;
+                element.shown().forEach(what -> chapters.getLast().add(new Shown(inFile, number, what)));
+                body.append(element.html().replaceFirst(">", " id=\"" + id + "\">")).append(between);
+                elements.add(element);
+            }
+            files.add(elements);
+            written.put(file + ".xhtml", "<html xmlns=\"http://www.w3.org/1999/xhtml\"><head><title>t</title></head><body>" + body + "</body></html>");
+        }
+        Path book = TestEpubs.epub(directory, TestEpubs.opf(true, written.keySet().toArray(String[]::new)), TestEpubs.ncx(toc.toString()), written);
+        MoonChapterAssembly assembly = MoonChapterAssembly.of(EpubPackage.read(book));
+        // Moon+ makes other chapters of a book whose table of contents has a single entry.
+        if (chapters.size() == 1 || assembly.unsupportedReason().isPresent()) {
+            return 0;
+        }
+        MoonCfiConverter converter = new MoonCfiConverter(EpubPackage.read(book), MoonRenderMode.DEFAULT);
+        int pages = 0;
+        for (int file = 0; file < files.size(); file++) {
+            for (int element = 0; element < files.get(file).size(); element++) {
+                int from = element;
+                int inFile = file;
+                List<Shown> next = chapters.stream().flatMap(List::stream).filter(shown -> shown.file() == inFile && shown.element() >= from).toList();
+                int first = IntStream.range(0, next.size()).filter(i -> !next.get(i).what().equals(PLAYER)).findFirst().orElse(-1);
+                if (first < 0) {
+                    continue; // nothing but blanks up to the end of the file
+                }
+                String cfi = "epubcfi(/6/%d!/4,/%d,/%d)".formatted(2 * file + 2, 2 * element + 2, 2 * files.get(file).size());
+                pages++;
+                MoonPoint point = converter.startInMoon(cfi, MoonCfiConverter.NO_CHAPTER).orElse(null);
+                Shown there = point == null ? null : shownAt(converter, chapters, point);
+                if (next.subList(0, first + 1).stream().noneMatch(shown -> shown == there)) {
+                    wrong.add("%s: %s is at %s (%s), not at %s in \"%s\"%n%s%n%s".formatted(name, cfi, there, point, next.get(first),
+                            point == null ? "" : converter.textInMoon(point.chapter(), point.split()).orElseThrow(), written, toc));
+                }
+            }
+        }
+        return pages;
+    }
+
+    private static Element element(Random random, String id) {
+        String text = "Text" + id + ".";
+        String picture = "<img src=\"" + id + ".png\" " + OWN_LINE + "/>";
+        return switch (random.nextInt(17)) {
+            case 0, 1 -> new Element("<div>" + picture + "</div>", List.of(PICTURE));
+            case 2 -> new Element("<div>" + picture + picture + "</div>", List.of(PICTURE, PICTURE));
+            case 3 -> new Element("<p " + HIDDEN + ">Hidden</p>", List.of());
+            case 4 -> new Element("<div " + HIDDEN + ">" + picture + "</div>", List.of());
+            case 5 -> new Element("<p> </p>", List.of());
+            case 6 -> new Element("<p><span " + HIDDEN + ">Hidden</span>" + text + "</p>", List.of(text));
+            case 7 -> new Element("<p><span " + HIDDEN + ">Hidden</span>" + picture + "</p>", List.of(PICTURE));
+            case 8 -> new Element("<div><audio src=\"" + id + ".mp3\"></audio></div>", List.of(PLAYER));
+            case 9 -> new Element("<div>" + picture + "<p>" + text + "</p></div>", List.of(PICTURE, text));
+            case 10 -> new Element("<p>" + picture.replace(OWN_LINE, "") + text + "</p>", List.of(PICTURE, text));
+            case 11 -> new Element("<p>" + text + picture.replace(OWN_LINE, "") + " More" + text + "</p>", List.of(text, PICTURE, "More" + text));
+            case 12 -> new Element("<div><svg xmlns=\"http://www.w3.org/2000/svg\"><image href=\"" + id + ".png\"/></svg></div>", List.of(PICTURE));
+            case 13 -> new Element("<div><hr/></div>", List.of());
+            case 14 -> new Element("<div></div>", List.of());
+            case 15 -> new Element("<table><tr><td>" + text + "</td><td>" + picture + "</td></tr></table>", List.of(text, PICTURE));
+            default -> new Element("<p>" + text + "</p>", List.of(text));
+        };
+    }
+
+    /** What comes first from a place on the phone on. */
+    private static Shown shownAt(MoonCfiConverter converter, List<List<Shown>> chapters, MoonPoint point) {
+        String text = converter.textInMoon(point.chapter(), point.split()).orElseThrow();
+        int at = 0;
+        for (Shown shown : chapters.get(point.chapter())) {
+            String what = shown.what().startsWith(PICTURE) ? "\uFFFC" : shown.what();
+            at = text.indexOf(what, at);
+            assertThat(at).as("%s in \"%s\"", shown, text).isNotNegative();
+            if (at >= point.offset()) {
+                return shown;
+            }
+            at += what.length();
+        }
+        return null;
+    }
+}

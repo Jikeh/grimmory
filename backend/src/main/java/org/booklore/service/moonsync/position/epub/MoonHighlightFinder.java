@@ -107,14 +107,14 @@ public final class MoonHighlightFinder {
         if (place == null) {
             return new FoundInMoon(null, Failure.NO_PLACE);
         }
-        if (!isSameText(converter.textOf(place), text)) {
-            return new FoundInMoon(null, Failure.OTHER_TEXT);
-        }
+        boolean asInReader = isSameText(converter.textOf(place), text);
         MoonPassage passage = converter.toMoon(place).orElse(null);
         if (passage == null) {
-            return new FoundInMoon(null, Failure.NO_PLACE);
+            return new FoundInMoon(null, asInReader ? Failure.NO_PLACE : Failure.OTHER_TEXT);
         }
-        return isSameText(passage.text(), text) || converter.isAllThatIsShownOf(place, passage) ? new FoundInMoon(passage, null)
+        // One that was made on the phone has Moon+'s text.
+        boolean asInMoon = isSameText(passage.text(), text);
+        return asInReader && asInMoon || (asInReader || asInMoon) && converter.isAllThatIsShownOf(place, passage) ? new FoundInMoon(passage, null)
                 : new FoundInMoon(null, Failure.OTHER_TEXT);
     }
 

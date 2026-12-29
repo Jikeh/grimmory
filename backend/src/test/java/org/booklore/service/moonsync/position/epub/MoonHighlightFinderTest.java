@@ -239,6 +239,19 @@ class MoonHighlightFinderTest {
         assertThat(cfi(book.find(highlight(5000, shown.replace("\n", "<BR>"))))).as("by its text").isEqualTo("epubcfi(/6/2!/4,/2/1:4,/6/1:5)");
     }
 
+    /** The first two chapters have a part of it each, and the third one all of the file. */
+    @Test
+    void goesOverTwoChaptersWhereAnotherHasBoth() {
+        MoonHighlightFinder book = new MoonHighlightFinder(new MoonCfiConverter(EpubPackage.read(TestEpubs.epub(dir, TestEpubs.opf(true, "a.xhtml"),
+                TestEpubs.ncx(TestEpubs.navPoint("1", "One", "a.xhtml") + TestEpubs.navPoint("2", "Two", "a.xhtml#two") + TestEpubs.navPoint("3", "All", "a.xhtml")),
+                Map.of("a.xhtml", "<html xmlns=\"http://www.w3.org/1999/xhtml\"><head><title>t</title></head><body><p>One two.</p><h2 id=\"two\">Three four.</h2></body></html>"))),
+                MoonRenderMode.DEFAULT));
+        MoonPassage found = book.findInMoon("epubcfi(/6/2!/4,/2/1:4,/4/1:5)", "two.Three").passage();
+        assertThat(found).isNotNull();
+        assertThat(found.chapter()).isEqualTo(2);
+        assertThat(found.text()).startsWith("two.").endsWith("Three");
+    }
+
     /**
      * As the stars that stand for a picture between two scenes in some books. Neither app shows them, but the reader has them in the text of what
      * someone selects.
@@ -247,6 +260,8 @@ class MoonHighlightFinderTest {
     void goesOverTextThatIsHidden() {
         MoonHighlightFinder book = book("<p>One two.</p><p style=\"display:none\">* * *</p><p>Three four.</p>");
         assertThat(book.findInMoon("epubcfi(/6/2!/4,/2/1:4,/6/1:5)", "two.* * *Three")).isEqualTo(new FoundInMoon(new MoonPassage(0, 0, 4, "two.\nThree", true), null));
+        assertThat(book.findInMoon("epubcfi(/6/2!/4,/2/1:4,/6/1:5)", "two.\nThree").passage()).as("made on the phone").isEqualTo(new MoonPassage(0, 0, 4, "two.\nThree", true));
+        assertThat(book.findInMoon("epubcfi(/6/2!/4,/2/1:4,/6/1:5)", "two.\nThrow").failure()).isEqualTo(Failure.OTHER_TEXT);
         assertThat(book.findInMoon("epubcfi(/6/2!/4,/2/1:4,/4/1:3)", "two.* *").failure()).as("ends in it").isEqualTo(Failure.OTHER_TEXT);
         assertThat(book.findInMoon("epubcfi(/6/2!/4,/4/1:2,/6/1:5)", "* *Three").failure()).as("starts in it").isEqualTo(Failure.OTHER_TEXT);
     }

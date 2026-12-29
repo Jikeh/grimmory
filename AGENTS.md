@@ -46,7 +46,8 @@ inputs and fails on any difference.
 ### Random places in many books
 
 After changing the code that converts positions or highlights (`position/`), run it over many books: `just api test-moon-random` and
-`just reader-cfi pages`, which has Grimmory's own reader in Chromium take part (`tools/reader-cfi/README.md`, "Pages"). On the phone:
+`just reader-cfi pages`, which has Grimmory's own reader in Chromium take part (`tools/reader-cfi/README.md`, "Pages"). What real books seldom have, such as hidden text
+next to pictures where a chapter ends, is in `RandomMarkupTest`: add a kind of element there rather than another single case. On the phone:
 `just api test-moon-phone-places` (`tools/moon-device/README.md`, "Random places on the phone").
 
 ### The CFIs of Grimmory's reader
