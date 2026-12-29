@@ -471,6 +471,8 @@ deleted can be [restored](#recently-deleted-by-sync) for 30 days.
   If you delete the new one as well, and open the book again before Grimmory syncs it, it comes back once: delete it again.
 - **When a highlight on the phone starts at the same character as a bookmark or another highlight**, Moon+ itself deletes both the next time that you open the book. If Grimmory has synced
   the book in between, it keeps the highlight and sends it again. If not, it can only take it for deleted: restore it.
+- **A highlight that you made here and deleted on the phone right after it got there** can come back once, if Grimmory syncs only after you opened the book on the phone again. Delete it there
+  again.
 - **With Moon+ on two devices** that sync with the same folder, a device that had the book open can upload its highlights without those that you made on the
   other one meanwhile. Grimmory takes them for deleted. They are in the list, and come back by themselves when the other device uploads its highlights.
   A highlight that you delete here can come back in the same way, if one of the two uploads its highlights without it before the other one has opened the book.
