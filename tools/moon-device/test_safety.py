@@ -178,6 +178,13 @@ class TestOtherReaders(unittest.TestCase):
         phone.sh.return_value += f"    * Hist  #1: ActivityRecord{{3 u0 {md.READER} t5190}}\n"
         self.assertEqual(md.Phone.open_readers(phone), {"3"})
 
+    def test_a_reader_that_was_closed_last_is_not_open(self):
+        phone = mock.Mock(spec=md.Phone)
+        phone.sh.return_value = f"    mLastPausedActivity: ActivityRecord{{2 u0 {md.READER} t-1 f}}}}\n"
+        self.assertEqual(md.Phone.open_readers(phone), set())
+        phone.sh.return_value = f"    mLastPausedActivity: ActivityRecord{{2 u0 {md.READER} t5190}}\n"
+        self.assertEqual(md.Phone.open_readers(phone), {"2"})
+
     def test_stops_moon_in_a_test_book_or_without_a_book(self):
         for phone in (self.phone("77"), self.phone()):
             md.cmd_force_stop(phone)

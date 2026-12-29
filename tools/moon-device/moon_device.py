@@ -188,6 +188,11 @@ class Phone:
     def drag(self, x1: int, y1: int, x2: int, y2: int, ms: int = 800) -> None:
         self.sh("input", "swipe", x1, y1, x2, y2, ms)
 
+    def drag_exactly(self, x1: int, y1: int, x2: int, y2: int) -> None:
+        """Lets go exactly at (x2, y2). The last move of a swipe can be some pixels before it, which is a character less in a selection."""
+        for action, x, y in (("DOWN", x1, y1), ("MOVE", (x1 + x2) // 2, (y1 + y2) // 2), ("MOVE", x2, y2), ("MOVE", x2, y2), ("UP", x2, y2)):
+            self.sh("input", "motionevent", action, x, y)
+
     def back(self) -> None:
         self.sh("input", "keyevent", "KEYCODE_BACK")
 
@@ -278,7 +283,8 @@ class Phone:
         """The identities (as reader_token) of every reader that is open, also behind other apps."""
         dump = self.sh("dumpsys", "activity", "activities")
         # Behind "source=" is what turned the screen, also hours after it was closed (Android's RotationHistory).
-        return set(re.findall(rf"(?<!source=)ActivityRecord\{{(\w+) \S+ {re.escape(READER)}\b", dump))
+        # One without a task ("t-1") is closed: Android still names it as the one that was paused last.
+        return set(re.findall(rf"(?<!source=)ActivityRecord\{{(\w+) \S+ {re.escape(READER)}\b(?! t-1\b)", dump))
 
     def in_reader(self) -> bool:
         return self.foreground() == READER
@@ -430,7 +436,7 @@ def select(p: Phone, x1: int, y1: int, x2: int, y2: int) -> None:
     if (x2, y2) != (x1, y1) and dot2:
         hx, hy = dot2.center
         # The handle hangs below the selected line; keep that offset when moving it to the end line.
-        p.drag(hx, hy, x2, y2 + (hy - y1))
+        p.drag_exactly(hx, hy, x2, y2 + (hy - y1))
         if not p.wait_node(5, rid="hb1"):
             raise DriverError("selection bar disappeared after moving the end handle")
 

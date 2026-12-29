@@ -144,7 +144,7 @@ and in the highlight scenarios the `.an` of `TEST - Pride Prejudice.epub` (`Test
 ```
 export MOON_PHONE_BOOKS=<folder with the test books>
 just api test-moon-phone-checks                    # does Moon+ ask as the emulator does? about 15 minutes
-just api test-moon-phone-highlights                # highlighting on the phone and in a test Grimmory, and what the other one gets of it, about 35 minutes
+just api test-moon-phone-highlights                # highlighting on the phone and in a test Grimmory, and what the other one gets of it, about 80 minutes; 'aHighlight*Delet*' for those with deletions, about 45
 just api test-moon-phone                           # reading by turns on the phone and in a test Grimmory, about 30 minutes
 just api test-moon-phone '' theReaderAsksAndJumps      # one of them
 just api test-moon-phone 'TEST - Alices Adventures in Wonderland MOBI.mobi|TEST - Alices Adventures in Wonderland AZW.azw'   # with MOBI6 and AZW3
@@ -196,10 +196,10 @@ resource id or text.
 - **Layout:** Moon+'s current font and size on the S25 (1080×2340), status line on. Line *n* of the page has
   its text centre at **y = 247 + 53·(n − 1)**.
 - **Calibrated selections** (in `scenarios.py`):
-  - line 8, `(110, 618) → (685, 618)` = `I hope Mr. Bingley will like it, Lizzy.` (Moon+ chapter 2, offset 396, length 39)
+  - line 8, `(110, 618) → (687, 618)` = `I hope Mr. Bingley will like it, Lizzy.` (Moon+ chapter 2, offset 396, length 39)
   - line 27, `(110, 1624) → (450, 1624)` = `To-morrow fortnight.` (offset 1346)
 - **How selection works:** a long-press at (x1, y1) selects the word under it; the driver then drags the end
-  handle so the selection ends at the **character boundary nearest (x2, y2)**. Aim x2 at the right edge of
+  handle so the selection ends at the **character boundary nearest (x2, y2)**. It sends every move of the finger by itself: the last one of a swipe can fall short of the end, which cost a character about every third time. Aim x2 at the right edge of
   the last character's ink: its centre drops the character, the gap after it can pick up the next one.
 - **Recording new coordinates:** go to the page, `just device dump <name>`, open the PNG and read the pixel
   coordinates (or measure glyph edges from the screenshot), then check with `select` and `dump`, and

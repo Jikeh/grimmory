@@ -660,13 +660,13 @@ The sync tests run against an emulated Moon+ (`EmulatedMoonReader` in the backen
 Moon+ 10.8 (11.0 is the same) and from device runs; `EmulatedMoonReaderTest` names the source of each. This list holds what the
 emulator says and what a phone did, the device ID first. *Not checked* means that only Moon+'s code says so.
 
-The runs were on Moon+ 11.0 on a Galaxy S25, unless it says otherwise: those of 2026-12-23 by hand, those of 2026-12-26 to 2026-12-29 by the tests.
+The runs were on Moon+ 11.0 on a Galaxy S25, unless it says otherwise: those of 2026-12-23 by hand, those of 2026-12-26 to 2026-12-30 by the tests.
 
 - `just api test-moon-phone-checks` repeats the checks marked **[test]**. The same tests run with the emulator in every build.
 - `just api test-moon-phone` plays the progress scenarios with the phone: someone reads by turns there and in Grimmory, and after each
   step both have to be at the same passage, give or take the line at the top of the screen.
 - `just api test-moon-phone-highlights` plays the highlight scenarios: someone highlights on the phone, and finds the same passage
-  highlighted in Grimmory, or highlights in Grimmory, and finds it on the phone. All of them passed on 2026-12-28, except those with deletions, which are newer and haven't been played yet.
+  highlighted in Grimmory, or highlights in Grimmory, and finds it on the phone. All of them passed on 2026-12-28, and those with deletions on 2026-12-30.
 - `just api test-moon-phone-places` goes to random places in copies of many books, and highlights there: whether Moon+ has the text that Grimmory says it
   has. See [section 8](#8-random-places-in-many-books).
 
@@ -737,7 +737,7 @@ After 2f the phone may show Moon+'s shelf first: stopped with a book open, it do
 
 ### 4. Notes
 
-The phone did the same in 4f, on 2026-12-27. The others aren't checked yet. 4g to 4i are among the scenarios of `just api test-moon-phone-highlights`.
+The phone did the same in 4f, on 2026-12-27, and in 4g to 4i, on 2026-12-30: those are among the scenarios of `just api test-moon-phone-highlights`. The others aren't checked yet.
 
 | # | Do | The emulator says | Source |
 |---|---|---|---|

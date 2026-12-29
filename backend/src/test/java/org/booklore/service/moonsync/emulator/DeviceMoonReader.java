@@ -38,7 +38,7 @@ public final class DeviceMoonReader implements MoonReader {
 
     private static final int FIRST_COLOR = 2;
     private static final int SECOND_COLOR = 3;
-    private static final Map<MoonPassage, Line> CALIBRATED = Map.of(LIZZY, new Line(110, 618, 685, 618), FORTNIGHT, new Line(110, 1624, 450, 1624));
+    private static final Map<MoonPassage, Line> CALIBRATED = Map.of(LIZZY, new Line(110, 618, 687, 618), FORTNIGHT, new Line(110, 1624, 450, 1624));
 
     /**
      * In characters: about what a page has with the phone's display settings (Ulysses XII: page 13 starts at 24,956, page

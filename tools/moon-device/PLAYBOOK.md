@@ -100,7 +100,8 @@ section (`.scratch/moon-sync/spec.md`).
 - A long-press selects the word; the driver then drags the end handle (`dot2`) to (x2, y2). The end snaps
   to the **character boundary nearest x2**. Aim at the right edge of the last character's ink: its centre
   drops it, and the gap after it can pick up the next character (this happened with a closing quote). Where that changes is
-  halfway between the two boundaries: stay 5 pixels away from there, or a line works for days and then fails twice in a row.
+  halfway between the two boundaries: stay a few pixels away from there. `Phone.drag_exactly` lets go at the very
+  pixel; a swipe (`Phone.drag`) can end up to 10 pixels short, so don't select text with it.
 - Word boundaries: a long-press stops at a curly apostrophe ("I’m" → "m"), an em dash and a hyphen
   ("To-morrow" → "morrow"). Start on a word without them, or accept the shorter text (the `.an` records
   exactly what was selected).

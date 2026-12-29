@@ -428,7 +428,8 @@ the highlight, which Moon+ doesn't read. The file has to have a header. Only lea
 (`A.hasNewNoteForUpload`), and forgets it when the app ends. It forgets it, too, right before it uploads the notes, and never looks whether that worked. It only gets there after the position was uploaded, and
 doesn't try to upload anything within 1.5 seconds of coming back to the book. The cloud's file then still has the highlight, and the next time that the book is opened, the import puts
 it back on the phone. A second delete works. If the import comes while the book stays open, as after coming back from another app, Moon+ still has its record of the deletion: its next `.an` has the highlight
-live next to that, with the same time, and the highlight goes when the book is opened again. That fits what was seen on the device once: the first round of deletes in Pinocchio didn't upload, the second did.
+live next to that, with the same time, and the highlight goes when the book is opened again. Stopping the app right after a delete does this every
+time [device, 2026-12-30]. It fits what was seen on the device once before: the first round of deletes in Pinocchio didn't upload, the second did.
 
 ### Notes that share a (chapter, split, position) get lost
 
