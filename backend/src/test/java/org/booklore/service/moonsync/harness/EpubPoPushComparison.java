@@ -152,7 +152,10 @@ final class EpubPoPushComparison implements EpubHarnessComparison {
             return "readsync has no exact place, and writes a percentage alone";
         }
         if (their.chapter() != our.chapter() || their.split() != our.split()) {
-            return null;
+            String theirMoon = moonText(epub, assembly, their.chapter(), their.split());
+            boolean endsThere = their.chapter() == our.chapter() - 1 && their.split() == MoonSplit.readsyncSplitMap(html).chunks().size() - 1
+                    && visible(theirMoon.substring((int) Math.min(their.offset(), theirMoon.length()))).isEmpty();
+            return endsThere && our.split() == 0 && visible(moonBefore).isEmpty() ? "a blank between two chapters: readsync gives the end of the first, Grimmory the start of the next, where the page's text is" : null;
         }
         if (!all(ChapterText.of(MoonHtml.parse(html))).startsWith(reader.substring(0, offset))) {
             return "Grimmory's reader has another text before it than an HTML parser";

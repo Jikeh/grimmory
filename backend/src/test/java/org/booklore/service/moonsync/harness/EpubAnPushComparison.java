@@ -12,8 +12,10 @@ import org.booklore.service.moonsync.position.epub.MoonChapterAssembly;
 import org.booklore.service.moonsync.position.epub.MoonChapterText;
 import org.booklore.service.moonsync.position.epub.MoonRenderMode;
 import org.booklore.service.moonsync.position.epub.MoonSplit;
+import org.booklore.service.moonsync.position.epub.Passages;
 import org.booklore.service.moonsync.position.epub.ReaderText;
 import org.booklore.service.moonsync.position.format.MoonAnnotationFile;
+import org.booklore.service.moonsync.position.format.MoonAnnotationRecord;
 import org.jspecify.annotations.Nullable;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.node.ArrayNode;
@@ -106,6 +108,7 @@ final class EpubAnPushComparison implements EpubHarnessComparison {
         }
         MoonCfiConverter converter = new MoonCfiConverter(epub, MoonRenderMode.DEFAULT);
         MoonChapterAssembly assembly = MoonChapterAssembly.of(epub);
+        Passages passages = Passages.of(input.path());
         JsonNode files = reference.path("files");
         for (int spine = 0; spine < files.size(); spine++) {
             JsonNode highlights = files.get(spine).path("highlights");
@@ -117,7 +120,7 @@ final class EpubAnPushComparison implements EpubHarnessComparison {
                 }
                 ChapterText shown = ReaderText.of(epub, spine).text();
                 Sample sample = new Sample(highlights.get(i).path("offset").asInt(), highlights.get(i).path("end").asInt());
-                String reason = reason(converter, assembly, epub, shown, spine, sample, theirs, ours);
+                String reason = reason(converter, assembly, epub, passages, shown, spine, sample, theirs, ours);
                 if (reason == null) {
                     continue;
                 }
@@ -134,28 +137,48 @@ final class EpubAnPushComparison implements EpubHarnessComparison {
         return ignored;
     }
 
-    private static @Nullable String reason(MoonCfiConverter converter, MoonChapterAssembly assembly, EpubPackage epub, ChapterText shown, int spine, Sample sample,
-                                           JsonNode theirs, JsonNode ours) {
+    private static @Nullable String reason(MoonCfiConverter converter, MoonChapterAssembly assembly, EpubPackage epub, Passages passages, ChapterText shown,
+                                           int spine, Sample sample, JsonNode theirs, JsonNode ours) {
         String all = EpubHighlightsComparison.all(shown);
         String passage = visible(all.substring(Math.min(sample.start(), all.length()), Math.min(sample.end(), all.length())));
         if (ours.isNull()) {
             return passage.isEmpty() ? "nothing but blanks" : EpubHighlightsComparison.whyNotInMoon(converter, assembly, epub, shown, spine, sample, passage);
         }
         if (!isOnPassage(assembly, epub, ours, passage)) {
-            return null;
+            String cfi = new ChapterCfi(shown).selection(sample.start(), Math.min(sample.end(), all.length()) - 1).map(steps -> EpubCfi.write(epub.spineCfi(spine), steps)).orElseThrow();
+            return isRecord(ours) && passages.isSamePassage(cfi, highlight(ours)) ? "Moon+ shows the passage at Grimmory's place without what it hides, as the brackets around ruby text" : null;
         }
         return theirs.isNull() ? "readsync has no place for it"
                 : "Moon+ shows the passage at Grimmory's place, and has other line breaks and blanks before or in it than readsync counts";
     }
 
-    /** Looked up without the code that found the place, and with all that the record of any other highlight has. */
+    /** Whether it has all that the record of any other highlight has. */
+    private static boolean isRecord(JsonNode record) {
+        List<String> columns = columns(record);
+        return columns.size() == COLUMNS && columns.subList(0, FIRST_OF_PLACE).equals(List.of("8", "A Book", "/sdcard/Books/a.epub", "/sdcard/books/a.epub"))
+                && columns.subList(LAST_OF_PLACE + 1, COLUMNS).equals(List.of(String.valueOf(0x77FACC15), String.valueOf(CHANGED.toEpochMilli()), "", ""));
+    }
+
+    private static List<String> columns(JsonNode record) {
+        return record.valueStream().map(JsonNode::asString).toList();
+    }
+
+    private static int[] place(JsonNode record) {
+        return columns(record).subList(FIRST_OF_PLACE, LAST_OF_PLACE + 1).stream().mapToInt(Integer::parseInt).toArray();
+    }
+
+    /** With only its place. */
+    private static MoonAnnotationRecord highlight(JsonNode record) {
+        int[] place = place(record);
+        return new MoonAnnotationRecord("8", "", "", "", place[0], place[1], place[2], place[3], 0, 0, "", "", "", "0", "0", "0");
+    }
+
+    /** Looked up without the code that found the place. */
     private static boolean isOnPassage(MoonChapterAssembly assembly, EpubPackage epub, JsonNode record, String passage) {
-        List<String> columns = record.valueStream().map(JsonNode::asString).toList();
-        if (columns.size() != COLUMNS || !columns.subList(0, FIRST_OF_PLACE).equals(List.of("8", "A Book", "/sdcard/Books/a.epub", "/sdcard/books/a.epub"))
-                || !columns.subList(LAST_OF_PLACE + 1, COLUMNS).equals(List.of(String.valueOf(0x77FACC15), String.valueOf(CHANGED.toEpochMilli()), "", ""))) {
+        if (!isRecord(record)) {
             return false;
         }
-        int[] place = columns.subList(FIRST_OF_PLACE, LAST_OF_PLACE + 1).stream().mapToInt(Integer::parseInt).toArray();
+        int[] place = place(record);
         String text = Optional.of(MoonChapterText.of(assembly.chapter(place[0]).orElseThrow(), epub, MoonRenderMode.DEFAULT))
                 .filter(chapter -> place[1] < chapter.chunkCount()).map(chapter -> chapter.rendered(place[1]).text()).orElse("");
         return place[2] + place[3] <= text.length() && visible(text.substring(place[2], place[2] + place[3])).equals(passage);

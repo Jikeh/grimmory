@@ -202,10 +202,26 @@ class EpubComparisonsTest {
         assertThat(comparison.ignoredFields(edgeCases(), java, withPlace(java, null))).as("nothing pushed").isEmpty();
     }
 
+    /** The page starts with the blank after the first chapter's text. */
+    @Test
+    void aPageThatStartsBetweenTwoChaptersMayBeAtTheStartOfTheNext() {
+        EpubPoPushComparison comparison = new EpubPoPushComparison();
+        JsonNode java = comparison.run(edgeCases());
+        String page = "/files/10/places/2";
+        assertThat(java.at(page).get("po").asString()).isEqualTo("1738611943423*11@0#0:12.3%");
+        assertThat(comparison.ignoredFields(edgeCases(), withPlace(java, page, "1738611943423*10@0#329:12.3%"), java)).as("readsync's").containsOnlyKeys(page + "/po");
+        assertThat(comparison.ignoredFields(edgeCases(), withPlace(java, page, "1738611943423*10@0#300:12.3%"), java)).as("before the last words").isEmpty();
+        assertThat(comparison.ignoredFields(edgeCases(), withPlace(java, page, "1738611943423*9@0#329:12.3%"), java)).as("two chapters before").isEmpty();
+    }
+
     /** {@code output} with another {@code .po} at the fourth place of the eleventh file. */
     private static JsonNode withPlace(JsonNode output, String po) {
+        return withPlace(output, "/files/10/places/3", po);
+    }
+
+    private static JsonNode withPlace(JsonNode output, String place, String po) {
         JsonNode copy = output.deepCopy();
-        ((ObjectNode) copy.at("/files/10/places/3")).put("po", po);
+        ((ObjectNode) copy.at(place)).put("po", po);
         return copy;
     }
 
@@ -265,10 +281,26 @@ class EpubComparisonsTest {
         assertThat(comparison.ignoredFields(edgeCases(), java, withRecord(java, null))).as("Grimmory has none").isEmpty();
     }
 
+    /** Those around ruby text: a browser doesn't show them either, but has them in the text. */
+    @Test
+    void anAddedHighlightMayBeWithoutBracketsThatMoonHides() {
+        EpubAnPushComparison comparison = new EpubAnPushComparison();
+        JsonNode java = comparison.run(edgeCases());
+        String highlight = "/files/1/highlights/8";
+        assertThat(java.at(highlight).get("record").isNull()).isFalse();
+        assertThat(comparison.ignoredFields(edgeCases(), withRecord(java, highlight, null), java)).as("readsync has none").containsOnlyKeys(highlight + "/record");
+        JsonNode elsewhere = java.at("/files/1/highlights/9/record");
+        assertThat(comparison.ignoredFields(edgeCases(), java, withRecord(java, highlight, elsewhere))).as("Grimmory's is on another passage").isEmpty();
+    }
+
     /** {@code output} with another record for the first passage of the tenth file. */
     private static JsonNode withRecord(JsonNode output, JsonNode record) {
+        return withRecord(output, "/files/9/highlights/0", record);
+    }
+
+    private static JsonNode withRecord(JsonNode output, String highlight, JsonNode record) {
         JsonNode copy = output.deepCopy();
-        ((ObjectNode) copy.at("/files/9/highlights/0")).set("record", record == null ? JSON.nullNode() : record.deepCopy());
+        ((ObjectNode) copy.at(highlight)).set("record", record == null ? JSON.nullNode() : record.deepCopy());
         return copy;
     }
 

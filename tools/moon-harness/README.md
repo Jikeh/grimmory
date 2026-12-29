@@ -140,7 +140,8 @@ device are never "fixed" to match readsync. The comparison declares them and the
   gives readsync the page before, so both name the same character.
 - **Offsets pushed to Moon+** (`epub-po-push`): Moon+'s offsets count the text Moon+ shows, with its own line breaks and
   the text of scripts, which readsync doesn't know. The numbers are exempt only where Moon+ shows at Java's place the
-  text that the page starts with (20 characters after it or before it), in the same chapter and chunk as readsync's. Where
+  text that the page starts with (20 characters after it or before it), in the same chapter and chunk as readsync's. A page that
+  starts with the blank between two chapters is at the start of the second one in Java, and at the end of the first in readsync. Where
   the texts differ, they are exempt only if Java itself calls the place inexact, or if Moon+ has no text there (a page
   with only a picture, a heading that a stylesheet hides).
 - **Pages readsync has no exact place for** (`epub-po-push`): it writes a percentage alone, for example in files that Moon+
@@ -152,7 +153,8 @@ device are never "fixed" to match readsync. The comparison declares them and the
   Java's may only be missing or cover another text where Moon+ doesn't show the passage or shows something in between (a script), where it goes over two chunks,
   in a file with a CDATA section, or where Java itself calls the place inexact: a sync then goes by the text of the highlight (`MoonHighlightFinder`).
 - **Highlights sent to Moon+** (`epub-an-push`): only the four numbers of the place (chapter, part, offset, length) are exempt, and only where
-  Moon+ shows exactly the passage at Java's; as with `epub-po-push`, readsync doesn't know Moon+'s line breaks. A highlight that only one side
+  Moon+ shows exactly the passage at Java's; as with `epub-po-push`, readsync doesn't know Moon+'s line breaks. What
+  Moon+ hides may be missing, as the brackets around ruby text. A highlight that only one side
   sends is exempt where Moon+ shows the passage at Java's place, or where Java has one of the reasons above for having none.
 - **The page of a PDF in Grimmory** (`pdf-po-push`): readsync gives Grimmory Moon+'s number as it is. Moon+ counts from 0 and
   Grimmory from 1, so Grimmory opens the page before. Only that page is exempt, and only when it is one less than Java's.
