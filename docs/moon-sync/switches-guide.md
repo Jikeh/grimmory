@@ -128,7 +128,8 @@ it was saved.
   a Kobo or KOReader Grimmory only has a percentage, and nothing is sent before the reader has found the page. A book you
   never read here, or that is at its start, has nothing to send either. In all these cases your place is sent at once if you
   turned a page before the question came, and the question says so. Only the start of the book, or a page that Moon+ has no
-  place for, such as one with just a picture that is larger than the window, isn't sent even then.
+  place for, isn't sent even then. Such a page only shows a part of a picture that is larger than the window, in a file that has a text or
+  another picture, too.
 - **Escape** decides nothing: the book opens where Grimmory is, and the next time the reader asks again. Until then a sync
   can decide it by [the rules](#the-rules): opening the book's page takes over Moon+'s position if that is the newer one, and
   reading on here makes Grimmory's the newer one. Having opened the book here can be enough for that: on its first sync, when
@@ -281,6 +282,10 @@ mentions that it isn't synced.
 - **A PDF that Grimmory can't open** only gets Moon+'s percentage, and the history says so. The page is added once the file can be opened.
 - **A PDF with fewer pages than the phone's** also only gets the percentage once Moon+ is past its last page. Until Moon+ is on a page that
   it has, nothing is sent back: the same page has another text there.
+- **In a PDF whose pages are cropped differently** (left and right pages, for a book with margins cut off), Moon+ can open the page after the
+  one that Grimmory sent, with a strip of the right one at the edge of the screen. Moon+'s own jump does that, as it keeps the place across
+  the page that it was at, and it counts from there on: Grimmory then gets that next page. Turn back a page after *OK*. See
+  [7c](#7-pdfs).
 - **Highlights in PDFs** aren't synced.
 
 ### Books you start here
@@ -727,6 +732,7 @@ The phone did the same in 4f, on 2026-12-27. The others aren't checked yet.
 |---|---|---|---|---|
 | 7a | `TEST - CS FOR DUMMIES.pdf`: read by turns on the phone and in Grimmory. | after each step both are on the same page | same (2026-12-27) | the scenarios, with the emulator |
 | 7b | Close the book on pages 1, 4, 23 and the last one, and on page 24 in text reflow mode. | `0:0.2%`, `3:1.1%`, `22:6.8%`, `337:100%`, `23:7.1%` | same (Moon+ 10.8); Grimmory takes them over and sends back the same | [device: `cs-for-dummies-pdf.json`] |
+| 7c | Write another page to a PDF whose pages start at different places from the left (`/CropBox`). Open, *OK*. | that page | the page after it, 5 times of 5 in one such PDF (2026-12-28, 2026-12-29); never in four PDFs whose pages are all alike | `ActivityTxt.pdfGotoPage`: it only changes the page of the place at the left edge |
 
 ## Drive sandbox
 
