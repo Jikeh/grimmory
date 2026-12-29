@@ -217,6 +217,12 @@ public final class Passages {
             return after.isEmpty() || after.charAt(0) == c;
         }
 
+        /** Whether it is the same some characters further on or back. */
+        boolean repeats() {
+            String all = before + after;
+            return IntStream.rangeClosed(1, Math.min(COMPARED, all.length() / 2)).anyMatch(i -> all.startsWith(all.substring(i)));
+        }
+
         /**
          * Whether all is the same, before the place and after it. Moon+ can have less, as one of its chapters can start and end anywhere in the file, and can be
          * a single word. But not where it goes on with another file. And its chapter mustn't have ended before the place already.
@@ -515,12 +521,12 @@ public final class Passages {
 
     /**
      * Whether a place on the phone has the character that a CFI leads to next, where its part of a chapter ends so soon that the text can be the same elsewhere, as
-     * that of the chapter "PART" is before "PART ONE". True where there is more to tell by.
+     * that of the chapter "PART" is before "PART ONE", or where the same repeats, as the dots of a table of contents. True where there is more to tell by.
      */
     private boolean isSameCharacter(String cfi, int chapter, int split, long offset) {
         EpubCfi parsed = EpubCfi.parse(cfi).orElseThrow();
         Around there = at(chapter, split, offset, sectionOf(parsed));
-        if (there.after().isEmpty() || there.after().length() == COMPARED || there.endsFile()) {
+        if (there.after().isEmpty() || (there.after().length() == COMPARED || there.endsFile()) && !there.repeats()) {
             return true;
         }
         String text = textOf(fileOf(parsed));

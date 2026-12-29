@@ -106,6 +106,15 @@ class PassagesTest {
         assertThat(passages.isBeforePictures("epubcfi(/6/2!/4/8/1:0)", 1, 0, second.indexOf("Text"))).isFalse();
     }
 
+    /** The dots between a title and its page in a table of contents: they all look the same. */
+    @Test
+    void aDotIsNotTheNextOne(@TempDir Path directory) {
+        Passages passages = Passages.of(TestEpubs.epub(directory, TestEpubs.opf(false, "one.xhtml"), null,
+                Map.of("one.xhtml", "<html><body><p>" + ".".repeat(200) + "</p></body></html>")));
+        assertThat(passages.distance("epubcfi(/6/2!/4/2/1:100)", 0, 0, 100, 0)).hasValue(0);
+        assertThat(passages.distance("epubcfi(/6/2!/4/2/1:100)", 0, 0, 101, 0)).isEmpty();
+    }
+
     /** The place is at the hidden number, which comes before the picture or after it. */
     @ParameterizedTest
     @CsvSource(delimiter = '|', value = {

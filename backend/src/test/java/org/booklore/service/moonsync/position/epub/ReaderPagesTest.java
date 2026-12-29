@@ -150,11 +150,12 @@ class ReaderPagesTest {
         int section = page.get("section").asInt();
         List<Integer> pictures = page.get("pictures").valueStream().map(JsonNode::asInt).toList();
         Optional<Boolean> atPicture = passages.isAtFirstPicture(pictures, section, point.chapter(), point.split(), point.offset());
-        if (atPicture.isPresent()) {
+        if (atPicture.isPresent() && (!atPicture.get() || before.isEmpty() && after.isEmpty())) {
             OptionalInt distance = atPicture.get() ? OptionalInt.of(0) : OptionalInt.empty();
             results.compared(Way.PAGE_TO_MOON, distance, point.exact(), why, "not at the picture that the page starts with, " + what);
             return;
         }
+        // Which picture is where goes by the library, so the text around it counts, too.
         // The reader can name the picture right before the page itself.
         if (pictures.isEmpty() && !after.isEmpty() && !passages.namesPicture(cfi) && passages.isBeforePictures(cfi, point.chapter(), point.split(), point.offset())) {
             results.compared(Way.PAGE_TO_MOON, OptionalInt.empty(), point.exact(), why, "at a picture before the page, " + what);
