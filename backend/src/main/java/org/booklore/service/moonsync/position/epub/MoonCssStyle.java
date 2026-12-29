@@ -98,9 +98,9 @@ record MoonCssStyle(@Nullable String cssText, @Nullable String display, boolean 
         return new MoonCssStyle(cssText, display, aligned, floated, boxed, indented, newWidth, newHeight);
     }
 
-    /** {@code T.string2Int}. */
-    static int wholeNumber(String size) {
-        Matcher number = WHOLE_NUMBER.matcher(size);
+    /** {@code T.string2Int}: the first number in a text, which a hyphen makes a negative one; 0 without one, or when it is too large. */
+    static int wholeNumber(String text) {
+        Matcher number = WHOLE_NUMBER.matcher(text);
         try {
             return number.find() ? Integer.parseInt(number.group()) : 0;
         } catch (NumberFormatException e) { // a lone minus sign, or too long

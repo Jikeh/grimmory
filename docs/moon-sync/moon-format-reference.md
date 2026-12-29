@@ -301,7 +301,8 @@ bytes. [decompiled `MRTextView`; readsync; device]
     without `href` and such an id): Moon+ inserts the print page number when its "EPUB page numbers" setting is on
     (the default), and nothing in its files tells whether it is. The text has the numbers: up to two line breaks, the name, a
     blank and a line break. The name is that of the entry in the nav's `page-list` with the id's first number in its name, else
-    "Page 106", or the id itself when it has no number above 0 (`Epub.getPageListTitle`). [decompiled; device: Moon+ 11.0, Project Gutenberg's
+    "Page 106", or the id itself when it has no number above 0 (`Epub.getPageListTitle`). Moon+ has no `page-list` when a `nav` before it has no `epub:type`,
+    or when an `<a>` without `href` ends its reading of the table of contents (`Epub.getChaptersFromToc`). [decompiled; device: Moon+ 11.0, Project Gutenberg's
     book 16248 (EPUB 2 with pictures), 2026-12-28, with `just api test-moon-phone-places`: two highlights after 17 and 18 of them are where they should be with
     the numbers, and 188 to 200 characters off without]
   - Ruby annotations. [decompiled]

@@ -3,6 +3,7 @@ package org.booklore.service.moonsync.position.epub;
 import org.booklore.service.moonsync.position.epub.MoonChapterAssembly.ChapterHtml;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
@@ -10,6 +11,8 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.function.IntFunction;
 import java.util.function.Predicate;
+import java.util.regex.MatchResult;
+import java.util.regex.Pattern;
 import java.util.stream.IntStream;
 
 /**
@@ -60,6 +63,8 @@ public final class MoonChapterText {
     private record Origin(List<Span> spans, int sharedUntil) {
     }
 
+    private static final Pattern PICTURE_TAG = Pattern.compile("<(?:img|image)\\b", Pattern.CASE_INSENSITIVE);
+
     private final ChapterHtml chapter;
     private final MoonRenderMode mode;
     private final MoonRender.Resources resources;
@@ -68,6 +73,7 @@ public final class MoonChapterText {
     private final Map<Integer, MoonRendered> rendered = new HashMap<>();
     private final Map<Integer, Origin> origins = new HashMap<>();
     private final Map<Integer, WrittenText> files = new HashMap<>();
+    private final Map<Integer, List<PictureOfFile>> pictures = new HashMap<>();
 
     private MoonChapterText(ChapterHtml chapter, MoonRenderMode mode, MoonRender.Resources resources,
                             IntFunction<WrittenText> spineText) {
@@ -149,6 +155,48 @@ public final class MoonChapterText {
                 .filter(i -> text.isFromSource(i) && spanAt(split, text.toSource(i)).filter(Span::mapped).isPresent()).toArray();
         return own.length == 0 ? Optional.empty()
                 : toSpine(split, own[0]).flatMap(first -> toSpine(split, own[own.length - 1]).map(last -> List.of(first, last)));
+    }
+
+    /**
+     * A picture of a spine file in a chunk.
+     *
+     * @param number     which of the file's {@code <img>} and {@code <image>} tags it is, from 0
+     * @param moonOffset -1 when Moon+ hides it
+     */
+    record PictureOfFile(int spineIndex, int number, int moonOffset) {
+    }
+
+    /** The pictures of a chunk, also hidden ones. Empty when it can't be told which is which. */
+    List<PictureOfFile> pictures(int split) {
+        return pictures.computeIfAbsent(split, this::findPictures);
+    }
+
+    private List<PictureOfFile> findPictures(int split) {
+        MoonSplit.Chunk chunk = chunks.get(split);
+        int[] tags = pictureTags(chunk.html());
+        int[] shown = rendered(split).pictures().filter(pictures -> pictures.length == tags.length).orElse(null);
+        if (shown == null) {
+            return List.of();
+        }
+        Map<Integer, int[]> tagsOfFile = new HashMap<>();
+        List<PictureOfFile> found = new ArrayList<>();
+        for (int i = 0; i < tags.length; i++) {
+            int at = chunk.rawStart() + tags[i] - chunk.carried().length();
+            MappedHtml.Piece piece = chapter.pieces().stream().filter(each -> !each.synthetic() && at >= each.at() && at < each.end()).findFirst().orElse(null);
+            if (piece != null) {
+                WrittenText file = files.computeIfAbsent(piece.spineIndex(), spineText::apply);
+                int[] inFile = tagsOfFile.computeIfAbsent(piece.spineIndex(), _ -> pictureTags(file.html()));
+                int number = Arrays.binarySearch(inFile, file.position(piece.sourceStart() + at - piece.at()));
+                if (number >= 0) {
+                    found.add(new PictureOfFile(piece.spineIndex(), number, shown[i]));
+                }
+            }
+        }
+        return found;
+    }
+
+    static int[] pictureTags(String html) {
+        return PICTURE_TAG.matcher(html).results().mapToInt(MatchResult::start).toArray();
     }
 
     /** The span of the chunk that holds the character at a plain offset; at the text's end, the last file's there. */

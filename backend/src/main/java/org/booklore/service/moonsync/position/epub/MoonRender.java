@@ -17,8 +17,6 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.function.IntUnaryOperator;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
 
 /**
  * The text Moon+ renders for one chunk of a chapter (its {@code Spanned} buffer), whose character positions are the
@@ -153,7 +151,6 @@ public final class MoonRender {
     private static final String HR_TEXT = String.valueOf(HR_CHARACTER).repeat(3) + "\n";
     private static final String CELL_END = "\u3000 ";
     private static final String PAGE_BREAK = "a print page number (Moon+ shows them unless that is turned off)";
-    private static final Pattern FIRST_NUMBER = Pattern.compile("-[0-9]*|[0-9]+");
     private static final String UNKNOWN_IMAGE = "an image that has its own line on a narrow enough page only";
     private static final String FLOATED_IMAGE = "a floated image";
 
@@ -176,6 +173,8 @@ public final class MoonRender {
 
     private int inexactAt = Integer.MAX_VALUE;
     private @Nullable String inexactReason;
+    /** Whether each {@code <img>} and {@code <image>} became a character, in their order. */
+    private final List<Boolean> picturesShown = new ArrayList<>();
     /** From where on the plain offsets aren't certain either: the two parsers read different text. */
     private int misreadAt = Integer.MAX_VALUE;
     /** The first plain offset whose character isn't where the plain text has it. */
@@ -953,6 +952,7 @@ public final class MoonRender {
      * {@code href} or {@code l:href}) is one U+FFFC, on a line of its own when it is wide enough.
      */
     private void startImg(String tag, Element element) {
+        picturesShown.add(false);
         String source = imageSource(tag, element);
         if (source == null) {
             return;
@@ -979,6 +979,7 @@ public final class MoonRender {
             markInexact(Math.max(0, out.length() - 1), UNKNOWN_IMAGE);
         }
         appendMoonText(String.valueOf(OBJECT_REPLACEMENT));
+        picturesShown.set(picturesShown.size() - 1, true);
         if (line == ImageLine.OWN) {
             handleBr2();
         }
@@ -1085,19 +1086,9 @@ public final class MoonRender {
             handleBrDouble();
             handleBrDouble();
         }
-        int number = firstNumber(id);
+        int number = MoonCssStyle.wholeNumber(id);
         appendMoonText((number > 0 ? resources.printPageName(number) : id) + " ");
         handleBrSingle();
-    }
-
-    /** {@code T.string2Int}: the first number in a text, which a hyphen makes a negative one; 0 without one, or when it is too large. */
-    static int firstNumber(String text) {
-        Matcher number = FIRST_NUMBER.matcher(text);
-        try {
-            return number.find() ? Integer.parseInt(number.group()) : 0;
-        } catch (NumberFormatException _) {
-            return 0;
-        }
     }
 
     /**
@@ -1425,7 +1416,7 @@ public final class MoonRender {
             int[] keys = ascendingKeys();
             markMisplacedText(keys);
             int exact = Math.min(inexactAt, text.length());
-            return MoonRendered.withKeys(text, cursor, keys, exact, misreadAt > exact, Optional.ofNullable(inexactReason));
+            return MoonRendered.withKeys(text, cursor, keys, exact, misreadAt > exact, Optional.ofNullable(inexactReason), picturesShown);
         }
         // table[s]: a plain character read as the s-th counts from s on; one Moon+ added after it, from s + 1 on.
         int[] table = new int[cursor + 2];

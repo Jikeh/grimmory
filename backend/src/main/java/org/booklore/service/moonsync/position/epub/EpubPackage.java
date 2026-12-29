@@ -430,7 +430,7 @@ public final class EpubPackage {
             readNav(pageList, names, pages);
         }
         Map<Integer, String> pageNames = new HashMap<>();
-        pages.forEach(page -> pageNames.putIfAbsent(MoonRender.firstNumber(page.label()), page.label()));
+        pages.forEach(page -> pageNames.putIfAbsent(MoonCssStyle.wholeNumber(page.label()), page.label()));
         return new NavRead(List.copyOf(entries), false, truncated, Map.copyOf(pageNames));
     }
 

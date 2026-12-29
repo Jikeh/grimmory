@@ -118,20 +118,22 @@ public final class ChapterCfi {
     /**
      * A picture, by the offset of the text after it. Pictures without a text in between, not even a blank one, have the same.
      *
-     * @param index which of the pictures at the offset it is
-     * @param count how many there are
+     * @param index  which of the pictures at the offset it is
+     * @param count  how many there are at the offset
+     * @param number which of the file's pictures it is, from 0
+     * @param total  how many there are in the file
      */
-    record Picture(int offset, int index, int count) {
+    record Picture(int offset, int index, int count, int number, int total) {
     }
 
-    /** The pictures from where the element starts that {@code steps} lead to, before any visible text. None when they lead to a text. */
+    /** The pictures from where {@code steps} lead to on, before any visible text. */
     List<Picture> picturesAtStart(List<Step> steps) {
         Element element = text.document().firstElementChild();
         for (Step step : steps) {
             element = element != null && step.element() ? element(element, step) : null;
         }
         List<Element> pictures = new ArrayList<>();
-        for (Node node = element; node != null && !(node instanceof TextNode chunk && segment(chunk) != null
+        for (Node node = element != null ? element : afterBlank(steps); node != null && !(node instanceof TextNode chunk && segment(chunk) != null
                 && chunk.getWholeText().chars().anyMatch(c -> HighlightText.isVisible((char) c))); node = next(node)) {
             if (node instanceof Element picture && PICTURES.contains(picture.normalName())) {
                 pictures.add(picture);
@@ -140,25 +142,19 @@ public final class ChapterCfi {
         if (pictures.isEmpty()) {
             return List.of();
         }
-        Map<Integer, List<Element>> byOffset = text.document().getAllElements().stream().filter(each -> PICTURES.contains(each.normalName()))
-                .collect(Collectors.groupingBy(text::offsetFrom));
+        List<Element> all = text.document().getAllElements().stream().filter(each -> PICTURES.contains(each.normalName())).toList();
+        Map<Integer, List<Element>> byOffset = all.stream().collect(Collectors.groupingBy(text::offsetFrom));
         return pictures.stream().map(picture -> {
             int offset = text.offsetFrom(picture);
-            return new Picture(offset, byOffset.get(offset).indexOf(picture), byOffset.get(offset).size());
+            return new Picture(offset, byOffset.get(offset).indexOf(picture), byOffset.get(offset).size(), all.indexOf(picture), all.size());
         }).toList();
     }
 
-    /** How many pictures come after the last visible text. */
-    int picturesAtEnd() {
-        int pictures = 0;
-        for (Node node = text.document().body(); node != null; node = next(node)) {
-            if (node instanceof TextNode chunk && segment(chunk) != null && chunk.getWholeText().chars().anyMatch(c -> HighlightText.isVisible((char) c))) {
-                pictures = 0;
-            } else if (node instanceof Element element && PICTURES.contains(element.normalName())) {
-                pictures++;
-            }
-        }
-        return pictures;
+    /** What comes after the text that steps lead to, if there are only blanks from there on in it. */
+    private @Nullable Node afterBlank(List<Step> steps) {
+        int offset = offset(steps).orElse(-1);
+        Segment start = text.segments().stream().filter(segment -> offset >= segment.start() && offset < segment.end()).findFirst().orElse(null);
+        return start == null || start.node().getWholeText().substring(offset - start.start()).chars().anyMatch(c -> HighlightText.isVisible((char) c)) ? null : next(start.node());
     }
 
     /** In the order of the document. */

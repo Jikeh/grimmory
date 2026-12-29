@@ -203,10 +203,13 @@ class MoonCfiConverterTest {
             "<div> <img src='a.png'/> </div> <div> <img src='b.png'/> </div> <p>After.</p> | /6 | #After.",
             "<p>&#8203;</p><div><img src='b.png'/></div><p>After.</p>                 | /4 | #After.",
             "<div><img src='a.png' style='display:none'/></div> <div><img src='b.png'/></div><p>After.</p> | /4 | #After.",
+            "<p><img src='a.png'/> <br/>After.</p>                                    | /4/3:0 | After.",
+            "<p>In it <br/><img src='a.png'/> <br/>After.</p>                         | /4/1:5 | #After.",
             "<div><img src='a.png'/></div><p>After.</p>                               | /6 | After."})
     void aPageThatStartsWithAPictureIsAtThePicture(String body, String start, String shown) {
         MoonCfiConverter converter = book(Map.of("a.xhtml", page("<p>Before.</p>" + body)));
-        MoonPoint point = converter.startInMoon("epubcfi(/6/2!/4," + start + ",/" + (body.contains("b.png") ? 8 : 6) + "/1:3)", MoonCfiConverter.NO_CHAPTER).orElseThrow();
+        String end = start.startsWith("/4/") ? "/4/5:3" : "/" + (body.contains("b.png") ? 8 : 6) + "/1:3";
+        MoonPoint point = converter.startInMoon("epubcfi(/6/2!/4," + start + "," + end + ")", MoonCfiConverter.NO_CHAPTER).orElseThrow();
         assertThat(converter.textInMoon(0, 0).orElseThrow().substring(point.offset()).replaceAll("[\\s\u00A0]", "").replace('\uFFFC', '#')).isEqualTo(shown);
     }
 
@@ -228,22 +231,42 @@ class MoonCfiConverterTest {
         assertThat(converter.textInMoon(chapter, 0).orElseThrow().substring(point.offset()).strip()).isEqualTo(shown);
     }
 
-    /** As a picture that is alone in a section of a MOBI book. Moon+ has it between the texts of the files before and after it. */
+    /** As a picture that is alone in a section of a MOBI book. Moon+ has it between the texts of the files before and after it, in one chapter or in two. */
     @ParameterizedTest
-    @CsvSource({"4, 0", "6, 1", "8, 2"})
-    void aPageOfAFileWithoutTextIsAtItsPicture(int file, int picture) {
+    @CsvSource({"4, 0, '', e", "6, 1, '', e", "8, 2, '', e", "4, 0, ' ', e", "6, 1, ' ', e", "8, 2, ' ', e", "4, 0, '', f", "6, 1, '', f", "8, 2, ' ', f", "2, -1, '', f"})
+    void aPageOfAFileWithoutTextIsAtItsPicture(int file, int picture, String blank, String second) {
         Map<String, String> files = new LinkedHashMap<>();
-        files.put("a.xhtml", page("<p>Before.</p>"));
-        files.put("b.xhtml", page("<div><img src=\"b.png\"/></div>"));
-        files.put("c.xhtml", page("<div><img src=\"c.png\"/></div>"));
-        files.put("d.xhtml", page("<div><img src=\"d.png\"/></div>"));
+        files.put("a.xhtml", page(blank + "<div><p>Before.</p></div>" + blank));
+        files.put("b.xhtml", page(blank + "<div><img src=\"b.png\"/></div>" + blank));
+        files.put("c.xhtml", page(blank + "<div><img src=\"c.png\"/></div>" + blank));
+        files.put("d.xhtml", page(blank + "<div><img src=\"d.png\"/></div>" + blank));
         files.put("e.xhtml", page("<p>After.</p>"));
-        MoonCfiConverter converter = book(files, TestEpubs.navPoint("1", "One", "a.xhtml") + TestEpubs.navPoint("2", "Two", "e.xhtml"));
+        files.put("f.xhtml", page("<p>The end.</p>"));
+        MoonCfiConverter converter = book(files, TestEpubs.navPoint("1", "One", "a.xhtml") + TestEpubs.navPoint("2", "Two", second + ".xhtml"));
+        if (picture < 0) {
+            assertThat(converter.startInMoon("epubcfi(/6/2!/4/2,,/2)", MoonCfiConverter.NO_CHAPTER)).map(MoonPoint::offset).contains(0);
+            return;
+        }
         MoonPoint point = converter.startInMoon("epubcfi(/6/" + file + "!/4/2,,/2)", MoonCfiConverter.NO_CHAPTER).orElseThrow();
         String shown = converter.textInMoon(0, 0).orElseThrow();
         assertThat(point.chapter()).isZero();
         assertThat(shown.charAt(point.offset())).isEqualTo('\uFFFC');
         assertThat(shown.substring(0, point.offset()).chars().filter(c -> c == '\uFFFC')).hasSize(picture);
+    }
+
+    /** And the next file starts right after it, with a text or with a picture of its own. */
+    @ParameterizedTest
+    @CsvSource({"<p>After.</p>, 0", "'<div><img src=\"b.png\"/></div><p>After.</p>', 1"})
+    void aPictureAtTheEndOfAFileIsNotWhatTheNextOneStartsWith(String next, int inNext) {
+        Map<String, String> files = new LinkedHashMap<>();
+        files.put("a.xhtml", page("<p>Before.</p><div><img src=\"a.png\"/></div>"));
+        files.put("b.xhtml", page(next));
+        files.put("c.xhtml", page("<p>The end.</p>"));
+        MoonCfiConverter converter = book(files, TestEpubs.navPoint("1", "One", "a.xhtml") + TestEpubs.navPoint("2", "Two", "c.xhtml"));
+        String shown = converter.textInMoon(0, 0).orElseThrow();
+        assertThat(converter.startInMoon("epubcfi(/6/2!/4/4,,/2)", MoonCfiConverter.NO_CHAPTER)).map(MoonPoint::offset).contains(shown.indexOf('\uFFFC'));
+        assertThat(converter.startInMoon("epubcfi(/6/4!/4,/2,/2/1:3)", MoonCfiConverter.NO_CHAPTER)).map(MoonPoint::offset)
+                .contains(inNext == 0 ? shown.indexOf("After.") : shown.lastIndexOf('\uFFFC'));
     }
 
     /** It isn't looked through any further than this. */
@@ -276,7 +299,7 @@ class MoonCfiConverterTest {
                 TestEpubs.navPoint("1", "One", "a.xhtml") + TestEpubs.navPoint("2", "Two", "a.xhtml"));
         MoonPoint before = converter.startInMoon("epubcfi(/6/2!/4/2/1:0)", 1).orElseThrow();
         MoonPoint picture = converter.startInMoon("epubcfi(/6/2!/4,/4,/4/4)", 1).orElseThrow();
-        assertThat(picture.exact()).isFalse();
+        assertThat(picture.exact()).isEqualTo(before.exact());
         if (!after.isEmpty()) {
             assertThat(picture.chapter()).isEqualTo(before.chapter());
         }
