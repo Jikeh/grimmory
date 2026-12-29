@@ -61,12 +61,14 @@ class RandomMarkupTest {
         StringBuilder toc = new StringBuilder();
         List<List<Shown>> chapters = new ArrayList<>();
         String between = List.of("", "", " ", "\n").get(random.nextInt(4));
-        for (int file = 0; file < 1 + random.nextInt(3); file++) {
+        int filesOfBook = 1 + random.nextInt(3);
+        for (int file = 0; file < filesOfBook; file++) {
             List<Element> elements = new ArrayList<>();
             StringBuilder body = new StringBuilder(between);
             // Moon+ leaves out what a file has before its first chapter. Without one, the file goes on with the last chapter.
             boolean hasChapters = file == 0 || random.nextBoolean();
-            for (int i = 0; i < 1 + random.nextInt(MOST_ELEMENTS); i++) {
+            int elementsOfFile = 1 + random.nextInt(MOST_ELEMENTS);
+            for (int i = 0; i < elementsOfFile; i++) {
                 String id = "f" + file + "e" + i;
                 Element element = element(random, id);
                 if (hasChapters && (i == 0 || random.nextInt(4) == 0)) {

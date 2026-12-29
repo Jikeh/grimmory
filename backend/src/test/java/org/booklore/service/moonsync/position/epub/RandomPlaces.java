@@ -76,10 +76,8 @@ final class RandomPlaces {
     private static final int AROUND = 3000;
     /** One place in so many is at the start or the end of a file or of a part of Moon+'s, however short that is. */
     private static final int EDGES = 5;
-    /** One time in so many also a picture, if there is one in the part of Moon+'s that is drawn. */
-    private static final int PICTURES = 3;
-    /** One time in so many also a line break or a line that Moon+ adds itself, which a page can start with. */
-    private static final int ADDED = 3;
+    /** For so many places also one start of a page without a text, of each kind. */
+    private static final int STARTS = 3;
     private static final String TITLE = "the title from the table of contents, which Moon+ shows for a chapter without a text";
     /** Of a highlight, in characters. Half of them are shorter than {@link #SHORT}. */
     private static final int LONGEST = 800;
@@ -105,7 +103,10 @@ final class RandomPlaces {
         PlaceResults results = new PlaceResults(path);
         try {
             SyncedBook book = SyncedBooks.read(path);
-            new RandomPlaces(book, Passages.of(path), new Real(book), results).check(count, new Random(seed * 31 + results.toString().hashCode()));
+            RandomPlaces places = new RandomPlaces(book, Passages.of(path), new Real(book), results);
+            Random random = new Random(seed * 31 + results.toString().hashCode());
+            places.check(count, random);
+            places.startsWithoutText(count / STARTS, random);
         } catch (MobiContentException | EpubContentException e) {
             results.unsupported(e.getMessage());
         } catch (RuntimeException e) {
@@ -142,9 +143,31 @@ final class RandomPlaces {
         }
     }
 
-    private void fromMoon(int count, Random random) {
-        List<Chunk> chunks = IntStream.range(0, passages.chapterLimit()).boxed().flatMap(chapter -> passages.chapter(chapter).stream()
+    /** A page of Moon+'s can also start with a picture, and with a line break or a line that Moon+ adds itself. */
+    private void startsWithoutText(int count, Random random) {
+        List<Chunk> chunks = passages.unsupportedReason().isPresent() ? List.of() : chunks();
+        for (int i = 0; i < count && !chunks.isEmpty(); i++) {
+            Chunk chunk = chunks.get(random.nextInt(chunks.size()));
+            int[] added = IntStream.range(0, chunk.shown().text().length()).filter(at -> !chunk.shown().isFromSource(at) && chunk.nextIsText(at)).toArray();
+            if (added.length > 0) {
+                int start = added[random.nextInt(added.length)];
+                attempt(Way.PLACE_TO_GRIMMORY, at(chunk, start), () -> placeToReader(chunk, start));
+            }
+            int[] pictures = chunk.shown().pictures().stream().flatMapToInt(Arrays::stream).filter(at -> at >= 0).toArray();
+            if (pictures.length > 0) {
+                int picture = pictures[random.nextInt(pictures.length)];
+                attempt(Way.PLACE_TO_GRIMMORY, at(chunk, picture), () -> pictureToReader(chunk, picture));
+            }
+        }
+    }
+
+    private List<Chunk> chunks() {
+        return IntStream.range(0, passages.chapterLimit()).boxed().flatMap(chapter -> passages.chapter(chapter).stream()
                 .flatMap(text -> IntStream.range(0, text.chunkCount()).mapToObj(split -> new Chunk(chapter, split, text.rendered(split))))).toList();
+    }
+
+    private void fromMoon(int count, Random random) {
+        List<Chunk> chunks = chunks();
         List<String> texts = chunks.stream().map(Chunk::ofTheBook).toList();
         for (int i = 0; i < count; i++) {
             int[] place = randomPlace(texts, random);
@@ -153,22 +176,6 @@ final class RandomPlaces {
             } else {
                 Chunk chunk = chunks.get(place[0]);
                 attempt(Way.PLACE_TO_GRIMMORY, at(chunk, place[1]), () -> placeToReader(chunk, place[1]));
-            }
-            if (!chunks.isEmpty() && random.nextInt(ADDED) == 0) {
-                Chunk chunk = chunks.get(random.nextInt(chunks.size()));
-                int[] added = IntStream.range(0, chunk.shown().text().length()).filter(at -> !chunk.shown().isFromSource(at) && chunk.nextIsText(at)).toArray();
-                if (added.length > 0) {
-                    int start = added[random.nextInt(added.length)];
-                    attempt(Way.PLACE_TO_GRIMMORY, at(chunk, start), () -> placeToReader(chunk, start));
-                }
-            }
-            if (!chunks.isEmpty() && random.nextInt(PICTURES) == 0) {
-                Chunk chunk = chunks.get(random.nextInt(chunks.size()));
-                int[] pictures = chunk.shown().pictures().stream().flatMapToInt(Arrays::stream).filter(at -> at >= 0).toArray();
-                if (pictures.length > 0) {
-                    int picture = pictures[random.nextInt(pictures.length)];
-                    attempt(Way.PLACE_TO_GRIMMORY, at(chunk, picture), () -> pictureToReader(chunk, picture));
-                }
             }
             int[] start = randomPlace(texts, random);
             if (start == null) {

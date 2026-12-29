@@ -395,6 +395,10 @@ class PhoneRandomPlacesTest {
             String here = end > text.text().length() ? "nothing" : text.text().substring((int) highlight.offset(), end);
             expect(here.equals(highlight.highlightedText()) ? OptionalInt.of(0) : nearest(highlight, text.text()), why, "Moon+ has " + describe(highlight) + ", and the library \"" + shorten(here) + "\"");
             ReaderSelection found = finder.find(highlight).place();
+            if (found == null && end <= passages.titleEnd(highlight.chapter(), highlight.split())) {
+                report(FOUND + "the highlight is in the title from the table of contents, which no file has");
+                return;
+            }
             if (found == null) {
                 boolean overTwo = passages.goesOverTwoFiles(highlight.chapter(), highlight.split(), (int) highlight.offset(), end - 1);
                 expect(overTwo, why, OptionalInt.empty(), "in Grimmory it is nowhere" + (overTwo ? ", as it goes over two files" : ""));
@@ -414,6 +418,10 @@ class PhoneRandomPlacesTest {
 
         /** Whether Grimmory opens at the passage of the place that Moon+ gives. */
         private void checkPosition(MoonPosition.Epub last) {
+            if (isKnown(last.chapter(), last.split()) && last.offset() < passages.titleEnd(last.chapter(), last.split())) {
+                report(FOUND + last.serialize() + " is the title from the table of contents, which Moon+ shows for a chapter without a text");
+                return;
+            }
             ReaderPosition place = converter.toCfi(last.chapter(), last.split(), (int) last.offset()).orElse(null);
             if (place == null || !isKnown(last.chapter(), last.split())) {
                 expect(false, null, OptionalInt.empty(), last.serialize() + " has no place in Grimmory");

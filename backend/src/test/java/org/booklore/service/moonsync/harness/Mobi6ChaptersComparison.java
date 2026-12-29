@@ -133,9 +133,7 @@ final class Mobi6ChaptersComparison implements HarnessComparison {
             JsonNode ours = java.path("chapters").path(i);
             String at = "/chapters/" + i;
             ignored.put(at + "/atPlace", "says how exact readsync is");
-            if (theirs.get("text").asString().isEmpty()) {
-                ignored.put(at + "/text", "nothing but a picture: Java's place is the picture");
-            } else if (theirs.get("atPlace").isNull() && !theirs.get("text").equals(ours.path("text"))) {
+            if (theirs.get("atPlace").isNull() && !theirs.get("text").equals(ours.path("text"))) {
                 ignored.put(at + "/text", "readsync can't find the place in the section and gives its start");
             } else if (theirs.get("atPlace").equals(ours.path("text"))) {
                 ignored.put(at + "/text", "readsync gives the start of the element that the place is in");

@@ -80,10 +80,10 @@ class Mobi6ChaptersComparisonTest {
     }
 
     @Test
-    void aChapterWithoutAPlaceIsOnlyLeftOutWhereReadsyncsHasNoText() {
+    void aChapterWithoutAPlaceIsNeverLeftOut() {
         JsonNode java = JSON.readTree("{\"order\": [0], \"chapters\": [{\"filepos\": 0}]}");
         assertThat(ignored("[0]", "a", "null", java)).doesNotContain("/chapters/0", "/chapters/0/section");
-        assertThat(ignored("[0]", "", "null", java)).contains("/chapters/0");
+        assertThat(ignored("[0]", "", "null", java)).as("nothing but a picture").doesNotContain("/chapters/0", "/chapters/0/section");
     }
 
     @Test

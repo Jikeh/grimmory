@@ -103,7 +103,11 @@ class ReaderPagesTest {
             MoonCfiConverter converter = new MoonCfiConverter(book, MoonRenderMode.DEFAULT);
             Conversions tested = conversions.apply(book);
             RandomPlaces places = new RandomPlaces(book, passages, tested, results);
-            for (JsonNode page : JSON.readTree(Files.readString(pages))) {
+            JsonNode all = JSON.readTree(Files.readString(pages));
+            for (JsonNode page : all) {
+                all.valueStream().filter(later -> isLater(later, page)).forEach(later -> endsBefore(page, later, converter, results));
+            }
+            for (JsonNode page : all) {
                 String cfi = page.get("cfi").asString();
                 places.attempt(Way.PAGE_TO_MOON, cfi, () -> places.staysInItsChapter(Way.PAGE_TO_MOON, cfi));
                 places.attempt(Way.PAGE_TO_MOON, cfi, () -> toMoon(page, cfi, tested, converter, passages, places, results));
@@ -130,6 +134,24 @@ class ReaderPagesTest {
             results.failed(Way.PAGE_TO_MOON, "the book", e);
         }
         return new Checked(results, percentOff, withoutPercent);
+    }
+
+    private static boolean isLater(JsonNode later, JsonNode page) {
+        return later.get("section").asInt() == page.get("section").asInt() && later.get("from").isNumber() && page.get("to").isNumber()
+                && later.get("from").asDouble() >= page.get("to").asDouble();
+    }
+
+    /** Someone who has read on from there isn't on the page any more. Except that a picture can be next to it, before the text that goes around it. */
+    private static void endsBefore(JsonNode page, JsonNode later, MoonCfiConverter converter, PlaceResults results) {
+        String cfi = page.get("cfi").asString();
+        String next = later.get("cfi").asString();
+        if (!cfi.equals(next) && converter.covers(cfi, next)) {
+            if (EpubCfi.parse(cfi).orElseThrow().end().getLast().element()) {
+                results.notTried("whether a page ends before a later one, as it ends with a picture");
+            } else {
+                results.wrong(Way.PAGE_TO_MOON, "the page " + cfi + " goes on up to the later one " + next);
+            }
+        }
     }
 
     private static void toMoon(JsonNode page, String cfi, Conversions tested, MoonCfiConverter converter, Passages passages, RandomPlaces places,

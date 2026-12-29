@@ -492,7 +492,7 @@ public final class Passages {
      * Where the title ends that Moon+ itself writes at the start of a chapter, from its table of contents, when the book has no text there: 0 without one. It is
      * in none of the book's files, so no place leads to it.
      */
-    int titleEnd(int chapter, int split) {
+    public int titleEnd(int chapter, int split) {
         String title = "<h2>" + assembly.title(chapter).orElse("") + "</h2>";
         String html = assembly.chapter(chapter).orElseThrow().html();
         MoonChapterText text = chapter(chapter).orElseThrow();
