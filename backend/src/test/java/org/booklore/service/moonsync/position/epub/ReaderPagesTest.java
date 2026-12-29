@@ -158,7 +158,8 @@ class ReaderPagesTest {
         }
         // Which picture is where goes by the library, so the text around it counts, too.
         // The reader can name the picture right before the page itself.
-        if (pictures.isEmpty() && !after.isEmpty() && !passages.namesPicture(cfi) && passages.isBeforePictures(cfi, point.chapter(), point.split(), point.offset())) {
+        boolean startsWithText = pictures.isEmpty() || atPicture.isEmpty() && passages.knowsPictures(point.chapter(), point.split());
+        if (startsWithText && !after.isEmpty() && !passages.namesPicture(cfi) && passages.isBeforePictures(cfi, point.chapter(), point.split(), point.offset())) {
             results.compared(Way.PAGE_TO_MOON, OptionalInt.empty(), point.exact(), why, "at a picture before the page, " + what);
             return;
         }

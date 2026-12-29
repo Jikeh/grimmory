@@ -328,7 +328,10 @@ class PhoneRandomPlacesTest {
             }
             expect(isInLine(first, sent.chapter(), sent.split(), sent.offset(), made.getFirst(), shown(sent.chapter(), sent.split())), whySent, OptionalInt.empty(),
                     "the page that opens has in line " + first + " " + describe(made.getFirst()));
-            expect(isKnown(last.chapter(), last.split()) && isInLine(second, last.chapter(), last.split(), last.offset(), made.getLast(), shown(last.chapter(), last.split())), null, OptionalInt.empty(),
+            // The lines are counted in the library's text.
+            String whyLast = isKnown(last.chapter(), last.split()) && last.offset() >= passages.chapter(last.chapter()).orElseThrow().rendered(last.split()).exactLength()
+                    ? whyUncertain(last.chapter(), last.split()) : null;
+            expect(isKnown(last.chapter(), last.split()) && isInLine(second, last.chapter(), last.split(), last.offset(), made.getLast(), shown(last.chapter(), last.split())), whyLast, OptionalInt.empty(),
                     "the last page has in line " + second + " " + describe(made.getLast()));
         }
 

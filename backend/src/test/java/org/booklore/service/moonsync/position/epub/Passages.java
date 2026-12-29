@@ -377,6 +377,11 @@ public final class Passages {
                 .map(shown -> shown.stream().anyMatch(place -> place[0] == chapter && place[1] == split && place[2] == offset));
     }
 
+    /** Whether it can be told which picture on the phone is which. */
+    boolean knowsPictures(int chapter, int split) {
+        return rendered(chapter, split).pictures().isPresent();
+    }
+
     /** Whether a picture on the phone is one that the file of a CFI has before the place, as far as can be told. */
     private boolean isPictureBefore(EpubCfi cfi, int chapter, int split, int offset) {
         List<PictureOfFile> pictures = chapter(chapter).orElseThrow().pictures(split);
