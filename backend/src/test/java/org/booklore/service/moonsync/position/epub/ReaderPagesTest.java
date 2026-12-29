@@ -169,6 +169,8 @@ class ReaderPagesTest {
         if (!cfi.equals(next) && converter.covers(cfi, next)) {
             if (passages.endsWithPicture(cfi)) {
                 results.notTried("whether a page ends before a later one, as it ends with a picture");
+            } else if (passages.areInOneTable(cfi, next)) {
+                results.notTried("whether a page ends before a later one, as both are in a table, which can be wider than a page");
             } else {
                 results.wrong(Way.PAGE_TO_MOON, "the page " + cfi + " goes on up to the later one " + next);
             }

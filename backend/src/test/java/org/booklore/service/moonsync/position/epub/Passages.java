@@ -456,6 +456,15 @@ public final class Passages {
         return element != null && Set.of("img", "image", "svg").contains(element.normalName());
     }
 
+    /** Whether one page ends, and another starts, in the same table. That can be wider than a page: then the end of its first row is on the page after its last one. */
+    boolean areInOneTable(String page, String later) {
+        EpubCfi first = EpubCfi.parse(page).orElseThrow();
+        List<EpubCfi.Step> end = first.end();
+        List<EpubCfi.Step> start = EpubCfi.parse(later).orElseThrow().start();
+        return IntStream.rangeClosed(1, Math.min(end.size(), start.size())).takeWhile(i -> end.get(i - 1).index() == start.get(i - 1).index())
+                .mapToObj(i -> elementAt(first, end.subList(0, i))).anyMatch(element -> element != null && element.normalName().equals("table"));
+    }
+
     private @Nullable Element elementOf(EpubCfi cfi) {
         return elementAt(cfi, cfi.start());
     }

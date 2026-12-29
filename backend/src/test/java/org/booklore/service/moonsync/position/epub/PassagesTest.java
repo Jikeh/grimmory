@@ -151,6 +151,17 @@ class PassagesTest {
         assertThat(passages.isBeforePictures("epubcfi(/6/2!/4" + place + ")", 0, 0, picture)).isEqualTo(before);
     }
 
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', value = {
+            ",/2/1:0,/4/2/6/2/1:3 | ,/4/2/2/4/1:0,/6/1:2 | true",
+            ",/2/1:0,/4/2/6/2/1:3 | ,/6/1:0,/6/1:2 | false",
+            ",/2/1:0,/2/1:3 | ,/4/2/2/4/1:0,/6/1:2 | false"})
+    void aPageCanEndInTheTableThatAnotherStartsIn(String page, String later, boolean inOne, @TempDir Path directory) {
+        Passages passages = Passages.of(TestEpubs.epub(directory, TestEpubs.opf(false, "one.xhtml"), null, Map.of("one.xhtml",
+                "<html><body><p>Before.</p><table><tbody><tr><td>a</td><td>b</td></tr><tr><td>c</td></tr><tr><td>last</td></tr></tbody></table><p>After.</p></body></html>")));
+        assertThat(passages.areInOneTable("epubcfi(/6/2!/4" + page + ")", "epubcfi(/6/2!/4" + later + ")")).isEqualTo(inOne);
+    }
+
     @Test
     void doesNotFindItAnywhereElse() {
         assertThat(passages.distance(cfi, 15, 0, PAGE_13 + 1, 0)).isEmpty();
