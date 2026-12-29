@@ -201,6 +201,8 @@ class MoonCfiConverterTest {
             "<div>In it<img src='a.png'/></div><p>After.</p>                          | /4 | Init#After.",
             "<div> <img src='a.png'/> </div> <div> <img src='b.png'/> </div> <p>After.</p> | /4 | ##After.",
             "<div> <img src='a.png'/> </div> <div> <img src='b.png'/> </div> <p>After.</p> | /6 | #After.",
+            "<p>&#8203;</p><div><img src='b.png'/></div><p>After.</p>                 | /4 | #After.",
+            "<div><img src='a.png' style='display:none'/></div> <div><img src='b.png'/></div><p>After.</p> | /4 | #After.",
             "<div><img src='a.png'/></div><p>After.</p>                               | /6 | After."})
     void aPageThatStartsWithAPictureIsAtThePicture(String body, String start, String shown) {
         MoonCfiConverter converter = book(Map.of("a.xhtml", page("<p>Before.</p>" + body)));
@@ -224,6 +226,18 @@ class MoonCfiConverterTest {
         MoonPoint point = converter.startInMoon("epubcfi(/6/2!/4," + start + "," + (start.startsWith("/4") ? "/4/1:4" : "/8/1:3") + ")", MoonCfiConverter.NO_CHAPTER).orElseThrow();
         assertThat(point.chapter()).isEqualTo(chapter);
         assertThat(converter.textInMoon(chapter, 0).orElseThrow().substring(point.offset()).strip()).isEqualTo(shown);
+    }
+
+    /** It isn't looked through any further than this. */
+    @ParameterizedTest
+    @CsvSource({"10, 1, true", "300, 0, false"})
+    void aPageBeforeALotOfHiddenTextIsNotCertain(int hidden, int chapter, boolean exact) {
+        MoonCfiConverter converter = book(Map.of("a.xhtml", page("<p>One.</p><p> </p>" + "<p style=\"display:none\">x</p>".repeat(hidden) + "<h2 id=\"two\">Two</h2>")),
+                TestEpubs.navPoint("1", "One", "a.xhtml") + TestEpubs.navPoint("2", "Two", "a.xhtml#two"));
+        MoonPoint point = converter.startInMoon("epubcfi(/6/2!/4/3:0)", MoonCfiConverter.NO_CHAPTER)
+                .or(() -> converter.startInMoon("epubcfi(/6/2!/4/4/1:0)", MoonCfiConverter.NO_CHAPTER)).orElseThrow();
+        assertThat(point.chapter()).isEqualTo(chapter);
+        assertThat(point.exact()).isEqualTo(exact);
     }
 
     /** Two entries of the table of contents that lead to the same file: Moon+ has all of it in both chapters. */

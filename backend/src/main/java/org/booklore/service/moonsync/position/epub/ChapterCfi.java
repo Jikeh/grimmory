@@ -10,8 +10,10 @@ import org.jspecify.annotations.Nullable;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.stream.Collectors;
 
 /**
  * EPUB CFIs of one spine file: between an offset in its text ({@link ChapterText}) and the steps to that character in
@@ -122,20 +124,28 @@ public final class ChapterCfi {
     record Picture(int offset, int index, int count) {
     }
 
-    /** The first picture from where the element starts that {@code steps} lead to, if it comes before any text that isn't blank. Empty when they lead to a text. */
-    Optional<Picture> pictureAtStart(List<Step> steps) {
+    /** The pictures from where the element starts that {@code steps} lead to, before any visible text. None when they lead to a text. */
+    List<Picture> picturesAtStart(List<Step> steps) {
         Element element = text.document().firstElementChild();
         for (Step step : steps) {
             element = element != null && step.element() ? element(element, step) : null;
         }
-        for (Node node = element; node != null && !(node instanceof TextNode chunk && segment(chunk) != null && firstNonBlank(chunk.getWholeText(), 0) >= 0); node = next(node)) {
+        List<Element> pictures = new ArrayList<>();
+        for (Node node = element; node != null && !(node instanceof TextNode chunk && segment(chunk) != null
+                && chunk.getWholeText().chars().anyMatch(c -> HighlightText.isVisible((char) c))); node = next(node)) {
             if (node instanceof Element picture && PICTURES.contains(picture.normalName())) {
-                int offset = text.offsetFrom(picture);
-                List<Element> there = text.document().getAllElements().stream().filter(each -> PICTURES.contains(each.normalName()) && text.offsetFrom(each) == offset).toList();
-                return Optional.of(new Picture(offset, there.indexOf(picture), there.size()));
+                pictures.add(picture);
             }
         }
-        return Optional.empty();
+        if (pictures.isEmpty()) {
+            return List.of();
+        }
+        Map<Integer, List<Element>> byOffset = text.document().getAllElements().stream().filter(each -> PICTURES.contains(each.normalName()))
+                .collect(Collectors.groupingBy(text::offsetFrom));
+        return pictures.stream().map(picture -> {
+            int offset = text.offsetFrom(picture);
+            return new Picture(offset, byOffset.get(offset).indexOf(picture), byOffset.get(offset).size());
+        }).toList();
     }
 
     /** In the order of the document. */

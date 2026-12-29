@@ -26,7 +26,7 @@ import java.util.stream.Stream;
  * <p>A Moon+ position goes through the chapter Moon+ assembled to the same character in a section of Grimmory's reader, in an
  * EPUB a spine file ({@link MoonChapterText} over {@link SyncedBook.Section}), and from there to its steps
  * ({@link ChapterCfi}); a CFI goes the same way back. A picture has no character in the file: its place is the text
- * after it.
+ * after it. Only for a page that starts with one, {@link #startInMoon} gives the picture itself.
  *
  * <p>What can't be converted is empty, whatever is wrong with it, and never throws: a caller falls back to the percent
  * (into Grimmory) or leaves Moon+ alone.
@@ -374,9 +374,10 @@ public final class MoonCfiConverter {
      * after one, which {@code toMoon} takes a blank for.
      */
     public Optional<MoonPoint> startInMoon(String cfi, int lastChapter) {
-        return startPlace(cfi).flatMap(place -> ifReadable(() -> EpubCfi.parse(cfi)
-                .flatMap(parsed -> new ChapterCfi(textOf(place.spineIndex())).pictureAtStart(parsed.start()))
-                .flatMap(picture -> pictureInMoon(new SpinePosition(place.spineIndex(), picture.offset(), place.exact()), picture, lastChapter))
+        return startPlace(cfi).flatMap(place -> ifReadable(() -> EpubCfi.parse(cfi).stream()
+                .flatMap(parsed -> new ChapterCfi(textOf(place.spineIndex())).picturesAtStart(parsed.start()).stream())
+                // Moon+ hides some, as a stylesheet says.
+                .flatMap(picture -> pictureInMoon(new SpinePosition(place.spineIndex(), picture.offset(), place.exact()), picture, lastChapter).stream()).findFirst()
                 .or(() -> moonPoint(EpubCfi.parse(cfi).filter(EpubCfi::startsAtElement).flatMap(_ -> firstTextFrom(place)).orElse(place), lastChapter))));
     }
 
@@ -541,8 +542,13 @@ public final class MoonCfiConverter {
         if (point.isEmpty() && textOf(place.spineIndex()).isBlankAt(place.offset())) {
             return firstTextFrom(place).flatMap(text -> pointAt(text, lastChapter));
         }
-        return point.filter(this::isAfterAllThatIsShown).flatMap(_ -> textsFrom(place).flatMap(text -> pointAt(text, lastChapter).stream())
-                .filter(next -> !isAfterAllThatIsShown(next)).findFirst()).map(this::atPicturesBefore).or(() -> point);
+        if (point.filter(this::isAfterAllThatIsShown).isEmpty()) {
+            return point;
+        }
+        List<SpinePosition> texts = textsFrom(place).toList();
+        return texts.stream().flatMap(text -> pointAt(text, lastChapter).stream()).filter(next -> !isAfterAllThatIsShown(next)).findFirst().map(this::atPicturesBefore)
+                // After as many as that, there can still be some that Moon+ shows.
+                .or(() -> texts.size() < MOST_HIDDEN_TEXTS ? point : point.map(at -> new MoonPoint(at.chapter(), at.split(), at.offset(), false)));
     }
 
     /** The first of the pictures that come before a place with nothing but blanks in between, or the place without one. */
