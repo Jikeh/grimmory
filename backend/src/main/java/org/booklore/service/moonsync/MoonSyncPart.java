@@ -1,9 +1,11 @@
 package org.booklore.service.moonsync;
 
 import org.booklore.model.dto.settings.MoonSyncSettings;
+import org.booklore.model.enums.BookFileType;
 
 import java.util.EnumSet;
 import java.util.Set;
+import java.util.stream.Collectors;
 
 /** What Moon+ sync can do for every book, each behind a switch. */
 enum MoonSyncPart {
@@ -44,6 +46,11 @@ enum MoonSyncPart {
     /** Whether a sync of every book can write to Moon+, as things are now. */
     static boolean writesToMoon(MoonSyncSettings settings) {
         return MoonBookLinkService.isActive(settings) && !settings.getRunning().isDryRun()
-                && (MoonHighlightService.isSent(true, settings) || MoonBookLinkService.SYNCABLE.stream().anyMatch(type -> MoonProgressService.isSent(type, settings)));
+                && (MoonHighlightService.isSent(true, settings) || !sentFormats(settings).isEmpty());
+    }
+
+    /** The formats that Grimmory's positions are sent in, if sync is on. */
+    static Set<BookFileType> sentFormats(MoonSyncSettings settings) {
+        return MoonBookLinkService.SYNCABLE.stream().filter(type -> MoonProgressService.isSent(type, settings)).collect(Collectors.toSet());
     }
 }

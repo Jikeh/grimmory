@@ -520,6 +520,30 @@ class MoonSyncAllDatabaseTest extends MoonSyncDatabaseTest {
         assertThat(progressRepository.findByUserIdAndBookFileId(userId, otherFileId)).isEmpty();
     }
 
+    /** Reviewed: it went on with what was only to be tried in a dry run. */
+    @Test
+    void aRunEndsAlsoWhenDryRunWasOnlyOnInBetween() {
+        settings.getProgress().getExactToMoon().setEpub(false);
+        saveSettings();
+        synced(PLACE);
+        moonIsAt(OTHER, PLACE, 33.8, NOW);
+        link();
+        syncAll();
+        grimmoryIsAt(cfi(LATER), percent(LATER), AN_HOUR_AGO);
+        moonIsAt(OTHER, LATER, 34.3, SOON);
+
+        MoonSyncAllRun run = syncAllWhile(moon -> moon.find(any()), () -> {
+            settings.getRunning().setDryRun(true);
+            settings.getProgress().getExactToMoon().setEpub(true);
+            saveAsAdmin();
+            settings.getRunning().setDryRun(false);
+            saveAsAdmin();
+        });
+
+        assertThat(run).extracting(MoonSyncAllRun::running, MoonSyncAllRun::done, MoonSyncAllRun::total).containsExactly(false, 1, 2);
+        assertThat(placeInMoon()).isEqualTo(PLACE);
+    }
+
     /** It would have been taken for the one that is asked for. */
     @Test
     void aRunForRealDoesNotCountADryRunUnderWayAsItself() {
@@ -528,19 +552,12 @@ class MoonSyncAllDatabaseTest extends MoonSyncDatabaseTest {
         link();
         settings.getRunning().setDryRun(true);
         saveSettings();
-        MoonStore askedForMeanwhile = spy(store);
-        AtomicBoolean asked = new AtomicBoolean();
-        when(askedForMeanwhile.find(any())).thenAnswer(call -> {
-            if (asked.compareAndSet(false, true)) {
-                settings.getRunning().setDryRun(false);
-                saveSettings();
-                syncAll.start();
-            }
-            return call.callRealMethod();
-        });
-        factory().store = askedForMeanwhile;
 
-        assertThat(syncAll()).extracting(MoonSyncAllRun::dryRun, MoonSyncAllRun::done, MoonSyncAllRun::total).containsExactly(false, 2, 2);
+        assertThat(syncAllWhile(moon -> moon.find(any()), () -> {
+            settings.getRunning().setDryRun(false);
+            saveAsAdmin();
+            syncAll.start();
+        })).extracting(MoonSyncAllRun::dryRun, MoonSyncAllRun::done, MoonSyncAllRun::total).containsExactly(false, 2, 2);
 
         assertThat(progress().getPositionData()).isEqualTo(cfi(PLACE));
         assertThat(progressRepository.findByUserIdAndBookFileId(userId, otherFileId)).isPresent();
@@ -550,18 +567,35 @@ class MoonSyncAllDatabaseTest extends MoonSyncDatabaseTest {
     private MoonSyncAllRun dryRunOnceMoonIsAsked(Function<MoonStore, Object> question, boolean dryRun) {
         settings.getRunning().setDryRun(!dryRun);
         saveSettings();
-        MoonStore flipping = spy(store);
-        when(question.apply(flipping)).thenAnswer(call -> {
+        return syncAllWhile(question, () -> {
             settings.getRunning().setDryRun(dryRun);
-            saveSettings();
+            saveAsAdmin();
+        });
+    }
+
+    /** @param meanwhile what an admin does the moment that Grimmory first asks Moon+'s folder for something */
+    private MoonSyncAllRun syncAllWhile(Function<MoonStore, Object> question, Runnable meanwhile) {
+        MoonStore interrupted = spy(store);
+        AtomicBoolean done = new AtomicBoolean();
+        when(question.apply(interrupted)).thenAnswer(call -> {
+            if (done.compareAndSet(false, true)) {
+                meanwhile.run();
+            }
             return call.callRealMethod();
         });
-        factory().store = flipping;
+        factory().store = interrupted;
         try {
             return syncAll();
         } finally {
             factory().store = store;
         }
+    }
+
+    /** As in the settings, which does more than {@link #saveSettings()}. */
+    private void saveAsAdmin() {
+        signIn(userId, true);
+        moonSync.saveSettings(settings, false);
+        SecurityContextHolder.clearContext();
     }
 
     @Test

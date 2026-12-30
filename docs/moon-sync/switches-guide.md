@@ -97,7 +97,10 @@ That goes for *Grimmory to Moon+*, for *Sync progress* with *Exact position in M
 another connection while one of those two is on. It also asks about the other switches under Highlights that sync every book right away when *Grimmory to Moon+* is
 on, or progress is sent: each such sync goes both ways, so *Moon+ to Grimmory* can send, too, what was only sent in a dry run before.
 
-It doesn't ask when nothing is sent to Moon+, when a switch is turned off, or in a dry run. Nor does it ask when you turn **Dry run** off: that starts no sync, and ends a dry run of all books that is still going on, but
+Turning on *Exact position in Moon+* for a format waits for the next sync of each book. It asks about that, too, while *Background sync* is on, or all books
+are being synced.
+
+It doesn't ask when nothing is sent to Moon+, when a switch is turned off, or in a dry run. Nor does it ask when you turn **Dry run** off: that starts no sync, and ends one of all books that is still going on, but
 the next sync of each book is for real, also that of the background sync if it is on. **Sync all** doesn't ask either. The line next to it says of the last run whether it was a dry run.
 
 ## Running
@@ -571,6 +574,7 @@ while Google Drive couldn't be reached or Grimmory was restarted.
   file yet, because there was no spare file, or a highlight started it, gets it.
 - A position that would be left alone is left alone here, too, and becomes a [warning](#warnings).
 - A book that fails stops no other. When Moon+'s folder can't be used at all, the run ends early, and the next one tries again.
+- Turning **Dry run** off ends a run that is still going on, so that none goes on for real by itself. Press **Sync all** to start it again.
 
 ## Warnings
 

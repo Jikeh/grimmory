@@ -43,7 +43,8 @@ export class MoonSendQuestionComponent {
   protected readonly textId = TEXT_ID;
 }
 
-export function openMoonSendQuestion(dialog: Dialog, question: MoonSendQuestion): DialogRef<MoonSendAnswer, MoonSendQuestionComponent> {
+/** @param focused what gets the focus back */
+export function openMoonSendQuestion(dialog: Dialog, question: MoonSendQuestion, focused: HTMLElement | null): DialogRef<MoonSendAnswer, MoonSendQuestionComponent> {
   return dialog.open<MoonSendAnswer, MoonSendQuestion, MoonSendQuestionComponent>(MoonSendQuestionComponent, {
     data: question,
     role: 'alertdialog',
@@ -52,6 +53,7 @@ export function openMoonSendQuestion(dialog: Dialog, question: MoonSendQuestion)
     ariaDescribedBy: TEXT_ID,
     // Not a button: whoever flips the switch with the space bar could press it with that.
     autoFocus: 'dialog',
+    restoreFocus: focused ?? true,
     panelClass: '[&>.cdk-dialog-container]:outline-none',
     width: '32rem',
     maxWidth: 'calc(100vw - 2rem)',

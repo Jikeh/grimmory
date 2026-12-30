@@ -4,6 +4,7 @@ import org.booklore.config.AppProperties;
 import org.booklore.config.security.service.AuthenticationService;
 import org.booklore.exception.APIException;
 import org.booklore.model.dto.moonsync.MoonConnectionTestResult;
+import org.booklore.model.dto.moonsync.MoonSyncAllRun;
 import org.booklore.model.dto.moonsync.MoonSyncSettingsResponse;
 import org.booklore.model.dto.settings.AppSettingKey;
 import org.booklore.model.dto.settings.AppSettings;
@@ -27,6 +28,7 @@ import org.mockito.junit.jupiter.MockitoSettings;
 import org.mockito.quality.Strictness;
 
 import java.time.Clock;
+import java.time.Instant;
 import java.util.List;
 import java.util.function.Consumer;
 import java.util.stream.Stream;
@@ -80,6 +82,11 @@ class MoonSyncServiceTest {
         when(appSettingService.getAppSettings()).thenAnswer(_ -> AppSettings.builder().moonSyncSettings(stored).build());
         doAnswer(call -> stored = call.getArgument(1)).when(appSettingService).updateSetting(eq(AppSettingKey.MOON_SYNC_SETTINGS), any());
         when(userRepository.existsById(7L)).thenReturn(true);
+        when(syncAll.last()).thenReturn(MoonSyncAllRun.NONE);
+        doAnswer(call -> {
+            call.<Runnable>getArgument(0).run();
+            return null;
+        }).when(syncAll).stopAndStore(any());
         service = new MoonSyncService(appSettingService, appProperties, userRepository, authenticationService, storeFactory, linkService,
                 progressService, highlightService, deletedHighlights, history, warnings, syncAll, inspector, notificationService);
     }
@@ -190,6 +197,10 @@ class MoonSyncServiceTest {
                 change("Delete in Moon+", now -> now.getHighlights().setToMoon(true), now -> now.getHighlights().setDeleteInMoon(true)),
                 change("Create highlight files", now -> now.getHighlights().setToMoon(true), now -> now.getHighlights().setCreateMoonFiles(true)),
                 change("Background sync", now -> now.getHighlights().setToMoon(true), now -> now.getRunning().setSweepEnabled(true)),
+                change("a format while the background sync is on", now -> {
+                    now.getProgress().setEnabled(true);
+                    now.getRunning().setSweepEnabled(true);
+                }, now -> now.getProgress().getExactToMoon().setEpub(true)),
                 // Its sync goes both ways, too, and can find what was only sent in a dry run until now.
                 change("Moon+ to Grimmory", now -> now.getHighlights().setToMoon(true), now -> now.getHighlights().setToGrimmory(true)));
     }
@@ -213,6 +224,12 @@ class MoonSyncServiceTest {
                     now.getHighlights().setToMoon(true);
                     now.getRunning().setSweepEnabled(true);
                 }, now -> now.getRunning().setSweepEnabled(false)),
+                change("a format off while the background sync is on", now -> {
+                    now.getProgress().setEnabled(true);
+                    now.getProgress().getExactToMoon().setEpub(true);
+                    now.getHighlights().setToMoon(true);
+                    now.getRunning().setSweepEnabled(true);
+                }, now -> now.getProgress().getExactToMoon().setEpub(false)),
                 change("a format, which waits for the next sync of a book", now -> now.getProgress().setEnabled(true), now -> now.getProgress().getExactToMoon().setEpub(true)),
                 change("Grimmory to Moon+ off", now -> {
                     now.getHighlights().setToGrimmory(true);
@@ -229,6 +246,13 @@ class MoonSyncServiceTest {
     @MethodSource("changesThatSendToNoBook")
     void savesWithoutAskingWhatSendsToNoBook(String what, Consumer<MoonSyncSettings> before, Consumer<MoonSyncSettings> change) {
         assertThat(isAskedAbout(before, change)).isFalse();
+    }
+
+    @Test
+    void asksAboutAFormatThatASyncOfAllBooksUnderWayWouldSend() {
+        when(syncAll.last()).thenReturn(MoonSyncAllRun.started(Instant.now(), false));
+
+        assertThat(isAskedAbout(now -> now.getProgress().setEnabled(true), now -> now.getProgress().getExactToMoon().setEpub(true))).isTrue();
     }
 
     private static Arguments change(String what, Consumer<MoonSyncSettings> before, Consumer<MoonSyncSettings> change) {

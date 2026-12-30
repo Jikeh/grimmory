@@ -24,8 +24,9 @@ public record MoonSyncAllRun(boolean running, int done, int total, int failed, M
         return new MoonSyncAllRun(true, 0, 0, 0, null, false, dryRun, now);
     }
 
+    /** @param isDryRun as the switch is now. A dry run stays one when it was turned off meanwhile, as it ends then. */
     public MoonSyncAllRun withTotal(int books, boolean isDryRun) {
-        return new MoonSyncAllRun(running, done, books, failed, problem, unexpected, isDryRun, startedAt);
+        return new MoonSyncAllRun(running, done, books, failed, problem, unexpected, dryRun || isDryRun, startedAt);
     }
 
     public MoonSyncAllRun oneMore(boolean hasFailed, boolean inDryRun) {

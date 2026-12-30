@@ -92,9 +92,10 @@ public class MoonSyncService {
      * Stores the settings. When that turns Moon+ sync on, or points it elsewhere, Moon+'s books are linked in the
      * background; {@link #links()} says whether that is still going on, and what is wrong if the folder can't be read. Each
      * linked book is synced then, too, as well as when progress, highlights, making their files or deleting them are what is turned on.
+     * Turning Dry run off ends a sync of all books that is under way.
      *
-     * @param askBeforeSending stores nothing when each linked book would be synced, at once or by the background sync that is turned on, and that can
-     *                         write to Moon+, but says how many there are
+     * @param askBeforeSending stores nothing when that makes Grimmory sync each linked book by itself, or send more while it does, and that can write to
+     *                         Moon+, but says how many there are
      */
     public synchronized MoonSyncSettingsResponse saveSettings(MoonSyncSettings settings, boolean askBeforeSending) {
         MoonSyncSettings before = currentSettings();
@@ -104,11 +105,15 @@ public class MoonSyncService {
         Set<MoonSyncPart> parts = MoonSyncPart.on(settings);
         Set<MoonSyncPart> partsBefore = MoonSyncPart.on(before);
         boolean syncsAll = !partsBefore.containsAll(parts) || connectedElsewhere && !parts.isEmpty();
-        boolean sweeps = settings.getRunning().isSweepEnabled() && !before.getRunning().isSweepEnabled();
-        if (askBeforeSending && (syncsAll || sweeps) && MoonSyncPart.writesToMoon(settings)) {
+        if (askBeforeSending && (syncsAll || sweepsMore(before, settings)) && MoonSyncPart.writesToMoon(settings)) {
             return settings(linkService.syncedBooks(settings).size());
         }
-        appSettingService.updateSetting(AppSettingKey.MOON_SYNC_SETTINGS, settings);
+        Runnable store = () -> appSettingService.updateSetting(AppSettingKey.MOON_SYNC_SETTINGS, settings);
+        if (before.getRunning().isDryRun() && !settings.getRunning().isDryRun()) {
+            syncAll.stopAndStore(store);
+        } else {
+            store.run();
+        }
         if (connectedElsewhere) {
             linkService.linkNewBooksInBackground(settings);
         }
@@ -120,6 +125,13 @@ public class MoonSyncService {
             Stream.of(before, settings).map(each -> each.getConnection().getLinkedUserId()).filter(Objects::nonNull).distinct().forEach(warningService::tell);
         }
         return settings();
+    }
+
+    /** Whether the background sync is turned on, or a format is sent from now on that it, or a sync of all books that is under way, comes across. */
+    private boolean sweepsMore(MoonSyncSettings before, MoonSyncSettings settings) {
+        boolean sweeps = settings.getRunning().isSweepEnabled();
+        return sweeps && !before.getRunning().isSweepEnabled()
+                || (sweeps || syncAll.last().running()) && !MoonSyncPart.sentFormats(before).containsAll(MoonSyncPart.sentFormats(settings));
     }
 
     /** Links Moon+'s new books and syncs every linked one, in the background. Not while that is going on already, or sync is off. */
