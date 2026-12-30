@@ -9,12 +9,15 @@ import org.booklore.model.dto.moonsync.MoonSyncWarning;
 import org.booklore.model.entity.AnnotationEntity;
 import org.booklore.model.entity.MoonHighlightEntity;
 import org.booklore.model.entity.MoonSyncHistoryEntity;
+import org.booklore.model.enums.BookFileType;
 import org.booklore.model.enums.MoonSyncDirection;
 import org.booklore.model.enums.MoonSyncKind;
 import org.booklore.model.enums.MoonSyncResult;
 import org.booklore.model.enums.MoonWarningKind;
 import org.booklore.model.websocket.Topic;
 import org.booklore.repository.MoonBookMatchRepository;
+import org.booklore.service.book.BookFileAttachmentService;
+import org.booklore.service.book.BookFileDetachmentService;
 import org.booklore.service.event.BookFileReplacedEvent;
 import org.booklore.service.moonsync.position.epub.EpubPackage;
 import org.booklore.service.moonsync.position.epub.MoonChapterAssembly;
@@ -38,6 +41,7 @@ import java.nio.file.FileSystem;
 import java.nio.file.FileSystems;
 import java.nio.file.Files;
 import java.time.Duration;
+import java.util.List;
 import java.util.Random;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -60,6 +64,10 @@ class MoonHighlightFileDatabaseTest extends HighlightSyncDatabaseTest {
     private MoonHighlightService highlightService;
     @Autowired
     private PhoneHighlights phoneHighlights;
+    @Autowired
+    private BookFileDetachmentService detachmentService;
+    @Autowired
+    private BookFileAttachmentService attachmentService;
 
     @BeforeEach
     void makeFiles() {
@@ -529,6 +537,24 @@ class MoonHighlightFileDatabaseTest extends HighlightSyncDatabaseTest {
         assertThat(linkedTo()).as("the phone doesn't have the other name").containsExactly(bookFileName());
     }
 
+    /** It has written a highlight file under it, if only with deleted ones. */
+    @Test
+    void thatMoonKnowsTheNameIsNotForgottenWhenThePositionIsMade() {
+        moonHasOnlyDeleted(bookFileName(), NOW, highlight(CITIZEN));
+        link();
+        highlightHere(cfiOf(NAVY), NAVY, "#FACC15", null, NOW);
+        syncOne();
+        startBooks(true);
+        readOnTo(LATER);
+        assertThat(store.find(bookFileName() + ".po")).isPresent();
+        int spareFiles = store.spareFiles;
+
+        downloadAndSync();
+
+        assertThat(linkedTo()).containsExactly(bookFileName());
+        assertThat(store.spareFiles).isEqualTo(spareFiles);
+    }
+
     /** The same when there is a position already, and Google may not even say that it has the new one. */
     @ParameterizedTest
     @ValueSource(booleans = {false, true})
@@ -755,6 +781,54 @@ class MoonHighlightFileDatabaseTest extends HighlightSyncDatabaseTest {
         assertThat(annotations()).extracting(AnnotationEntity::getText).containsExactly(CITIZEN, BLOODY);
     }
 
+    @Test
+    void theHighlightsInGrimmorysOwnFileComeAlongToAnotherBook() {
+        settings.getHighlights().setDeleteInGrimmory(true);
+        saveSettings();
+        addAnotherFile(BookFileType.MOBI);
+        linkWithoutNotes();
+        long id = highlightHere(cfiOf(NAVY), NAVY, "#FACC15", "a note", NOW);
+        highlightHere(cfiOf(CITIZEN), CITIZEN, "#FACC15", null, NOW);
+        syncOne();
+        signIn(userId, true);
+        long newBook = detachmentService.detachBookFile(bookId, bookFileId, false).newBook().getId();
+
+        controller.pullBook(newBook);
+        assertThat(annotationsOf(newBook)).extracting(AnnotationEntity::getText, AnnotationEntity::getNote)
+                .containsExactlyInAnyOrder(tuple(NAVY, "a note"), tuple(CITIZEN, null));
+        assertThat(annotations()).hasSize(2);
+
+        // The phone never got them.
+        moonHas(SOON, highlight(BLOODY));
+        controller.pullBook(newBook);
+        assertThat(annotationsOf(newBook)).extracting(AnnotationEntity::getText).containsExactlyInAnyOrder(NAVY, CITIZEN, BLOODY);
+        assertThat(notes().highlights()).extracting(MoonAnnotationRecord::text).containsExactlyInAnyOrder(NAVY, CITIZEN, BLOODY);
+
+        // Back again, which deletes the other book with its highlights.
+        annotationService.deleteAnnotation(id);
+        attachmentService.attachBookFiles(bookId, List.of(newBook), false);
+        pull();
+        assertThat(annotations()).extracting(AnnotationEntity::getText).containsExactlyInAnyOrder(NAVY, CITIZEN, BLOODY);
+    }
+
+    @Test
+    void whatWasDeletedAfterTheMoveStaysDeleted() {
+        addAnotherFile(BookFileType.MOBI);
+        linkWithoutNotes();
+        highlightHere(cfiOf(NAVY), NAVY, "#FACC15", null, NOW);
+        highlightHere(cfiOf(CITIZEN), CITIZEN, "#FACC15", null, NOW);
+        syncOne();
+        signIn(userId, true);
+        long newBook = detachmentService.detachBookFile(bookId, bookFileId, false).newBook().getId();
+        controller.pullBook(newBook);
+
+        annotationService.deleteAnnotation(annotationsOf(newBook).stream().filter(one -> one.getText().equals(NAVY)).findFirst().orElseThrow().getId());
+        controller.pullBook(newBook);
+        controller.pullBook(newBook);
+
+        assertThat(annotationsOf(newBook)).extracting(AnnotationEntity::getText).containsExactly(CITIZEN);
+    }
+
     /** Only a highlight file of Moon+'s own would say that the phone still has the book. */
     @Test
     void aPositionThatWasDeletedIsNotMadeAgainForGrimmorysHighlights() {
@@ -918,6 +992,10 @@ class MoonHighlightFileDatabaseTest extends HighlightSyncDatabaseTest {
         settings.getProgress().getExactToMoon().setEpub(true);
         settings.getProgress().setStartInMoon(on);
         saveSettings();
+    }
+
+    private List<AnnotationEntity> annotationsOf(long id) {
+        return annotationRepository.findByBookIdAndUserIdOrderByCreatedAtDesc(id, userId);
     }
 
     private MoonAnnotationFile startedNotes(String moonFileName) {

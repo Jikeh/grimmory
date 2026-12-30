@@ -118,4 +118,9 @@ public class MoonBookMatchEntity {
     /** Whether someone had read on to {@link #openedPosition} before they only opened the file there, and it is still to be sent. */
     @Column(name = "opened_unsent", nullable = false)
     private boolean openedUnsent;
+
+    /** Whether Moon+'s folder has had a highlight file for the link, as far as a sync has seen or made one. */
+    public boolean hasHadHighlightFile() {
+        return highlightsPlaces != null || highlightsMd5 != null;
+    }
 }

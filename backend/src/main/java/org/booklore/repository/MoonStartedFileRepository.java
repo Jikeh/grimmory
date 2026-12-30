@@ -11,6 +11,10 @@ import org.springframework.transaction.annotation.Transactional;
 import java.util.List;
 import java.util.Optional;
 
+/**
+ * Both files of a book are in one row, as whether Moon+ knows the name goes for both. Each has statements of its own, though they are alike: the two are synced at
+ * the same time, so one mustn't write what the other has, and only the position file tells whether Moon+ knows the name.
+ */
 @Repository
 public interface MoonStartedFileRepository extends JpaRepository<MoonStartedFileEntity, Long> {
 
@@ -26,7 +30,8 @@ public interface MoonStartedFileRepository extends JpaRepository<MoonStartedFile
     boolean existsByUserIdAndMoonFileNameAndKnownInMoonFalse(Long userId, String moonFileName);
 
     /**
-     * Grimmory is about to make the position file. In one statement, as each of these: the position and the highlights are synced at the same time.
+     * Grimmory is about to make the position file. Whether Moon+ knows the name stays as it is. In one statement, as each of these: the position and the highlights
+     * are synced at the same time.
      *
      * @param md5 of what it writes
      */
@@ -34,7 +39,7 @@ public interface MoonStartedFileRepository extends JpaRepository<MoonStartedFile
     @Modifying
     @Query("""
             INSERT INTO MoonStartedFileEntity (userId, bookFileId, moonFileName, md5, knownInMoon) VALUES (:userId, :bookFileId, :moonFileName, :md5, FALSE)
-            ON CONFLICT (userId, moonFileName) DO UPDATE SET bookFileId = :bookFileId, md5 = :md5, nextMd5 = NULL, knownInMoon = FALSE
+            ON CONFLICT (userId, moonFileName) DO UPDATE SET bookFileId = :bookFileId, md5 = :md5, nextMd5 = NULL
             """)
     void savePosition(@Param("userId") Long userId, @Param("bookFileId") Long bookFileId, @Param("moonFileName") String moonFileName, @Param("md5") String md5);
 
@@ -79,13 +84,13 @@ public interface MoonStartedFileRepository extends JpaRepository<MoonStartedFile
      * Moon+ has written a position when the file isn't one of Grimmory's.
      *
      * @param md5 of the position file as it is now
-     * @return for how many that is so, and wasn't known: one or none
+     * @return for how many that is so, and wasn't noted yet: one or none
      */
     @Transactional
     @Modifying
     @Query("""
             UPDATE MoonStartedFileEntity f SET f.md5 = NULL, f.nextMd5 = NULL, f.knownInMoon = TRUE
-            WHERE f.userId = :userId AND f.moonFileName = :moonFileName AND f.knownInMoon = FALSE
+            WHERE f.userId = :userId AND f.moonFileName = :moonFileName AND (f.knownInMoon = FALSE OR f.md5 IS NOT NULL)
               AND (f.md5 IS NULL OR f.md5 <> :md5) AND (f.nextMd5 IS NULL OR f.nextMd5 <> :md5)
             """)
     int forgetOtherPosition(@Param("userId") Long userId, @Param("moonFileName") String moonFileName, @Param("md5") String md5);

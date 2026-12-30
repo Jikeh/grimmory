@@ -299,7 +299,8 @@ here, or a few seconds after you close the reader. From then on it is linked and
   file has here, extension included. When the phone has the book under another name, Moon+ doesn't find the position and opens the book at its start.
 - **Change the title or the authors before you read, or after the download.** When they changed in between, the phone gets another name than Grimmory had
   expected. Grimmory then starts the book anew under that one, right after the download, so that Moon+ asks when you first open it. That uses up a second
-  spare file, and the first one is left over; the same goes for its [highlight file](#highlight-files-that-grimmory-makes), if Grimmory made one. The same goes for a book that an older version of Grimmory started under its file's name, when you download it now. If you open it within a second or two, Moon+ can be
+  spare file, and the first one is left over; the same goes for its [highlight file](#highlight-files-that-grimmory-makes), if Grimmory made one. A book that
+  an older version of Grimmory started under its file's name is started anew, too, when you download it now. If you open it within a second or two, Moon+ can be
   faster, and opens it at the start without asking. Your place here isn't lost. Close the book on the phone, press **Sync now** on its page here, and open it on the
   phone again: then it asks. If you read on there and are still more than 1% behind, the page here asks which place to keep.
 - **When you copied the file to the phone yourself,** and it has the name there that it has here, the link goes to Moon+'s own file as soon as you have opened and closed the
@@ -429,6 +430,7 @@ new here. That happens
 - **Two can't start at the same character.** Moon+ would lose one of them without a word. So a highlight that starts where Moon+ has a
   bookmark or another highlight isn't sent. A warning says so, and the history says which. A bookmark is at the first character
   of its page, so that mostly happens at the start of a chapter. Delete one of the two; on the phone, close the book afterwards.
+  Grimmory only knows of those that Moon+ has uploaded: see [Highlight files that Grimmory makes](#highlight-files-that-grimmory-makes).
 - **Not everything has a place in Moon+.** It cuts long chapters into parts, and can't highlight over two of them. Text that it doesn't show, or shows
   differently, isn't sent either, unless it is text in the middle of the highlight that Moon+ hides, as the stars that some books have for a picture
   between two scenes: Grimmory's reader hides those, too. What only Moon+ shows there, as the line between two scenes (`<hr>`) or the page number of the
@@ -458,6 +460,9 @@ new here. That happens
   It can only go wrong with a book that you copied to the phone, or downloaded with an older version of Grimmory, and that was changed here since. Then download it
   from the catalog again. Or make a highlight or bookmark in the book on the phone and close it: Moon+ uploads its own highlight file then, and with the next sync yours
   go into that one.
+- **If a book has highlights or bookmarks on the phone that Moon+ never uploaded**, as those from before it synced with Google Drive, add a bookmark there first and
+  close the book: Moon+ then uploads its own file with all of them. Grimmory can't see them otherwise, and one of yours that starts at the same character as one of
+  them replaces it on the phone, note included, without a word. So do that before you turn the switch on, as it makes the files of all books whose highlights wait.
 - **A book that Moon+ doesn't know yet** is started and linked about 2 minutes after you made or changed a highlight in it, under the same name and by the same rules
   as when you [read on in it](#books-you-start-here), but without a position. That takes *Start books in Moon+* as well, and reading on, or whatever else syncs the
   book's progress after that, such as **Sync now**, **Sync all** or downloading it. When reading on starts a book, the
@@ -559,7 +564,8 @@ The linked user and admins are told what is wrong with sync, without reloading t
 
 When a sync fails that you started yourself, a message says so at once: opening a book or its page, **Sync now**, reading in a book
 and closing it, or making, changing or deleting a highlight, or restoring one. When Moon+'s folder can't be used, only the red banner says so after a highlight, as long as
-*Sync progress* is on. **Sync all** and the background sync give no such message, only warnings.
+*Sync progress* is on. If the highlight was to [start the book in Moon+](#highlight-files-that-grimmory-makes), the message comes, too. **Sync all** and
+the background sync give no such message, only warnings.
 
 In a dry run only failures are warnings, not what it would leave alone or couldn't send. The last are in the history. While sync is
 off, or the linked user can't open a book, its warnings are hidden, and so are those about progress or highlights while these are off.
@@ -764,7 +770,8 @@ After 2f the phone may show Moon+'s shelf first: stopped with a book open, it do
 
 ### 4. Notes
 
-The phone did the same in 4f, on 2026-12-27, and in 4g to 4k, on 2026-12-30: those are among the scenarios of `just api test-moon-phone-highlights`. The others aren't checked yet.
+The phone did the same in 4f, on 2026-12-27, in 4g to 4i, on 2026-12-30, and in 4j and 4k, on the same day, as far as their
+rows say: those are among the scenarios of `just api test-moon-phone-highlights`. The others aren't checked yet.
 
 | # | Do | The emulator says | Source |
 |---|---|---|---|

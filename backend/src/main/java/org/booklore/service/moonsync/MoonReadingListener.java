@@ -22,9 +22,10 @@ import java.util.concurrent.ScheduledFuture;
 
 /**
  * Syncs a book once nobody has read on in it for a while: the reader saves the place with every page. The same goes for its
- * highlights, once nobody has made, changed or deleted one for a while. And as soon as Moon+ has downloaded the book. A sync that is still to come is lost when the server stops; the next page
- * read makes up for it, and for highlights the next one changed, or opening the book. <b>Sync now</b> does for both. A book that isn't linked yet is only
- * started in Moon+ by the next page read, or highlight made or changed.
+ * highlights, once nobody has made, changed or deleted one for a while. And as soon as Moon+ has downloaded the book. A sync that
+ * is still to come is lost when the server stops; the next page read makes up for it, and for highlights the next one changed, or
+ * opening the book. <b>Sync now</b> does for both. A book that isn't linked yet is only started in Moon+ by the next page read, or
+ * highlight made or changed.
  */
 @Slf4j
 @Component

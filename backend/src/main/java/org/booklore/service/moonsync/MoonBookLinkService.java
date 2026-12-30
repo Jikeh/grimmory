@@ -637,15 +637,10 @@ public class MoonBookLinkService {
         return fromOpenBook(bookId, settings, (userId, _) -> matchRepository.findByUserIdAndBookFileBookId(userId, bookId).stream()
                 .filter(link -> canStart(link.getBookFile(), settings) && mayBeWithoutFile(link))
                 .flatMap(link -> downloads.of(userId, link.getBookFile().getId())
-                        .or(() -> isStillToBeStarted(link) && !hasHighlightFile(link) ? MoonDownloads.nameNow(link.getBookFile()) : Optional.empty())
+                        .or(() -> isStillToBeStarted(link) && !link.hasHadHighlightFile() ? MoonDownloads.nameNow(link.getBookFile()) : Optional.empty())
                         .filter(MoonDownloadName::isWhole).filter(name -> isToBeStarted.test(link, name))
                         .map(name -> MoonLinkedFile.notLinkedYet(userId, link.getBookFile(), name, holdsHighlights(link.getBookFile()))).stream())
                 .toList());
-    }
-
-    /** As far as a sync has seen or made one. */
-    private static boolean hasHighlightFile(MoonBookMatchEntity link) {
-        return link.getHighlightsPlaces() != null;
     }
 
     /** Whether any file may be made for it in Moon+'s folder. */

@@ -18,7 +18,7 @@ public enum MoonWarningKind {
     HIGHLIGHTS_FAILED,
     /** Grimmory's highlights couldn't be written. Until they are, or there is nothing to send any more. */
     HIGHLIGHTS_NOT_SENT,
-    /** Grimmory's highlights wait for Moon+ to make its highlight file of the book. Until it has, Grimmory may make it, or there are none any more. */
+    /** Grimmory's highlights wait for Moon+ to make its highlight file of the book. Until it has, or Grimmory may make it, or there are none any more. */
     HIGHLIGHTS_WAITING,
     /** A highlight can't be sent because of a bookmark or another highlight that starts there in Moon+. Until none is in the way. */
     HIGHLIGHT_BLOCKED;

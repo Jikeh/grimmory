@@ -40,11 +40,14 @@ public class MoonStartedFileEntity {
     @Column(name = "moon_file_name", nullable = false, length = 500)
     private String moonFileName;
 
-    /** Of the position that Grimmory wrote last, or set out to make. While the file is still that, Moon+ hasn't written to it. Null when Grimmory made none, or Moon+ has. */
+    /**
+     * Of the position file as Grimmory made it, or as it was before Grimmory wrote over it last. While the file has this or {@link #nextMd5}, Moon+ hasn't written
+     * to it. Null when Grimmory made none, or Moon+ has.
+     */
     @Column(length = 32)
     private String md5;
 
-    /** Of the one that Grimmory set out to write over that. It is there, too, if only Google's answer was lost. */
+    /** Of what Grimmory wrote over that, also when Google's answer got lost, so that nobody knows whether it is there. Null as long as it wrote over none. */
     @Column(name = "next_md5", length = 32)
     private String nextMd5;
 
@@ -56,7 +59,7 @@ public class MoonStartedFileEntity {
     @Column(name = "next_notes_md5", length = 32)
     private String nextNotesMd5;
 
-    /** Whether Moon+ has written a position under this name, so that the phone has the book under it. */
+    /** Whether Moon+ has written a file under this name, so that the phone has the book under it. */
     @Column(name = "known_in_moon", nullable = false)
     private boolean knownInMoon;
 

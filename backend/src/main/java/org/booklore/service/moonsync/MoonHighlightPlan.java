@@ -54,15 +54,20 @@ final class MoonHighlightPlan {
     /**
      * About the file of Moon+'s that the highlights are from.
      *
-     * @param takesOver whether anything may be made or changed in Grimmory
-     * @param deletes whether anything may be deleted in Grimmory
-     * @param hasNews whether Moon+'s file can have highlights that weren't brought over yet; those it had before were deleted here, and so were others in a
-     *                file that has no notes of Moon+'s
+     * @param takesOver         whether anything may be made or changed in Grimmory
+     * @param deletes           whether anything may be deleted in Grimmory
+     * @param hasNews           whether Moon+'s file can have highlights that weren't brought over yet; those it had before were deleted here, and so were
+     *                          others in a file that has no notes of Moon+'s, unless the book file is in another book since
      * @param isLastWrittenHere whether Grimmory wrote the file, so that it doesn't show what the phone has
-     * @param savedAt when the file was written
-     * @param before where the notes were in the file that was looked at last; null when that isn't known
+     * @param savedAt           when the file was written
+     * @param before            where the notes were in the file that was looked at last; null when that isn't known
      */
     record Source(boolean takesOver, boolean deletes, boolean hasNews, boolean isLastWrittenHere, Instant savedAt, @Nullable Set<MoonNotePlace> before) {
+
+        /** For a book that Moon+ has no highlight file of. */
+        static Source ofNoFile() {
+            return new Source(false, false, false, false, Instant.now(), null);
+        }
 
         boolean bringsNew() {
             return takesOver && hasNews;

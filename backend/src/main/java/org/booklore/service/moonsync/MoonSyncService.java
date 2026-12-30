@@ -49,6 +49,7 @@ import java.util.Set;
 import java.util.function.BiFunction;
 import java.util.function.BooleanSupplier;
 import java.util.function.Function;
+import java.util.function.Predicate;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
@@ -311,9 +312,10 @@ public class MoonSyncService {
         linkService.linkIfFound(bookId, settings);
         Set<Long> startedAnew = new HashSet<>();
         if (!isOnlyDeletion) {
-            linkService.filesToStart(bookId, settings).stream().filter(file -> highlightService.isToBeStarted(file, settings))
+            Predicate<MoonLinkedFile> isToBeStarted = file -> highlightService.isToBeStarted(file, settings);
+            linkService.filesToStart(bookId, settings).stream().filter(isToBeStarted)
                     .forEach(file -> linkToStart(file, settings, MoonSyncKind.HIGHLIGHTS));
-            List<MoonLinkedFile> toStartAnew = linkService.filesToStartAnew(bookId, settings).stream().filter(file -> highlightService.isToBeStarted(file, settings)).toList();
+            List<MoonLinkedFile> toStartAnew = linkService.filesToStartAnew(bookId, settings).stream().filter(isToBeStarted).toList();
             // With the place, which was under the old name.
             StartedAnew anew = startAnew(bookId, toStartAnew, settings);
             usernameOf(userId).ifPresent(username -> tellOfFailure(username, anew.entries()));
