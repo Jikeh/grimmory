@@ -567,7 +567,7 @@ class MoonHighlightDatabaseTest extends HighlightSyncDatabaseTest {
 
         settings.getHighlights().setToGrimmory(true);
         signIn(userId, true);
-        controller.saveSettings(settings);
+        controller.saveSettings(settings, false);
         awaitSyncAll();
 
         assertThat(annotations()).hasSize(1);

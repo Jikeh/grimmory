@@ -33,6 +33,7 @@ import java.nio.file.Files;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.HashSet;
+import java.util.function.Function;
 
 import static java.nio.charset.StandardCharsets.UTF_8;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -479,11 +480,50 @@ class MoonSyncAllDatabaseTest extends MoonSyncDatabaseTest {
         saveSettings();
         moonIsAt(PLACE, 33.8, NOW);
 
-        syncAll();
+        assertThat(syncAll().dryRun()).isTrue();
 
         assertThat(progressRepository.findByUserIdAndBookFileId(userId, bookFileId)).isEmpty();
         assertThat(moonSync.historyOf(bookId, null).entries()).extracting(MoonSyncHistoryEntry::result, MoonSyncHistoryEntry::dryRun)
                 .containsExactly(tuple(MoonSyncResult.APPLIED, true));
+
+        settings.getRunning().setDryRun(false);
+        saveSettings();
+        assertThat(syncAll().dryRun()).isFalse();
+    }
+
+    /** Each book goes by the switch as it is then. */
+    @Test
+    void aRunIsOnlyCalledADryRunIfItWasOneForEveryBook() {
+        moonIsAt(PLACE, 33.8, NOW);
+        moonIsAt(OTHER, LATER, 34.3, NOW);
+        link();
+        assertThat(dryRunOnceMoonIsAsked(MoonStore::list, true).dryRun()).as("turned on before the first book").isTrue();
+        assertThat(dryRunOnceMoonIsAsked(MoonStore::list, false).dryRun()).as("turned off before the first book").isFalse();
+
+        moonIsAt(LATER, 34.3, SOON);
+        moonIsAt(OTHER, PLACE, 33.8, SOON);
+        assertThat(dryRunOnceMoonIsAsked(moon -> moon.find(any()), true).dryRun()).as("turned on after the first book").isFalse();
+        moonIsAt(PLACE, 33.8, TOMORROW);
+        moonIsAt(OTHER, LATER, 34.3, TOMORROW);
+        assertThat(dryRunOnceMoonIsAsked(moon -> moon.find(any()), false).dryRun()).as("turned off after the first book").isFalse();
+    }
+
+    /** Syncs all books, and flips the switch the moment that Grimmory first asks Moon+'s folder for something. */
+    private MoonSyncAllRun dryRunOnceMoonIsAsked(Function<MoonStore, Object> question, boolean dryRun) {
+        settings.getRunning().setDryRun(!dryRun);
+        saveSettings();
+        MoonStore flipping = spy(store);
+        when(question.apply(flipping)).thenAnswer(call -> {
+            settings.getRunning().setDryRun(dryRun);
+            saveSettings();
+            return call.callRealMethod();
+        });
+        factory().store = flipping;
+        try {
+            return syncAll();
+        } finally {
+            factory().store = store;
+        }
     }
 
     @Test
@@ -495,7 +535,7 @@ class MoonSyncAllDatabaseTest extends MoonSyncDatabaseTest {
         signIn(userId, true);
 
         settings.getProgress().setEnabled(true);
-        moonSync.saveSettings(settings);
+        moonSync.saveSettings(settings, false);
         waitUntilDone();
 
         assertThat(progress().getPositionData()).isEqualTo(cfi(PLACE));

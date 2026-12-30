@@ -38,6 +38,7 @@ import org.booklore.service.moonsync.MoonProgressService.ReaderOpened;
 import org.booklore.service.moonsync.store.MoonConnection;
 import org.booklore.service.moonsync.store.MoonStoreException;
 import org.booklore.service.moonsync.store.MoonStoreFactory;
+import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Service;
 
 import java.util.List;
@@ -80,26 +81,36 @@ public class MoonSyncService {
     private final NotificationService notificationService;
 
     public MoonSyncSettingsResponse settings() {
-        return new MoonSyncSettingsResponse(currentSettings(), trimToNull(appProperties.getMoonSync().getServiceAccountFile()));
+        return settings(null);
+    }
+
+    private MoonSyncSettingsResponse settings(@Nullable Integer booksToConfirm) {
+        return new MoonSyncSettingsResponse(currentSettings(), trimToNull(appProperties.getMoonSync().getServiceAccountFile()), booksToConfirm);
     }
 
     /**
      * Stores the settings. When that turns Moon+ sync on, or points it elsewhere, Moon+'s books are linked in the
      * background; {@link #links()} says whether that is still going on, and what is wrong if the folder can't be read. Each
      * linked book is synced then, too, as well as when progress, highlights, making their files or deleting them are what is turned on.
+     *
+     * @param askBeforeSending stores nothing when each linked book would be synced and that can write to Moon+, but says how many there are
      */
-    public synchronized MoonSyncSettingsResponse saveSettings(MoonSyncSettings settings) {
+    public synchronized MoonSyncSettingsResponse saveSettings(MoonSyncSettings settings, boolean askBeforeSending) {
         MoonSyncSettings before = currentSettings();
         normalize(settings.getConnection());
         validate(settings.getConnection(), before.getConnection());
-        appSettingService.updateSetting(AppSettingKey.MOON_SYNC_SETTINGS, settings);
         boolean connectedElsewhere = !settings.getConnection().equals(before.getConnection());
+        Set<MoonSyncPart> parts = MoonSyncPart.on(settings);
+        Set<MoonSyncPart> partsBefore = MoonSyncPart.on(before);
+        boolean syncsAll = !partsBefore.containsAll(parts) || connectedElsewhere && !parts.isEmpty();
+        if (askBeforeSending && syncsAll && MoonSyncPart.writesToMoon(settings)) {
+            return settings(linkService.syncedBooks(settings).size());
+        }
+        appSettingService.updateSetting(AppSettingKey.MOON_SYNC_SETTINGS, settings);
         if (connectedElsewhere) {
             linkService.linkNewBooksInBackground(settings);
         }
-        Set<MoonSyncPart> parts = MoonSyncPart.on(settings);
-        Set<MoonSyncPart> partsBefore = MoonSyncPart.on(before);
-        if (!partsBefore.containsAll(parts) || connectedElsewhere && !parts.isEmpty()) {
+        if (syncsAll) {
             syncAll.start();
         }
         if (connectedElsewhere || !parts.equals(partsBefore)) {

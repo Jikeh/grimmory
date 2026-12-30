@@ -591,7 +591,7 @@ class MoonHighlightDeletionDatabaseTest extends HighlightSyncDatabaseTest {
 
         settings.getHighlights().setDeleteInGrimmory(true);
         signIn(userId, true);
-        controller.saveSettings(settings);
+        controller.saveSettings(settings, false);
         awaitSyncAll();
         signIn(userId, false);
 

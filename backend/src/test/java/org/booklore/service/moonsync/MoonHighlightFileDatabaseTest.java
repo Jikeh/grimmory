@@ -157,7 +157,7 @@ class MoonHighlightFileDatabaseTest extends HighlightSyncDatabaseTest {
 
         settings.getHighlights().setCreateMoonFiles(true);
         signIn(userId, true);
-        controller.saveSettings(settings);
+        controller.saveSettings(settings, false);
         awaitSyncAll();
 
         assertThat(notes().highlights()).extracting(MoonAnnotationRecord::text).containsExactly(NAVY);
@@ -561,7 +561,7 @@ class MoonHighlightFileDatabaseTest extends HighlightSyncDatabaseTest {
         settings.getHighlights().setCreateMoonFiles(true);
         signIn(userId, true);
         if (how.equals("sync all")) {
-            controller.saveSettings(settings);
+            controller.saveSettings(settings, false);
             awaitSyncAll();
         } else {
             saveSettings();

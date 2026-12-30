@@ -1,4 +1,5 @@
-import {ChangeDetectionStrategy, Component, computed, inject, signal} from '@angular/core';
+import {Dialog} from '@angular/cdk/dialog';
+import {ChangeDetectionStrategy, Component, computed, DestroyRef, inject, signal} from '@angular/core';
 import {toSignal} from '@angular/core/rxjs-interop';
 import {TranslocoDirective, TranslocoService} from '@jsverse/transloco';
 import {injectMutation, injectQuery} from '@tanstack/angular-query';
@@ -17,6 +18,7 @@ import {MoonSyncQueryService} from '../../../../moon-sync/data/moon-sync-query.s
 import {MoonHistoryComponent} from '../../../../moon-sync/history/moon-history.component';
 import {MoonWarningOverviewComponent} from '../../../../moon-sync/warnings/moon-warning-overview.component';
 import {MoonLinksComponent} from './moon-links.component';
+import {openMoonSendQuestion} from './moon-send-question.component';
 import {MoonSyncAllComponent} from './moon-sync-all.component';
 
 type Group = 'progress' | 'highlights' | 'running';
@@ -57,6 +59,8 @@ export class MoonSyncSettingsComponent {
   private readonly queries = inject(MoonSyncQueryService);
   private readonly commands = inject(MoonSyncCommandService);
   private readonly t = inject(TranslocoService);
+  private readonly dialog = inject(Dialog);
+  private readonly destroyRef = inject(DestroyRef);
   private readonly activeLang = toSignal(this.t.langChanges$, {initialValue: this.t.getActiveLang()});
 
   protected readonly query = injectQuery(() => this.queries.settings());
@@ -109,15 +113,7 @@ export class MoonSyncSettingsComponent {
   }
 
   protected saveConnection(): void {
-    const settings = this.settings();
-    if (!settings) {
-      return;
-    }
-    const typed = this.typed();
-    this.save.mutateAsync({...settings, connection: this.draft(settings.connection.enabled)}).then(
-      () => this.typed.update(now => now === typed ? {} : now),
-      () => undefined, // The user is told by a toast.
-    );
+    this.update(settings => ({...settings, connection: this.draft(settings.connection.enabled)}));
   }
 
   protected testConnection(): void {
@@ -166,8 +162,35 @@ export class MoonSyncSettingsComponent {
   private update(change: (settings: MoonSyncSettings) => MoonSyncSettings): void {
     const settings = this.settings();
     if (settings) {
-      this.save.mutate(change(settings));
+      this.store(change(settings), true);
     }
+  }
+
+  /** When several changes are saved one after another, only the last one goes on here. It has the others in it. */
+  private store(settings: MoonSyncSettings, askBeforeSending: boolean): void {
+    this.save.mutate({settings, askBeforeSending}, {
+      onSuccess: ({booksToConfirm}) => {
+        if (booksToConfirm !== null) {
+          this.ask(settings, booksToConfirm);
+        } else if (sameConnection(settings.connection, this.draft(false))) {
+          this.typed.set({});
+        }
+      },
+    });
+  }
+
+  /** Until there is an answer, everything is as it was before the change. */
+  private ask(settings: MoonSyncSettings, books: number): void {
+    const question = openMoonSendQuestion(this.dialog, {books});
+    const forget = this.destroyRef.onDestroy(() => question.close());
+    question.closed.subscribe(answer => {
+      forget();
+      if (answer === 'dryRun') {
+        this.store({...settings, running: {...settings.running, dryRun: true}}, true);
+      } else if (answer === 'send') {
+        this.store(settings, false);
+      }
+    });
   }
 }
 

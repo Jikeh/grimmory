@@ -742,7 +742,9 @@ class MoonHighlightSendingDatabaseTest extends HighlightSyncDatabaseTest {
 
         settings.getHighlights().setToMoon(true);
         signIn(userId, true);
-        controller.saveSettings(settings);
+        assertThat(controller.saveSettings(settings, true).booksToConfirm()).as("asked first").isEqualTo(1);
+        assertThat(controller.getSettings().settings().getHighlights().isToMoon()).isFalse();
+        controller.saveSettings(settings, false);
         awaitSyncAll();
 
         assertThat(notes().highlights()).extracting(MoonAnnotationRecord::text).containsExactly(NAVY, CITIZEN);

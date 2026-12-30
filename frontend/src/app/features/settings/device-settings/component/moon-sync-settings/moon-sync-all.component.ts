@@ -22,7 +22,7 @@ import {MoonSyncQueryService} from '../../../../moon-sync/data/moon-sync-query.s
       <p class="m-0 min-w-0 text-sm text-text-secondary" role="status" [attr.aria-live]="textKey() === 'running' ? 'off' : 'polite'">
         @if (run.data(); as run) {
           @if (run.startedAt) {
-            {{ t(textKey(), {done: run.done, total: run.total, failed: run.failed, date: run.startedAt | date: 'short'}) }}
+            {{ t(run.dryRun ? 'dryRun.' + textKey() : textKey(), {done: run.done, total: run.total, failed: run.failed, date: run.startedAt | date: 'short'}) }}
           }
         }
       </p>

@@ -7,7 +7,6 @@ import org.booklore.model.dto.moonsync.MoonSyncHistoryEntry;
 import org.booklore.model.dto.settings.MoonSyncSettings;
 import org.booklore.model.enums.MoonWarningKind;
 import org.booklore.service.appsettings.AppSettingService;
-import org.booklore.service.moonsync.MoonBookLinkService.SyncedFile;
 import org.booklore.service.moonsync.MoonWarningService.Cause;
 import org.booklore.service.moonsync.store.MoonStoreException;
 import org.booklore.service.moonsync.store.MoonStoreException.Problem;
@@ -69,7 +68,7 @@ class MoonSyncAll {
             MoonSyncSettings.Connection connected = settings.getConnection();
             connection = connected;
             synced = EnumSet.allOf(MoonSyncPart.class);
-            last = MoonSyncAllRun.started(now);
+            last = MoonSyncAllRun.started(now, settings.getRunning().isDryRun());
             inOrder.execute(() -> run(connected, now));
         }
         return last;
@@ -118,8 +117,8 @@ class MoonSyncAll {
     private synchronized List<Long> chooseBooks(Instant startedAt) {
         MoonSyncSettings settings = currentSettings();
         noteWhatItLeavesOut(settings, startedAt);
-        List<Long> bookIds = linkService.syncedFiles(settings).stream().map(SyncedFile::bookId).distinct().toList();
-        show(startedAt, run -> run.withTotal(bookIds.size()));
+        List<Long> bookIds = linkService.syncedBooks(settings);
+        show(startedAt, run -> run.withTotal(bookIds.size(), settings.getRunning().isDryRun()));
         return bookIds;
     }
 
@@ -160,7 +159,7 @@ class MoonSyncAll {
                 failed = true;
             }
             boolean hasFailed = failed;
-            show(startedAt, run -> run.oneMore(hasFailed));
+            show(startedAt, run -> run.oneMore(hasFailed, settings.getRunning().isDryRun()));
             Problem problem = MoonWarningService.folderProblem(entries).orElse(null);
             if (problem != null) {
                 show(startedAt, run -> run.stoppedBy(problem));

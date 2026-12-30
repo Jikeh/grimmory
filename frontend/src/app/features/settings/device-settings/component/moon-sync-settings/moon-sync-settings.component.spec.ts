@@ -1,7 +1,7 @@
 import {HttpTestingController, type TestRequest} from '@angular/common/http/testing';
 import {type ComponentFixture, TestBed} from '@angular/core/testing';
 import {provideRouter} from '@angular/router';
-import {QueryClient} from '@tanstack/angular-query';
+import {onlineManager, QueryClient} from '@tanstack/angular-query';
 import {of} from 'rxjs';
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 
@@ -18,6 +18,8 @@ import {UserService} from '../../../user-management/user.service';
 import {MoonSyncSettingsComponent} from './moon-sync-settings.component';
 
 const URL = `${API_CONFIG.BASE_URL}/api/v1/moon-sync`;
+const SAVE = {method: 'PUT', url: `${URL}/settings?askBeforeSending=true`};
+const SAVE_CONFIRMED = {method: 'PUT', url: `${URL}/settings?askBeforeSending=false`};
 const NO_FORMATS = {epub: false, mobi: false, pdf: false};
 const DEFAULTS: MoonSyncSettings = {
   connection: {enabled: false, linkedUserId: null, driveFolderId: null, serviceAccountFile: null},
@@ -43,7 +45,7 @@ describe('MoonSyncSettingsComponent', () => {
   let run: MoonSyncAllRun;
 
   beforeEach(() => {
-    run = {running: false, done: 0, total: 0, failed: 0, problem: null, unexpected: false, startedAt: null};
+    run = {running: false, done: 0, total: 0, failed: 0, problem: null, unexpected: false, dryRun: false, startedAt: null};
     const harness = createQueryClientHarness();
     TestBed.configureTestingModule({
       imports: [MoonSyncSettingsComponent, getTranslocoModule()],
@@ -70,9 +72,10 @@ describe('MoonSyncSettingsComponent', () => {
 
   /** Lets the page run, answering its reads from what is stored. */
   async function answer(links: MoonLinkOverview = NO_LINKS, history: readonly MoonSyncHistoryEntry[] = []): Promise<void> {
-    for (let round = 0; round < 3; round++) {
+    // After a save it reads one after another.
+    for (let round = 0; round < 5; round++) {
       await flushQueryAsync(2);
-      const response: MoonSyncSettingsResponse = {settings: stored, defaultServiceAccountFile: '/run/secrets/moon.json'};
+      const response: MoonSyncSettingsResponse = {settings: stored, defaultServiceAccountFile: '/run/secrets/moon.json', booksToConfirm: null};
       http.match({method: 'GET', url: `${URL}/settings`}).filter(open).forEach(request => request.flush(response));
       http.match({method: 'GET', url: `${URL}/history`}).filter(open).forEach(request => request.flush({entries: history, next: null}));
       http.match({method: 'GET', url: `${URL}/links`}).filter(open).forEach(request => request.flush(links));
@@ -83,13 +86,29 @@ describe('MoonSyncSettingsComponent', () => {
   }
 
   /** The settings the page wants stored; they are, before the page goes on. */
-  async function save(): Promise<MoonSyncSettings> {
+  async function save(expected = SAVE): Promise<MoonSyncSettings> {
     await flushQueryAsync(2);
-    const request = http.expectOne({method: 'PUT', url: `${URL}/settings`});
+    const request = http.expectOne(expected);
     stored = request.request.body as MoonSyncSettings;
-    request.flush({settings: stored, defaultServiceAccountFile: null});
+    request.flush({settings: stored, defaultServiceAccountFile: null, booksToConfirm: null});
     await answer();
     return stored;
+  }
+
+  /** Grimmory doesn't store what the page wants to, as it would send to Moon+ for so many books. */
+  async function refuseUntilConfirmed(books: number): Promise<MoonSyncSettings> {
+    await flushQueryAsync(2);
+    const request = http.expectOne(SAVE);
+    request.flush({settings: stored, defaultServiceAccountFile: null, booksToConfirm: books});
+    await answer();
+    return request.request.body as MoonSyncSettings;
+  }
+
+  const question = () => document.querySelector<HTMLElement>('[role=alertdialog]');
+
+  async function choose(label: string): Promise<void> {
+    [...question()!.querySelectorAll('button')].find(candidate => candidate.textContent.trim() === label)!.click();
+    await flushQueryAsync(2);
   }
 
   const element = () => fixture.nativeElement as HTMLElement;
@@ -128,7 +147,7 @@ describe('MoonSyncSettingsComponent', () => {
 
     type('Drive folder', ' folder1 ');
     await flushQueryAsync();
-    http.expectNone({method: 'PUT', url: `${URL}/settings`});
+    http.expectNone(SAVE);
     button('Save connection').click();
 
     expect((await save()).connection).toEqual({enabled: false, linkedUserId: 7, driveFolderId: 'folder1', serviceAccountFile: null});
@@ -253,7 +272,7 @@ describe('MoonSyncSettingsComponent', () => {
     run = {...run, running: false, done: 42, failed: 1};
     client.setQueryData(moonSyncQueryKeys.syncAll(), run);
     await answer();
-    expect(text()).toMatch(/Last run .*: 42 books synced, 1 of them failed\./);
+    expect(text()).toMatch(/Last run .*, not a dry run: 42 books synced, 1 of them failed\./);
     expect(client.getQueryState(bookQueryKeys.detail(3, true))?.isInvalidated).toBe(true);
   });
 
@@ -271,6 +290,21 @@ describe('MoonSyncSettingsComponent', () => {
     await answer();
 
     expect(isStale()).toBe(true);
+  });
+
+  it.each([
+    [{running: true}, 'Dry run: linking Moon+\'s new books…'],
+    [{running: true, done: 3, total: 42}, 'Dry run: looking at books, 3 of 42…'],
+    [{done: 42, total: 42}, ', a dry run: 42 books looked at, nothing changed. The sync history says what would be done.'],
+    [{done: 42, total: 42, failed: 1}, ', a dry run: 42 books looked at, nothing changed. 1 of them failed.'],
+    [{done: 1, total: 42, failed: 1, problem: 'UNREACHABLE'}, ', a dry run: ended early, after 1 of 42 books. Nothing changed.'],
+    [{unexpected: true}, ', a dry run: something went wrong in Grimmory.'],
+  ] as const)('says that %j was a dry run', async (state, message) => {
+    run = {...run, dryRun: true, startedAt: '2026-12-26T10:00:00Z', ...state};
+
+    await show({...CONNECTED, connection: {...CONNECTED.connection, enabled: true}});
+
+    expect(text()).toContain(message);
   });
 
   it('says when syncing all books ended early', async () => {
@@ -296,7 +330,7 @@ describe('MoonSyncSettingsComponent', () => {
     await flushQueryAsync();
     control('Wait before opening a book').dispatchEvent(new Event('blur'));
     await flushQueryAsync();
-    http.expectNone({method: 'PUT', url: `${URL}/settings`});
+    http.expectNone(SAVE);
     expect(control('Wait before opening a book').value).toBe('3');
 
     type('Wait before opening a book', '5');
@@ -319,10 +353,148 @@ describe('MoonSyncSettingsComponent', () => {
     control('Sync progress').click();
     await flushQueryAsync(2);
     expect(control('Sync progress').checked).toBe(true);
-    http.expectOne({method: 'PUT', url: `${URL}/settings`}).flush({message: 'no'}, {status: 400, statusText: 'Bad Request'});
+    http.expectOne(SAVE).flush({message: 'no'}, {status: 400, statusText: 'Bad Request'});
     await answer();
 
     expect(control('Sync progress').checked).toBe(false);
+  });
+
+  it('shows no switch as saved when neither saving nor reading what is stored works', async () => {
+    await show(CONNECTED);
+
+    control('Dry run').click();
+    await flushQueryAsync(2);
+    http.expectOne(SAVE).flush(null, {status: 403, statusText: 'Forbidden'});
+    for (let read = 0; read < 2; read++) {
+      await flushQueryAsync(2);
+      http.expectOne({method: 'GET', url: `${URL}/settings`}).flush(null, {status: 403, statusText: 'Forbidden'});
+    }
+    await flushQueryAsync(2);
+    expect(switches()).toEqual([]);
+    expect(text()).toContain('Couldn\'t load the Moon+ sync settings.');
+
+    button('Try again').click();
+    await answer();
+    expect(control('Dry run').checked).toBe(false);
+  });
+
+  it('tries to save also when the browser says that it is offline, and doesn\'t wait with a switch that looks on', async () => {
+    await show(CONNECTED);
+    onlineManager.setOnline(false);
+    try {
+      control('Dry run').click();
+      await flushQueryAsync(2);
+      http.expectOne(SAVE).error(new ProgressEvent('error'));
+      await flushQueryAsync(2);
+      expect(switches()).toEqual([]);
+    } finally {
+      onlineManager.setOnline(true);
+    }
+    await answer();
+    expect(control('Dry run').checked).toBe(false);
+  });
+
+  describe('when a switch sends to Moon+ for every linked book', () => {
+    const SENDING = {...CONNECTED, connection: {...CONNECTED.connection, enabled: true}};
+    const SENT = {...SENDING, highlights: {...SENDING.highlights, toMoon: true}};
+
+    it('asks first, with the switch still off', async () => {
+      await show(SENDING);
+
+      control('Grimmory to Moon+').click();
+      expect(await refuseUntilConfirmed(44)).toEqual(SENT);
+
+      expect(control('Grimmory to Moon+').checked).toBe(false);
+      expect(question()!.textContent).toContain('Send to Moon+ right away?');
+      expect(question()!.textContent).toContain('Linked books: 44.');
+      expect(question()!.contains(document.activeElement)).toBe(true);
+      expect(document.activeElement?.tagName).not.toBe('BUTTON');
+    });
+
+    it('does a dry run first', async () => {
+      await show(SENDING);
+      control('Grimmory to Moon+').click();
+      await refuseUntilConfirmed(44);
+
+      await choose('Dry run first');
+
+      expect(await save()).toEqual({...SENT, running: {...SENT.running, dryRun: true}});
+      expect(control('Grimmory to Moon+').checked).toBe(true);
+      expect(control('Dry run').checked).toBe(true);
+      expect(question()).toBeNull();
+    });
+
+    it('goes on', async () => {
+      await show(SENDING);
+      control('Grimmory to Moon+').click();
+      await refuseUntilConfirmed(44);
+
+      await choose('Sync for real');
+
+      expect(await save(SAVE_CONFIRMED)).toEqual(SENT);
+      expect(control('Grimmory to Moon+').checked).toBe(true);
+      expect(control('Dry run').checked).toBe(false);
+    });
+
+    it('saves nothing when it is cancelled, and can be asked again', async () => {
+      await show(SENDING);
+      control('Grimmory to Moon+').click();
+      await refuseUntilConfirmed(44);
+
+      await choose('Cancel');
+      await answer();
+
+      expect(question()).toBeNull();
+      expect(control('Grimmory to Moon+').checked).toBe(false);
+      control('Grimmory to Moon+').click();
+      expect(await refuseUntilConfirmed(44)).toEqual(SENT);
+      expect(question()).not.toBeNull();
+    });
+
+    it('asks once about two that were flipped right after each other', async () => {
+      await show(SENDING);
+      control('Grimmory to Moon+').click();
+      await flushQueryAsync(2);
+      control('Delete in Moon+').click();
+      await refuseUntilConfirmed(44);
+      expect(question()).toBeNull();
+      expect(control('Grimmory to Moon+').checked).toBe(true);
+      await refuseUntilConfirmed(44);
+
+      expect(document.querySelectorAll('[role=alertdialog]')).toHaveLength(1);
+      await choose('Sync for real');
+
+      expect(await save(SAVE_CONFIRMED)).toEqual({...SENT, highlights: {...SENT.highlights, deleteInMoon: true}});
+    });
+
+    it('keeps what is typed in the connection until that is confirmed', async () => {
+      await show(SENT);
+      type('Drive folder', 'folder2');
+      await flushQueryAsync();
+
+      button('Save connection').click();
+      await refuseUntilConfirmed(44);
+      await choose('Cancel');
+      expect(control('Drive folder').value).toBe('folder2');
+      expect(button('Save connection').disabled).toBe(false);
+
+      button('Save connection').click();
+      await refuseUntilConfirmed(44);
+      await choose('Sync for real');
+      expect((await save(SAVE_CONFIRMED)).connection.driveFolderId).toBe('folder2');
+      expect(button('Save connection').disabled).toBe(true);
+    });
+
+    it('takes the question away with the page', async () => {
+      await show(SENDING);
+      control('Grimmory to Moon+').click();
+      await refuseUntilConfirmed(44);
+
+      fixture.destroy();
+      await flushQueryAsync(2);
+
+      expect(question()).toBeNull();
+    });
   });
 
   it('tests what is typed without saving it', async () => {
@@ -376,7 +548,7 @@ describe('MoonSyncSettingsComponent', () => {
 
     button('Save connection').click();
     await flushQueryAsync(2);
-    http.expectOne({method: 'PUT', url: `${URL}/settings`}).flush({message: 'no'}, {status: 400, statusText: 'Bad Request'});
+    http.expectOne(SAVE).flush({message: 'no'}, {status: 400, statusText: 'Bad Request'});
     await answer();
     expect(control('Drive folder').value).toBe('https://drive.google.com/drive/folders/folder2');
     expect(control('Service account key file').value).toBe('/run/new.json');
@@ -384,7 +556,7 @@ describe('MoonSyncSettingsComponent', () => {
     button('Save connection').click();
     await flushQueryAsync(2);
     stored = {...CONNECTED, connection: {...CONNECTED.connection, driveFolderId: 'folder2', serviceAccountFile: '/run/new.json'}};
-    http.expectOne({method: 'PUT', url: `${URL}/settings`}).flush({settings: stored, defaultServiceAccountFile: null});
+    http.expectOne(SAVE).flush({settings: stored, defaultServiceAccountFile: null, booksToConfirm: null});
     await answer();
     expect(control('Drive folder').value).toBe('folder2');
     expect(button('Save connection').disabled).toBe(true);

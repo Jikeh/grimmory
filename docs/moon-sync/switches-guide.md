@@ -84,11 +84,27 @@ EPUB only. See [How highlights are synced](#how-highlights-are-synced), [Deleted
 | Delete in Moon+ | off | A highlight deleted here is deleted in Moon+, once the phone opens the book. Only does something with *Grimmory to Moon+* on. The same list restores it. **Turning it on also deletes what you deleted here before that**, as far as Moon+ sync was on then, or Grimmory made the book's highlight file and Moon+ hasn't written to it since; turn on **Dry run** first to only see in the history what that would do. | Delete a synced highlight here. Two minutes later the book's history says *Highlights sent to Moon+: 1 deleted*. Open the book on the phone: it is gone. |
 | Create highlight files (experimental) | off | Grimmory makes Moon+'s highlight file for a book that has none, see [below](#highlight-files-that-grimmory-makes), also for one that Moon+ doesn't know yet. Only does something with *Grimmory to Moon+* on, and not in a dry run. Moon+ only takes the highlights when the phone has the same file as Grimmory. Each book uses up one [spare file](#spare-files), besides the one for its position. **Turning it on makes the file for every linked book whose highlights wait for one**; turn on **Dry run** first to only see in the history what that would do. Off, you make the first highlight on the phone. | Take a book without highlights or bookmarks in Moon+, and highlight in Grimmory. Two minutes later the book's history says *Highlights sent to Moon+: 1 new*. Open the book on the phone: it is there. |
 
+### Before it sends to every book
+
+With **Dry run** off, Grimmory asks before it saves a change that syncs every linked book right away and can write to Moon+. The question says how
+many linked books there are, and nothing is saved until you answer:
+
+- **Dry run first** saves the change and turns on **Dry run** with it. It stays on until you turn it off.
+- **Sync for real** saves the change, and syncs.
+- **Cancel**, or Escape, leaves everything as it was.
+
+That goes for *Grimmory to Moon+*, for *Sync progress* with *Exact position in Moon+* on for a format, and for *Enable Moon+ sync*, another linked user or
+another folder while one of those two is on. It also asks about the other switches under Highlights that sync every book right away when *Grimmory to Moon+* is
+on, or progress is sent: each such sync goes both ways, so *Moon+ to Grimmory* can send, too, what was only sent in a dry run before.
+
+It doesn't ask when nothing is sent to Moon+, when a switch is turned off, or in a dry run. Nor does it ask when you turn **Dry run** off: that syncs nothing by itself, but
+the next sync of each book is for real. **Sync all** doesn't ask either. The line next to it says of the last run whether it was a dry run.
+
 ## Running
 
 | Setting | Default | What it does | How to check it |
 |---|---|---|---|
-| Dry run | off | Everything is worked out and recorded, but nothing in Grimmory or on Drive changes. Books are still linked. Turned off, the next sync of a book does what the dry run only reported. | The history has entries marked as dry run, and the progress in Grimmory stays as it was. |
+| Dry run | off | Everything is worked out and recorded, but nothing in Grimmory or on Drive changes. Books are still linked. Turned off, the next sync of a book does what the dry run only reported. While it is off, Grimmory [asks](#before-it-sends-to-every-book) before a change here sends to every linked book. | The history has entries marked as dry run, and the progress in Grimmory stays as it was. |
 | Background sync | off | Does what **Sync all** does at an interval, not only when a book is opened or closed, see [Sync all and the background sync](#sync-all-and-the-background-sync). | Read a book on the phone and close it, without opening it in Grimmory. After the interval its progress here has followed, and **Linked books** in the settings says when the last run was. |
 | Background sync interval | 60 minutes | From 5 minutes to 7 days, from the start of one run to that of the next. | The time of the last run, under **Linked books**. |
 | Wait before opening a book | 3 seconds | How long Grimmory's reader waits for Moon+'s position before it opens anyway. A book that you started here, and that the phone hasn't opened yet, can take a little longer than others, as Grimmory looks through the folder for it first. From 0 to 30 seconds. An answer that comes later is still shown. With 0 the book always opens first, and the question comes then. | With the server cut off from the internet, a book opens after this long at the latest. |

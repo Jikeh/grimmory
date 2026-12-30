@@ -40,4 +40,10 @@ enum MoonSyncPart {
         }
         return on;
     }
+
+    /** Whether a sync of every book can write to Moon+, as things are now. */
+    static boolean writesToMoon(MoonSyncSettings settings) {
+        return MoonBookLinkService.isActive(settings) && !settings.getRunning().isDryRun()
+                && (MoonHighlightService.isSent(true, settings) || MoonBookLinkService.SYNCABLE.stream().anyMatch(type -> MoonProgressService.isSent(type, settings)));
+    }
 }

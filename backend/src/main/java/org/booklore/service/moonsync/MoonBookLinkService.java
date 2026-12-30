@@ -658,6 +658,11 @@ public class MoonBookLinkService {
         });
     }
 
+    /** The books of {@link #syncedFiles}, each once. */
+    List<Long> syncedBooks(MoonSyncSettings settings) {
+        return syncedFiles(settings).stream().map(SyncedFile::bookId).distinct().toList();
+    }
+
     /** @param holdsHighlights {@link MoonLinkedFile#holdsHighlights} */
     record SyncedFile(long bookId, long bookFileId, BookFileType type, boolean holdsHighlights) {
     }

@@ -11,8 +11,8 @@ import {invalidateMoonSyncResults} from './invalidate-moon-sync-results';
 import {moonSyncCommandKeys, moonSyncCommandScopes} from './moon-sync-command-keys';
 import {moonSyncQueryKeys} from './moon-sync-query-keys';
 import type {
-  MoonBookLink, MoonBookSync, MoonConnection, MoonConnectionTestResult, MoonHighlightRestoration, MoonReaderFile, MoonReaderOpening, MoonReaderPlace, MoonSyncAllRun, MoonSyncDecision,
-  MoonSyncHistoryEntry, MoonSyncSettings, MoonSyncSettingsResponse,
+  MoonBookLink, MoonBookSync, MoonConnection, MoonConnectionTestResult, MoonHighlightRestoration, MoonReaderFile, MoonReaderOpening, MoonReaderPlace, MoonSettingsToSave, MoonSyncAllRun, MoonSyncDecision,
+  MoonSyncHistoryEntry, MoonSyncSettingsResponse,
 } from './moon-sync.models';
 
 /** Whether a sync made, changed or deleted highlights in Grimmory. */
@@ -28,32 +28,48 @@ export class MoonSyncCommandService {
 
   /**
    * Saves every setting at once. They are shown as saved right away, so a second switch flipped before the first is
-   * stored builds on it, and the saves run one after another.
+   * stored builds on it, and the saves run one after another. The answer says when nothing was saved, because someone has to confirm it.
    */
   saveSettings() {
     return mutationOptions({
       mutationKey: moonSyncCommandKeys.saveSettings(),
       scope: moonSyncCommandScopes.settings,
-      mutationFn: (settings: MoonSyncSettings) =>
-        lastValueFrom(this.http.put<MoonSyncSettingsResponse>(`${this.url}/settings`, settings)),
-      onMutate: async (settings, {client}) => {
+      // Without a network it fails, rather than wait for one with switches that look saved.
+      networkMode: 'always',
+      mutationFn: ({settings, askBeforeSending}: MoonSettingsToSave) =>
+        lastValueFrom(this.http.put<MoonSyncSettingsResponse>(`${this.url}/settings`, settings, {params: {askBeforeSending}})),
+      onMutate: async ({settings}, {client}) => {
         await client.cancelQueries({queryKey: moonSyncQueryKeys.settings()});
         client.setQueryData<MoonSyncSettingsResponse>(moonSyncQueryKeys.settings(),
           response => response && {...response, settings});
       },
-      onSettled: async (_data, _error, _settings, _onMutateResult, {client}) => {
+      onSettled: async (response, error, _variables, _onMutateResult, {client}) => {
         if (client.isMutating({mutationKey: moonSyncCommandKeys.saveSettings()}) > 1) {
           // What is stored now lacks the saves still waiting; the last one reads it.
           return;
         }
-        await client.invalidateQueries({queryKey: moonSyncQueryKeys.settings()});
-        await client.invalidateQueries({queryKey: moonSyncQueryKeys.links()});
-        // Both are the linked user's.
-        await invalidateMoonSyncResults(client);
-        // Turning sync on starts it.
-        await client.invalidateQueries({queryKey: moonSyncQueryKeys.syncAll()});
+        if (response && response.booksToConfirm !== null) {
+          client.setQueryData(moonSyncQueryKeys.settings(), response);
+          // The question doesn't wait for it. An earlier save may have gone through.
+          void this.refreshAfterSaving(client, false);
+          return;
+        }
+        await this.refreshAfterSaving(client, error !== null);
       },
     });
+  }
+
+  private async refreshAfterSaving(client: QueryClient, failed: boolean): Promise<void> {
+    await client.invalidateQueries({queryKey: moonSyncQueryKeys.settings()});
+    if (failed && client.getQueryState(moonSyncQueryKeys.settings())?.isInvalidated) {
+      // What is stored couldn't be read either. Rather show nothing than switches that look saved.
+      await client.resetQueries({queryKey: moonSyncQueryKeys.settings()});
+    }
+    await client.invalidateQueries({queryKey: moonSyncQueryKeys.links()});
+    // Both are the linked user's.
+    await invalidateMoonSyncResults(client);
+    // Turning sync on starts it.
+    await client.invalidateQueries({queryKey: moonSyncQueryKeys.syncAll()});
   }
 
   testConnection() {

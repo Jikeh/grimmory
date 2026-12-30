@@ -439,7 +439,7 @@ class MoonBookLinkDatabaseTest {
         signIn(user(userId, false));
 
         assertThatThrownBy(() -> controller.getSettings()).isInstanceOf(AccessDeniedException.class);
-        assertThatThrownBy(() -> controller.saveSettings(settings)).isInstanceOf(AccessDeniedException.class);
+        assertThatThrownBy(() -> controller.saveSettings(settings, false)).isInstanceOf(AccessDeniedException.class);
         assertThatThrownBy(() -> controller.testConnection(settings.getConnection())).isInstanceOf(AccessDeniedException.class);
         assertThatThrownBy(() -> controller.getLinks()).isInstanceOf(AccessDeniedException.class);
 

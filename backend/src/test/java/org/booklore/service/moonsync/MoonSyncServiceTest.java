@@ -4,6 +4,7 @@ import org.booklore.config.AppProperties;
 import org.booklore.config.security.service.AuthenticationService;
 import org.booklore.exception.APIException;
 import org.booklore.model.dto.moonsync.MoonConnectionTestResult;
+import org.booklore.model.dto.moonsync.MoonSyncSettingsResponse;
 import org.booklore.model.dto.settings.AppSettingKey;
 import org.booklore.model.dto.settings.AppSettings;
 import org.booklore.model.dto.settings.MoonSyncSettings;
@@ -17,6 +18,8 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
@@ -24,6 +27,9 @@ import org.mockito.junit.jupiter.MockitoSettings;
 import org.mockito.quality.Strictness;
 
 import java.time.Clock;
+import java.util.List;
+import java.util.function.Consumer;
+import java.util.stream.Stream;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -82,7 +88,7 @@ class MoonSyncServiceTest {
     void linksBooksWhenTurnedOn() {
         MoonSyncSettings settings = connected();
 
-        service.saveSettings(settings);
+        service.saveSettings(settings, false);
 
         assertThat(stored).isEqualTo(settings);
         verify(linkService).linkNewBooksInBackground(settings);
@@ -94,7 +100,7 @@ class MoonSyncServiceTest {
         MoonSyncSettings settings = connected();
         settings.getConnection().setEnabled(false);
 
-        service.saveSettings(settings);
+        service.saveSettings(settings, false);
 
         verify(linkService).linkNewBooksInBackground(settings);
     }
@@ -105,7 +111,7 @@ class MoonSyncServiceTest {
         MoonSyncSettings settings = connected();
         settings.getProgress().setEnabled(true);
 
-        service.saveSettings(settings);
+        service.saveSettings(settings, false);
 
         assertThat(stored.getProgress().isEnabled()).isTrue();
         verify(linkService, never()).linkNewBooksInBackground(any());
@@ -118,10 +124,10 @@ class MoonSyncServiceTest {
         MoonSyncSettings dryRun = connected();
         dryRun.getProgress().setEnabled(true);
         dryRun.getRunning().setDryRun(true);
-        service.saveSettings(dryRun);
+        service.saveSettings(dryRun, false);
         verify(warnings, never()).tell(7L);
 
-        service.saveSettings(connected());
+        service.saveSettings(connected(), false);
 
         verify(warnings).tell(7L);
     }
@@ -130,25 +136,107 @@ class MoonSyncServiceTest {
     void syncsEachBookOnceWhenThatIsTurnedOn() {
         stored = connected();
         stored.getConnection().setEnabled(false);
-        service.saveSettings(connected());
+        service.saveSettings(connected(), false);
         verify(syncAll, never()).start();
 
         MoonSyncSettings withProgress = connected();
         withProgress.getProgress().setEnabled(true);
-        service.saveSettings(withProgress);
+        service.saveSettings(withProgress, false);
         verify(syncAll).start();
 
         MoonSyncSettings otherSwitch = connected();
         otherSwitch.getProgress().setEnabled(true);
         otherSwitch.getProgress().getExactToMoon().setEpub(true);
-        service.saveSettings(otherSwitch);
+        service.saveSettings(otherSwitch, false);
         verify(syncAll).start();
 
         MoonSyncSettings otherFolder = connected();
         otherFolder.getProgress().setEnabled(true);
         otherFolder.getConnection().setDriveFolderId("another");
-        service.saveSettings(otherFolder);
+        service.saveSettings(otherFolder, false);
         verify(syncAll, times(2)).start();
+    }
+
+    @Test
+    void asksInsteadOfSavingWhenThatWouldSendToEveryBook() {
+        stored = connected();
+        MoonSyncSettings before = stored;
+        MoonSyncSettings settings = connected();
+        settings.getHighlights().setToMoon(true);
+        when(linkService.syncedBooks(settings)).thenReturn(List.of(1L, 2L));
+
+        MoonSyncSettingsResponse response = service.saveSettings(settings, true);
+
+        assertThat(response.booksToConfirm()).isEqualTo(2);
+        assertThat(response.settings()).isEqualTo(connected());
+        assertThat(stored).isSameAs(before);
+        verify(syncAll, never()).start();
+        verify(linkService, never()).linkNewBooksInBackground(any());
+
+        assertThat(service.saveSettings(settings, false).booksToConfirm()).isNull();
+        assertThat(stored).isSameAs(settings);
+        verify(syncAll).start();
+    }
+
+    static Stream<Arguments> changesThatSendToEveryBook() {
+        return Stream.of(
+                change("Grimmory to Moon+", _ -> {}, now -> now.getHighlights().setToMoon(true)),
+                change("Sync progress", now -> now.getProgress().getExactToMoon().setPdf(true), now -> now.getProgress().setEnabled(true)),
+                change("Enable Moon+ sync", now -> {
+                    now.getHighlights().setToMoon(true);
+                    now.getConnection().setEnabled(false);
+                }, now -> now.getConnection().setEnabled(true)),
+                change("another folder", now -> now.getHighlights().setToMoon(true), now -> now.getConnection().setDriveFolderId("another")),
+                change("Delete in Moon+", now -> now.getHighlights().setToMoon(true), now -> now.getHighlights().setDeleteInMoon(true)),
+                change("Create highlight files", now -> now.getHighlights().setToMoon(true), now -> now.getHighlights().setCreateMoonFiles(true)),
+                // Its sync goes both ways, too, and can find what was only sent in a dry run until now.
+                change("Moon+ to Grimmory", now -> now.getHighlights().setToMoon(true), now -> now.getHighlights().setToGrimmory(true)));
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("changesThatSendToEveryBook")
+    void asksOnlyOutsideADryRun(String what, Consumer<MoonSyncSettings> before, Consumer<MoonSyncSettings> change) {
+        assertThat(isAskedAbout(before, change)).isTrue();
+        assertThat(isAskedAbout(before, change.andThen(now -> now.getRunning().setDryRun(true)))).isFalse();
+    }
+
+    static Stream<Arguments> changesThatSendToNoBook() {
+        return Stream.of(
+                change("Moon+ to Grimmory", _ -> {}, now -> now.getHighlights().setToGrimmory(true)),
+                change("Sync progress, which takes over only", now -> now.getProgress().getExactToGrimmory().setEpub(true), now -> now.getProgress().setEnabled(true)),
+                change("Enable Moon+ sync with nothing on", now -> now.getConnection().setEnabled(false), now -> now.getConnection().setEnabled(true)),
+                change("Grimmory to Moon+ while sync is off", now -> now.getConnection().setEnabled(false), now -> now.getHighlights().setToMoon(true)),
+                change("Delete in Moon+ without Grimmory to Moon+", _ -> {}, now -> now.getHighlights().setDeleteInMoon(true)),
+                change("a format, which waits for the next sync of a book", now -> now.getProgress().setEnabled(true), now -> now.getProgress().getExactToMoon().setEpub(true)),
+                change("Grimmory to Moon+ off", now -> {
+                    now.getHighlights().setToGrimmory(true);
+                    now.getHighlights().setToMoon(true);
+                }, now -> now.getHighlights().setToMoon(false)),
+                change("Enable Moon+ sync off", now -> now.getHighlights().setToMoon(true), now -> now.getConnection().setEnabled(false)),
+                change("Dry run off", now -> {
+                    now.getHighlights().setToMoon(true);
+                    now.getRunning().setDryRun(true);
+                }, now -> now.getRunning().setDryRun(false)));
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("changesThatSendToNoBook")
+    void savesWithoutAskingWhatSendsToNoBook(String what, Consumer<MoonSyncSettings> before, Consumer<MoonSyncSettings> change) {
+        assertThat(isAskedAbout(before, change)).isFalse();
+    }
+
+    private static Arguments change(String what, Consumer<MoonSyncSettings> before, Consumer<MoonSyncSettings> change) {
+        return Arguments.of(what, before, change);
+    }
+
+    private boolean isAskedAbout(Consumer<MoonSyncSettings> before, Consumer<MoonSyncSettings> change) {
+        stored = connected();
+        before.accept(stored);
+        MoonSyncSettings settings = connected();
+        before.andThen(change).accept(settings);
+        boolean asked = service.saveSettings(settings, true).booksToConfirm() != null;
+        assertThat(stored == settings).as("saved").isEqualTo(!asked);
+        return asked;
     }
 
     @ParameterizedTest
@@ -163,7 +251,7 @@ class MoonSyncServiceTest {
         MoonSyncSettings settings = connected();
         settings.getConnection().setDriveFolderId(input);
 
-        service.saveSettings(settings);
+        service.saveSettings(settings, false);
 
         assertThat(stored.getConnection().getDriveFolderId()).isEqualTo("1AbC_d-9");
     }
@@ -200,9 +288,9 @@ class MoonSyncServiceTest {
         MoonSyncSettings off = connected();
         off.getConnection().setEnabled(false);
 
-        service.saveSettings(switched);
+        service.saveSettings(switched, false);
         assertThat(stored.getRunning().isDryRun()).isTrue();
-        service.saveSettings(off);
+        service.saveSettings(off, false);
         assertThat(stored.getConnection().isEnabled()).isFalse();
     }
 
@@ -236,7 +324,7 @@ class MoonSyncServiceTest {
     }
 
     private void assertRefused(MoonSyncSettings settings) {
-        assertThatThrownBy(() -> service.saveSettings(settings)).isInstanceOf(APIException.class);
+        assertThatThrownBy(() -> service.saveSettings(settings, false)).isInstanceOf(APIException.class);
         verify(appSettingService, never()).updateSetting(any(), any());
     }
 

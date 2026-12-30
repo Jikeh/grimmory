@@ -4872,6 +4872,15 @@
         "description": "While this is off, Grimmory contacts Google Drive only to test the connection, and every switch below does nothing. Turning it on links Moon+'s books to yours.",
         "incomplete": "Choose the linked user and the Drive folder and save the connection first."
       },
+      "sendQuestion": {
+        "title": "Send to Moon+ right away?",
+        "now": "Dry run is off. This syncs every linked book right away, and changes Moon+'s files on Google Drive wherever something from here is to be sent.",
+        "books": "Linked books: {{count}}. Moon+'s new ones are linked first, and then synced, too.",
+        "dryRunFirst": "A dry run only writes down in the sync history what would be done. Dry run then stays on until you turn it off.",
+        "dryRun": "Dry run first",
+        "send": "Sync for real",
+        "cancel": "Cancel"
+      },
       "user": {
         "label": "Linked user",
         "description": "Whose progress and highlights are synced. Only books this user can open are linked.",
@@ -4945,7 +4954,7 @@
         "description": "When and how sync runs.",
         "dryRun": {
           "label": "Dry run",
-          "description": "Work everything out and record it, but change nothing in Grimmory or on Google Drive. Books are still linked."
+          "description": "Work everything out and record it, but change nothing in Grimmory or on Google Drive. Books are still linked. While it is off, you are asked before a change here sends to Moon+ for every linked book."
         },
         "sweepEnabled": {
           "label": "Background sync",
@@ -5019,10 +5028,18 @@
       "action": "Sync all",
       "linking": "Linking Moon+'s new books…",
       "running": "Syncing books: {{done}} of {{total}}…",
-      "done": "Last run {{date}}: {{total}} books synced.",
-      "someFailed": "Last run {{date}}: {{total}} books synced, {{failed}} of them failed.",
-      "ended": "Last run {{date}}: ended early, after {{done}} of {{total}} books.",
-      "brokeOff": "Last run {{date}}: something went wrong in Grimmory. The server's log has the details."
+      "done": "Last run {{date}}, not a dry run: {{total}} books synced.",
+      "someFailed": "Last run {{date}}, not a dry run: {{total}} books synced, {{failed}} of them failed.",
+      "ended": "Last run {{date}}, not a dry run: ended early, after {{done}} of {{total}} books.",
+      "brokeOff": "Last run {{date}}, not a dry run: something went wrong in Grimmory. The server's log has the details.",
+      "dryRun": {
+        "linking": "Dry run: linking Moon+'s new books…",
+        "running": "Dry run: looking at books, {{done}} of {{total}}…",
+        "done": "Last run {{date}}, a dry run: {{total}} books looked at, nothing changed. The sync history says what would be done.",
+        "someFailed": "Last run {{date}}, a dry run: {{total}} books looked at, nothing changed. {{failed}} of them failed.",
+        "ended": "Last run {{date}}, a dry run: ended early, after {{done}} of {{total}} books. Nothing changed.",
+        "brokeOff": "Last run {{date}}, a dry run: something went wrong in Grimmory. The server's log has the details."
+      }
     },
     "warnings": {
       "title": "Warnings",

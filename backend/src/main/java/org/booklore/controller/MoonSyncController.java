@@ -50,11 +50,16 @@ public class MoonSyncController {
         return moonSyncService.settings();
     }
 
-    @Operation(summary = "Save the Moon+ sync settings", description = "Turning sync on, or changing the connection, also links Moon+'s books and syncs each once.")
+    @Operation(summary = "Save the Moon+ sync settings",
+            description = "Turning sync on, or changing the connection, also links Moon+'s books and syncs each once. So does turning on a switch for something that is to be synced.")
     @PreAuthorize("@securityUtil.isAdmin()")
     @PutMapping("/settings")
-    public MoonSyncSettingsResponse saveSettings(@RequestBody @Valid MoonSyncSettings settings) {
-        return moonSyncService.saveSettings(settings);
+    public MoonSyncSettingsResponse saveSettings(
+            @RequestBody @Valid MoonSyncSettings settings,
+            @Parameter(description = "Whether to save nothing when that would sync every linked book right away, with something sent to Moon+ and not in a dry run. "
+                    + "'booksToConfirm' then says how many books that is about, and saving them without this goes on.")
+            @RequestParam(defaultValue = "false") boolean askBeforeSending) {
+        return moonSyncService.saveSettings(settings, askBeforeSending);
     }
 
     @Operation(summary = "Test a connection to Moon+'s Drive folder", description = "The connection needn't be saved. Nothing is written.")

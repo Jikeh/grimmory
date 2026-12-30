@@ -41,6 +41,14 @@ export interface MoonSyncSettingsResponse {
   readonly settings: MoonSyncSettings;
   /** The key file the server's environment names, used while the settings have none. */
   readonly defaultServiceAccountFile: string | null;
+  /** How many linked books saving would have synced at once, some of them to Moon+: nothing was saved then. Null when there is nothing to confirm. */
+  readonly booksToConfirm: number | null;
+}
+
+export interface MoonSettingsToSave {
+  readonly settings: MoonSyncSettings;
+  /** Save nothing yet when that sends to Moon+ for every linked book at once. */
+  readonly askBeforeSending: boolean;
 }
 
 /** Why Moon+'s folder can't be used. */
@@ -154,6 +162,8 @@ export interface MoonSyncAllRun {
   readonly problem: MoonStoreProblem | null;
   /** Something went wrong in Grimmory, which the server's log has. */
   readonly unexpected: boolean;
+  /** It was one for every book so far. */
+  readonly dryRun: boolean;
   /** Null when there was none since the server started. */
   readonly startedAt: string | null;
 }
