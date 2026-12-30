@@ -498,7 +498,7 @@ public class MoonBookLinkService {
     }
 
     private static boolean usesSpareFiles(MoonSyncSettings settings) {
-        return settings.getProgress().isStartInMoon() || settings.getHighlights().isToMoon() && settings.getHighlights().isCreateMoonFiles();
+        return settings.getProgress().isStartInMoon() || MoonHighlightService.makesFiles(settings);
     }
 
     /** @return null when that can't be read just now */
@@ -570,6 +570,12 @@ public class MoonBookLinkService {
         return file != null && file.isBookFormat() && file.getBookType() == BookFileType.EPUB;
     }
 
+    /** The link of a file that Moon+ has downloaded, if it is to the name that the download has. */
+    Optional<MoonLinkedFile> linkOfDownload(long bookId, long bookFileId, MoonSyncSettings settings) {
+        return filesToSync(bookId, settings).stream().filter(link -> link.bookFileId() == bookFileId)
+                .filter(link -> downloads.of(link.userId(), bookFileId).filter(link.moonFileName()::equals).isPresent()).findFirst();
+    }
+
     /** Every linked file that can be synced now, by the rules of {@link #filesToSync}, and has anything that is. */
     List<SyncedFile> syncedFiles(MoonSyncSettings settings) {
         if (!isActive(settings)) {
@@ -618,12 +624,15 @@ public class MoonBookLinkService {
         return filesToStartAgain(bookId, settings, (link, name) -> !name.equals(link.getMoonFileName()));
     }
 
-    /** {@link #filesToStartAnew}, and those that were to be started under the right name and couldn't be, as without a spare file. */
+    /**
+     * {@link #filesToStartAnew}, and those that were started under the right name and have no position yet: it couldn't be made, as without a spare file, or
+     * only their highlights are there.
+     */
     List<MoonLinkedFile> filesToStartOnDownload(long bookId, MoonSyncSettings settings) {
         return filesToStartAgain(bookId, settings, (link, name) -> !name.equals(link.getMoonFileName()) || isStillToBeStarted(link));
     }
 
-    /** Whether it was linked to a file that was to be made then, and never was. */
+    /** Whether it was linked to have its files made, and neither Grimmory nor Moon+ has written a position since. */
     private boolean isStillToBeStarted(MoonBookMatchEntity link) {
         return link.isPlaceUnknown() && !stateRepository.existsById(link.getId());
     }
@@ -632,10 +641,15 @@ public class MoonBookLinkService {
         return fromOpenBook(bookId, settings, (userId, _) -> matchRepository.findByUserIdAndBookFileBookId(userId, bookId).stream()
                 .filter(link -> canStart(link.getBookFile(), settings) && mayBeWithoutFile(link))
                 .flatMap(link -> downloads.of(userId, link.getBookFile().getId())
-                        .or(() -> isStillToBeStarted(link) && !startedFiles.isUnread(userId, link.getMoonFileName()) ? MoonDownloads.nameNow(link.getBookFile()) : Optional.empty())
+                        .or(() -> isStillToBeStarted(link) && !hasHighlightFile(link) ? MoonDownloads.nameNow(link.getBookFile()) : Optional.empty())
                         .filter(MoonDownloadName::isWhole).filter(name -> isToBeStarted.test(link, name))
                         .map(name -> MoonLinkedFile.notLinkedYet(userId, link.getBookFile(), name, holdsHighlights(link.getBookFile()))).stream())
                 .toList());
+    }
+
+    /** As far as a sync has seen or made one. */
+    private static boolean hasHighlightFile(MoonBookMatchEntity link) {
+        return link.getHighlightsPlaces() != null;
     }
 
     /** Whether any file may be made for it in Moon+'s folder. */

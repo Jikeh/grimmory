@@ -80,11 +80,11 @@ record RealPhone(URI driver, String token, TestBooksStore folder, Set<String> te
 
     /** The EPUBs, MOBI-family books and PDFs to use, by name, separated by {@code |}. */
     static List<String> chosenBooks() {
-        return List.of(chosenBook().orElse("TEST - ULYSSES.epub").split("\\|"));
+        return List.of(chosen().orElse("TEST - ULYSSES.epub").split("\\|"));
     }
 
-    /** What was chosen, for tests that use one book. */
-    static Optional<String> chosenBook() {
+    /** As it was given, for tests that use one book. */
+    static Optional<String> chosen() {
         return Optional.ofNullable(System.getenv("MOON_PHONE_CHOSEN_BOOKS")).filter(chosen -> !chosen.isBlank());
     }
 }

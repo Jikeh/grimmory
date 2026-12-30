@@ -499,6 +499,6 @@ export interface MoonLinkOverview {
   readonly problem: MoonStoreProblem | null;
   /** Books are being linked right now, and the rest is empty until that is done. */
   readonly linking: boolean;
-  /** How many books can still be started in Moon+; null while that is off, or when it isn't known. */
+  /** How many of Moon+'s files Grimmory can still make; null while it makes none, or when it isn't known. */
   readonly spareFiles: number | null;
 }

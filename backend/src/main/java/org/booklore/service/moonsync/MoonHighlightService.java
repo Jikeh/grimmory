@@ -98,14 +98,14 @@ class MoonHighlightService {
         return holdsHighlights && settings.getHighlights().isToMoon();
     }
 
-    /** Whether Moon+'s highlight file is made for a book that has none, as things are now. */
-    private static boolean makesFiles(boolean holdsHighlights, MoonSyncSettings settings) {
-        return isSent(holdsHighlights, settings) && settings.getHighlights().isCreateMoonFiles();
+    /** Whether Moon+'s highlight file is made for a book that has none: only if highlights are sent there. */
+    static boolean makesFiles(MoonSyncSettings settings) {
+        return settings.getHighlights().isToMoon() && settings.getHighlights().isCreateMoonFiles();
     }
 
     /** Whether a book that Moon+ has nothing of may get its highlight file there, as things are now. */
     static boolean canStart(boolean holdsHighlights, MoonSyncSettings settings) {
-        return makesFiles(holdsHighlights, settings) && !settings.getRunning().isDryRun();
+        return holdsHighlights && makesFiles(settings) && !settings.getRunning().isDryRun();
     }
 
     /** Whether a file that isn't linked has highlights to start it in Moon+ with. */
@@ -130,7 +130,20 @@ class MoonHighlightService {
      * @return that, and what was done now
      */
     List<MoonSyncHistoryEntry> syncAfter(List<MoonSyncHistoryEntry> before, MoonLinkedFile link, MoonSyncSettings settings) {
-        return MoonWarningService.folderProblem(before).isPresent() ? before : Stream.concat(before.stream(), sync(link, settings).stream()).toList();
+        return syncAfter(before, link, settings, false);
+    }
+
+    /**
+     * {@link #syncAfter}, once Moon+ has downloaded the file under the name that it is linked to. The phone's copy is as large as Grimmory's from then on,
+     * which it needn't have been when Grimmory made the highlight file: Grimmory can have written another cover into the book since.
+     */
+    List<MoonSyncHistoryEntry> syncAfterDownload(List<MoonSyncHistoryEntry> before, MoonLinkedFile link, MoonSyncSettings settings) {
+        return syncAfter(before, link, settings, true);
+    }
+
+    private List<MoonSyncHistoryEntry> syncAfter(List<MoonSyncHistoryEntry> before, MoonLinkedFile link, MoonSyncSettings settings, boolean isDownloaded) {
+        return MoonWarningService.folderProblem(before).isPresent() ? before
+                : Stream.concat(before.stream(), sync(link, settings, isDownloaded).stream()).toList();
     }
 
     /**
@@ -140,13 +153,17 @@ class MoonHighlightService {
      * @return what was done or decided, in that order; empty when neither side has anything new
      */
     List<MoonSyncHistoryEntry> sync(MoonLinkedFile link, MoonSyncSettings settings) {
+        return sync(link, settings, false);
+    }
+
+    private List<MoonSyncHistoryEntry> sync(MoonLinkedFile link, MoonSyncSettings settings, boolean isDownloaded) {
         if (!isSynced(link, settings)) {
             return List.of();
         }
         ReentrantLock lock = locks.get(link.bookFileId());
         lock.lock();
         try {
-            Sync sync = new Sync(link, settings);
+            Sync sync = new Sync(link, settings, isDownloaded);
             sync.run();
             warnings.settle(link, sync::whatIsWrong);
             return sync.entries;
@@ -194,6 +211,7 @@ class MoonHighlightService {
         private final boolean takesOver;
         private final boolean sends;
         private final boolean makesFiles;
+        private final boolean isDownloaded;
         private final boolean deletesHere;
         private final boolean deletesInMoon;
         private final List<MoonSyncHistoryEntry> entries = new ArrayList<>();
@@ -206,13 +224,15 @@ class MoonHighlightService {
         /** Read when it is needed first. */
         private @Nullable MoonCfiConverter book;
 
-        Sync(MoonLinkedFile link, MoonSyncSettings settings) {
+        /** @param isDownloaded whether the phone just got the book as it is here now */
+        Sync(MoonLinkedFile link, MoonSyncSettings settings, boolean isDownloaded) {
             this.link = link;
             this.settings = settings;
             this.dryRun = settings.getRunning().isDryRun();
             this.takesOver = settings.getHighlights().isToGrimmory();
             this.sends = isSent(link.holdsHighlights(), settings);
-            this.makesFiles = makesFiles(link.holdsHighlights(), settings);
+            this.makesFiles = link.holdsHighlights() && makesFiles(settings);
+            this.isDownloaded = isDownloaded;
             this.deletesHere = deletesHere(settings);
             this.deletesInMoon = deletesInMoon(settings);
             this.direction = firstDirection();
@@ -243,7 +263,7 @@ class MoonHighlightService {
             }
         }
 
-        /** @return false when Moon+ has changed its file before Grimmory could write to it */
+        /** @return false when Moon+ has changed its file before Grimmory could write to it, or made it */
         private boolean syncOnce() {
             MoonStore store = storeFactory.open(MoonBookLinkService.connection(settings.getConnection()));
             MoonFile file = store.find(MoonFile.notesName(link.moonFileName())).orElse(null);
@@ -257,25 +277,32 @@ class MoonHighlightService {
             boolean hasUnsent = sends && !sentHash(file, here).equals(match.getHighlightsSentHash());
             // What was deleted in Moon+ before that was synced.
             boolean hasOldDeletions = file != null && deletesHere && !match.isHighlightsDeletionsSeen();
-            if (!hasUnsent && !hasOldDeletions && !(takesOver && hasNews)) {
+            boolean isOurs = file != null && (file.md5().equals(match.getHighlightsWrittenMd5()) || file.md5().equals(match.getHighlightsWritingMd5()));
+            // What is in Moon+'s own is on the phone already, whatever size it says.
+            boolean renewsSize = isDownloaded && makesFiles && isOurs;
+            if (!hasUnsent && !hasOldDeletions && !(takesOver && hasNews) && !renewsSize) {
                 return true;
             }
             if (file == null) {
                 if (makesFiles && !hadFile(match, here)) {
-                    return send(store, null, MoonAnnotationFile.of(newHeader(), List.of()), new Settled(here, planWithoutMoon(here)));
+                    return send(store, null, MoonAnnotationFile.of(newHeader(Optional.empty()), List.of()), false, new Settled(here, planWithoutMoon(here)));
                 }
                 waitForMoon(null, here);
                 return true;
             }
-            startedFiles.forgetNotesIfMoonWrote(link, file);
+            if (isOurs) {
+                // Also when that couldn't be written down after the last write.
+                startedFiles.notesWritten(link, file);
+            } else {
+                startedFiles.forgetNotesIfMoonWrote(link, file);
+            }
             MoonAnnotationFile notes = store.read(file.name()).map(MoonAnnotationFile::parse).orElse(null);
             if (notes == null) {
                 return true;
             }
-            boolean isOurs = file.md5().equals(match.getHighlightsWrittenMd5()) || file.md5().equals(match.getHighlightsWritingMd5());
             Settled settled = settle(file, notes.records(), new MoonHighlightPlan.Source(takesOver, deletesHere, hasNews, isOurs, file.modifiedAt(),
                     MoonNotePlace.parse(match.getHighlightsPlaces()))).orElse(null);
-            return settled == null || !sends || send(store, file, notes, settled);
+            return settled == null || !sends || send(store, file, notes, renewsSize, settled);
         }
 
         private Here readHere() {
@@ -494,7 +521,7 @@ class MoonHighlightService {
          * @param file null when Moon+ has none
          */
         private String sentHash(@Nullable MoonFile file, Here here) {
-            StringBuilder state = new StringBuilder().append(link.bookId()).append('\n').append(file == null ? "" : file.md5());
+            StringBuilder state = new StringBuilder().append(link.bookId()).append('\n').append(file == null ? NO_FILE : file.md5());
             here.annotations().stream().sorted(Comparator.comparing(Annotation::getId)).forEach(annotation -> {
                 MoonHighlightContent content = MoonHighlightContent.inGrimmory(annotation);
                 state.append('\n').append(annotation.getId()).append(' ').append(content.lookHash()).append(' ').append(content.noteHash());
@@ -519,9 +546,11 @@ class MoonHighlightService {
         /**
          * Moon+ takes the file only if the size is that of its own copy of the book, give or take 100,000 bytes, and doesn't say so if it isn't. It doesn't
          * read the other two ({@code BookDb.importNotesFromText}).
+         *
+         * @param before what the file has, if anything
          */
-        private MoonAnnotationHeader newHeader() {
-            return new MoonAnnotationHeader(String.valueOf(link.size()), true, true);
+        private MoonAnnotationHeader newHeader(Optional<MoonAnnotationHeader> before) {
+            return new MoonAnnotationHeader(String.valueOf(link.size()), before.map(MoonAnnotationHeader::indent).orElse(true), before.map(MoonAnnotationHeader::trim).orElse(true));
         }
 
         /** Nothing to bring here or to settle. */
@@ -552,11 +581,12 @@ class MoonHighlightService {
         }
 
         /**
-         * @param file  null when Moon+ has none
-         * @param there what is in it
+         * @param file       null when Moon+ has none
+         * @param there      what is in it
+         * @param renewsSize whether it is to say how large the book is here now
          * @return false when Moon+ has changed its file meanwhile, or made it, and nothing was written
          */
-        private boolean send(MoonStore store, @Nullable MoonFile file, MoonAnnotationFile there, Settled settled) {
+        private boolean send(MoonStore store, @Nullable MoonFile file, MoonAnnotationFile there, boolean renewsSize, Settled settled) {
             direction = MoonSyncDirection.TO_MOON;
             Here here = settled.here();
             BookOnPhone bookOnPhone = MoonHighlightSending.bookIn(there).orElse(makesFiles ? BookOnPhone.named(link.moonFileName()) : null);
@@ -564,7 +594,8 @@ class MoonHighlightService {
                 waitForMoon(file, here);
                 return true;
             }
-            MoonAnnotationFile notes = there.header().isPresent() ? there : there.withHeader(newHeader());
+            MoonAnnotationFile notes = renewsSize || there.header().isEmpty() ? there.withHeader(newHeader(there.header())) : there;
+            boolean hasOldSize = renewsSize && !notes.header().equals(there.header());
             MoonHighlightPlan plan = settled.plan();
             // With the other way on, the history has said already which changes in Moon+ stay, and which don't.
             MoonHighlightSending sending = MoonHighlightSending.of(notes, bookOnPhone, here.known(), deletesInMoon ? plan.stillThere() : List.of(), here.annotations(), plan.unclear(),
@@ -573,7 +604,7 @@ class MoonHighlightService {
             found.put(MoonWarningKind.HIGHLIGHTS_WAITING, Optional.empty());
             found.put(MoonWarningKind.HIGHLIGHT_BLOCKED, sending.isBlocked() ? Optional.of(new Cause(MoonSyncResult.UNRESOLVABLE, null)) : Optional.empty());
             MoonFile written = null;
-            if (!dryRun && sending.isToBeWritten()) {
+            if (!dryRun && (sending.isToBeWritten() || hasOldSize)) {
                 if (!isStillLinked()) {
                     return true;
                 }
@@ -589,18 +620,14 @@ class MoonHighlightService {
 
         /** @return empty when Moon+ was faster */
         private Optional<MoonFile> write(MoonStore store, @Nullable MoonFile file, byte[] content) {
-            String md5 = DigestUtils.md5DigestAsHex(content);
-            matchRepository.setHighlightsWriting(link.matchId(), link.moonFileName(), file == null ? NO_FILE : file.md5(), md5);
-            boolean startsBook = file == null && store.find(MoonFile.positionName(link.moonFileName())).filter(position -> !startedFiles.isAsMade(link, position)).isEmpty();
-            if (startsBook) {
-                startedFiles.makingNotes(link, md5);
+            matchRepository.setHighlightsWriting(link.matchId(), link.moonFileName(), file == null ? NO_FILE : file.md5(), DigestUtils.md5DigestAsHex(content));
+            if (file != null) {
+                return store.writeIfUnchanged(file.name(), content, Optional.of(file));
             }
-            Optional<MoonFile> written = store.writeIfUnchanged(MoonFile.notesName(link.moonFileName()), content, Optional.ofNullable(file));
-            if (file == null) {
-                // Or the book's page would go on saying for a while that Moon+ has nothing of a book that is started with it.
-                folderListing.forget();
-            }
-            return written;
+            Optional<MoonFile> made = startedFiles.makeNotes(link, store, content);
+            // Or the book's page would go on saying for a while that Moon+ has nothing of a book that is started with it.
+            folderListing.forget();
+            return made;
         }
 
         /**
@@ -623,9 +650,7 @@ class MoonHighlightService {
                 rememberSent(sentHash(written == null ? file : written, here), written);
                 if (written != null) {
                     rememberSeen(written, sending.toWrite().records());
-                }
-                if (written != null && file != null) {
-                    startedFiles.notesWritten(link, file, written);
+                    startedFiles.notesWritten(link, written);
                 }
             }
             if (sending.hasNews()) {

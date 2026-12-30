@@ -4,8 +4,10 @@ import lombok.RequiredArgsConstructor;
 import org.booklore.model.entity.MoonStartedFileEntity;
 import org.booklore.repository.MoonStartedFileRepository;
 import org.booklore.service.moonsync.store.MoonFile;
+import org.booklore.service.moonsync.store.MoonStore;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Service;
+import org.springframework.util.DigestUtils;
 
 import java.util.Map;
 import java.util.Optional;
@@ -39,40 +41,38 @@ class MoonStartedFiles {
         return file.md5().equals(MoonFile.isPosition(file.name()) ? made.getMd5() : made.getNotesMd5());
     }
 
-    /** Whether Grimmory made a file for a book of this name, and no sync has seen since that Moon+ wrote to it. */
+    /** Whether Grimmory made a file for a book of this name, or set out to, and no sync has seen since that Moon+ wrote its position. */
     boolean isUnread(long userId, String moonFileName) {
         return repository.findByUserIdAndMoonFileName(userId, moonFileName).isPresent();
     }
 
     /**
-     * Grimmory wrote a position. Within a transaction.
+     * Makes the position file of a book. That is remembered before it is done: Google's answer can get lost, and the highlights, which are synced at the same
+     * time, mustn't take the file for Moon+'s.
      *
-     * @param before the file as it was, or null when there was none
+     * @return empty when Moon+ was faster
      */
-    void written(MoonLinkedFile link, @Nullable MoonFile before, MoonFile now) {
-        MoonStartedFileEntity started = repository.findByUserIdAndMoonFileName(link.userId(), link.moonFileName()).orElse(null);
-        if (before != null && (started == null || !before.md5().equals(started.getMd5()))) {
-            return;
+    Optional<MoonFile> makePosition(MoonLinkedFile link, MoonStore store, byte[] content) {
+        repository.savePosition(link.userId(), link.bookFileId(), link.moonFileName(), DigestUtils.md5DigestAsHex(content));
+        return store.writeIfUnchanged(MoonFile.positionName(link.moonFileName()), content, Optional.empty());
+    }
+
+    /** {@link #makePosition} for the highlight file. Only remembered when Moon+ has written no position: that says already that the phone has the book. */
+    Optional<MoonFile> makeNotes(MoonLinkedFile link, MoonStore store, byte[] content) {
+        if (store.find(MoonFile.positionName(link.moonFileName())).filter(position -> !isAsMade(link, position)).isEmpty()) {
+            repository.saveNotes(link.userId(), link.bookFileId(), link.moonFileName(), DigestUtils.md5DigestAsHex(content));
         }
-        started = of(link, started);
-        started.setMd5(now.md5());
-        repository.save(started);
+        return store.writeIfUnchanged(MoonFile.notesName(link.moonFileName()), content, Optional.empty());
     }
 
-    /**
-     * Grimmory is about to make the highlight file of a book that Moon+ has nothing of its own of. Before it does, as it may not hear that it did.
-     *
-     * @param md5 of what it writes
-     */
-    void makingNotes(MoonLinkedFile link, String md5) {
-        MoonStartedFileEntity started = of(link, repository.findByUserIdAndMoonFileName(link.userId(), link.moonFileName()).orElse(null));
-        started.setNotesMd5(md5);
-        repository.save(started);
+    /** Grimmory wrote a position to a file that was there. Nothing changes when that was Moon+'s own. */
+    void positionWritten(MoonLinkedFile link, MoonFile before, MoonFile now) {
+        repository.replacePosition(link.userId(), link.moonFileName(), before.md5(), now.md5());
     }
 
-    /** Grimmory wrote highlights to a file that was there. Nothing changes when that was Moon+'s own. */
-    void notesWritten(MoonLinkedFile link, MoonFile before, MoonFile now) {
-        repository.replaceNotes(link.userId(), link.moonFileName(), before.md5(), now.md5());
+    /** Grimmory wrote the highlight file as it is now. Nothing changes when Moon+ had written to it before, once {@link #forgetNotesIfMoonWrote} saw that. */
+    void notesWritten(MoonLinkedFile link, MoonFile now) {
+        repository.replaceNotes(link.userId(), link.moonFileName(), now.md5());
     }
 
     /**
@@ -84,14 +84,6 @@ class MoonStartedFiles {
         if (repository.forgetOtherNotes(link.userId(), link.moonFileName(), notes.md5()) > 0) {
             repository.deleteWithoutFiles(link.userId(), link.moonFileName());
         }
-    }
-
-    private static MoonStartedFileEntity of(MoonLinkedFile link, @Nullable MoonStartedFileEntity before) {
-        MoonStartedFileEntity started = before == null ? new MoonStartedFileEntity() : before;
-        started.setUserId(link.userId());
-        started.setBookFileId(link.bookFileId());
-        started.setMoonFileName(link.moonFileName());
-        return started;
     }
 
     /**

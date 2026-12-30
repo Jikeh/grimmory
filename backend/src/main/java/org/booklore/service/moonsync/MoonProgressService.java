@@ -1466,8 +1466,9 @@ class MoonProgressService {
             if (!isStillLinked()) {
                 return Outcome.NOTHING_TO_DO;
             }
-            MoonFile written = store().writeIfUnchanged(MoonFile.positionName(link.moonFileName()), position.serialize().getBytes(StandardCharsets.UTF_8),
-                    Optional.ofNullable(file)).orElse(null);
+            byte[] content = position.serialize().getBytes(StandardCharsets.UTF_8);
+            MoonFile written = (file == null ? startedFiles.makePosition(link, store(), content)
+                    : store().writeIfUnchanged(file.name(), content, Optional.of(file))).orElse(null);
             if (written == null) {
                 return Outcome.OUTDATED;
             }
@@ -1482,7 +1483,9 @@ class MoonProgressService {
                     replaceState(known);
                     markPlaceKnown();
                 }
-                startedFiles.written(link, file, written);
+                if (file != null) {
+                    startedFiles.positionWritten(link, file, written);
+                }
                 return history.add(link.bookFileId(), sent);
             }));
         }

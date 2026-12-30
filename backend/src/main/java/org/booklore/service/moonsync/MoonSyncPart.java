@@ -28,9 +28,9 @@ enum MoonSyncPart {
         }
         if (settings.getHighlights().isToMoon()) {
             on.add(HIGHLIGHTS_TO_MOON);
-            if (settings.getHighlights().isCreateMoonFiles()) {
-                on.add(HIGHLIGHT_FILES);
-            }
+        }
+        if (MoonHighlightService.makesFiles(settings)) {
+            on.add(HIGHLIGHT_FILES);
         }
         if (MoonHighlightService.deletesHere(settings)) {
             on.add(DELETE_IN_GRIMMORY);

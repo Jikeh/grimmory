@@ -40,11 +40,11 @@ public class MoonStartedFileEntity {
     @Column(name = "moon_file_name", nullable = false, length = 500)
     private String moonFileName;
 
-    /** Of the position that Grimmory wrote last. While the file is still that, Moon+ hasn't written to it. Null when Grimmory made none. */
+    /** Of the position that Grimmory wrote last, or set out to make. While the file is still that, Moon+ hasn't written to it. Null when Grimmory made none. */
     @Column(length = 32)
     private String md5;
 
-    /** The same of the highlight file. */
+    /** The same of the highlight file. Also null once Moon+ has written to that. */
     @Column(name = "notes_md5", length = 32)
     private String notesMd5;
 

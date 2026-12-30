@@ -66,7 +66,7 @@ public interface MoonBookMatchRepository extends JpaRepository<MoonBookMatchEnti
      * As {@link #setHighlightsSeen}. When the file that is there is the last one that Grimmory set out to write, it did write it: that has to
      * stay known when this write comes to nothing.
      *
-     * @param there the MD5 of the file that is to be replaced
+     * @param there the MD5 of the file that is to be replaced; empty when there is none
      */
     @Transactional
     @Modifying

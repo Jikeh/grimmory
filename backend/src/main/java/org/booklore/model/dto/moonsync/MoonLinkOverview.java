@@ -10,7 +10,7 @@ import java.util.List;
  *
  * @param problem why Moon+'s folder can't be read, or null; {@code unlinked} is empty then
  * @param linking whether books are being linked right now; there is nothing to show until that is done
- * @param spareFiles how many books can still be started in Moon+ from Grimmory; null while that is off, or when it isn't known
+ * @param spareFiles how many of Moon+'s files Grimmory can still make; null while it makes none, or when it isn't known
  */
 public record MoonLinkOverview(List<MoonBookLink> linked, List<UnlinkedMoonBook> unlinked, MoonStoreException.Problem problem,
                                boolean linking, Integer spareFiles) {
