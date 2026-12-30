@@ -73,8 +73,12 @@ first what it would do, turn on **Dry run** before you update.
 
 ## Highlights
 
-EPUB only. See [How highlights are synced](#how-highlights-are-synced), [Deleted highlights](#deleted-highlights) and
+For EPUB, MOBI and AZW3, not for PDF. See [How highlights are synced](#how-highlights-are-synced), [Deleted highlights](#deleted-highlights) and
 [Highlight files that Grimmory makes](#highlight-files-that-grimmory-makes).
+
+**MOBI and AZW3 were added later.** With *Moon+ to Grimmory* or *Grimmory to Moon+* on, linked books in these formats bring their highlights with their
+next sync, from the version on that has them, by the same rules as any first sync. **Sync all** or the background sync does that for all of them. To see first what it would do,
+turn on **Dry run** before you update.
 
 | Switch | Default | What it does | How to check it on a phone |
 |---|---|---|---|
@@ -428,9 +432,12 @@ new here. That happens
 - **What is left out** is in the history, with the start of its text and the reason. Up to 20 are listed. They are tried again the next
   time that Moon+'s file changes, and those from here also when a highlight here does.
 - **Deleting** has two switches of its own, see [Deleted highlights](#deleted-highlights).
-- **One file per book.** Grimmory has highlights by book, not by file. When a book has several EPUB files, those of its primary file are
-  synced, or those of the first EPUB when that is another format. When you move the file to another book, its highlights come there, too, and
-  those in the old book stay.
+- **One file per book.** Grimmory has highlights by book, not by file. When a book has several files, those of its primary file are
+  synced. When that is a PDF or another format without them, those of its first EPUB are, or without one, of its first MOBI or AZW3. When you move the file to another book, its
+  highlights come there, too, and those in the old book stay.
+- **In another file of the same book, highlights look wrong.** The reader shows all of a book's highlights in whichever of its files you open. But a place in the EPUB
+  is mostly another one in the MOBI or AZW3, and the other way round: a highlight then covers other words, or only is in the list. That is so without Moon+, too. Nothing is
+  lost: in the file that you made it in, it is right. One that you made in another file than the one that is synced is only sent to Moon+ if that has its words near the same place.
 
 ### From Moon+
 
@@ -441,6 +448,8 @@ new here. That happens
 - **Only where the text is the same.** A highlight goes to the place in Grimmory's file that has its text. If another text is
   there, as in another edition or with highlights from an old version of Moon+, it is looked for in that part of the chapter, and taken if it is there once. Otherwise it is left out,
   as is one that goes over two files of the book, or that has a text or note of more than 5,000 characters.
+- **Not in every MOBI or AZW3.** Some have no exact places here, all of them or a part: protected ones, dictionaries, those with a fixed layout, such as comics, and a few that are damaged or
+  made in an odd way ([the list](mobi-decoding.md#known-gaps)). Their highlights are left out both ways, and the history says so.
 - **Bookmarks stay in Moon+**, and opacity does, too, as Grimmory's highlights have none.
 
 ### To Moon+

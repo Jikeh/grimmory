@@ -46,7 +46,7 @@ import java.util.zip.ZipException;
  * Round-trips are defined on the decompressed text; zlib bytes may differ from Moon+'s.
  *
  * <p>The PDF {@code .an} sub-format (tagged {@code #A*#} fields) is recognized only to be rejected: Moon+ sync
- * handles EPUB highlights only.
+ * handles highlights of EPUBs and MOBI-family books only.
  */
 public final class MoonAnnotationFile {
 
@@ -86,7 +86,7 @@ public final class MoonAnnotationFile {
         List<String> lines = new ArrayList<>(Arrays.asList(text.split("\n", -1)));
         // A PDF file starts "{size}#A*#..."; checking only line 0 keeps an EPUB highlight quoting "#A*#" readable.
         if (lines.getFirst().contains(PDF_TAG)) {
-            throw new MoonFormatException("PDF .an files are not supported; only EPUB highlights are synced");
+            throw new MoonFormatException("PDF .an files are not supported; only highlights of EPUBs and MOBI-family books are synced");
         }
         boolean trailingNewline = lines.size() > 1 && lines.getLast().isEmpty();
         if (trailingNewline) {

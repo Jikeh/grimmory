@@ -7,6 +7,8 @@ import org.booklore.service.moonsync.position.epub.RandomPlaces.Conversions;
 import org.booklore.service.moonsync.position.epub.RandomPlaces.Real;
 import org.booklore.service.moonsync.position.mobi.MobiContentException;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -70,6 +72,28 @@ class ReaderPagesTest {
             assertThat(book.results().right(Way.PAGE_TO_MOON)).as("%s", book.results()).isEqualTo(10);
             assertThat(book.percentOff()).as("%s", book.results()).isLessThan(10);
         });
+    }
+
+    /** Someone highlights a passage in the reader and on the phone: Grimmory only knows that it is the same one when the CFIs are. */
+    @ParameterizedTest
+    @ValueSource(strings = {"ulysses.epub", "alice-azw.azw", "edge-cases-mobi6-valid.mobi"})
+    void aSelectionInTheReaderAndTheSameOneInMoonHaveTheSameCfi(String name) throws IOException {
+        MoonCfiConverter converter = new MoonCfiConverter(SyncedBooks.read(TestEpubs.resource("moonsync/books/" + name)), MoonRenderMode.DEFAULT);
+        MoonHighlightFinder finder = new MoonHighlightFinder(converter);
+        int compared = 0;
+        for (JsonNode page : JSON.readTree(Files.readString(TestEpubs.resource("moonsync/reader/pages/" + name + ".pages.json")))) {
+            JsonNode selection = page.get("selection");
+            if (selection.isNull()) {
+                continue;
+            }
+            String cfi = selection.get("cfi").asString();
+            MoonCfiConverter.MoonPassage passage = finder.findInMoon(cfi, selection.get("text").asString()).passage();
+            if (passage != null) {
+                assertThat(converter.toSelection(passage.chapter(), passage.split(), passage.offset(), passage.text().length()).orElseThrow().cfi()).isEqualTo(cfi);
+                compared++;
+            }
+        }
+        assertThat(compared).isGreaterThan(2);
     }
 
     /** There is nothing but text in it, but also what a browser takes for a part of an earlier page ({@code tools/reader-cfi/make_page_ends.py}). */

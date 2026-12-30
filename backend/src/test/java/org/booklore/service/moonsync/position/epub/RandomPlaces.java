@@ -330,7 +330,7 @@ final class RandomPlaces {
 
     private void compare(Way way, String cfi, MoonPoint point) {
         OptionalInt distance = passages.distance(cfi, point.chapter(), point.split(), point.offset(), AROUND);
-        int section = library.sectionOf(cfi).orElseThrow();
+        int section = library.sectionWithPlacesOf(cfi).orElseThrow();
         // Moon+ can hide all of a file, as one with only the number of a page: then it is where the file would be.
         boolean isHidden = isOff(distance) && (passages.isSameWithoutHidden(cfi, point.chapter(), point.split(), point.offset())
                 || passages.isAtSectionWithoutText(section, point.chapter(), point.split(), point.offset()) && passages.isHidden(section));

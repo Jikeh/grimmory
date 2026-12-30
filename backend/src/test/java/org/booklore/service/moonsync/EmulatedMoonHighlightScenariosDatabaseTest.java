@@ -30,7 +30,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 /**
- * The scenarios with the emulated Moon+ and its folder in memory, with every EPUB of {@link EmulatedMoonScenariosDatabaseTest}:
+ * The scenarios with the emulated Moon+ and its folder in memory, with every EPUB and MOBI-family book of {@link EmulatedMoonScenariosDatabaseTest}:
  * {@code just api test-moon-scenarios}.
  */
 @DatabaseTest
@@ -42,7 +42,7 @@ class EmulatedMoonHighlightScenariosDatabaseTest extends MoonHighlightScenariosD
     ScenarioBook book;
 
     static Stream<ScenarioBook> books() throws IOException {
-        return EmulatedMoonScenariosDatabaseTest.books().filter(book -> book.unsuitable() == null && book.toString().toLowerCase().endsWith(".epub"));
+        return EmulatedMoonScenariosDatabaseTest.books().filter(book -> book.unsuitable() == null && !book.isPdf());
     }
 
     @Override

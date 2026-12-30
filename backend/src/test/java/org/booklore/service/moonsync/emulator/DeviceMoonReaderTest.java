@@ -1,15 +1,22 @@
 package org.booklore.service.moonsync.emulator;
 
+import org.booklore.service.moonsync.emulator.DeviceMoonReader.KnownPage;
 import org.booklore.service.moonsync.emulator.DeviceMoonReader.Line;
 import org.booklore.service.moonsync.emulator.MoonReader.DeleteWay;
 import org.booklore.service.moonsync.emulator.MoonReader.PromptAnswer;
 import org.booklore.service.moonsync.emulator.MoonReader.SyncDownMode;
 import org.booklore.service.moonsync.emulator.MoonReader.TurnDirection;
+import org.booklore.service.moonsync.position.epub.DeviceCaptures;
+import org.booklore.service.moonsync.position.epub.Passages;
 import org.booklore.service.moonsync.store.InMemoryMoonStore;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
+import java.nio.file.Path;
 import java.time.Clock;
 import java.time.Duration;
 import java.util.ArrayList;
@@ -17,10 +24,13 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.stream.Stream;
 
 import static java.nio.charset.StandardCharsets.UTF_8;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assumptions.assumeThat;
+import static org.junit.jupiter.params.provider.Arguments.arguments;
 
 /** What the adapter for a real phone asks the driver to do, without a phone. */
 class DeviceMoonReaderTest {
@@ -35,6 +45,23 @@ class DeviceMoonReaderTest {
     private final InMemoryMoonStore folder = new InMemoryMoonStore(Clock.systemUTC());
     private final DeviceMoonReader phone = new DeviceMoonReader(this::run, folder, Set.of(NAME), chapter -> "Chapter " + chapter,
             Map.of(PASSAGE, new Line(110, 618, 690, 618)), Duration.ofMillis(200));
+
+    /** Scenarios look for the passages by these places. The phone says whether the coordinates are right. */
+    @ParameterizedTest
+    @MethodSource("knownPages")
+    void theKnownPassagesAreInTheirBooks(String fixture, KnownPage page) {
+        Path book = DeviceCaptures.of(fixture).book();
+        assumeThat(book).as("%s (not committed; set MOON_LOCAL_BOOKS to a folder holding it)", fixture).isNotNull();
+        for (MoonPassage passage : List.of(page.first(), page.second())) {
+            String shown = Passages.of(book).chapter(passage.chapter()).orElseThrow().rendered(passage.split()).text();
+            assertThat(shown.indexOf(passage.text())).as(passage.text()).isEqualTo((int) passage.offset());
+        }
+    }
+
+    static Stream<Arguments> knownPages() {
+        return Stream.of(arguments("pride-and-prejudice", DeviceMoonReader.PRIDE_PAGE), arguments("alice-azw", DeviceMoonReader.ALICE_AZW_PAGE),
+                arguments("alice-mobi", DeviceMoonReader.ALICE_MOBI_PAGE));
+    }
 
     @Test
     void eachActionIsACommandOfTheDriver() {

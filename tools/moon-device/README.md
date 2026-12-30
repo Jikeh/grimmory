@@ -139,12 +139,13 @@ The backend's Moon+ tests can use the phone instead of their emulated Moon+. The
 commands on: it listens on this computer only, for as long as the tests run, and wants a token that it makes for them. They
 read and write Moon+'s Drive folder themselves, with the key of `.env`, but only the `.po` and `.an` files of the books in
 `test_books.txt` (or the list in `MOON_TEST_BOOKS`), and of those they only write the `.po`,
-and in the highlight scenarios and the checks of notes the `.an` of `TEST - Pride Prejudice.epub`, or of the copy that you name (`TestBooksStore`). The key needs **Editor** rights on the folder for that.
+and in the highlight scenarios and the checks of notes the `.an` of `TEST - Pride Prejudice.epub`, or of the book that you name (`TestBooksStore`): one of the two Alices, or a copy. The key needs **Editor** rights on the folder for that.
 
 ```
 export MOON_PHONE_BOOKS=<folder with the test books>
 just api test-moon-phone-checks                    # does Moon+ ask, and take and lose notes, as the emulator does? about 30 minutes
 just api test-moon-phone-highlights                # highlighting on the phone and in a test Grimmory, and what the other one gets of it, about 80 minutes; 'aHighlight*Delet*' for those with deletions, about 45
+just api test-moon-phone-highlights '*' 'TEST - Alices Adventures in Wonderland MOBI.mobi'   # the same with MOBI6; with AZW3: '... AZW.azw'
 just api test-moon-phone                           # reading by turns on the phone and in a test Grimmory, about 30 minutes
 just api test-moon-phone '' theReaderAsksAndJumps      # one of them
 just api test-moon-phone 'TEST - Alices Adventures in Wonderland MOBI.mobi|TEST - Alices Adventures in Wonderland AZW.azw'   # with MOBI6 and AZW3
@@ -166,7 +167,7 @@ put the title back. Moon+ saves it in `eBooks/MoonReader`, where `open` finds it
 book under that name in `MOON_PHONE_BOOKS`.
 
 `highlightsAreInABookThatThePhoneNeverHadOpen` needs such a copy, too: Grimmory makes the highlight file of a book that the phone never had open. Here it has to be one of
-`TEST - Pride Prejudice.epub`, byte for byte, as the driver only knows the places of sentences in that one; any other is refused.
+`TEST - Pride Prejudice.epub` or of an Alice, byte for byte, as the driver only knows the places of sentences in those; any other is refused.
 `just api test-moon-phone-highlights highlightsAreInABookThatThePhoneNeverHadOpen '<file name>'` plays it. It uses up one spare file, and writes the `.an` of the copy. With the usual
 book it is skipped.
 
@@ -192,6 +193,9 @@ places, highlights there and compares what Moon+ writes down. It leaves highligh
    Delete exactly the names in your file. Not with `remove-test-books`: that deletes the test books that stay, too.
 
 ## Calibration
+
+This is the page of `TEST - Pride Prejudice.epub`, which `scenarios.py` uses, too. Those of the two Alices are in `DeviceMoonReader`: the first page of chapter 1 in the MOBI6 book, and
+of chapter VIII in the AZW3.
 
 Book text is drawn by Moon+'s own view (`MRTextView`), so words are not in the UI tree: selections use
 screen coordinates on a fixed page. Menus, dialogs and buttons are normal widgets and are found by

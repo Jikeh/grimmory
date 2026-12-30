@@ -139,6 +139,11 @@ public final class MoonCfiConverter {
         this.mode = mode;
     }
 
+    /** For a book that can't be read: neither side has a place in it. */
+    public static MoonCfiConverter withoutPlaces() {
+        return new MoonCfiConverter(EpubPackage.empty(), MoonRenderMode.DEFAULT);
+    }
+
     /**
      * With the render mode that one of the book's highlights in Moon+ confirms ({@link MoonRenderModeInference}), or else
      * the default one.
@@ -380,10 +385,10 @@ public final class MoonCfiConverter {
         return new MoonPassage(from.chapter(), from.split(), from.offset(), text, from.exact() && to.exact());
     }
 
-    /** The section that a CFI is in. */
-    Optional<Integer> sectionOf(@Nullable String cfi) {
+    /** The section that a CFI is in, if there are places in it. */
+    Optional<Integer> sectionWithPlacesOf(@Nullable String cfi) {
         OptionalInt section = namedFile(cfi);
-        return section.isPresent() ? Optional.of(section.getAsInt()) : Optional.empty();
+        return section.isPresent() && book.hasPlaces(section.getAsInt()) ? Optional.of(section.getAsInt()) : Optional.empty();
     }
 
     /**

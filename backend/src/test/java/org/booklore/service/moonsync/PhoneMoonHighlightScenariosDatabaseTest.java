@@ -1,6 +1,6 @@
 package org.booklore.service.moonsync;
 
-import org.booklore.service.moonsync.emulator.DeviceMoonReader;
+import org.booklore.service.moonsync.emulator.DeviceMoonReader.KnownPage;
 import org.booklore.service.moonsync.emulator.MoonPage;
 import org.booklore.service.moonsync.emulator.MoonPassage;
 import org.booklore.service.moonsync.emulator.MoonReader;
@@ -15,14 +15,13 @@ import java.time.Duration;
 
 /**
  * The scenarios with Moon+ itself, on a real phone and with its own folder on Google Drive: {@code just api test-moon-phone-highlights}.
- * On the one page where the driver knows the places of two sentences.
+ * On the one page of the book where the driver knows the places of two passages.
  */
 @DatabaseTest
 @EnabledIfEnvironmentVariable(named = RealPhone.DRIVER, matches = ".+")
 class PhoneMoonHighlightScenariosDatabaseTest extends MoonHighlightScenariosDatabaseTest {
 
     private static final String BOOK = RealPhone.chosen().orElse("TEST - Pride Prejudice.epub");
-    private static final int CHAPTER = 2;
 
     @Override
     Path book() {
@@ -55,16 +54,24 @@ class PhoneMoonHighlightScenariosDatabaseTest extends MoonHighlightScenariosData
 
     @Override
     MoonPassage first() {
-        return DeviceMoonReader.LIZZY;
+        return knownPage().first();
     }
 
     @Override
     MoonPassage second() {
-        return DeviceMoonReader.FORTNIGHT;
+        return knownPage().second();
     }
 
     @Override
     MoonPage page() {
-        return MoonPage.of(CHAPTER, 0, 0, 0);
+        return knownPage().page();
+    }
+
+    private static KnownPage knownPage() {
+        try {
+            return connect().knownPageOf(BOOK);
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
     }
 }

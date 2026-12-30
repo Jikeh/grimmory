@@ -529,11 +529,10 @@ class MoonHighlightDatabaseTest extends HighlightSyncDatabaseTest {
         assertThat(annotations()).extracting(AnnotationEntity::getText).containsExactly(NAVY);
     }
 
-    /** The primary file is a MOBI then. */
     @Test
-    void theFirstEpubBringsThemWhenThePrimaryFileIsNone() throws IOException {
-        transactionTemplate.executeWithoutResult(_ -> em.find(LibraryEntity.class, libraryId).setFormatPriority(List.of(BookFileType.MOBI)));
-        addAnotherFile(BookFileType.MOBI);
+    void theFirstEpubBringsThemWhenThePrimaryFileIsAPdf() throws IOException {
+        transactionTemplate.executeWithoutResult(_ -> em.find(LibraryEntity.class, libraryId).setFormatPriority(List.of(BookFileType.PDF)));
+        addAnotherFile(BookFileType.PDF);
         String second = "Ulysses (2).epub";
         Files.copy(file, directory.resolve(second));
         addFile(second, BookFileType.EPUB);

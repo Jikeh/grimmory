@@ -16,6 +16,7 @@ import org.booklore.service.moonsync.position.epub.MoonCfiConverter;
 import org.booklore.service.moonsync.position.epub.MoonChapterAssembly;
 import org.booklore.service.moonsync.position.epub.MoonChapterText;
 import org.booklore.service.moonsync.position.epub.MoonRenderMode;
+import org.booklore.service.moonsync.position.epub.SyncedBooks;
 import org.booklore.service.moonsync.position.format.MoonAnnotationFile;
 import org.booklore.service.moonsync.position.format.MoonAnnotationHeader;
 import org.booklore.service.moonsync.position.format.MoonAnnotationRecord;
@@ -79,8 +80,13 @@ abstract class HighlightSyncDatabaseTest extends MoonSyncDatabaseTest {
         settings.getProgress().setEnabled(false);
         settings.getHighlights().setToGrimmory(true);
         saveSettings();
-        EpubPackage epub = EpubPackage.read(file);
-        chapter = MoonChapterText.of(MoonChapterAssembly.of(epub).chapter(CHAPTER).orElseThrow(), epub, MoonRenderMode.DEFAULT);
+        EpubPackage inMoon = SyncedBooks.read(file).moonFiles();
+        chapter = MoonChapterText.of(MoonChapterAssembly.of(inMoon).chapter(chapterNumber()).orElseThrow(), inMoon, MoonRenderMode.DEFAULT);
+    }
+
+    /** Of the chapter that the highlights are in. */
+    int chapterNumber() {
+        return CHAPTER;
     }
 
     // ---- In Moon+ ----
@@ -112,7 +118,7 @@ abstract class HighlightSyncDatabaseTest extends MoonSyncDatabaseTest {
     MoonAnnotationRecord highlight(String text) {
         int offset = shown().indexOf(text);
         assertThat(offset).as(text).isPositive();
-        return new MoonAnnotationRecord("1", "Ulysses", "/sdcard/Books/Ulysses.epub", "/sdcard/books/ulysses.epub", CHAPTER, 0, offset, text.length(), BLUE,
+        return new MoonAnnotationRecord("1", "Ulysses", "/sdcard/Books/Ulysses.epub", "/sdcard/books/ulysses.epub", chapterNumber(), 0, offset, text.length(), BLUE,
                 NOW.toEpochMilli(), "", "", text, "0", "0", "0");
     }
 
@@ -161,7 +167,7 @@ abstract class HighlightSyncDatabaseTest extends MoonSyncDatabaseTest {
     }
 
     MoonAnnotationFile notes() {
-        return MoonAnnotationFile.parse(store.read(NOTES).orElseThrow());
+        return MoonAnnotationFile.parse(store.read(MoonFile.notesName(bookFileName())).orElseThrow());
     }
 
     MoonFile notesFile() {
@@ -240,7 +246,7 @@ abstract class HighlightSyncDatabaseTest extends MoonSyncDatabaseTest {
     // ---- In Grimmory ----
 
     String cfiOf(String text) {
-        return converter.toSelection(CHAPTER, 0, shown().indexOf(text), text.length()).map(MoonCfiConverter.ReaderSelection::cfi).orElseThrow();
+        return converter.toSelection(chapterNumber(), 0, shown().indexOf(text), text.length()).map(MoonCfiConverter.ReaderSelection::cfi).orElseThrow();
     }
 
     /** Made in Grimmory's reader. */

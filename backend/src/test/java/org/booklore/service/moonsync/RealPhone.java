@@ -2,6 +2,7 @@ package org.booklore.service.moonsync;
 
 import org.booklore.config.AppProperties;
 import org.booklore.service.moonsync.emulator.DeviceMoonReader;
+import org.booklore.service.moonsync.emulator.DeviceMoonReader.KnownPage;
 import org.booklore.service.moonsync.emulator.MoonBook;
 import org.booklore.service.moonsync.store.MoonConnection;
 import org.booklore.service.moonsync.store.MoonStore;
@@ -30,8 +31,11 @@ import java.util.stream.Collectors;
  */
 record RealPhone(URI driver, String token, TestBooksStore folder, Set<String> testBooks, Path books) {
 
-    /** The checksum of Pride and Prejudice, and so of any copy of it: the one book where the driver knows the places of two sentences. */
-    private static final String PRIDE = "b52fcdc76be669ae496db119754e9ee5";
+    /** By the checksum of the book, and so of any copy of it. */
+    private static final Map<String, KnownPage> KNOWN_PAGES = Map.of(
+            "b52fcdc76be669ae496db119754e9ee5", DeviceMoonReader.PRIDE_PAGE,
+            "965b2ed6ca222ac2aba86242bc2ece3a", DeviceMoonReader.ALICE_AZW_PAGE,
+            "109e218f83f6f894a741c61976dc19e3", DeviceMoonReader.ALICE_MOBI_PAGE);
     /** Set when there is a phone. */
     static final String DRIVER = "MOON_PHONE_DRIVER";
     private static final Map<String, String> FRONT_MATTER_TITLES = Map.of(
@@ -64,14 +68,21 @@ record RealPhone(URI driver, String token, TestBooksStore folder, Set<String> te
     }
 
     /**
-     * The folder, where the highlight file of one book may be written, too. The user agreed to that for Pride and Prejudice on 2026-12-28. A copy of it needs
-     * their OK, too, before it is named.
+     * The folder, where the highlight file of one book may be written, too: one with a {@link #knownPageOf}. The user agreed to that for Pride and Prejudice
+     * on 2026-12-28, and for the two Alices on 2026-12-31. A copy of one needs their OK, too, before it is named.
      */
-    MoonStore withHighlightsOf(String copyOfPride) throws IOException {
-        if (!DigestUtils.md5DigestAsHex(Files.readAllBytes(fileOf(copyOfPride))).equals(PRIDE)) {
-            throw new IllegalStateException(copyOfPride + " is no copy of Pride and Prejudice");
+    MoonStore withHighlightsOf(String name) throws IOException {
+        knownPageOf(name);
+        return folder.withHighlightsOf(name);
+    }
+
+    /** Where the driver can highlight in a book. */
+    KnownPage knownPageOf(String name) throws IOException {
+        KnownPage page = KNOWN_PAGES.get(DigestUtils.md5DigestAsHex(Files.readAllBytes(fileOf(name))));
+        if (page == null) {
+            throw new IllegalStateException("Nobody measured where there is a passage in " + name);
         }
-        return folder.withHighlightsOf(copyOfPride);
+        return page;
     }
 
     Path fileOf(String name) {

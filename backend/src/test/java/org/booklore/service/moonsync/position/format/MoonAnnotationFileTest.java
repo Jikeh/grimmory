@@ -204,7 +204,7 @@ class MoonAnnotationFileTest {
         @ParameterizedTest
         @ValueSource(strings = {"annotations_pdf_sample.an", "annotations_pdf_tombstone.an"})
         void rejectsThePdfSubFormatClearly(String name) {
-            // Deviation: readsync parses PDF .an files; Moon+ sync syncs EPUB highlights only.
+            // Deviation: readsync parses PDF .an files; Moon+ sync syncs no highlights in PDFs.
             assertThatThrownBy(() -> MoonAnnotationFile.parse(fixture(name)))
                     .isInstanceOf(MoonFormatException.class)
                     .hasMessageContaining("PDF");

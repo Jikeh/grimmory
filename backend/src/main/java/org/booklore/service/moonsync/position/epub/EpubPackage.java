@@ -18,6 +18,7 @@ import java.nio.ByteBuffer;
 import java.nio.charset.CharacterCodingException;
 import java.nio.charset.CodingErrorAction;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
@@ -139,6 +140,34 @@ public final class EpubPackage {
             return read(files, opfPath, true);
         } catch (IOException | SAXException e) {
             throw unreadable(files, e);
+        }
+    }
+
+    /** One without any files. */
+    static EpubPackage empty() {
+        return new EpubPackage(new NoFiles(), false, "", List.of(), null, false, null, null, 0, false, NavRead.NONE);
+    }
+
+    private record NoFiles() implements BookFiles {
+
+        @Override
+        public List<String> names() {
+            return List.of();
+        }
+
+        @Override
+        public byte[] read(String name) throws IOException {
+            throw new NoSuchFileException(name);
+        }
+
+        @Override
+        public long size(String name) {
+            return 0;
+        }
+
+        @Override
+        public long bookSize() {
+            return 0;
         }
     }
 

@@ -24,7 +24,7 @@ public final class MoonHighlightFinder {
     public enum Failure {
         /** The book has another text there, and this one nowhere near, or several times. */
         OTHER_TEXT,
-        /** The other side can't have it: it goes over two files of the book, or two parts of Moon+'s, or its chapter can't be read. */
+        /** The other side can't have it: it goes over two files of the book, or two parts of Moon+'s, or no places are known in its chapter. */
         NO_PLACE
     }
 
@@ -88,14 +88,14 @@ public final class MoonHighlightFinder {
 
     /**
      * The passage of a highlight that Grimmory has: that of its CFI, unless the book has another text there and this one only once
-     * in the same file.
+     * in the same file. Empty where the book has no certain places.
      */
     public Optional<ReaderSelection> find(String cfi, String text) {
         Optional<ReaderSelection> named = converter.selection(cfi);
         if (named.filter(place -> isSameText(converter.textOf(place), text)).isPresent()) {
             return named;
         }
-        return converter.sectionOf(cfi).flatMap(section -> onlyPassage(cfi, section, text)).or(() -> named);
+        return converter.sectionWithPlacesOf(cfi).flatMap(section -> onlyPassage(cfi, section, text)).or(() -> named);
     }
 
     /**

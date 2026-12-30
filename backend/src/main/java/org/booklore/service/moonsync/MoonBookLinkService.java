@@ -83,6 +83,7 @@ public class MoonBookLinkService {
 
     /** The formats both Moon+ and Grimmory read and that have positions to sync. */
     static final Set<BookFileType> SYNCABLE = EnumSet.of(BookFileType.EPUB, BookFileType.MOBI, BookFileType.AZW3, BookFileType.PDF);
+    private static final Set<BookFileType> EBOOKS = EnumSet.of(BookFileType.EPUB, BookFileType.MOBI, BookFileType.AZW3);
     /** As long as the columns, of which the one for files that Grimmory made has room for the extension. File systems on phones allow 255. */
     private static final int LONGEST_NAME = 500;
     /** Enough for the requests that opening one book makes, and less than it takes to get from the phone to Grimmory. */
@@ -629,18 +630,19 @@ public class MoonBookLinkService {
 
     /**
      * Whether it is the file of its book whose highlights are synced. Grimmory has highlights by book, so two files mustn't share
-     * them: it is the book's primary file, if that is an EPUB, or else its first EPUB.
+     * them: it is the book's primary file, if that is an EPUB or a MOBI-family book, or else its first EPUB, or else its first MOBI-family book.
      */
     private static boolean holdsHighlights(BookFileEntity file) {
         BookEntity book = file.getBook();
         BookFileEntity primary = book.getPrimaryBookFile();
-        Optional<BookFileEntity> holder = isEpub(primary) ? Optional.of(primary)
-                : syncableFiles(book).stream().filter(MoonBookLinkService::isEpub).min(Comparator.comparing(BookFileEntity::getId));
-        return holder.filter(epub -> epub.getId().equals(file.getId())).isPresent();
+        Optional<BookFileEntity> holder = isEbook(primary) ? Optional.of(primary) : syncableFiles(book).stream().filter(MoonBookLinkService::isEbook)
+                .min(Comparator.comparing((BookFileEntity ebook) -> ebook.getBookType() != BookFileType.EPUB).thenComparing(BookFileEntity::getId));
+        return holder.filter(ebook -> ebook.getId().equals(file.getId())).isPresent();
     }
 
-    private static boolean isEpub(BookFileEntity file) {
-        return file != null && file.isBookFormat() && file.getBookType() == BookFileType.EPUB;
+    /** Whether it has highlights at places in its text, unlike a PDF. */
+    private static boolean isEbook(BookFileEntity file) {
+        return file != null && file.isBookFormat() && EBOOKS.contains(file.getBookType());
     }
 
     /** Every linked file that can be synced now, by the rules of {@link #filesToSync}, and has anything that is. */

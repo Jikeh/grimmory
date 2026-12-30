@@ -8,6 +8,7 @@ import org.booklore.service.moonsync.position.format.MoonPosition;
 import org.booklore.service.moonsync.position.mobi.SyncedMobi;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import tools.jackson.databind.JsonNode;
 
@@ -43,6 +44,8 @@ class MoonCfiConverterDeviceTest {
             "ulysses U6", new MoonPoint(18, 3, 0, true),
             "ulysses U7", new MoonPoint(18, 3, 0, true),
             "pinocchio po-end-of-book", new MoonPoint(40, 2, 64704, false));
+    /** Moon+'s last chapter has the text of others once more. The way back goes to the first one that has it. */
+    private static final String SHOWN_TWICE = "pinocchio Pi7";
 
     @ParameterizedTest
     @ValueSource(strings = {"pride-and-prejudice", "ulysses", "pinocchio", "alice-azw", "alice-mobi"})
@@ -68,10 +71,10 @@ class MoonCfiConverterDeviceTest {
 
     /**
      * Each highlight that a phone made is found where it is, and the CFI covers its text: what {@code MoonHighlightService} gives
-     * Grimmory. Those in {@link #ONLY_NEAR} are found by their text alone.
+     * Grimmory. From there it goes back to where the phone has it, unless that is {@link #SHOWN_TWICE}. Those in {@link #ONLY_NEAR} are found by their text alone.
      */
     @ParameterizedTest
-    @ValueSource(strings = {"pride-and-prejudice", "ulysses", "pinocchio"})
+    @ValueSource(strings = {"pride-and-prejudice", "ulysses", "pinocchio", "alice-azw", "alice-mobi"})
     void everyCapturedHighlightBecomesASelectionOfItsText(String fixtureName) {
         Device device = Device.open(fixtureName);
         MoonHighlightFinder finder = new MoonHighlightFinder(device.converter);
@@ -85,11 +88,43 @@ class MoonCfiConverterDeviceTest {
             MoonHighlightFinder.Found place = finder.find(highlight);
             if (place.place() == null || !HighlightText.key(device.converter.textOf(place.place())).equals(HighlightText.key(highlight.text()))) {
                 failures.add(capture.get("id").asString() + ": " + place);
+            } else if (!ONLY_NEAR.containsKey(fixtureName + " " + capture.get("id").asString()) && !SHOWN_TWICE.equals(fixtureName + " " + capture.get("id").asString())) {
+                MoonHighlightFinder.FoundInMoon back = finder.findInMoon(place.place().cfi(), highlight.highlightedText());
+                if (!isAt(highlight, back.passage())) {
+                    failures.add(capture.get("id").asString() + ": back at " + back);
+                }
             }
             found++;
         }
         assertThat(failures).isEmpty();
         assertThat(found).isPositive();
+    }
+
+    private static boolean isAt(MoonAnnotationRecord highlight, MoonCfiConverter.MoonPassage passage) {
+        return passage != null && passage.chapter() == highlight.chapter() && passage.split() == highlight.split() && passage.offset() == highlight.offset()
+                && passage.text().equals(highlight.highlightedText());
+    }
+
+    /**
+     * The very CFIs that Grimmory's reader gives the highlights of the phone when someone selects the same words: its code in Chromium said them
+     * ({@code tools/reader-cfi}, 2026-12-31). Grimmory tells by the string whether it has a highlight already.
+     */
+    @ParameterizedTest
+    @CsvSource(delimiter = ' ', value = {
+            "alice-azw Z0 epubcfi(/6/2!/4/2,/3:0,/3:10)",
+            "alice-azw Z1 epubcfi(/6/2!/4/34[pgepubid00004],/3:2,/3:22)",
+            "alice-azw Z2 epubcfi(/6/2!/4/36,/2/1:0,/3:61)",
+            "alice-azw Z3 epubcfi(/6/2!/4/42,/1:0,/1:53)",
+            "alice-mobi A1 epubcfi(/6/12!/4/4/2/2/2,/1:3,/1:23)",
+            "alice-mobi A2 epubcfi(/6/12!/4/8,/1:0,/1:62)",
+            "alice-mobi A3 epubcfi(/6/12!/4/8,/1:220,/1:251)",
+            "alice-mobi A4 epubcfi(/6/12!/4/30,/3:118,/3:123)",
+            "alice-mobi A5 epubcfi(/6/12!/4/32,/1:0,/1:17)"})
+    void aCapturedHighlightHasTheCfiThatTheReaderGivesIt(String fixtureName, String id, String cfi) {
+        Device device = Device.open(fixtureName);
+        JsonNode highlight = device.fixture.get("captures").valueStream().filter(capture -> capture.get("id").asString().equals(id)).findFirst().orElseThrow().get("parsed");
+        assertThat(device.converter.toSelection(highlight.get("chapter").asInt(), highlight.get("split").asInt(), highlight.get("position").asInt(),
+                highlight.get("length").asInt()).orElseThrow().cfi()).isEqualTo(cfi);
     }
 
     /**

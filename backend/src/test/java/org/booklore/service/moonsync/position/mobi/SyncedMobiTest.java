@@ -9,7 +9,10 @@ import org.booklore.service.moonsync.position.epub.MoonCfiConverter.MoonRange;
 import org.booklore.service.moonsync.position.epub.MoonCfiConverter.ReaderPosition;
 import org.booklore.service.moonsync.position.epub.MoonChapterAssembly;
 import org.booklore.service.moonsync.position.epub.MoonChapterText;
+import org.booklore.service.moonsync.position.epub.MoonHighlightFinder;
+import org.booklore.service.moonsync.position.epub.MoonHighlightFinder.Failure;
 import org.booklore.service.moonsync.position.epub.MoonRenderMode;
+import org.booklore.service.moonsync.position.format.MoonAnnotationRecord;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -205,6 +208,25 @@ class SyncedMobiTest {
     }
 
     // ---- What isn't converted ----
+
+    /** Also not by their text, which would say where they are: what comes from such a section can't be sent back to it. */
+    @Test
+    void highlightsInASectionWithoutPlacesAreLeftOutBothWays() {
+        Read book = read(TestMobis.ofText("<p>One two three</p><noscript>x</noscript><mbp:pagebreak/><p>Four five six</p>"));
+        assertThat(book.book().hasPlaces(0)).isFalse();
+        MoonHighlightFinder finder = new MoonHighlightFinder(book.converter());
+
+        assertThat(finder.find(inMoon(book, "two")).failure()).isEqualTo(Failure.NO_PLACE);
+        assertThat(finder.findInMoon("epubcfi(/6/2!/4/2,/1:4,/1:7)", "two").failure()).isEqualTo(Failure.NO_PLACE);
+
+        String five = finder.find(inMoon(book, "five")).place().cfi();
+        assertThat(five).isEqualTo("epubcfi(/6/4!/4/2,/1:5,/1:9)");
+        assertThat(finder.findInMoon(five, "five").passage().offset()).isEqualTo(book.moonText(0).indexOf("five"));
+    }
+
+    private static MoonAnnotationRecord inMoon(Read book, String text) {
+        return new MoonAnnotationRecord("1", "A", "/a", "/a", 0, 0, book.moonText(0).indexOf(text), text.length(), 1, 1, "", "", text, "0", "0", "0");
+    }
 
     @Test
     void positionsAndCfisThatLeadNowhereAreUnresolvable() {

@@ -330,4 +330,11 @@ class MoonHighlightFinderTest {
         assertThat(passage.overlaps(new ReaderSelection("", 1, 9, 20, true))).isFalse();
         assertThat(passage.overlaps(new ReaderSelection("", 2, 5, 9, true))).isFalse();
     }
+
+    @Test
+    void aBookWithoutPlacesHasNoneOnEitherSide() {
+        MoonHighlightFinder book = new MoonHighlightFinder(MoonCfiConverter.withoutPlaces());
+        assertThat(book.find(highlight(0, "One.")).failure()).isEqualTo(Failure.NO_PLACE);
+        assertThat(book.findInMoon("epubcfi(/6/2!/4/2,/1:0,/1:4)", "One.").failure()).isEqualTo(Failure.NO_PLACE);
+    }
 }

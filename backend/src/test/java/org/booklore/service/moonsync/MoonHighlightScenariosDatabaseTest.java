@@ -7,6 +7,7 @@ import org.booklore.model.dto.moonsync.MoonDeletedHighlights;
 import org.booklore.model.dto.moonsync.MoonHighlightChanges;
 import org.booklore.model.dto.moonsync.MoonSyncHistoryEntry;
 import org.booklore.model.dto.moonsync.MoonSyncWarning;
+import org.booklore.model.enums.BookFileType;
 import org.booklore.model.enums.MoonSyncDirection;
 import org.booklore.model.enums.MoonSyncKind;
 import org.booklore.model.enums.MoonSyncResult;
@@ -20,6 +21,7 @@ import org.booklore.service.moonsync.emulator.MoonReader.DeleteWay;
 import org.booklore.service.moonsync.emulator.MoonReader.PromptAnswer;
 import org.booklore.service.moonsync.position.epub.HighlightText;
 import org.booklore.service.moonsync.position.epub.Passages;
+import org.booklore.service.moonsync.position.epub.SyncedBooks;
 import org.booklore.service.moonsync.position.format.MoonAnnotationFile;
 import org.booklore.service.moonsync.position.format.MoonAnnotationRecord;
 import org.booklore.service.moonsync.store.MoonFile;
@@ -290,12 +292,16 @@ abstract class MoonHighlightScenariosDatabaseTest extends MoonSyncDatabaseTest {
         assertThatThePhoneGot(passage, first());
     }
 
-    /** The phone has it from Grimmory's catalog, or gets it from there later: the highlight file is there under that name. */
+    /** The phone has it from Grimmory's catalog, or gets it from there later: the highlight file is there under the name that it has then. */
     @Test
     void highlightsAreInABookThatThePhoneNeverHadOpen() throws IOException {
-        String downloaded = downloadName();
+        // Moon+ doesn't get an AZW3 from the catalog: it can only be copied to the phone, and keeps its name.
+        boolean isDownload = SyncedBooks.typeOf(file) != BookFileType.AZW3;
+        String downloaded = isDownload ? downloadName() : bookFileName();
         assumeTrue(folder.find(MoonFile.positionName(downloaded)).isEmpty() && folder.find(MoonFile.notesName(downloaded)).isEmpty(), "Moon+ knows the book");
-        nameForDownload();
+        if (isDownload) {
+            nameForDownload();
+        }
         onPhone = RealPhone.onPhone(downloaded, Files.size(book()));
         makeFilesInMoon();
         planSyncs();

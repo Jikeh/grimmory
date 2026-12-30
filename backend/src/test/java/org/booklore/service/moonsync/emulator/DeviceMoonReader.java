@@ -27,7 +27,7 @@ import java.util.stream.Stream;
  */
 public final class DeviceMoonReader implements MoonReader {
 
-    /** Two points on the calibrated page of {@code tools/moon-device/README.md} between which a passage is selected. */
+    /** Two points on a calibrated page of {@code tools/moon-device/README.md} between which a passage is selected. */
     public record Line(int x1, int y1, int x2, int y2) {
     }
 
@@ -36,9 +36,30 @@ public final class DeviceMoonReader implements MoonReader {
     /** On the same page. */
     public static final MoonPassage FORTNIGHT = new MoonPassage(2, 0, 1346, "To-morrow fortnight.");
 
+    private static final MoonPassage FIVE_AND_SEVEN = new MoonPassage(12, 0, 361, "Five and Seven said nothing, but looked at Two.");
+    private static final MoonPassage PROCESSION = new MoonPassage(12, 0, 1474, "When the procession came opposite to Alice");
+
+    private static final MoonPassage TIRED = new MoonPassage(1, 0, 24, "Alice was beginning to get very tired");
+    private static final MoonPassage CONSIDERING = new MoonPassage(1, 0, 326, "So she was considering in her own mind");
+
+    /** The first page of a chapter, where two passages can be highlighted. */
+    public record KnownPage(MoonPassage first, MoonPassage second) {
+
+        public MoonPage page() {
+            return MoonPage.of(first.chapter(), 0, 0, 0);
+        }
+    }
+
+    public static final KnownPage PRIDE_PAGE = new KnownPage(LIZZY, FORTNIGHT);
+    /** In "TEST - Alices Adventures in Wonderland AZW.azw". */
+    public static final KnownPage ALICE_AZW_PAGE = new KnownPage(FIVE_AND_SEVEN, PROCESSION);
+    /** In "TEST - Alices Adventures in Wonderland MOBI.mobi". */
+    public static final KnownPage ALICE_MOBI_PAGE = new KnownPage(TIRED, CONSIDERING);
+
     private static final int FIRST_COLOR = 2;
     private static final int SECOND_COLOR = 3;
-    private static final Map<MoonPassage, Line> CALIBRATED = Map.of(LIZZY, new Line(110, 618, 687, 618), FORTNIGHT, new Line(110, 1624, 450, 1624));
+    private static final Map<MoonPassage, Line> CALIBRATED = Map.of(LIZZY, new Line(110, 618, 687, 618), FORTNIGHT, new Line(110, 1624, 450, 1624),
+            FIVE_AND_SEVEN, new Line(130, 707, 905, 707), PROCESSION, new Line(130, 1738, 821, 1738));
 
     /**
      * In characters: about what a page has with the phone's display settings (Ulysses XII: page 13 starts at 24,956, page

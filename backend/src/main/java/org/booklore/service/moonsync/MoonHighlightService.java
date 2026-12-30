@@ -32,6 +32,7 @@ import org.booklore.service.moonsync.position.format.MoonAnnotationFile;
 import org.booklore.service.moonsync.position.format.MoonAnnotationHeader;
 import org.booklore.service.moonsync.position.format.MoonAnnotationRecord;
 import org.booklore.service.moonsync.position.format.MoonFormatException;
+import org.booklore.service.moonsync.position.mobi.MobiContentException;
 import org.booklore.service.moonsync.store.MoonFile;
 import org.booklore.service.moonsync.store.MoonStore;
 import org.booklore.service.moonsync.store.MoonStoreException;
@@ -57,7 +58,7 @@ import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
 /**
- * Highlights of EPUBs, with their notes: those made in Moon+ come to Grimmory, those made in Grimmory go to Moon+, and so do changes
+ * Highlights of EPUBs and MOBI-family books, with their notes: those made in Moon+ come to Grimmory, those made in Grimmory go to Moon+, and so do changes
  * to them, each way behind a switch of its own. Two more switches do the same for deleting them, and one lets Grimmory make Moon+'s file.
  */
 @Slf4j
@@ -374,9 +375,18 @@ class MoonHighlightService {
             return new Here(now.annotations(), now.known(), now.deleted().stream().filter(planned.deleted()::contains).toList(), now.elsewhere());
         }
 
+        /** A MOBI-family book that can't be decoded has no places, and never will: its highlights are left out. */
         private MoonCfiConverter book(List<MoonAnnotationRecord> records) {
             if (book == null) {
-                book = link.readBook(phoneHighlights.among(records, moon.md5(), link));
+                try {
+                    book = link.readBook(phoneHighlights.among(records, moon.md5(), link));
+                } catch (MobiContentException e) {
+                    if (e.isAboutFile()) {
+                        throw e;
+                    }
+                    log.warn("Moon+ sync: can't decode book file {}, so its highlights have no places: {}", link.bookFileId(), e.toString());
+                    book = MoonCfiConverter.withoutPlaces();
+                }
             }
             return book;
         }

@@ -24,6 +24,9 @@ The local books are 21 conversions by Calibre (7 EPUBs as MOBI6, KF8 and joint),
 books in both formats) and 4 others. They aren't committed: not all are free. Tests take them from a folder
 (`MOON_READER_CAPTURES`, `MOON_LIBMOBI_EPUBS`, `MOON_LOCAL_BOOKS`), and the harness from `MOON_HARNESS_CORPUS`.
 
+Highlights go through the same conversion. All 9 that the phone made in both Alices get the very CFI that the reader's code gives the same words in Chromium, and go back to
+the place that the phone has them at (`MoonCfiConverterDeviceTest`, 2026-12-31).
+
 ## Which half of a joint file Moon+ reads
 
 **KF8**, like Grimmory's reader. A phone showed it on 2026-12-30 (Moon+ 11.0), with a joint file made for this: Ulysses by Calibre, in which two chapters had
@@ -61,7 +64,8 @@ differ, often by the whole chapter list: in 6 of 8 others, libmobi finds only a 
 ## Known gaps
 
 None of the 53 books has any of these. A position is unresolvable in a section with one of the first ten
-(`MobiBook.isExact`), or that the reader can't open or shows as a whole page (`MobiBook.hasPlaces`).
+(`MobiBook.isExact`), or that the reader can't open or shows as a whole page (`MobiBook.hasPlaces`). A highlight in such a section is
+left out both ways, also when its text would say where it is, and so are all in a book that is refused.
 
 - **A KF8 file that isn't well-formed XML.** Once the reader has opened one, it takes everything it opens later as HTML
   as well, so the tree of the other sections depends on what was opened before. Those that are the same either way stay
