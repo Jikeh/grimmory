@@ -577,6 +577,26 @@ describe('MoonSyncSettingsComponent', () => {
     expect(button('Save connection').disabled).toBe(true);
   });
 
+  it('shows the connection that was stored also when a switch is flipped right after', async () => {
+    await show(CONNECTED);
+    type('Drive folder', 'https://drive.google.com/drive/folders/folder2');
+    await flushQueryAsync();
+    button('Save connection').click();
+    await flushQueryAsync(2);
+    stored = {...CONNECTED, connection: {...CONNECTED.connection, driveFolderId: 'folder2'}};
+    http.expectOne(SAVE).flush({settings: stored, defaultServiceAccountFile: null, booksToConfirm: null});
+    await flushQueryAsync(2);
+    http.expectOne({method: 'GET', url: `${URL}/settings`}).flush({settings: stored, defaultServiceAccountFile: null, booksToConfirm: null});
+    await flushQueryAsync(2);
+
+    control('Dry run').click();
+    await answer();
+    expect((await save()).connection.driveFolderId).toBe('folder2');
+
+    expect(control('Drive folder').value).toBe('folder2');
+    expect(button('Save connection').disabled).toBe(true);
+  });
+
   it('names the account the folder must be shared with when the test fails', async () => {
     await show(CONNECTED);
 

@@ -4874,7 +4874,7 @@
       },
       "sendQuestion": {
         "title": "Send to Moon+ for every linked book?",
-        "now": "Dry run is off. This starts syncing every linked book, and changes Moon+'s files on Google Drive wherever something from here is to be sent.",
+        "now": "Dry run is off. With this change, every linked book is synced, and Moon+'s files on Google Drive change wherever something from here is to be sent.",
         "books": "Linked books: {{count}}. Moon+'s new ones are linked first, and then synced, too.",
         "dryRunFirst": "A dry run only writes down in the sync history what would be done. Dry run then stays on until you turn it off.",
         "dryRun": "Dry run first",

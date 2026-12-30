@@ -173,21 +173,26 @@ export class MoonSyncSettingsComponent {
     this.saving.push(change);
     // A button that shows that it is saving is disabled, and loses the focus.
     const focused = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-    // When several are saved one after another, only the last one gets here, and goes on for the others, too.
-    this.save.mutate({settings, askBeforeSending}, {
+    this.save.mutateAsync({settings, askBeforeSending}, {
+      // When several are saved one after another, only the last one gets here, and goes on for the others, too.
       onSuccess: ({booksToConfirm}) => {
         const changes = this.saving;
         this.saving = [];
         if (booksToConfirm !== null) {
           this.ask(now => changes.reduce((changed, next) => next(changed), now), booksToConfirm, focused);
-        } else if (sameConnection(settings.connection, this.draft(false))) {
-          this.typed.set({});
         }
       },
       onError: () => {
         this.saving = [];
       },
-    });
+    }).then(
+      ({booksToConfirm}) => {
+        if (booksToConfirm === null && sameConnection(settings.connection, this.draft(false))) {
+          this.typed.set({});
+        }
+      },
+      () => undefined, // The user is told by a toast.
+    );
   }
 
   /** Until there is an answer, everything is as it was before the change. That is made to the settings as they are then. */
