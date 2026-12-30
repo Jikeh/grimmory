@@ -174,7 +174,7 @@ describe('MoonHistoryComponent', () => {
       'Highlights sent to Moon+: 1 left as they are in Moon+, where they were changed later.',
       'Dry run What would be done with highlights for Moon+: 2 left out. "So it goes": a bookmark or another highlight starts at the same character in Moon+, '
         + 'which can\'t keep both."Fear is": it goes over two parts of a chapter in Moon+, or its place there isn\'t known.',
-      'Highlights waiting to be sent to Moon+: 3. It has no highlight file for this book yet. Make one highlight or bookmark in it on the phone and close the book there. Or turn on Create highlight files in the settings.',
+      'Highlights waiting to be sent to Moon+: 3. It has no highlight file for this book yet. Make one highlight or bookmark in it on the phone and close the book there. If Create highlight files is off in the settings, you can turn it on instead.',
       'Moon+\'s highlight file Dune_12.epub.an can\'t be understood.',
       'Couldn\'t send Grimmory\'s highlights to Moon+. The service account can only view this folder. Share it as Editor.',
       'Couldn\'t send Grimmory\'s highlights to Moon+. The server\'s log has the details.',

@@ -38,8 +38,6 @@ import org.springframework.beans.factory.annotation.Autowired;
 import java.io.IOException;
 import java.io.InputStream;
 import java.time.Duration;
-import java.time.Instant;
-import java.util.HashSet;
 import java.util.Optional;
 
 import static java.nio.charset.StandardCharsets.UTF_8;
@@ -734,18 +732,6 @@ class MoonLinkIfFoundDatabaseTest extends MoonSyncDatabaseTest {
     }
 
     // ---- Steps ----
-
-    /** Another book in the same library. Within a transaction. */
-    private long persistTwin(String fileName, String title) {
-        BookEntity book = em.find(BookEntity.class, bookId);
-        BookEntity twin = BookEntity.builder().library(book.getLibrary()).libraryPath(book.getLibraryPath()).addedOn(Instant.now()).deleted(false)
-                .bookFiles(new HashSet<>()).build();
-        em.persist(twin);
-        em.persist(BookMetadataEntity.builder().book(twin).bookId(twin.getId()).title(title).build());
-        em.persist(BookFileEntity.builder().book(twin).fileName(fileName).fileSubPath("twin").isBookFormat(true).bookType(BookFileType.EPUB)
-                .fileSizeKb(0L).initialHash("twin").currentHash("twin").addedOn(Instant.now()).build());
-        return twin.getId();
-    }
 
     private void rename() {
         setTitle("Odysseus");

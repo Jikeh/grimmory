@@ -151,7 +151,7 @@ class MoonSyncAll {
             List<MoonSyncHistoryEntry> entries = List.of();
             boolean failed;
             try {
-                highlightService.linkToNameOnPhone(bookId, settings);
+                linkService.linkToNameOnPhone(bookId, _ -> true, settings);
                 entries = linkService.filesToSync(bookId, settings).stream().flatMap(link -> syncUnasked(link, settings).stream()).toList();
                 failed = entries.stream().anyMatch(entry -> entry.result().isFailure());
             } catch (RuntimeException e) {

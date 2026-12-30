@@ -20,6 +20,7 @@ import org.booklore.repository.MoonBookMatchRepository;
 import org.booklore.repository.MoonHighlightRepository;
 import org.booklore.repository.MoonSyncStateRepository;
 import org.booklore.repository.UserRepository;
+import org.booklore.service.book.AnnotationService;
 import org.booklore.service.book.BookAccessService;
 import org.booklore.service.file.FileFingerprint;
 import org.booklore.service.moonsync.matching.MoonMatches.Reason;
@@ -79,6 +80,7 @@ class MoonBookLinkServiceTest {
     @Mock private MoonWarningService warnings;
     @Mock private MoonDownloads downloads;
     @Mock private MoonMadeFiles madeFiles;
+    @Mock private AnnotationService annotationService;
     @Mock private PlatformTransactionManager transactionManager;
 
     private final InMemoryMoonStore store = new InMemoryMoonStore(Clock.systemUTC());
@@ -100,7 +102,7 @@ class MoonBookLinkServiceTest {
                 .thenAnswer(call -> Optional.of(book(call.getArgument(0), "A book").getBookFiles().iterator().next()));
         service = new MoonBookLinkService(new MoonFolderListing(google), matchRepository, bookRepository, bookFileRepository,
                 userRepository, userTransformer, bookAccessService, new TransactionTemplate(transactionManager), linkMapper, stateRepository, highlightRepository,
-                deletedHighlights, history, warnings, downloads, madeFiles);
+                deletedHighlights, history, warnings, downloads, madeFiles, annotationService);
     }
 
     @Test

@@ -44,24 +44,25 @@ public interface MoonMadeFileRepository extends JpaRepository<MoonMadeFileEntity
     /**
      * Grimmory is about to write over a file. Nothing changes when that isn't its own.
      *
-     * @param bookId that it writes highlights of
+     * @param bookId of the book file, whose highlights it writes
      * @param before of the file as it is
      * @param md5    of what it writes
      */
     @Transactional
     @Modifying
     @Query("""
-            UPDATE MoonMadeFileEntity f SET f.md5 = :before, f.nextMd5 = :md5, f.bookId = CASE WHEN f.bookId = :bookId THEN f.bookId ELSE 0 END
+            UPDATE MoonMadeFileEntity f SET f.md5 = :before, f.nextMd5 = :md5, f.bookFileId = :bookFileId,
+                f.bookId = CASE WHEN f.bookId = :bookId THEN f.bookId ELSE NULL END
             WHERE f.userId = :userId AND f.moonFileName = :moonFileName AND (f.md5 = :before OR f.nextMd5 = :before)
             """)
-    void setNext(@Param("userId") Long userId, @Param("bookId") Long bookId, @Param("moonFileName") String moonFileName, @Param("before") String before,
-                 @Param("md5") String md5);
+    void setNext(@Param("userId") Long userId, @Param("bookFileId") Long bookFileId, @Param("bookId") Long bookId, @Param("moonFileName") String moonFileName,
+                 @Param("before") String before, @Param("md5") String md5);
 
     /** All highlights in the file are in that book now, or were deleted there. */
     @Transactional
     @Modifying
-    @Query("UPDATE MoonMadeFileEntity f SET f.bookId = :bookId WHERE f.userId = :userId AND f.moonFileName = :moonFileName")
-    void setBook(@Param("userId") Long userId, @Param("moonFileName") String moonFileName, @Param("bookId") Long bookId);
+    @Query("UPDATE MoonMadeFileEntity f SET f.bookFileId = :bookFileId, f.bookId = :bookId WHERE f.userId = :userId AND f.moonFileName = :moonFileName")
+    void setBook(@Param("userId") Long userId, @Param("moonFileName") String moonFileName, @Param("bookFileId") Long bookFileId, @Param("bookId") Long bookId);
 
     /** @return how many there were: one or none */
     @Transactional

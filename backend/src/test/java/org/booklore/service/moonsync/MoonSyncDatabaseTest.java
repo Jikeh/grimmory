@@ -448,6 +448,18 @@ abstract class MoonSyncDatabaseTest {
         return controller.getBookLinks(bookId).stream().map(MoonBookLink::moonFileName).toList();
     }
 
+    /** Another book in the same library. Within a transaction. */
+    long persistTwin(String fileName, String title) {
+        BookEntity book = em.find(BookEntity.class, bookId);
+        BookEntity twin = BookEntity.builder().library(book.getLibrary()).libraryPath(book.getLibraryPath()).addedOn(Instant.now()).deleted(false)
+                .bookFiles(new HashSet<>()).build();
+        em.persist(twin);
+        em.persist(BookMetadataEntity.builder().book(twin).bookId(twin.getId()).title(title).build());
+        em.persist(BookFileEntity.builder().book(twin).fileName(fileName).fileSubPath("twin").isBookFormat(true).bookType(BookFileType.EPUB)
+                .fileSizeKb(0L).initialHash("twin").currentHash("twin").addedOn(Instant.now()).build());
+        return twin.getId();
+    }
+
     /** With Moon+, from the catalog. */
     void download() {
         download(MOON_USER_AGENT);

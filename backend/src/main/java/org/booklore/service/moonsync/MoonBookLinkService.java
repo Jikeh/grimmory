@@ -24,6 +24,7 @@ import org.booklore.repository.MoonBookMatchRepository;
 import org.booklore.repository.MoonHighlightRepository;
 import org.booklore.repository.MoonSyncStateRepository;
 import org.booklore.repository.UserRepository;
+import org.booklore.service.book.AnnotationService;
 import org.booklore.service.book.BookAccessService;
 import org.booklore.service.event.BookFileReplacedEvent;
 import org.booklore.service.file.BookFileContentTracker;
@@ -103,6 +104,7 @@ public class MoonBookLinkService {
     private final MoonWarningService warnings;
     private final MoonDownloads downloads;
     private final MoonMadeFiles madeFiles;
+    private final AnnotationService annotationService;
 
     private final ReentrantLock linking = new ReentrantLock();
     private final ExecutorService inOrder = Executors.newSingleThreadExecutor(Thread.ofVirtual().name("moon-link").factory());
@@ -260,6 +262,30 @@ public class MoonBookLinkService {
         }
     }
 
+    /**
+     * Before a sync: {@link #linkIfFound}, and then {@link #linkToNameOnPhone}.
+     *
+     * @param which given each file that has anything to sync
+     */
+    void linkBeforeSync(long bookId, Predicate<BookFileEntity> which, MoonSyncSettings settings) {
+        linkIfFound(bookId, which, settings);
+        linkToNameOnPhone(bookId, which, settings);
+    }
+
+    /**
+     * Links {@link #filesWithHighlightsToStartAnew} to the name that they were downloaded under, or would be now. That only links them. As long as one couldn't be, as
+     * when Moon+'s folder can't be listed, no highlight file is made for it.
+     */
+    void linkToNameOnPhone(long bookId, Predicate<BookFileEntity> which, MoonSyncSettings settings) {
+        for (MoonLinkedFile file : filesWithHighlightsToStartAnew(bookId, which, settings)) {
+            try {
+                link(file, settings);
+            } catch (MoonStoreException e) {
+                log.warn("Moon+ sync: can't link '{}' yet ({}): {}", file.moonFileName(), e.getProblem(), e.getMessage());
+            }
+        }
+    }
+
     /** @param linkedTo the name of the file that it is linked to, which Moon+ may not have; null when it isn't linked */
     private record Unfound(GrimmoryBookFile file, @Nullable String linkedTo) {
 
@@ -315,7 +341,7 @@ public class MoonBookLinkService {
      * @throws MoonStoreException when Moon+'s folder can't be read
      */
     void link(MoonLinkedFile file, MoonSyncSettings settings) {
-        if (isKnownAsMoonsOwn(file, settings)) {
+        if (isLinkedInVain(file, settings)) {
             return;
         }
         linking.lock();
@@ -350,13 +376,23 @@ public class MoonBookLinkService {
         return filesToStartAnew(link.bookId(), settings).stream().anyMatch(file -> file.bookFileId() == link.bookFileId() && !isKnownAsMoonsOwn(file, settings));
     }
 
-    /** By the last look at the folder, as every sync of the book can ask: that needn't go through the whole library then. */
     private boolean isKnownAsMoonsOwn(MoonLinkedFile file, MoonSyncSettings settings) {
+        return isLinkedToMoonsOwn(file, lastSeen(file.userId(), settings));
+    }
+
+    /** Whether a linked book can't get the name, as every sync of it can ask: that needn't go through the whole library then. */
+    private boolean isLinkedInVain(MoonLinkedFile file, MoonSyncSettings settings) {
+        List<MoonBookFile> moonBooks = lastSeen(file.userId(), settings);
+        return linkedTo(file) != null && (isLinkedToMoonsOwn(file, moonBooks) || moonBooks.stream().anyMatch(book -> book.name().equals(file.moonFileName())));
+    }
+
+    /** By the last look at the folder; none when it couldn't be read. */
+    private List<MoonBookFile> lastSeen(long userId, MoonSyncSettings settings) {
         try {
-            return isLinkedToMoonsOwn(file, moonBooks(file.userId(), folderListing.recent(connection(settings.getConnection()))));
+            return moonBooks(userId, folderListing.recent(connection(settings.getConnection())));
         } catch (MoonStoreException e) {
-            log.debug("Moon+ sync: can't tell yet whether Moon+ wrote to the files of '{}' ({})", file.moonFileName(), e.getProblem());
-            return false;
+            log.debug("Moon+ sync: can't tell yet what is in Moon+'s folder ({})", e.getProblem());
+            return List.of();
         }
     }
 
@@ -649,6 +685,17 @@ public class MoonBookLinkService {
      */
     List<MoonLinkedFile> filesToStartAnew(long bookId, MoonSyncSettings settings) {
         return filesToStartAgain(bookId, settings, (link, name) -> !name.equals(link.getMoonFileName()));
+    }
+
+    /** {@link #filesToStartAnew}, of those that have highlights whose file may be made. */
+    List<MoonLinkedFile> filesWithHighlightsToStartAnew(long bookId, Predicate<BookFileEntity> which, MoonSyncSettings settings) {
+        return filesToStartAgain(bookId, settings, (link, name) -> which.test(link.getBookFile()) && !name.equals(link.getMoonFileName())).stream()
+                .filter(file -> hasHighlightsToStartWith(file, settings)).toList();
+    }
+
+    /** Whether a file has highlights to start it in Moon+ with, and their file may be made. */
+    boolean hasHighlightsToStartWith(MoonLinkedFile file, MoonSyncSettings settings) {
+        return MoonHighlightService.mayMakeFile(file.holdsHighlights(), settings) && !annotationService.getAnnotationsForBook(file.userId(), file.bookId()).isEmpty();
     }
 
     /**

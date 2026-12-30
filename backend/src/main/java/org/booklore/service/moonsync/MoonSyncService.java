@@ -145,7 +145,8 @@ public class MoonSyncService {
     /**
      * Takes over what is new in Moon+ for the files of a book, as the linked user, whoever asks. Does nothing for anyone
      * but that user and admins. Grimmory's position isn't sent, as opening a book saves one, too, but its highlights are. Links files that
-     * aren't yet when Moon+ has them by now, and one that was started under a name that the phone doesn't have to the one that it has.
+     * aren't yet when Moon+ has them by now, and one with highlights whose file may be made to the name that the phone has, if it was started under
+     * another.
      *
      * @return what was done or decided; empty when there is nothing new
      */
@@ -165,15 +166,9 @@ public class MoonSyncService {
     private List<MoonSyncHistoryEntry> linkAndSync(long bookId, BiFunction<MoonLinkedFile, MoonSyncSettings, List<MoonSyncHistoryEntry>> step) {
         MoonSyncSettings settings = currentSettings();
         if (MoonBookLinkService.concerns(authenticationService.getAuthenticatedUser(), settings)) {
-            link(bookId, settings);
+            linkService.linkBeforeSync(bookId, _ -> true, settings);
         }
         return tellingOfFailure(forEachFile(bookId, step));
-    }
-
-    /** Before a sync: links the files that Moon+ has by now, and those that were started under a name that the phone doesn't have to the one that it has. */
-    private void link(long bookId, MoonSyncSettings settings) {
-        linkService.linkIfFound(bookId, settings);
-        highlightService.linkToNameOnPhone(bookId, settings);
     }
 
     /**
@@ -255,7 +250,7 @@ public class MoonSyncService {
             throw ApiError.GENERIC_BAD_REQUEST.createException("Nothing is brought back in a dry run");
         }
         deletedHighlights.restore(userId, bookId, deletedId);
-        link(bookId, settings);
+        linkService.linkBeforeSync(bookId, _ -> true, settings);
         return tellingOfFailure(forEachFile(bookId, highlightService::sync));
     }
 
@@ -292,8 +287,7 @@ public class MoonSyncService {
     /** As in {@link #pull}, for a file that Grimmory's reader opens. */
     private void linkOpened(long bookId, long bookFileId, MoonSyncSettings settings) {
         if (isLinkedUser(settings)) {
-            linkService.linkIfFound(bookId, file -> file.getId() == bookFileId, settings);
-            highlightService.linkToNameOnPhone(bookId, settings);
+            linkService.linkBeforeSync(bookId, file -> file.getId() == bookFileId, settings);
         }
     }
 
@@ -317,13 +311,13 @@ public class MoonSyncService {
         }
         Set<Long> startedAnew = new HashSet<>();
         if (isOnlyDeletion) {
-            link(bookId, settings);
+            linkService.linkBeforeSync(bookId, _ -> true, settings);
         } else {
             linkService.linkIfFound(bookId, settings);
-            linkService.filesToStart(bookId, settings).stream().filter(file -> highlightService.isToBeStarted(file, settings))
+            linkService.filesToStart(bookId, settings).stream().filter(file -> linkService.hasHighlightsToStartWith(file, settings))
                     .forEach(file -> linkToStart(file, settings, MoonSyncKind.HIGHLIGHTS));
             // With the place, which was under the old name.
-            StartedAnew anew = startAnew(bookId, highlightService.filesWithHighlightsToStartAnew(bookId, settings), settings);
+            StartedAnew anew = startAnew(bookId, linkService.filesWithHighlightsToStartAnew(bookId, _ -> true, settings), settings);
             usernameOf(userId).ifPresent(username -> tellOfFailure(username, anew.entries()));
             startedAnew.addAll(anew.bookFileIds());
         }

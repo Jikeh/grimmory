@@ -3,15 +3,19 @@
 -- Grimmory wrote over it last, and next_md5 that of what it wrote then, also when Google's answer to that got lost. So the file is Grimmory's as long as it has
 -- one of the two. The row goes once Moon+ has written to the file. known_in_moon says that Moon+ is known to have written either of the book's two files, now or
 -- before, so that the phone has the book under this name.
--- book_id is the book that the highlights in the file were sent from, also when the book file is in another one since, or was linked anew: 0 for several, and null for
--- files from before this, which are all positions. The constraints keep their old names.
+-- book_id is the book that the highlights in the file were sent from, also when the book file is in another one since, or was linked anew. Null when that were several,
+-- and for files from before this, which are all positions. The row outlives the book file, as the file in Moon+'s folder does: a book that comes back as another one
+-- finds it there. The other constraints keep their old names.
 ALTER TABLE IF EXISTS moon_started_file RENAME TO moon_made_file;
 
 ALTER TABLE moon_made_file
     MODIFY COLUMN moon_file_name VARCHAR(503) CHARACTER SET utf8mb4 COLLATE utf8mb4_nopad_bin NOT NULL,
+    MODIFY COLUMN book_file_id BIGINT NULL,
     ADD COLUMN IF NOT EXISTS book_id BIGINT NULL,
     ADD COLUMN IF NOT EXISTS next_md5 VARCHAR(32) NULL,
-    ADD COLUMN IF NOT EXISTS known_in_moon BOOLEAN NOT NULL DEFAULT FALSE;
+    ADD COLUMN IF NOT EXISTS known_in_moon BOOLEAN NOT NULL DEFAULT FALSE,
+    DROP FOREIGN KEY IF EXISTS fk_moon_started_file_book_file,
+    ADD CONSTRAINT fk_moon_made_file_book_file FOREIGN KEY IF NOT EXISTS (book_file_id) REFERENCES book_file (id) ON DELETE SET NULL;
 
 UPDATE moon_made_file
 SET moon_file_name = CONCAT(moon_file_name, '.po')

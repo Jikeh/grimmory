@@ -65,7 +65,7 @@ class MoonMadeFiles {
 
     /** Everything in a highlight file that Grimmory made came to the book that the linked file is in, unless it was deleted there. */
     void cameToBook(MoonLinkedFile link, MoonFile notes) {
-        repository.setBook(link.userId(), notes.name(), link.bookId());
+        repository.setBook(link.userId(), notes.name(), link.bookFileId(), link.bookId());
     }
 
     private static boolean isAsMade(MoonMadeFileEntity made, String md5) {
@@ -117,7 +117,7 @@ class MoonMadeFiles {
      * @return empty when Moon+ has changed it
      */
     Optional<MoonFile> replace(MoonLinkedFile link, MoonStore store, MoonFile before, byte[] content) {
-        repository.setNext(link.userId(), link.bookId(), before.name(), before.md5(), DigestUtils.md5DigestAsHex(content));
+        repository.setNext(link.userId(), link.bookFileId(), link.bookId(), before.name(), before.md5(), DigestUtils.md5DigestAsHex(content));
         return store.writeIfUnchanged(before.name(), content, Optional.of(before));
     }
 

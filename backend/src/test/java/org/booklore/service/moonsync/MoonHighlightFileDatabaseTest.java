@@ -8,6 +8,7 @@ import org.booklore.model.dto.moonsync.MoonSyncFailure;
 import org.booklore.model.dto.moonsync.MoonSyncHistoryEntry;
 import org.booklore.model.dto.moonsync.MoonSyncWarning;
 import org.booklore.model.entity.AnnotationEntity;
+import org.booklore.model.entity.BookEntity;
 import org.booklore.model.entity.MoonBookMatchEntity;
 import org.booklore.model.entity.MoonHighlightEntity;
 import org.booklore.model.entity.MoonSyncHistoryEntity;
@@ -73,6 +74,8 @@ class MoonHighlightFileDatabaseTest extends HighlightSyncDatabaseTest {
     private MoonHighlightService highlightService;
     @Autowired
     private PhoneHighlights phoneHighlights;
+    @Autowired
+    private MoonMadeFiles madeFiles;
     @Autowired
     private BookFileDetachmentService detachmentService;
     @Autowired
@@ -625,18 +628,29 @@ class MoonHighlightFileDatabaseTest extends HighlightSyncDatabaseTest {
         highlightHere(cfiOf(NAVY), NAVY, "#FACC15", null, NOW);
         downloadAndSync();
         sync();
-        folderListing.recent(MoonBookLinkService.connection(settings.getConnection()));
-        AtomicInteger listed = new AtomicInteger();
-        factory().store = mock(MoonStore.class, delegatesTo(store));
-        doAnswer(_ -> {
-            listed.incrementAndGet();
-            return store.list();
-        }).when(factory().store).list();
-
-        highlightService.linkToNameOnPhone(bookId, settings);
+        assertThat(timesListedBy(() -> linkService.linkToNameOnPhone(bookId, _ -> true, settings))).isZero();
 
         assertThat(linkedTo()).containsExactly(bookFileName());
-        assertThat(listed).hasValue(0);
+    }
+
+    /** Another book here has the very name that this one was downloaded under. */
+    @Test
+    void aNameThatIsTakenIsNotTriedWithEverySync() {
+        startBooks(true);
+        readOnTo(LATER);
+        startBooks(false);
+        transactionTemplate.executeWithoutResult(_ -> persistTwin("Odysseus -.epub", "Another"));
+        moonIsAt("Odysseus -.epub", PLACE, 33.8, NOW);
+        folderListing.forget();
+        link();
+        highlightHere(cfiOf(NAVY), NAVY, "#FACC15", null, NOW);
+        setTitle("Odysseus");
+        downloadAndSync();
+        assertThat(linkedTo()).containsExactly(STARTED);
+        assertThat(store.list()).extracting(MoonFile::name).noneMatch(name -> name.endsWith(".an"));
+        assertThat(warnings()).extracting(MoonSyncWarning::kind).containsExactly(MoonWarningKind.HIGHLIGHTS_WAITING);
+
+        assertThat(timesListedBy(() -> linkService.linkToNameOnPhone(bookId, _ -> true, settings))).isZero();
     }
 
     /** Only the highlight file waits, as it would get the name that the phone doesn't have. */
@@ -1071,6 +1085,40 @@ class MoonHighlightFileDatabaseTest extends HighlightSyncDatabaseTest {
         assertThat(annotationsOf(newBook)).hasSize(isBroughtHere ? 3 : 2);
     }
 
+    /** Moved while Grimmory wasn't watching, a book comes back as another one. What it was before stays in the trash, or is gone. */
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void aFileIsStillGrimmorysWhenItsBookComesBackAsAnotherOne(boolean isTrashEmptied) {
+        settings.getHighlights().setDeleteInGrimmory(true);
+        saveSettings();
+        highlightAndSync(NAVY, NOW);
+        long again = transactionTemplate.execute(_ -> {
+            em.find(BookEntity.class, bookId).setDeleted(true);
+            return persistTwin(bookFileName(), "Ulysses");
+        });
+        if (isTrashEmptied) {
+            transactionTemplate.executeWithoutResult(_ -> em.createQuery("DELETE FROM BookFileEntity f WHERE f.id = :id").setParameter("id", bookFileId).executeUpdate());
+        }
+        transactionTemplate.executeWithoutResult(_ -> em.createQuery("UPDATE BookFileEntity f SET f.fileSubPath = '' WHERE f.book.id = :id").setParameter("id", again)
+                .executeUpdate());
+        folderListing.forget();
+        link();
+        signIn(userId, true);
+        assertThat(controller.getBookLinks(again)).extracting(MoonBookLink::moonFileName).containsExactly(STARTED);
+
+        controller.syncBook(again);
+        annotationService.createAnnotation(CreateAnnotationRequest.builder().bookId(again).cfi(cfiOf(CITIZEN)).text(CITIZEN).color("#FACC15").build());
+        controller.syncBook(again);
+        assertThat(annotationsOf(again)).extracting(AnnotationEntity::getText).containsExactlyInAnyOrder(NAVY, CITIZEN);
+        long fileOfNow = linkService.filesToSync(again, settings).getFirst().bookFileId();
+        assertThat(madeFiles.madeFor(userId).apply(store.find(STARTED + ".an").orElseThrow())).isEqualTo(fileOfNow);
+
+        // The phone never took them.
+        moonHas(STARTED, TOMORROW, highlight(BLOODY));
+        controller.syncBook(again);
+        assertThat(annotationsOf(again)).extracting(AnnotationEntity::getText).containsExactlyInAnyOrder(NAVY, CITIZEN, BLOODY);
+    }
+
     /** Nobody deleted that highlight itself, and the phone keeps it. */
     @Test
     void oneOfAnotherBookIsNotTakenForDeletedOnceTheFileIsBack() {
@@ -1269,6 +1317,19 @@ class MoonHighlightFileDatabaseTest extends HighlightSyncDatabaseTest {
     }
 
     // ---- Steps ----
+
+    /** @param step after which the folder is still known from the last look */
+    private int timesListedBy(Runnable step) {
+        folderListing.recent(MoonBookLinkService.connection(settings.getConnection()));
+        AtomicInteger listed = new AtomicInteger();
+        factory().store = mock(MoonStore.class, delegatesTo(store));
+        doAnswer(_ -> {
+            listed.incrementAndGet();
+            return store.list();
+        }).when(factory().store).list();
+        step.run();
+        return listed.get();
+    }
 
     private long highlightAndSync(String text, Instant at) {
         long id = highlightHere(cfiOf(text), text, "#FACC15", null, at);

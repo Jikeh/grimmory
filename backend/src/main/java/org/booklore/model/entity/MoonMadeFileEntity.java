@@ -32,13 +32,13 @@ public class MoonMadeFileEntity {
     @Column(name = "user_id", nullable = false)
     private Long userId;
 
-    /** The {@link BookFileEntity}'s. */
-    @Column(name = "book_file_id", nullable = false)
+    /** The {@link BookFileEntity}'s that it was made for, or written to last. Null once that is gone: the file in Moon+'s folder is still there. */
+    @Column(name = "book_file_id")
     private Long bookFileId;
 
     /**
-     * The ID of the book that its highlights were sent from. The book file can be in another one since. 0 when it was in several, and null for a position from before
-     * this was written down.
+     * The ID of the book that its highlights were sent from. The book file can be in another one since. Null when it was in several. It only says something about
+     * highlight files.
      */
     @Column(name = "book_id")
     private Long bookId;

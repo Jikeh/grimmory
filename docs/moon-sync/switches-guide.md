@@ -560,7 +560,7 @@ The linked user and admins are told what is wrong with sync, without reloading t
 | **The book's page**, at the top | Its last sync failed, or Grimmory's position wasn't sent because its place in Moon+ isn't known, or no device ID could be borrowed. Not when Grimmory only has a percentage, as after a Kobo or KOReader. **Sync now** tries again. | With the next sync that works. One about sending your position stays when you only open the page, as that doesn't send it. After an outage there can be both: Moon+'s position couldn't be read, and yours not sent. |
 | **The book's page**, at the top | Moon+'s highlights couldn't be read, or not be brought here. Not for single ones that were left out: those are in the history. | With the next sync of its highlights that works. |
 | **The book's page**, at the top | Grimmory's highlights couldn't be sent to Moon+: mostly because the folder is only shared as **Viewer**, or Google Drive couldn't be reached. | With the next sync of its highlights that works. |
-| **The book's page**, at the top | Highlights wait for Moon+'s highlight file, see [To Moon+](#to-moon). | With the next sync after Moon+ made the file, or Grimmory made it, once *Create highlight files* is on. |
+| **The book's page**, at the top | Highlights wait for Moon+'s highlight file, see [To Moon+](#to-moon). | With the next sync after Moon+ made the file, or Grimmory made it, once *Create highlight files* is on. With that on, it stays when the file or the position file was [deleted in Google Drive](#highlight-files-that-grimmory-makes). |
 | **The book's page**, at the top | A highlight wasn't sent, or not deleted in Moon+, because a bookmark or another highlight starts at the same character there. | With the next sync after you deleted one of the two in Moon+. If the one in the way is on both sides, delete it in both, unless deleting is synced. |
 | **The book's page**, at the top | Moon+'s position wasn't taken over. The two buttons choose a side, see [the rules](#the-rules). | When you choose, or read on in either. |
 | **Settings, Warnings** | All of these in one list. | With them. |
@@ -773,22 +773,21 @@ After 2f the phone may show Moon+'s shelf first: stopped with a book open, it do
 
 ### 4. Notes
 
-The phone did the same in 4f, on 2026-12-27, in 4g to 4i, on 2026-12-30, and in 4j and 4k, on the same day, as far as their
-rows say: those are among the scenarios of `just api test-moon-phone-highlights`. The others aren't checked yet.
+Those that were checked are among the scenarios of `just api test-moon-phone-highlights`.
 
-| # | Do | The emulator says | Source |
-|---|---|---|---|
-| 4a | Highlight with a two-line note, close, open, delete it, switch to another app and back, change another note, close. | the `.an` has a live record at that place with length 0, the note's first line as note and its second line as text | `BookDb.deletedNotesToText`, `importNotesFromText` |
-| 4b | Write an `.an` whose first line is 100,001 bytes off the book's size. Open. | nothing is imported | `BookDb.importNotesFromText` |
-| 4c | Write an `.an` without one of the phone's highlights. Open. | the highlight stays | same |
-| 4d | Bookmarks → ADD NEW BOOKMARK on a page that has a bookmark. Switch to another app and back. | the new one replaces the old one, and is gone after the switch; the `.an` has the new one live and the old one's `*DELETED*` record | `ActivityTxt.createBookmark`, `BookDb.importNotesFromText` |
-| 4e | Write an `.an` with only `*DELETED*` records and no header. Open. | nothing is deleted | `BookDb.importNotesFromText` |
-| 4f | Change the color of a highlight with a note. Close. | the `.an` has it once, with the new color, the note, and the time of the change | `ActivityTxt.doHighlight2`, `BookDb.insertNote` |
-| 4g | Write a `*DELETED*` record in the place of one of the phone's highlights, as Grimmory does when it is deleted here. Open, change another highlight, close. | the highlight is gone, also from the `.an` | `BookDb.importNotesFromText` |
-| 4h | Delete a highlight and close. Open the book again, change another highlight, close. | the `.an` has neither the highlight nor its `*DELETED*` record | `ActivityTxt.initExtras`, `BookDb.deletedNotesToText` |
-| 4i | Delete a highlight that is in the `.an`, and stop the app before closing the book. Open. | the highlight is back | `A.hasNewNoteForUpload`, `BookDb.importNotesFromText` |
-| 4j | **Experimental.** With *Create highlight files* on, highlight in Grimmory in a book that the phone never had open, so that Grimmory makes its `.an` from a [spare file](#spare-files). The phone needs the same file: its size may be 100,000 bytes off at most. Open. By `highlightsAreInABookThatThePhoneNeverHadOpen` of `test-moon-phone-highlights`, which takes a copy of the book (`tools/moon-device/README.md`). On the phone the highlight was there with its note; the test itself stopped at a later step, which was changed since. | the highlight is there | `BookDb.importNotesFromText` |
-| 4k | **Experimental.** The same in a book that the phone knows, and has no highlights in. The phone was checked with a file that only had deleted ones. By `highlightsNeedNoFileOfMoonsWhenGrimmoryMayMakeIt`. | the highlight is there | same |
+| # | Do | The emulator says | On the phone | Source |
+|---|---|---|---|---|
+| 4a | Highlight with a two-line note, close, open, delete it, switch to another app and back, change another note, close. | the `.an` has a live record at that place with length 0, the note's first line as note and its second line as text | not checked | `BookDb.deletedNotesToText`, `importNotesFromText` |
+| 4b | Write an `.an` whose first line is 100,001 bytes off the book's size. Open. | nothing is imported | not checked | `BookDb.importNotesFromText` |
+| 4c | Write an `.an` without one of the phone's highlights. Open. | the highlight stays | not checked | same |
+| 4d | Bookmarks → ADD NEW BOOKMARK on a page that has a bookmark. Switch to another app and back. | the new one replaces the old one, and is gone after the switch; the `.an` has the new one live and the old one's `*DELETED*` record | not checked | `ActivityTxt.createBookmark`, `BookDb.importNotesFromText` |
+| 4e | Write an `.an` with only `*DELETED*` records and no header. Open. | nothing is deleted | not checked | `BookDb.importNotesFromText` |
+| 4f | Change the color of a highlight with a note. Close. | the `.an` has it once, with the new color, the note, and the time of the change | same, 2026-12-27 | `ActivityTxt.doHighlight2`, `BookDb.insertNote` |
+| 4g | Write a `*DELETED*` record in the place of one of the phone's highlights, as Grimmory does when it is deleted here. Open, change another highlight, close. | the highlight is gone, also from the `.an` | same, 2026-12-30 | `BookDb.importNotesFromText` |
+| 4h | Delete a highlight and close. Open the book again, change another highlight, close. | the `.an` has neither the highlight nor its `*DELETED*` record | same, 2026-12-30 | `ActivityTxt.initExtras`, `BookDb.deletedNotesToText` |
+| 4i | Delete a highlight that is in the `.an`, and stop the app before closing the book. Open. | the highlight is back | same, 2026-12-30 | `A.hasNewNoteForUpload`, `BookDb.importNotesFromText` |
+| 4j | **Experimental.** With *Create highlight files* on, highlight in Grimmory in a book that the phone never had open, so that Grimmory makes its `.an` from a [spare file](#spare-files). The phone needs the same file: its size may be 100,000 bytes off at most. Open. By `highlightsAreInABookThatThePhoneNeverHadOpen` of `test-moon-phone-highlights`, which takes a copy of the book (`tools/moon-device/README.md`). | the highlight is there | same, 2026-12-30, with its note. The test itself stopped at a later step, which was changed since, and hasn't run to its end yet | `BookDb.importNotesFromText` |
+| 4k | **Experimental.** The same in a book that the phone knows, and has no highlights in. By `highlightsNeedNoFileOfMoonsWhenGrimmoryMayMakeIt`. | the highlight is there | same, 2026-12-30, with a file that only had deleted ones | same |
 
 ### 5. Display
 

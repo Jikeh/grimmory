@@ -5,11 +5,7 @@ import org.booklore.model.dto.moonsync.MoonBookLink;
 import org.booklore.model.dto.moonsync.MoonLinkState;
 import org.booklore.model.dto.moonsync.MoonSyncHistoryEntry;
 import org.booklore.model.entity.AuthorEntity;
-import org.booklore.model.entity.BookEntity;
-import org.booklore.model.entity.BookFileEntity;
 import org.booklore.model.entity.BookMetadataEntity;
-import org.booklore.model.entity.LibraryEntity;
-import org.booklore.model.enums.BookFileType;
 import org.booklore.model.enums.MoonSyncDirection;
 import org.booklore.model.enums.MoonSyncResult;
 import org.booklore.repository.MoonBookMatchRepository;
@@ -20,9 +16,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 
-import java.time.Instant;
 import java.util.ArrayList;
-import java.util.HashSet;
 import java.util.List;
 
 import static java.nio.charset.StandardCharsets.UTF_8;
@@ -256,7 +250,7 @@ class MoonBookStartDatabaseTest extends MoonSyncDatabaseTest {
     /** The phone's file of that name could be the other one's. */
     @Test
     void nothingIsStartedWhenTwoBooksWouldHaveThatName() {
-        persistTwin("Ulysses (1922).epub", "Ulysses");
+        transactionTemplate.executeWithoutResult(_ -> persistTwin("Ulysses (1922).epub", "Ulysses"));
         read(PLACE);
         read(LATER);
         stopReading();
@@ -267,7 +261,7 @@ class MoonBookStartDatabaseTest extends MoonSyncDatabaseTest {
     /** What the files are called here doesn't matter in the catalog. */
     @Test
     void anotherBookWithAFileOfTheSameNameIsNoObstacle() {
-        persistTwin(bookFileName(), "Ulysses, again");
+        transactionTemplate.executeWithoutResult(_ -> persistTwin(bookFileName(), "Ulysses, again"));
         read(PLACE);
         read(LATER);
         stopReading();
@@ -287,19 +281,6 @@ class MoonBookStartDatabaseTest extends MoonSyncDatabaseTest {
     }
 
     // ---- Steps ----
-
-    /** Another book in the same library. */
-    private void persistTwin(String fileName, String title) {
-        transactionTemplate.executeWithoutResult(_ -> {
-            LibraryEntity library = em.find(LibraryEntity.class, libraryId);
-            BookEntity twin = BookEntity.builder().library(library).libraryPath(library.getLibraryPaths().getFirst()).addedOn(Instant.now()).deleted(false)
-                    .bookFiles(new HashSet<>()).build();
-            em.persist(twin);
-            em.persist(BookMetadataEntity.builder().book(twin).bookId(twin.getId()).title(title).build());
-            em.persist(BookFileEntity.builder().book(twin).fileName(fileName).fileSubPath("again").isBookFormat(true)
-                    .bookType(BookFileType.EPUB).fileSizeKb(0L).initialHash("twin").currentHash("twin").addedOn(Instant.now()).build());
-        });
-    }
 
     private void read(String place) {
         readPage(userId, bookFileId, cfi(place), percent(place));

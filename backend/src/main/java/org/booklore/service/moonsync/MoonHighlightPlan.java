@@ -105,8 +105,12 @@ final class MoonHighlightPlan {
                 @Nullable CreateAnnotationRequest toMake, @Nullable MoonHighlightContent toChange) {
     }
 
-    /** One that Grimmory had sent, and that was deleted here without anyone noting it. */
-    record Unnoted(MoonHighlightKey key, CreateAnnotationRequest highlight) {
+    /**
+     * One that Grimmory had sent, and that was deleted here without anyone noting it.
+     *
+     * @param highlight as it was, by the file. Whose it was isn't known here
+     */
+    record Unnoted(MoonHighlightKey key, Annotation highlight) {
     }
 
     /** A highlight of Moon+'s that nothing is known of, and its place in Grimmory. */
@@ -547,7 +551,7 @@ final class MoonHighlightPlan {
     private void add(Placed found) {
         if (source.showsDeletions()) {
             if (!isDeletedHere(found.highlight()) && !isTextHere(found.highlight())) {
-                deletedUnnoted.add(new Unnoted(found.key(), requestFor(found)));
+                deletedUnnoted.add(new Unnoted(found.key(), asItWas(requestFor(found))));
             }
             return;
         }
@@ -564,6 +568,11 @@ final class MoonHighlightPlan {
     private boolean isTextHere(MoonAnnotationRecord highlight) {
         String text = HighlightText.key(highlight.text());
         return annotations.stream().map(annotation -> HighlightText.key(annotation.getText())).anyMatch(text::equals);
+    }
+
+    private static Annotation asItWas(CreateAnnotationRequest made) {
+        return Annotation.builder().bookId(made.getBookId()).cfi(made.getCfi()).text(made.getText()).color(made.getColor()).style(made.getStyle()).note(made.getNote())
+                .chapterTitle(made.getChapterTitle()).build();
     }
 
     private CreateAnnotationRequest requestFor(Placed found) {
