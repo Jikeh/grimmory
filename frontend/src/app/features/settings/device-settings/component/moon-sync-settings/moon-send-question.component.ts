@@ -6,7 +6,7 @@ import {AppButtonComponent} from '../../../../../shared/ui/button/app-button.com
 import {scrollLockStrategy} from '../../../../../shared/ui/scroll-lock';
 
 interface MoonSendQuestion {
-  /** How many are linked right now. */
+  /** How many are linked right now and have something to sync with the change. */
   readonly books: number;
 }
 /** No answer means neither. */

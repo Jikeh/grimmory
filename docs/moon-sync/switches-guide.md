@@ -87,7 +87,7 @@ EPUB only. See [How highlights are synced](#how-highlights-are-synced), [Deleted
 ### Before it sends to every book
 
 With **Dry run** off, Grimmory asks before it saves a change that makes it sync every linked book by itself and can write to Moon+. The question says how
-many linked books there are, and nothing is saved until you answer:
+many linked books have something to sync then, and nothing is saved until you answer:
 
 - **Dry run first** saves the change and turns on **Dry run** with it. It stays on until you turn it off.
 - **Sync for real** saves the change, and syncs.
@@ -99,6 +99,7 @@ on, or progress is sent: each such sync goes both ways, so *Moon+ to Grimmory* c
 
 Turning on *Exact position in Moon+* for a format waits for the next sync of each book. It asks about that, too, while *Background sync* is on, or all books
 are being synced. The same goes for *Start books in Moon+*, as a linked book can lack its position file. For these and for *Background sync* itself, the dry run comes with the next background sync, or when you press **Sync all**.
+A dry run doesn't show which position files *Start books in Moon+* would make.
 
 It doesn't ask when nothing is sent to Moon+, when a switch is turned off, or in a dry run. Nor does it ask when you turn **Dry run** off: that starts no sync, and ends one of all books that is still going on, but
 the next sync of each book is for real, also that of the background sync if it is on. **Sync all** doesn't ask either. The line next to it says of the last run whether it was a dry run. It only calls it one if

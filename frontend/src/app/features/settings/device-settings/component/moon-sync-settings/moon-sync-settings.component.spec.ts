@@ -387,6 +387,7 @@ describe('MoonSyncSettingsComponent', () => {
       http.expectOne(SAVE).error(new ProgressEvent('error'));
       await flushQueryAsync(2);
       expect(switches()).toEqual([]);
+      expect(text()).toContain('Couldn\'t load the Moon+ sync settings.');
     } finally {
       onlineManager.setOnline(true);
     }
@@ -406,7 +407,7 @@ describe('MoonSyncSettingsComponent', () => {
 
       expect(control('Grimmory to Moon+').checked).toBe(false);
       expect(question()!.textContent).toContain('Send to Moon+ for every linked book?');
-      expect(question()!.textContent).toContain('Linked books: 44.');
+      expect(question()!.textContent).toContain('Linked books to sync: 44.');
       expect(question()!.contains(document.activeElement)).toBe(true);
       expect(document.activeElement?.tagName).not.toBe('BUTTON');
     });

@@ -247,7 +247,7 @@
         </section>
       }
     </div>
-  } @else if (query.isError()) {
+  } @else if (query.isError() || query.isPaused()) {
     <div class="settings-content">
       <app-message color="red">{{ t('settings.loadError') }}</app-message>
       <div class="actions"><app-button [label]="t('retry')" (clicked)="query.refetch()" /></div>
