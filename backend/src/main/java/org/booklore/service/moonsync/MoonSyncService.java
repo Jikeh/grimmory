@@ -40,7 +40,6 @@ import org.booklore.service.moonsync.store.MoonStoreException;
 import org.booklore.service.moonsync.store.MoonStoreFactory;
 import org.springframework.stereotype.Service;
 
-import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -49,6 +48,7 @@ import java.util.Set;
 import java.util.function.BiFunction;
 import java.util.function.BooleanSupplier;
 import java.util.function.Function;
+import java.util.function.Predicate;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
@@ -309,20 +309,19 @@ public class MoonSyncService {
         if (!isLinked(userId, settings)) {
             return;
         }
-        Set<Long> startedAnew = new HashSet<>();
+        Set<Long> synced = Set.of();
         if (isOnlyDeletion) {
             linkService.linkBeforeSync(bookId, _ -> true, settings);
         } else {
             linkService.linkIfFound(bookId, settings);
-            linkService.filesToStart(bookId, settings).stream().filter(file -> linkService.hasHighlightsToStartWith(file, settings))
-                    .forEach(file -> linkToStart(file, settings, MoonSyncKind.HIGHLIGHTS));
+            start(bookId, settings, MoonSyncKind.HIGHLIGHTS, file -> linkService.hasHighlightsToStartWith(file, settings));
             // With the place, which was under the old name.
             StartedAnew anew = startAnew(bookId, linkService.filesWithHighlightsToStartAnew(bookId, _ -> true, settings), settings);
             usernameOf(userId).ifPresent(username -> tellOfFailure(username, anew.entries()));
-            startedAnew.addAll(anew.bookFileIds());
+            synced = anew.bookFileIds();
         }
         for (MoonLinkedFile link : linkService.filesToSync(bookId, settings)) {
-            if (startedAnew.contains(link.bookFileId()) || !MoonHighlightService.isSent(link.holdsHighlights(), settings)) {
+            if (synced.contains(link.bookFileId()) || !MoonHighlightService.isSent(link.holdsHighlights(), settings)) {
                 continue;
             }
             List<MoonSyncHistoryEntry> entries = highlightService.sync(link, settings);
@@ -423,15 +422,10 @@ public class MoonSyncService {
         if (!isLinked(userId, settings)) {
             return;
         }
-        Set<Long> started = new HashSet<>();
-        if (settings.getProgress().isStartInMoon()) {
-            for (MoonLinkedFile file : linkService.filesToStart(bookId, settings)) {
-                BookReadEvent read = firstRead.get(file.bookFileId());
-                if (read != null && linkToStart(file, settings, MoonSyncKind.PROGRESS, () -> progressService.isToBeStarted(file, settings, read))) {
-                    started.add(file.bookFileId());
-                }
-            }
-        }
+        Set<Long> started = !settings.getProgress().isStartInMoon() ? Set.of() : start(bookId, settings, MoonSyncKind.PROGRESS, file -> {
+            BookReadEvent read = firstRead.get(file.bookFileId());
+            return read != null && progressService.isToBeStarted(file, settings, read);
+        });
         // It was read on in before, so its place goes there whatever was done with it now.
         List<MoonSyncHistoryEntry> startedAnew = startAnew(bookId, linkService.filesToStartAnew(bookId, settings), settings).entries();
         linkService.linkIfFound(bookId, file -> firstRead.containsKey(file.getId()) && MoonProgressService.isSent(file.getBookType(), settings), settings);
@@ -520,6 +514,17 @@ public class MoonSyncService {
                     kind, MoonSyncDirection.TO_MOON, MoonSyncResult.FAILED, e.getProblem(), file.moonFileName())));
             return false;
         }
+    }
+
+    /**
+     * Files of a book that Moon+ doesn't know yet.
+     *
+     * @param isToBeStarted may need Moon+'s folder, too
+     * @return the IDs of the book files that were to be, and with which nothing went wrong
+     */
+    private Set<Long> start(long bookId, MoonSyncSettings settings, MoonSyncKind kind, Predicate<MoonLinkedFile> isToBeStarted) {
+        return linkService.filesToStart(bookId, settings).stream().filter(file -> linkToStart(file, settings, kind, () -> isToBeStarted.test(file)))
+                .map(MoonLinkedFile::bookFileId).collect(Collectors.toSet());
     }
 
     private void linkToStart(MoonLinkedFile file, MoonSyncSettings settings, MoonSyncKind kind) {

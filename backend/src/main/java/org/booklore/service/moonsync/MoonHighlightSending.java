@@ -100,25 +100,31 @@ final class MoonHighlightSending {
     }
 
     /**
-     * @param file         Moon+'s, or a new one
-     * @param bookOnPhone  for the new records, by {@link #bookIn} if the file says it
-     * @param known        of the highlights that both sides have
-     * @param toDelete     what was deleted here and is still in the file
-     * @param annotations  Grimmory's of the book, with every one that is {@code known}
+     * What Grimmory has of a book's highlights.
+     *
+     * @param known        of those that both sides have
+     * @param annotations  all of them, with every one that is {@code known}
+     * @param toDelete     what was deleted here and is still in Moon+'s file
      * @param unclear      the IDs of those that Moon+ may have already
      * @param changedThere the IDs of those that were changed in Moon+, too, but before; empty when that is in the history already
-     * @param book         only read when there is a highlight that Moon+ doesn't have yet
+     */
+    record Ours(List<MoonHighlightEntity> known, List<Annotation> annotations, List<MoonDeletedHighlightEntity> toDelete, Set<Long> unclear, Set<Long> changedThere) {
+    }
+
+    /**
+     * @param file        Moon+'s, or a new one
+     * @param bookOnPhone for the new records, by {@link #bookIn} if the file says it
+     * @param book        only read when there is a highlight that Moon+ doesn't have yet
      * @throws RuntimeException when the book can't be read
      */
-    static MoonHighlightSending of(MoonAnnotationFile file, BookOnPhone bookOnPhone, List<MoonHighlightEntity> known, List<MoonDeletedHighlightEntity> toDelete,
-                                   List<Annotation> annotations, Set<Long> unclear, Set<Long> changedThere, Supplier<MoonCfiConverter> book) {
-        MoonHighlightSending sending = new MoonHighlightSending(file, bookOnPhone, known, changedThere, book);
+    static MoonHighlightSending of(MoonAnnotationFile file, BookOnPhone bookOnPhone, Ours ours, Supplier<MoonCfiConverter> book) {
+        MoonHighlightSending sending = new MoonHighlightSending(file, bookOnPhone, ours.known(), ours.changedThere(), book);
         // First, so that one that was made anew at the same place can take it.
-        Set<MoonHighlightKey> keysToDelete = toDelete.stream().map(MoonHighlightKey::of).collect(Collectors.toSet());
-        toDelete.forEach(highlight -> sending.delete(highlight, keysToDelete));
-        Map<Long, MoonHighlightEntity> byAnnotation = known.stream().collect(Collectors.toMap(MoonHighlightEntity::getAnnotationId, Function.identity()));
-        annotations.stream().sorted(Comparator.comparing(Annotation::getId))
-                .forEach(annotation -> sending.send(annotation, byAnnotation.get(annotation.getId()), unclear.contains(annotation.getId())));
+        Set<MoonHighlightKey> keysToDelete = ours.toDelete().stream().map(MoonHighlightKey::of).collect(Collectors.toSet());
+        ours.toDelete().forEach(highlight -> sending.delete(highlight, keysToDelete));
+        Map<Long, MoonHighlightEntity> byAnnotation = ours.known().stream().collect(Collectors.toMap(MoonHighlightEntity::getAnnotationId, Function.identity()));
+        ours.annotations().stream().sorted(Comparator.comparing(Annotation::getId))
+                .forEach(annotation -> sending.send(annotation, byAnnotation.get(annotation.getId()), ours.unclear().contains(annotation.getId())));
         sending.clearPlacesOfLiveNotes();
         return sending;
     }

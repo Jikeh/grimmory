@@ -47,11 +47,14 @@ public class MoonMadeFileEntity {
     @Column(name = "moon_file_name", nullable = false, length = 503)
     private String moonFileName;
 
-    /** Of the file as Grimmory made it, or as it was before Grimmory wrote over it last. While it has this or {@link #nextMd5}, Moon+ hasn't written to it. */
+    /**
+     * Of the file as Grimmory made it, or as it was before Grimmory wrote over it last, or set out to make it again. While it has this or {@link #nextMd5}, Moon+
+     * hasn't written to it.
+     */
     @Column(nullable = false, length = 32)
     private String md5;
 
-    /** Of what Grimmory wrote over that, also when Google's answer got lost, so that nobody knows whether it is there. Null as long as it wrote over none. */
+    /** Of what Grimmory wrote then, also when Google's answer got lost, so that nobody knows whether it is there. Null as long as it only made the file once. */
     @Column(name = "next_md5", length = 32)
     private String nextMd5;
 

@@ -67,10 +67,16 @@ final class MoonHighlightPlan {
         enum Writer {
             /** The file shows what the phone has. */
             MOON,
-            /** It doesn't. */
-            GRIMMORY,
-            /** And everything in it was sent from this book, or came to it: what isn't here any more was deleted here, also when nobody noted that. */
+            /** Grimmory wrote to a file that has Moon+'s notes, too. What of that the phone has isn't known. */
+            GRIMMORY_OVER_MOON,
+            /** Grimmory made the file, or took it over from Moon+ when it only had deleted notes. Nothing in it shows what the phone has. */
+            GRIMMORY_ALONE,
+            /** The same, and everything in it was sent from this book, or came to it: what isn't here any more was deleted here, also when nobody noted that. */
             GRIMMORY_FROM_THIS_BOOK;
+
+            boolean hasOnlyOurNotes() {
+                return this == GRIMMORY_ALONE || this == GRIMMORY_FROM_THIS_BOOK;
+            }
 
             boolean isGrimmory() {
                 return this != MOON;
@@ -522,7 +528,9 @@ final class MoonHighlightPlan {
             there.forEach(annotation -> timesMeant.merge(annotation.getId(), 1, Integer::sum));
         }
         same.forEach((each, there) -> {
-            if (there.isEmpty()) {
+            if (there.isEmpty() && source.showsDeletions()) {
+                noteAsDeleted(each);
+            } else if (there.isEmpty()) {
                 add(each);
             } else if (there.size() == 1 && timesMeant.get(there.getFirst().getId()) == 1) {
                 pair(each, there.getFirst());
@@ -552,13 +560,13 @@ final class MoonHighlightPlan {
         settle(found.key(), theirs, ours, wanted, knownByAnnotation.get(annotation.getId()), annotation);
     }
 
-    private void add(Placed found) {
-        if (source.showsDeletions()) {
-            if (!isDeletedHere(found.highlight()) && !isTextHere(found.highlight())) {
-                deletedUnnoted.add(new Unnoted(found.key(), asItWas(requestFor(found))));
-            }
-            return;
+    private void noteAsDeleted(Placed found) {
+        if (!isDeletedHere(found.highlight()) && !isTextHere(found.highlight())) {
+            deletedUnnoted.add(new Unnoted(found.key(), asItWas(requestFor(found))));
         }
+    }
+
+    private void add(Placed found) {
         if (!isToBeBrought(found.highlight())) {
             return;
         }

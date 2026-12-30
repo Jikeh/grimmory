@@ -117,6 +117,8 @@ public class MoonBookLinkService {
      * again. Only for a while, as a change to another book can settle it.
      */
     private final Cache<LookedFor, Boolean> inVain = Caffeine.newBuilder().maximumSize(1000).expireAfterWrite(Duration.ofMinutes(10)).build();
+    /** The same for names that a linked file couldn't get, as when another book has the better claim to one. */
+    private final Cache<WantedName, Boolean> namesInVain = Caffeine.newBuilder().maximumSize(1000).expireAfterWrite(Duration.ofMinutes(10)).build();
 
     /** Whether Moon+ sync is on and has what it needs. */
     public static boolean isActive(MoonSyncSettings settings) {
@@ -274,16 +276,26 @@ public class MoonBookLinkService {
 
     /**
      * Links {@link #filesWithHighlightsToStartAnew} to the name that they were downloaded under, or would be now. That only links them. As long as one couldn't be, as
-     * when Moon+'s folder can't be listed, no highlight file is made for it.
+     * when Moon+'s folder can't be listed, no highlight file is made for it. One that can't get the name is left alone for a while, as every sync of the book asks.
      */
     void linkToNameOnPhone(long bookId, Predicate<BookFileEntity> which, MoonSyncSettings settings) {
         for (MoonLinkedFile file : filesWithHighlightsToStartAnew(bookId, which, settings)) {
+            WantedName wanted = new WantedName(file.userId(), file.bookFileId(), file.moonFileName());
+            if (namesInVain.getIfPresent(wanted) != null) {
+                continue;
+            }
             try {
                 link(file, settings);
+                if (!unmatched.containsValue(MoonMatches.Reason.BUSY) && !file.moonFileName().equals(linkedTo(file))) {
+                    namesInVain.put(wanted, true);
+                }
             } catch (MoonStoreException e) {
                 log.warn("Moon+ sync: can't link '{}' yet ({}): {}", file.moonFileName(), e.getProblem(), e.getMessage());
             }
         }
+    }
+
+    private record WantedName(long userId, long bookFileId, String moonFileName) {
     }
 
     /** @param linkedTo the name of the file that it is linked to, which Moon+ may not have; null when it isn't linked */
@@ -687,8 +699,7 @@ public class MoonBookLinkService {
     }
 
     /**
-     * {@link #filesToStartAnew}, of those that have highlights whose file may be made. Not when one can't get the name, by the last look at the folder: every sync of
-     * the book asks, and needn't go through the whole library then.
+     * {@link #filesToStartAnew}, of those that have highlights whose file may be made. Not when one can't get the name, by the last look at the folder.
      */
     List<MoonLinkedFile> filesWithHighlightsToStartAnew(long bookId, Predicate<BookFileEntity> which, MoonSyncSettings settings) {
         return filesToStartAgain(bookId, settings, (link, name) -> which.test(link.getBookFile()) && hasOtherName(link, name)).stream()

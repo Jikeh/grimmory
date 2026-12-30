@@ -27,7 +27,8 @@ public interface MoonMadeFileRepository extends JpaRepository<MoonMadeFileEntity
     boolean existsByUserIdAndMoonFileNameInAndKnownInMoon(Long userId, Collection<String> moonFileNames, boolean knownInMoon);
 
     /**
-     * Grimmory is about to make a file that it had made, or set out to make, before. What was known of whether Moon+ knows the book stays.
+     * Grimmory is about to make a file that it had made, or set out to make, before. What it wrote the last time can still turn up, if only Google's answer to that
+     * was lost. What was known of whether Moon+ knows the book stays.
      *
      * @param md5 of what it writes
      * @return how many there were: one or none
@@ -35,7 +36,7 @@ public interface MoonMadeFileRepository extends JpaRepository<MoonMadeFileEntity
     @Transactional
     @Modifying
     @Query("""
-            UPDATE MoonMadeFileEntity f SET f.bookFileId = :bookFileId, f.bookId = :bookId, f.md5 = :md5, f.nextMd5 = NULL
+            UPDATE MoonMadeFileEntity f SET f.bookFileId = :bookFileId, f.bookId = :bookId, f.md5 = COALESCE(f.nextMd5, f.md5), f.nextMd5 = :md5
             WHERE f.userId = :userId AND f.moonFileName = :moonFileName
             """)
     int setMade(@Param("userId") Long userId, @Param("bookFileId") Long bookFileId, @Param("bookId") Long bookId, @Param("moonFileName") String moonFileName,

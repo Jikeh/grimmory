@@ -437,7 +437,7 @@ new here. That happens
   printed book, doesn't keep it back either. The history says so, and mostly also when a highlight was sent whose place in Moon+ isn't certain. While the phone has no highlight
   of its own in the book, Grimmory only assumes how Moon+ counts characters there, and doesn't say so.
 - **The rest of Moon+'s file stays as it is**: bookmarks, and highlights that aren't here. Only what is left of a deleted highlight goes when it is in the way, or when
-  Moon+ couldn't read on after it.
+  Moon+ couldn't read on after it, or would take it for a note. And the size of the book in it is brought up to date.
 - **Nothing is written over a change from the phone.** When Moon+ uploads its file while Grimmory works on it, Grimmory starts anew with
   that one. And when the book was open on the phone while a highlight was sent, the phone's next upload doesn't have it. Grimmory notices, and
   sends it again.
@@ -469,7 +469,8 @@ new here. That happens
   highlights that it has already go along. Opening a book never starts it, nor does deleting a highlight, or **Sync all**. If Google Drive can't be reached before
   the book is linked, it is tried again when you make or change another highlight, and with *Start books in Moon+* also when you read on.
 - **Download it under another name**, as after a change of its title, and Grimmory makes a second file under that one, which uses up another spare file. Not
-  once Moon+ has uploaded anything under the first name: then the book stays linked to that. When it turns out that
+  once Moon+ has uploaded anything under the first name: then the book stays linked to that, until you open the second copy on the phone and close it. The link then goes to
+  that one, which can take another spare file. When it turns out that
   the phone has the book under the name that its file has here, Grimmory makes one there. The first file is left over in Google Drive. If that couldn't be
   done right after the download, the next sync of the book does it, and the highlights wait until then.
   When another file in the folder has that name already, as that of a second book with the same title and authors, they go on waiting: change the title of one of the two, and

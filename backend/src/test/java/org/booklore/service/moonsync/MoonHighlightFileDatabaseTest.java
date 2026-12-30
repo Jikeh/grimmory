@@ -29,6 +29,7 @@ import org.booklore.service.moonsync.position.epub.MoonRenderMode;
 import org.booklore.service.moonsync.position.format.MoonAnnotationFile;
 import org.booklore.service.moonsync.position.format.MoonAnnotationHeader;
 import org.booklore.service.moonsync.position.format.MoonAnnotationRecord;
+import org.booklore.service.moonsync.store.InMemoryMoonStore;
 import org.booklore.service.moonsync.store.MoonFile;
 import org.booklore.service.moonsync.store.MoonStore;
 import org.booklore.service.moonsync.store.MoonStoreException;
@@ -39,6 +40,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.util.DigestUtils;
 
 import java.io.IOException;
 import java.nio.file.FileSystem;
@@ -50,6 +52,7 @@ import java.util.List;
 import java.util.Random;
 import java.util.concurrent.atomic.AtomicInteger;
 
+import static java.nio.charset.StandardCharsets.UTF_8;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.AdditionalAnswers.delegatesTo;
@@ -661,6 +664,24 @@ class MoonHighlightFileDatabaseTest extends HighlightSyncDatabaseTest {
         assertThat(timesListedBy(() -> linkService.linkToNameOnPhone(bookId, _ -> true, settings))).isZero();
     }
 
+    /** The same while nothing in Moon+'s folder shows that. */
+    @Test
+    void aNameThatAnotherBookHasTheBetterClaimToIsNotTriedWithEverySyncEither() {
+        startBooks(true);
+        readOnTo(LATER);
+        startBooks(false);
+        transactionTemplate.executeWithoutResult(_ -> persistTwin("Odysseus -.epub", "Another"));
+        highlightHere(cfiOf(NAVY), NAVY, "#FACC15", null, NOW);
+        setTitle("Odysseus");
+        downloadAndSync();
+        assertThat(linkedTo()).containsExactly(STARTED);
+
+        linkService.linkToNameOnPhone(bookId, _ -> true, settings);
+
+        assertThat(timesListedBy(() -> linkService.linkToNameOnPhone(bookId, _ -> true, settings))).isZero();
+        assertThat(store.list()).extracting(MoonFile::name).containsExactly(STARTED + ".po");
+    }
+
     /** Nothing was made under the first name, so nothing has to be. */
     @ParameterizedTest
     @ValueSource(booleans = {false, true})
@@ -785,6 +806,20 @@ class MoonHighlightFileDatabaseTest extends HighlightSyncDatabaseTest {
         pull();
 
         assertThat(linkedTo()).containsExactly(bookFileName());
+    }
+
+    /** The one that got lost turns up after Grimmory has set out to make the file again. */
+    @Test
+    void aFileOfTheAttemptBeforeIsKnownAsGrimmorysToo() {
+        linkWithoutNotes();
+        MoonLinkedFile link = linkService.filesToSync(bookId, settings).getFirst();
+        for (String content : List.of("the first", "the second")) {
+            madeFiles.make(link, new InMemoryMoonStore(drive), NOTES, content.getBytes(UTF_8));
+        }
+
+        for (String content : List.of("the first", "the second")) {
+            assertThat(madeFiles.areNotesAsMade(link, DigestUtils.md5DigestAsHex(content.getBytes(UTF_8)))).isTrue();
+        }
     }
 
     /** Nothing was known of the highlight yet when it was deleted, only that it is in the file. */
