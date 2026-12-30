@@ -105,7 +105,7 @@ public class MoonSyncService {
         Set<MoonSyncPart> parts = MoonSyncPart.on(settings);
         Set<MoonSyncPart> partsBefore = MoonSyncPart.on(before);
         boolean syncsAll = !partsBefore.containsAll(parts) || connectedElsewhere && !parts.isEmpty();
-        if (askBeforeSending && (syncsAll || sweepsMore(before, settings)) && MoonSyncPart.writesToMoon(settings)) {
+        if (askBeforeSending && (syncsAll || sendsMoreUnasked(before, settings)) && MoonSyncPart.writesToMoon(settings)) {
             return settings(linkService.syncedBooks(settings).size());
         }
         Runnable store = () -> appSettingService.updateSetting(AppSettingKey.MOON_SYNC_SETTINGS, settings);
@@ -128,7 +128,7 @@ public class MoonSyncService {
     }
 
     /** Whether the background sync is turned on, or a format is sent from now on that it, or a sync of all books that is under way, comes across. */
-    private boolean sweepsMore(MoonSyncSettings before, MoonSyncSettings settings) {
+    private boolean sendsMoreUnasked(MoonSyncSettings before, MoonSyncSettings settings) {
         boolean sweeps = settings.getRunning().isSweepEnabled();
         return sweeps && !before.getRunning().isSweepEnabled()
                 || (sweeps || syncAll.last().running()) && !MoonSyncPart.sentFormats(before).containsAll(MoonSyncPart.sentFormats(settings));

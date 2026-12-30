@@ -82,8 +82,8 @@ class MoonSyncAll {
      * it would send what nobody has confirmed. No book is begun in between.
      */
     synchronized void stopAndStore(Runnable store) {
-        stopping = true;
         store.run();
+        stopping = true;
     }
 
     @Scheduled(initialDelay = 1, fixedDelay = 1, timeUnit = TimeUnit.MINUTES)

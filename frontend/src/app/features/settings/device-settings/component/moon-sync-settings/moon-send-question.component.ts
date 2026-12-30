@@ -21,7 +21,7 @@ const TEXT_ID = 'moon-send-text';
   imports: [TranslocoDirective, AppButtonComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <div class="flex flex-col gap-4 rounded-xl border border-border bg-card p-5 text-text shadow-xl" *transloco="let t; prefix: 'moonSync.settings.sendQuestion'">
+    <div class="flex max-h-[calc(100dvh-2rem)] flex-col gap-4 overflow-y-auto rounded-xl border border-border bg-card p-5 text-text shadow-xl" *transloco="let t; prefix: 'moonSync.settings.sendQuestion'">
       <h2 class="m-0 text-base font-semibold text-text-strong" [id]="titleId">{{ t('title') }}</h2>
       <div class="flex flex-col gap-3 text-sm leading-normal" [id]="textId">
         <p class="m-0">{{ t('now') }}</p>
