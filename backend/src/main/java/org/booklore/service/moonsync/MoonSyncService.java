@@ -93,7 +93,8 @@ public class MoonSyncService {
      * background; {@link #links()} says whether that is still going on, and what is wrong if the folder can't be read. Each
      * linked book is synced then, too, as well as when progress, highlights, making their files or deleting them are what is turned on.
      *
-     * @param askBeforeSending stores nothing when each linked book would be synced and that can write to Moon+, but says how many there are
+     * @param askBeforeSending stores nothing when each linked book would be synced, at once or by the background sync that is turned on, and that can
+     *                         write to Moon+, but says how many there are
      */
     public synchronized MoonSyncSettingsResponse saveSettings(MoonSyncSettings settings, boolean askBeforeSending) {
         MoonSyncSettings before = currentSettings();
@@ -103,7 +104,8 @@ public class MoonSyncService {
         Set<MoonSyncPart> parts = MoonSyncPart.on(settings);
         Set<MoonSyncPart> partsBefore = MoonSyncPart.on(before);
         boolean syncsAll = !partsBefore.containsAll(parts) || connectedElsewhere && !parts.isEmpty();
-        if (askBeforeSending && syncsAll && MoonSyncPart.writesToMoon(settings)) {
+        boolean sweeps = settings.getRunning().isSweepEnabled() && !before.getRunning().isSweepEnabled();
+        if (askBeforeSending && (syncsAll || sweeps) && MoonSyncPart.writesToMoon(settings)) {
             return settings(linkService.syncedBooks(settings).size());
         }
         appSettingService.updateSetting(AppSettingKey.MOON_SYNC_SETTINGS, settings);

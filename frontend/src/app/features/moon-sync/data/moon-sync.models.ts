@@ -41,13 +41,13 @@ export interface MoonSyncSettingsResponse {
   readonly settings: MoonSyncSettings;
   /** The key file the server's environment names, used while the settings have none. */
   readonly defaultServiceAccountFile: string | null;
-  /** How many linked books saving would have synced at once, some of them to Moon+: nothing was saved then. Null when there is nothing to confirm. */
+  /** How many linked books saving would have synced, some of them to Moon+: nothing was saved then. Null when there is nothing to confirm. */
   readonly booksToConfirm: number | null;
 }
 
 export interface MoonSettingsToSave {
   readonly settings: MoonSyncSettings;
-  /** Save nothing yet when that sends to Moon+ for every linked book at once. */
+  /** Save nothing yet when that sends to Moon+ for every linked book. */
   readonly askBeforeSending: boolean;
 }
 

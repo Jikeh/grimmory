@@ -28,6 +28,7 @@ interface ConnectionFields {
   readonly serviceAccountFile: string;
 }
 type FormatGroup = 'exactToGrimmory' | 'exactToMoon';
+type Change = (settings: MoonSyncSettings) => MoonSyncSettings;
 
 const HIGHLIGHT_SWITCHES: readonly (keyof MoonSyncSettings['highlights'])[] =
   ['toGrimmory', 'toMoon', 'deleteInGrimmory', 'deleteInMoon', 'createMoonFiles'];
@@ -86,6 +87,9 @@ export class MoonSyncSettingsComponent {
     };
   });
 
+  /** The changes on their way to the server. */
+  private saving: Change[] = [];
+
   protected readonly userOptions = computed<SelectOption<number>[]>(() =>
     (this.users.data() ?? []).map(user => ({label: user.name || user.username, value: user.id})));
   protected readonly deviceIdOptions = computed<SelectOption<MoonDeviceId>[]>(() => {
@@ -113,7 +117,8 @@ export class MoonSyncSettingsComponent {
   }
 
   protected saveConnection(): void {
-    this.update(settings => ({...settings, connection: this.draft(settings.connection.enabled)}));
+    const connection = this.draft(false);
+    this.update(settings => ({...settings, connection: {...connection, enabled: settings.connection.enabled}}));
   }
 
   protected testConnection(): void {
@@ -159,36 +164,43 @@ export class MoonSyncSettingsComponent {
     };
   }
 
-  private update(change: (settings: MoonSyncSettings) => MoonSyncSettings): void {
-    const settings = this.settings();
-    if (settings) {
-      this.store(change(settings), true);
+  private update(change: Change, askBeforeSending = true): void {
+    const current = this.settings();
+    if (!current) {
+      return;
     }
-  }
-
-  /** When several changes are saved one after another, only the last one goes on here. It has the others in it. */
-  private store(settings: MoonSyncSettings, askBeforeSending: boolean): void {
+    const settings = change(current);
+    this.saving.push(change);
+    // When several are saved one after another, only the last one gets here, and goes on for the others, too.
     this.save.mutate({settings, askBeforeSending}, {
       onSuccess: ({booksToConfirm}) => {
+        const changes = this.saving;
+        this.saving = [];
         if (booksToConfirm !== null) {
-          this.ask(settings, booksToConfirm);
+          this.ask(now => changes.reduce((changed, next) => next(changed), now), booksToConfirm);
         } else if (sameConnection(settings.connection, this.draft(false))) {
           this.typed.set({});
         }
       },
+      onError: () => {
+        this.saving = [];
+      },
     });
   }
 
-  /** Until there is an answer, everything is as it was before the change. */
-  private ask(settings: MoonSyncSettings, books: number): void {
+  /** Until there is an answer, everything is as it was before the change. That is made to the settings as they are then. */
+  private ask(change: Change, books: number): void {
     const question = openMoonSendQuestion(this.dialog, {books});
     const forget = this.destroyRef.onDestroy(() => question.close());
     question.closed.subscribe(answer => {
       forget();
       if (answer === 'dryRun') {
-        this.store({...settings, running: {...settings.running, dryRun: true}}, true);
+        this.update(settings => {
+          const changed = change(settings);
+          return {...changed, running: {...changed.running, dryRun: true}};
+        });
       } else if (answer === 'send') {
-        this.store(settings, false);
+        this.update(change, false);
       }
     });
   }

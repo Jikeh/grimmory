@@ -29,6 +29,7 @@ public record MoonSyncAllRun(boolean running, int done, int total, int failed, M
     }
 
     public MoonSyncAllRun oneMore(boolean hasFailed, boolean inDryRun) {
+        // Before the first book it only says what the switch was, which can have been turned on since.
         return new MoonSyncAllRun(running, done + 1, total, failed + (hasFailed ? 1 : 0), problem, unexpected, inDryRun && (dryRun || done == 0), startedAt);
     }
 

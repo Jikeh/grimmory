@@ -189,6 +189,7 @@ class MoonSyncServiceTest {
                 change("another folder", now -> now.getHighlights().setToMoon(true), now -> now.getConnection().setDriveFolderId("another")),
                 change("Delete in Moon+", now -> now.getHighlights().setToMoon(true), now -> now.getHighlights().setDeleteInMoon(true)),
                 change("Create highlight files", now -> now.getHighlights().setToMoon(true), now -> now.getHighlights().setCreateMoonFiles(true)),
+                change("Background sync", now -> now.getHighlights().setToMoon(true), now -> now.getRunning().setSweepEnabled(true)),
                 // Its sync goes both ways, too, and can find what was only sent in a dry run until now.
                 change("Moon+ to Grimmory", now -> now.getHighlights().setToMoon(true), now -> now.getHighlights().setToGrimmory(true)));
     }
@@ -207,6 +208,11 @@ class MoonSyncServiceTest {
                 change("Enable Moon+ sync with nothing on", now -> now.getConnection().setEnabled(false), now -> now.getConnection().setEnabled(true)),
                 change("Grimmory to Moon+ while sync is off", now -> now.getConnection().setEnabled(false), now -> now.getHighlights().setToMoon(true)),
                 change("Delete in Moon+ without Grimmory to Moon+", _ -> {}, now -> now.getHighlights().setDeleteInMoon(true)),
+                change("Background sync, which takes over only", now -> now.getHighlights().setToGrimmory(true), now -> now.getRunning().setSweepEnabled(true)),
+                change("Background sync off", now -> {
+                    now.getHighlights().setToMoon(true);
+                    now.getRunning().setSweepEnabled(true);
+                }, now -> now.getRunning().setSweepEnabled(false)),
                 change("a format, which waits for the next sync of a book", now -> now.getProgress().setEnabled(true), now -> now.getProgress().getExactToMoon().setEpub(true)),
                 change("Grimmory to Moon+ off", now -> {
                     now.getHighlights().setToGrimmory(true);

@@ -86,19 +86,19 @@ EPUB only. See [How highlights are synced](#how-highlights-are-synced), [Deleted
 
 ### Before it sends to every book
 
-With **Dry run** off, Grimmory asks before it saves a change that syncs every linked book right away and can write to Moon+. The question says how
+With **Dry run** off, Grimmory asks before it saves a change that makes it sync every linked book by itself and can write to Moon+. The question says how
 many linked books there are, and nothing is saved until you answer:
 
 - **Dry run first** saves the change and turns on **Dry run** with it. It stays on until you turn it off.
 - **Sync for real** saves the change, and syncs.
 - **Cancel**, or Escape, leaves everything as it was.
 
-That goes for *Grimmory to Moon+*, for *Sync progress* with *Exact position in Moon+* on for a format, and for *Enable Moon+ sync*, another linked user or
-another folder while one of those two is on. It also asks about the other switches under Highlights that sync every book right away when *Grimmory to Moon+* is
+That goes for *Grimmory to Moon+*, for *Sync progress* with *Exact position in Moon+* on for a format, and for *Enable Moon+ sync*, *Background sync*, or
+another connection while one of those two is on. It also asks about the other switches under Highlights that sync every book right away when *Grimmory to Moon+* is
 on, or progress is sent: each such sync goes both ways, so *Moon+ to Grimmory* can send, too, what was only sent in a dry run before.
 
-It doesn't ask when nothing is sent to Moon+, when a switch is turned off, or in a dry run. Nor does it ask when you turn **Dry run** off: that syncs nothing by itself, but
-the next sync of each book is for real. **Sync all** doesn't ask either. The line next to it says of the last run whether it was a dry run.
+It doesn't ask when nothing is sent to Moon+, when a switch is turned off, or in a dry run. Nor does it ask when you turn **Dry run** off: that starts no sync, and ends a dry run of all books that is still going on, but
+the next sync of each book is for real, also that of the background sync if it is on. **Sync all** doesn't ask either. The line next to it says of the last run whether it was a dry run.
 
 ## Running
 

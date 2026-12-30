@@ -63,13 +63,14 @@ class MoonSyncAll {
         if (!MoonBookLinkService.isActive(settings)) {
             return MoonSyncAllRun.NONE;
         }
-        // One for another folder or user, or that came too early to sync anything, ends by itself, and this one waits for it.
-        if (!last.running() || !settings.getConnection().equals(connection) || !synced.containsAll(MoonSyncPart.on(settings))) {
+        boolean dryRun = settings.getRunning().isDryRun();
+        // One for another folder or user, that came too early to sync anything, or that is a dry run while this one isn't, ends by itself, and this one waits for it.
+        if (!last.running() || !settings.getConnection().equals(connection) || !synced.containsAll(MoonSyncPart.on(settings)) || last.dryRun() && !dryRun) {
             MoonSyncSettings.Connection connected = settings.getConnection();
             connection = connected;
             synced = EnumSet.allOf(MoonSyncPart.class);
-            last = MoonSyncAllRun.started(now, settings.getRunning().isDryRun());
-            inOrder.execute(() -> run(connected, now));
+            last = MoonSyncAllRun.started(now, dryRun);
+            inOrder.execute(() -> run(connected, dryRun, now));
         }
         return last;
     }
@@ -87,7 +88,8 @@ class MoonSyncAll {
         }
     }
 
-    private void run(MoonSyncSettings.Connection connected, Instant startedAt) {
+    /** @param asDryRun whether it was started as one. It ends when that is turned off: nobody has confirmed that it goes on for real. */
+    private void run(MoonSyncSettings.Connection connected, boolean asDryRun, Instant startedAt) {
         long userId = connected.getLinkedUserId();
         try {
             MoonSyncSettings settings = currentSettings();
@@ -95,8 +97,8 @@ class MoonSyncAll {
                 return;
             }
             linkService.linkNewBooks(settings);
-            List<Long> bookIds = chooseBooks(startedAt);
-            if (syncEach(bookIds, connected, startedAt)) {
+            List<Long> bookIds = chooseBooks(asDryRun, startedAt);
+            if (syncEach(bookIds, connected, asDryRun, startedAt)) {
                 log.info("Moon+ sync: synced all {} books", bookIds.size());
                 warnings.settle(userId, MoonWarningKind.SYNC_ALL_FAILED, Optional.empty());
             }
@@ -114,19 +116,20 @@ class MoonSyncAll {
     }
 
     /** By the settings as they are now: linking can take long, and {@link #start} has to know whether someone was too late. */
-    private synchronized List<Long> chooseBooks(Instant startedAt) {
+    private synchronized List<Long> chooseBooks(boolean asDryRun, Instant startedAt) {
         MoonSyncSettings settings = currentSettings();
         noteWhatItLeavesOut(settings, startedAt);
         List<Long> bookIds = linkService.syncedBooks(settings);
-        show(startedAt, run -> run.withTotal(bookIds.size(), settings.getRunning().isDryRun()));
+        show(startedAt, run -> run.withTotal(bookIds.size(), asDryRun || settings.getRunning().isDryRun()));
         return bookIds;
     }
 
-    /** The settings to sync the next book with; empty when sync was turned off or connected elsewhere, which ends the run. */
-    private synchronized Optional<MoonSyncSettings> settingsToGoOn(MoonSyncSettings.Connection connected, Instant startedAt) {
+    /** The settings to sync the next book with; empty when sync was turned off or connected elsewhere, or a dry run was, which ends the run. */
+    private synchronized Optional<MoonSyncSettings> settingsToGoOn(MoonSyncSettings.Connection connected, boolean asDryRun, Instant startedAt) {
         MoonSyncSettings settings = currentSettings();
         noteWhatItLeavesOut(settings, startedAt);
-        return Optional.of(settings).filter(now -> now.getConnection().equals(connected) && !MoonSyncPart.on(now).isEmpty());
+        return Optional.of(settings).filter(now -> now.getConnection().equals(connected) && !MoonSyncPart.on(now).isEmpty()
+                && (!asDryRun || now.getRunning().isDryRun()));
     }
 
     private void noteWhatItLeavesOut(MoonSyncSettings settings, Instant startedAt) {
@@ -137,13 +140,13 @@ class MoonSyncAll {
 
     /**
      * @return whether it came to the end, whatever came of each book. Not when Moon+'s folder can't be used any more, or sync was
-     *         turned off or connected elsewhere meanwhile
+     *         turned off or connected elsewhere meanwhile, or a dry run was turned off
      * @throws RuntimeException the first one that a book's sync didn't say itself, once all others are synced
      */
-    private boolean syncEach(List<Long> bookIds, MoonSyncSettings.Connection connected, Instant startedAt) {
+    private boolean syncEach(List<Long> bookIds, MoonSyncSettings.Connection connected, boolean asDryRun, Instant startedAt) {
         RuntimeException unexpected = null;
         for (long bookId : bookIds) {
-            MoonSyncSettings settings = settingsToGoOn(connected, startedAt).orElse(null);
+            MoonSyncSettings settings = settingsToGoOn(connected, asDryRun, startedAt).orElse(null);
             if (settings == null) {
                 return false;
             }

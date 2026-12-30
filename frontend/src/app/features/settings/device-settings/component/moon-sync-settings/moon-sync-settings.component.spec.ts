@@ -405,7 +405,7 @@ describe('MoonSyncSettingsComponent', () => {
       expect(await refuseUntilConfirmed(44)).toEqual(SENT);
 
       expect(control('Grimmory to Moon+').checked).toBe(false);
-      expect(question()!.textContent).toContain('Send to Moon+ right away?');
+      expect(question()!.textContent).toContain('Send to Moon+ for every linked book?');
       expect(question()!.textContent).toContain('Linked books: 44.');
       expect(question()!.contains(document.activeElement)).toBe(true);
       expect(document.activeElement?.tagName).not.toBe('BUTTON');
@@ -465,6 +465,21 @@ describe('MoonSyncSettingsComponent', () => {
       await choose('Sync for real');
 
       expect(await save(SAVE_CONFIRMED)).toEqual({...SENT, highlights: {...SENT.highlights, deleteInMoon: true}});
+    });
+
+    it('keeps what was changed while the question was open', async () => {
+      await show(SENDING);
+      control('Grimmory to Moon+').click();
+      await flushQueryAsync(2);
+      type('Wait before opening a book', '5');
+      await refuseUntilConfirmed(44);
+      // The question takes the focus away from the field.
+      control('Wait before opening a book').dispatchEvent(new Event('blur'));
+      expect((await save()).highlights.toMoon).toBe(false);
+
+      await choose('Sync for real');
+
+      expect(await save(SAVE_CONFIRMED)).toEqual({...SENT, running: {...SENT.running, pullWaitSeconds: 5}});
     });
 
     it('keeps what is typed in the connection until that is confirmed', async () => {

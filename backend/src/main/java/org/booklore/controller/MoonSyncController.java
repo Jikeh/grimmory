@@ -56,7 +56,7 @@ public class MoonSyncController {
     @PutMapping("/settings")
     public MoonSyncSettingsResponse saveSettings(
             @RequestBody @Valid MoonSyncSettings settings,
-            @Parameter(description = "Whether to save nothing when that would sync every linked book right away, with something sent to Moon+ and not in a dry run. "
+            @Parameter(description = "Whether to save nothing when that would sync every linked book, or turn the background sync on, with something sent to Moon+ and not in a dry run. "
                     + "'booksToConfirm' then says how many books that is about, and saving them without this goes on.")
             @RequestParam(defaultValue = "false") boolean askBeforeSending) {
         return moonSyncService.saveSettings(settings, askBeforeSending);

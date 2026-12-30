@@ -33,6 +33,7 @@ import java.nio.file.Files;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.HashSet;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Function;
 
 import static java.nio.charset.StandardCharsets.UTF_8;
@@ -491,21 +492,58 @@ class MoonSyncAllDatabaseTest extends MoonSyncDatabaseTest {
         assertThat(syncAll().dryRun()).isFalse();
     }
 
-    /** Each book goes by the switch as it is then. */
     @Test
     void aRunIsOnlyCalledADryRunIfItWasOneForEveryBook() {
         moonIsAt(PLACE, 33.8, NOW);
         moonIsAt(OTHER, LATER, 34.3, NOW);
         link();
-        assertThat(dryRunOnceMoonIsAsked(MoonStore::list, true).dryRun()).as("turned on before the first book").isTrue();
-        assertThat(dryRunOnceMoonIsAsked(MoonStore::list, false).dryRun()).as("turned off before the first book").isFalse();
 
-        moonIsAt(LATER, 34.3, SOON);
-        moonIsAt(OTHER, PLACE, 33.8, SOON);
-        assertThat(dryRunOnceMoonIsAsked(moon -> moon.find(any()), true).dryRun()).as("turned on after the first book").isFalse();
-        moonIsAt(PLACE, 33.8, TOMORROW);
-        moonIsAt(OTHER, LATER, 34.3, TOMORROW);
-        assertThat(dryRunOnceMoonIsAsked(moon -> moon.find(any()), false).dryRun()).as("turned off after the first book").isFalse();
+        assertThat(dryRunOnceMoonIsAsked(MoonStore::list, true)).as("turned on before the first book")
+                .extracting(MoonSyncAllRun::dryRun, MoonSyncAllRun::done).containsExactly(true, 2);
+        assertThat(dryRunOnceMoonIsAsked(moon -> moon.find(any()), true)).as("turned on during the first book")
+                .extracting(MoonSyncAllRun::dryRun, MoonSyncAllRun::done).containsExactly(false, 2);
+    }
+
+    /** Reviewed: it went on for real, and nobody had been asked. */
+    @Test
+    void aDryRunEndsWhenThatIsTurnedOff() {
+        moonIsAt(PLACE, 33.8, NOW);
+        moonIsAt(OTHER, LATER, 34.3, NOW);
+        link();
+
+        assertThat(dryRunOnceMoonIsAsked(MoonStore::list, false)).as("before the first book")
+                .extracting(MoonSyncAllRun::dryRun, MoonSyncAllRun::done, MoonSyncAllRun::total).containsExactly(true, 0, 2);
+        assertThat(dryRunOnceMoonIsAsked(moon -> moon.find(any()), false)).as("during the first book")
+                .extracting(MoonSyncAllRun::dryRun, MoonSyncAllRun::done, MoonSyncAllRun::total).containsExactly(true, 1, 2);
+
+        assertThat(progressRepository.findByUserIdAndBookFileId(userId, bookFileId)).isEmpty();
+        assertThat(progressRepository.findByUserIdAndBookFileId(userId, otherFileId)).isEmpty();
+    }
+
+    /** It would have been taken for the one that is asked for. */
+    @Test
+    void aRunForRealDoesNotCountADryRunUnderWayAsItself() {
+        moonIsAt(PLACE, 33.8, NOW);
+        moonIsAt(OTHER, LATER, 34.3, NOW);
+        link();
+        settings.getRunning().setDryRun(true);
+        saveSettings();
+        MoonStore askedForMeanwhile = spy(store);
+        AtomicBoolean asked = new AtomicBoolean();
+        when(askedForMeanwhile.find(any())).thenAnswer(call -> {
+            if (asked.compareAndSet(false, true)) {
+                settings.getRunning().setDryRun(false);
+                saveSettings();
+                syncAll.start();
+            }
+            return call.callRealMethod();
+        });
+        factory().store = askedForMeanwhile;
+
+        assertThat(syncAll()).extracting(MoonSyncAllRun::dryRun, MoonSyncAllRun::done, MoonSyncAllRun::total).containsExactly(false, 2, 2);
+
+        assertThat(progress().getPositionData()).isEqualTo(cfi(PLACE));
+        assertThat(progressRepository.findByUserIdAndBookFileId(userId, otherFileId)).isPresent();
     }
 
     /** Syncs all books, and flips the switch the moment that Grimmory first asks Moon+'s folder for something. */
