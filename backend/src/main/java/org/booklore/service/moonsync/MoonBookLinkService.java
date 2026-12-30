@@ -102,7 +102,7 @@ public class MoonBookLinkService {
     private final MoonSyncHistory history;
     private final MoonWarningService warnings;
     private final MoonDownloads downloads;
-    private final MoonStartedFiles startedFiles;
+    private final MoonMadeFiles madeFiles;
 
     private final ReentrantLock linking = new ReentrantLock();
     private final ExecutorService inOrder = Executors.newSingleThreadExecutor(Thread.ofVirtual().name("moon-link").factory());
@@ -206,7 +206,7 @@ public class MoonBookLinkService {
     }
 
     private List<MoonBookFile> moonBooks(long userId, List<MoonFile> files) {
-        return MoonBookFile.of(files, startedFiles.madeFor(userId)).stream().filter(book -> book.name().length() <= LONGEST_NAME).toList();
+        return MoonBookFile.of(files, madeFiles.madeFor(userId)).stream().filter(book -> book.name().length() <= LONGEST_NAME).toList();
     }
 
     /**
@@ -292,7 +292,7 @@ public class MoonBookLinkService {
 
     /** Whether a link may be to no file of Moon+'s own: Grimmory made it, or was to and couldn't, as without a spare file. */
     private boolean mayBeWithoutFile(MoonBookMatchEntity link) {
-        return startedFiles.isUnread(link.getUserId(), link.getMoonFileName()) || !stateRepository.existsById(link.getId());
+        return madeFiles.isUnread(link.getUserId(), link.getMoonFileName()) || !stateRepository.existsById(link.getId());
     }
 
     /** @return nothing while sync is off, for a deleted book, or for one the linked user can't open */
@@ -401,7 +401,7 @@ public class MoonBookLinkService {
         Optional<MoonMatches.Reason> failure = change(found, bookFile -> {
             // The same row for a book file that had another Moon+ file: a new one would break the unique key.
             MoonBookMatchEntity match = matchRepository.findByUserIdAndBookFileId(userId, found.bookFileId()).orElseGet(MoonBookMatchEntity::new);
-            match.setPlaceUnknown(placeUnknown.test(bookFile) || match.isPlaceUnknown() || match.getId() != null && startedFiles.isUnread(userId, match.getMoonFileName()));
+            match.setPlaceUnknown(placeUnknown.test(bookFile) || match.isPlaceUnknown() || match.getId() != null && madeFiles.isUnread(userId, match.getMoonFileName()));
             if (match.getId() != null) {
                 // All are about the other file.
                 stateRepository.deleteById(match.getId());

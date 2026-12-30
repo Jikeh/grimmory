@@ -49,7 +49,6 @@ import java.util.Set;
 import java.util.function.BiFunction;
 import java.util.function.BooleanSupplier;
 import java.util.function.Function;
-import java.util.function.Predicate;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
@@ -151,8 +150,7 @@ public class MoonSyncService {
      * @return what was done or decided; empty when there is nothing new
      */
     public List<MoonSyncHistoryEntry> pull(long bookId) {
-        linkIfFound(bookId);
-        return tellingOfFailure(forEachFile(bookId, (link, settings) -> highlightService.syncAfter(progressService.pull(link, settings), link, settings)));
+        return linkAndSync(bookId, (link, settings) -> highlightService.syncAfter(progressService.pull(link, settings), link, settings));
     }
 
     /**
@@ -161,15 +159,17 @@ public class MoonSyncService {
      * @return what was done or decided; empty when neither side has anything new
      */
     public List<MoonSyncHistoryEntry> sync(long bookId) {
-        linkIfFound(bookId);
-        return tellingOfFailure(forEachFile(bookId, (link, settings) -> highlightService.syncAfter(progressService.sync(link, settings), link, settings)));
+        return linkAndSync(bookId, (link, settings) -> highlightService.syncAfter(progressService.sync(link, settings), link, settings));
     }
 
-    private void linkIfFound(long bookId) {
+    private List<MoonSyncHistoryEntry> linkAndSync(long bookId, BiFunction<MoonLinkedFile, MoonSyncSettings, List<MoonSyncHistoryEntry>> step) {
         MoonSyncSettings settings = currentSettings();
+        List<MoonSyncHistoryEntry> startedAnew = List.of();
         if (MoonBookLinkService.concerns(authenticationService.getAuthenticatedUser(), settings)) {
             linkService.linkIfFound(bookId, settings);
+            startedAnew = startAnewForHighlights(bookId, settings).entries();
         }
+        return tellingOfFailure(Stream.concat(startedAnew.stream(), forEachFile(bookId, step).stream()).toList());
     }
 
     /**
@@ -251,7 +251,8 @@ public class MoonSyncService {
             throw ApiError.GENERIC_BAD_REQUEST.createException("Nothing is brought back in a dry run");
         }
         deletedHighlights.restore(userId, bookId, deletedId);
-        return tellingOfFailure(forEachFile(bookId, highlightService::sync));
+        List<MoonSyncHistoryEntry> startedAnew = startAnewForHighlights(bookId, settings).entries();
+        return tellingOfFailure(Stream.concat(startedAnew.stream(), forEachFile(bookId, highlightService::sync).stream()).toList());
     }
 
     /**
@@ -278,8 +279,9 @@ public class MoonSyncService {
     public List<MoonSyncHistoryEntry> syncHighlights(long bookId, long bookFileId) {
         MoonSyncSettings settings = currentSettings();
         linkOpenedIfFound(bookId, bookFileId, settings);
+        List<MoonSyncHistoryEntry> startedAnew = isLinkedUser(settings) ? startAnewForHighlights(bookId, settings).entries() : List.of();
         return linkedFile(bookId, bookFileId, settings).map(link -> {
-            List<MoonSyncHistoryEntry> entries = highlightService.sync(link, settings);
+            List<MoonSyncHistoryEntry> entries = Stream.concat(startedAnew.stream(), highlightService.sync(link, settings).stream()).toList();
             return isToldWithProgress(entries, link, settings) ? entries : tellingOfFailure(entries);
         }).orElse(List.of());
     }
@@ -312,12 +314,9 @@ public class MoonSyncService {
         linkService.linkIfFound(bookId, settings);
         Set<Long> startedAnew = new HashSet<>();
         if (!isOnlyDeletion) {
-            Predicate<MoonLinkedFile> isToBeStarted = file -> highlightService.isToBeStarted(file, settings);
-            linkService.filesToStart(bookId, settings).stream().filter(isToBeStarted)
+            linkService.filesToStart(bookId, settings).stream().filter(file -> highlightService.isToBeStarted(file, settings))
                     .forEach(file -> linkToStart(file, settings, MoonSyncKind.HIGHLIGHTS));
-            List<MoonLinkedFile> toStartAnew = linkService.filesToStartAnew(bookId, settings).stream().filter(isToBeStarted).toList();
-            // With the place, which was under the old name.
-            StartedAnew anew = startAnew(bookId, toStartAnew, settings);
+            StartedAnew anew = startAnewForHighlights(bookId, settings);
             usernameOf(userId).ifPresent(username -> tellOfFailure(username, anew.entries()));
             startedAnew.addAll(anew.bookFileIds());
         }
@@ -473,6 +472,14 @@ public class MoonSyncService {
      * @param entries     what came of it
      */
     private record StartedAnew(Set<Long> bookFileIds, List<MoonSyncHistoryEntry> entries) {
+    }
+
+    /**
+     * Before a book's highlights are synced: one that was started under a name that the phone doesn't have would get its highlight file there. With the place, which
+     * was under the old name.
+     */
+    private StartedAnew startAnewForHighlights(long bookId, MoonSyncSettings settings) {
+        return startAnew(bookId, linkService.filesToStartAnew(bookId, settings).stream().filter(file -> highlightService.isToBeStarted(file, settings)).toList(), settings);
     }
 
     /** Files of a book that were to be started before, under the name that the phone has, or will have. */

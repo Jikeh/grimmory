@@ -59,14 +59,17 @@ final class MoonHighlightPlan {
      * @param hasNews           whether Moon+'s file can have highlights that weren't brought over yet; those it had before were deleted here, and so were
      *                          others in a file that has no notes of Moon+'s, unless the book file is in another book since
      * @param isLastWrittenHere whether Grimmory wrote the file, so that it doesn't show what the phone has
+     * @param showsDeletions    whether everything in the file was sent from this book, so that what isn't here any more was deleted here, also when nobody
+     *                          noted that
      * @param savedAt           when the file was written
      * @param before            where the notes were in the file that was looked at last; null when that isn't known
      */
-    record Source(boolean takesOver, boolean deletes, boolean hasNews, boolean isLastWrittenHere, Instant savedAt, @Nullable Set<MoonNotePlace> before) {
+    record Source(boolean takesOver, boolean deletes, boolean hasNews, boolean isLastWrittenHere, boolean showsDeletions, Instant savedAt,
+                  @Nullable Set<MoonNotePlace> before) {
 
         /** For a book that Moon+ has no highlight file of. */
         static Source ofNoFile() {
-            return new Source(false, false, false, false, Instant.now(), null);
+            return new Source(false, false, false, false, false, Instant.now(), null);
         }
 
         boolean bringsNew() {
@@ -86,6 +89,10 @@ final class MoonHighlightPlan {
      */
     record Step(MoonHighlightKey key, String lookHash, String noteHash, @Nullable MoonHighlightEntity known, @Nullable Long annotation,
                 @Nullable CreateAnnotationRequest toMake, @Nullable MoonHighlightContent toChange) {
+    }
+
+    /** One that Grimmory had sent, and that was deleted here before it knew that. */
+    record Unnoted(MoonHighlightKey key, CreateAnnotationRequest highlight) {
     }
 
     /** A highlight of Moon+'s that nothing is known of, and its place in Grimmory. */
@@ -108,6 +115,7 @@ final class MoonHighlightPlan {
     private final List<MoonDeletedHighlightEntity> stillThere = new ArrayList<>();
     private final List<MoonDeletedHighlightEntity> goneThere = new ArrayList<>();
     private final List<MoonDeletedHighlightEntity> sentAsDeleted = new ArrayList<>();
+    private final List<Unnoted> deletedUnnoted = new ArrayList<>();
     private final Set<Long> unclear = new HashSet<>();
     private final Set<Long> kept = new HashSet<>();
     private final LeftOutHighlights leftOut = new LeftOutHighlights();
@@ -203,6 +211,13 @@ final class MoonHighlightPlan {
         return sentAsDeleted;
     }
 
+    /**
+     * Those that were deleted here without anyone noting it, as Google's answer to sending them got lost. Once they are noted, there is another plan to make.
+     */
+    List<Unnoted> deletedUnnoted() {
+        return deletedUnnoted;
+    }
+
     /** The IDs of Grimmory's highlights that can be one of Moon+'s or not. */
     Set<Long> unclear() {
         return unclear;
@@ -245,7 +260,7 @@ final class MoonHighlightPlan {
                 update(key, highlight, before, byId.get(before.getAnnotationId()));
             }
         });
-        boolean hasNew = source.bringsNew() && !unknown.values().stream().allMatch(this::isDeletedHere);
+        boolean hasNew = (source.bringsNew() || source.showsDeletions()) && !unknown.values().stream().allMatch(this::isDeletedHere);
         if (!unknown.isEmpty() && (hasNew || !annotations.stream().allMatch(this::isInMoon))) {
             MoonHighlightFinder finder = new MoonHighlightFinder(book.get());
             match(finder, place(finder, unknown));
@@ -515,16 +530,32 @@ final class MoonHighlightPlan {
     }
 
     private void add(Placed found) {
+        if (source.showsDeletions()) {
+            if (!isDeletedHere(found.highlight()) && !isTextHere(found.highlight())) {
+                deletedUnnoted.add(new Unnoted(found.key(), requestFor(found)));
+            }
+            return;
+        }
         if (!isToBeBrought(found.highlight())) {
             return;
         }
         MoonHighlightContent content = MoonHighlightContent.inMoon(found.highlight());
-        CreateAnnotationRequest request = CreateAnnotationRequest.builder().bookId(bookId).cfi(found.place().cfi()).text(found.highlight().highlightedText())
-                .color(content.color()).style(content.style()).note(content.note().isEmpty() ? null : content.note())
-                .chapterTitle(book.get().chapterTitle(found.key().chapter()).map(title -> LeftOutHighlights.start(title, LONGEST_TITLE)).orElse(null)).build();
-        steps.add(new Step(found.key(), content.lookHash(), content.noteHash(), null, null, request, null));
+        steps.add(new Step(found.key(), content.lookHash(), content.noteHash(), null, null, requestFor(found), null));
         exact &= found.place().exact();
         added++;
+    }
+
+    /** Then it needn't have been deleted, and its place can only have been found elsewhere. */
+    private boolean isTextHere(MoonAnnotationRecord highlight) {
+        String text = HighlightText.key(highlight.text());
+        return annotations.stream().map(annotation -> HighlightText.key(annotation.getText())).anyMatch(text::equals);
+    }
+
+    private CreateAnnotationRequest requestFor(Placed found) {
+        MoonHighlightContent content = MoonHighlightContent.inMoon(found.highlight());
+        return CreateAnnotationRequest.builder().bookId(bookId).cfi(found.place().cfi()).text(found.highlight().highlightedText())
+                .color(content.color()).style(content.style()).note(content.note().isEmpty() ? null : content.note())
+                .chapterTitle(book.get().chapterTitle(found.key().chapter()).map(title -> LeftOutHighlights.start(title, LONGEST_TITLE)).orElse(null)).build();
     }
 
     private void leaveOut(MoonAnnotationRecord highlight, MoonHighlightProblem problem) {

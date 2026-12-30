@@ -2,6 +2,7 @@ package org.booklore.service.moonsync.position.format;
 
 import java.util.List;
 import java.util.Objects;
+import java.util.OptionalInt;
 
 /**
  * The three header lines of an EPUB {@code .an} file, as {@code BookDb.exportNotesToText} writes them:
@@ -29,14 +30,20 @@ public record MoonAnnotationHeader(String totalLength, boolean indent, boolean t
      * @throws IllegalStateException when {@code totalLength} isn't a non-negative int
      */
     public void requireImportable() {
-        boolean importable;
-        try {
-            importable = !totalLength.isEmpty() && totalLength.chars().allMatch(c -> c >= '0' && c <= '9') && Integer.parseInt(totalLength) >= 0;
-        } catch (NumberFormatException e) {
-            importable = false;
-        }
-        if (!importable) {
+        if (size().isEmpty()) {
             throw new IllegalStateException("Moon+ .an total length must be a non-negative int to be importable, found \"" + totalLength + "\"");
+        }
+    }
+
+    /** {@code totalLength} as Moon+ reads it; empty when that isn't a non-negative int. */
+    public OptionalInt size() {
+        if (totalLength.isEmpty() || !totalLength.chars().allMatch(c -> c >= '0' && c <= '9')) {
+            return OptionalInt.empty();
+        }
+        try {
+            return OptionalInt.of(Integer.parseInt(totalLength));
+        } catch (NumberFormatException e) {
+            return OptionalInt.empty();
         }
     }
 

@@ -35,7 +35,6 @@ import org.booklore.service.moonsync.position.format.MoonAnnotationRecord;
 import org.booklore.service.moonsync.position.format.MoonFormatException;
 import org.booklore.service.moonsync.position.format.MoonPosition;
 import org.booklore.service.moonsync.store.MoonFile;
-import org.booklore.service.moonsync.store.MoonFolderListing;
 import org.booklore.service.moonsync.store.MoonStore;
 import org.booklore.service.moonsync.store.MoonStoreException;
 import org.booklore.service.moonsync.store.MoonStoreFactory;
@@ -89,7 +88,6 @@ class MoonProgressService {
     private static final int ATTEMPTS = 3;
 
     private final MoonStoreFactory storeFactory;
-    private final MoonFolderListing folderListing;
     private final MoonBookMatchRepository matchRepository;
     private final MoonSyncStateRepository stateRepository;
     private final PhoneHighlights phoneHighlights;
@@ -100,7 +98,7 @@ class MoonProgressService {
     private final MoonSyncHistory history;
     private final MoonDeviceId deviceId;
     private final MoonWarningService warnings;
-    private final MoonStartedFiles startedFiles;
+    private final MoonMadeFiles madeFiles;
     private final TransactionTemplate transactionTemplate;
 
     /** One sync at a time per book file. A lock is forgotten once nobody holds it. */
@@ -585,7 +583,7 @@ class MoonProgressService {
             if (file == null || last != null && isLastSeen(file)) {
                 return null;
             }
-            if (startedFiles.forgetIfMoonWrote(link, file)) {
+            if (madeFiles.forgetIfMoonWrote(link, file)) {
                 // It can have opened the book before the file was there, and then written its own place over it.
                 matchRepository.setPlaceUnknown(link.matchId(), link.moonFileName(), true);
             }
@@ -1302,7 +1300,7 @@ class MoonProgressService {
          */
         private boolean getsFile() {
             boolean startedHere = state == null && canStart(link.type(), settings);
-            return startedHere || store().find(MoonFile.notesName(link.moonFileName())).filter(notes -> !startedFiles.isAsMade(link, notes)).isPresent();
+            return startedHere || store().find(MoonFile.notesName(link.moonFileName())).filter(notes -> !madeFiles.isAsMade(link, notes)).isPresent();
         }
 
         /** While the book's page asks which side to keep, nothing is written over. It can't ask what the history has forgotten. */
@@ -1468,14 +1466,10 @@ class MoonProgressService {
                 return Outcome.NOTHING_TO_DO;
             }
             byte[] content = position.serialize().getBytes(StandardCharsets.UTF_8);
-            MoonFile written = (file == null ? startedFiles.make(link, store(), MoonFile.positionName(link.moonFileName()), content)
-                    : startedFiles.replace(link, store(), file, content)).orElse(null);
+            MoonFile written = (file == null ? madeFiles.make(link, store(), MoonFile.positionName(link.moonFileName()), content)
+                    : madeFiles.replace(link, store(), file, content)).orElse(null);
             if (written == null) {
                 return Outcome.OUTDATED;
-            }
-            if (file == null) {
-                // Or the book's page would go on saying for a while that Moon+'s file is missing.
-                folderListing.forget();
             }
             return Outcome.done(transactionTemplate.execute(_ -> {
                 if (isStillLinked()) {

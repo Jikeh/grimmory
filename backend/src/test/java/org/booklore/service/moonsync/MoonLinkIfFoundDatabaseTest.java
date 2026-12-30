@@ -12,7 +12,7 @@ import org.booklore.model.entity.BookEntity;
 import org.booklore.model.entity.BookFileEntity;
 import org.booklore.model.entity.BookMetadataEntity;
 import org.booklore.model.entity.MoonBookMatchEntity;
-import org.booklore.model.entity.MoonStartedFileEntity;
+import org.booklore.model.entity.MoonMadeFileEntity;
 import org.booklore.model.enums.BookFileType;
 import org.booklore.model.enums.MoonNameMatch;
 import org.booklore.model.enums.MoonSyncDirection;
@@ -20,7 +20,7 @@ import org.booklore.model.enums.MoonSyncResult;
 import org.booklore.model.enums.MoonWarningKind;
 import org.booklore.repository.MoonBookMatchRepository;
 import org.booklore.repository.MoonDownloadRepository;
-import org.booklore.repository.MoonStartedFileRepository;
+import org.booklore.repository.MoonMadeFileRepository;
 import org.booklore.service.book.AnnotationService;
 import org.booklore.service.event.OpdsDownloadEvent;
 import org.booklore.service.moonsync.matching.MoonMatches;
@@ -62,7 +62,7 @@ class MoonLinkIfFoundDatabaseTest extends MoonSyncDatabaseTest {
     @Autowired
     private MoonDownloadRepository downloadRepository;
     @Autowired
-    private MoonStartedFileRepository startedFileRepository;
+    private MoonMadeFileRepository madeFileRepository;
     @Autowired
     private AnnotationService annotationService;
 
@@ -674,7 +674,7 @@ class MoonLinkIfFoundDatabaseTest extends MoonSyncDatabaseTest {
         // Whatever the clocks say: nobody read on here since.
         moonIsAt(EVEN_LATER, 35.7, YESTERDAY);
         assertThat(pullOne().result()).isEqualTo(MoonSyncResult.APPLIED);
-        assertThat(startedFileRepository.findOfBooksThatAreThere(userId)).isEmpty();
+        assertThat(madeFileRepository.findOfBooksThatAreThere(userId)).isEmpty();
 
         moonIsAt(DOWNLOADED, START, 0, TOMORROW);
         link();
@@ -702,13 +702,13 @@ class MoonLinkIfFoundDatabaseTest extends MoonSyncDatabaseTest {
         assertThat(pullOne().result()).as("says nothing about Moon+'s file").isEqualTo(MoonSyncResult.FAILED);
         factory().failure = null;
         folderListing.forget();
-        startedFileRepository.deleteAll();
+        madeFileRepository.deleteAll();
         transactionTemplate.executeWithoutResult(_ -> em.createNativeQuery("ALTER TABLE moon_book_match ADD COLUMN number_ignored BOOLEAN NOT NULL DEFAULT TRUE").executeUpdate());
 
         migrate("V159__Know_moon_downloads_and_started_files.sql");
         migrate("V161__Know_highlight_files_made_for_moon.sql");
 
-        assertThat(startedFileRepository.findOfBooksThatAreThere(userId)).extracting(MoonStartedFileEntity::getMoonFileName).containsExactly(OWN + ".po");
+        assertThat(madeFileRepository.findOfBooksThatAreThere(userId)).extracting(MoonMadeFileEntity::getMoonFileName).containsExactly(OWN + ".po");
         assertThat(matchRepository.findAll()).extracting(MoonBookMatchEntity::getMatchedBy).containsExactly(MoonNameMatch.NUMBER_IGNORED);
         moonIsAt(DOWNLOADED, START, 0, TOMORROW);
         pull();

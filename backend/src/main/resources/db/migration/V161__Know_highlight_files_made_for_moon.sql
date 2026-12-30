@@ -1,7 +1,7 @@
 -- moon_started_file has the position files that Grimmory made, and now also the highlight files, each in a row of its own. So moon_file_name is the name of the file
 -- itself now, and no longer that of the book. md5 is the checksum of the file as Grimmory made it, or as it was before Grimmory wrote over it last, and next_md5 that of
 -- what it wrote then, also when Google's answer to that got lost. So the file is Grimmory's as long as it has one of the two. The row goes once Moon+ has written to the
--- file. known_in_moon says that Moon+ has written the book's other file since, or before, so that the phone has the book under this name.
+-- file. known_in_moon says that Moon+ is known to have written either of the book's two files, now or before, so that the phone has the book under this name.
 ALTER TABLE moon_started_file
     MODIFY COLUMN moon_file_name VARCHAR(503) CHARACTER SET utf8mb4 COLLATE utf8mb4_nopad_bin NOT NULL,
     ADD COLUMN IF NOT EXISTS next_md5 VARCHAR(32) NULL,
@@ -18,7 +18,8 @@ ALTER TABLE moon_download
     ADD COLUMN IF NOT EXISTS file_size BIGINT NULL,
     ADD COLUMN IF NOT EXISTS downloaded_at DATETIME(3) NULL;
 
--- The size that Moon+ gave itself in the last highlight file of its own that said one, and when it uploaded that. Of this and the download, the later one counts.
+-- The size that Moon+ gave itself in the last highlight file of its own that said one, and when it uploaded that. Or in one that an older version of Grimmory wrote to
+-- since, which left the size as it was, and when that was. Of this and the download, the later one counts.
 ALTER TABLE moon_book_match
     ADD COLUMN IF NOT EXISTS phone_size BIGINT NULL,
     ADD COLUMN IF NOT EXISTS phone_size_at DATETIME(3) NULL;

@@ -78,7 +78,7 @@ class MoonBookLinkServiceTest {
     @Mock private MoonSyncHistory history;
     @Mock private MoonWarningService warnings;
     @Mock private MoonDownloads downloads;
-    @Mock private MoonStartedFiles startedFiles;
+    @Mock private MoonMadeFiles madeFiles;
     @Mock private PlatformTransactionManager transactionManager;
 
     private final InMemoryMoonStore store = new InMemoryMoonStore(Clock.systemUTC());
@@ -94,13 +94,13 @@ class MoonBookLinkServiceTest {
         lenient().when(userRepository.findByIdWithDetails(USER)).thenReturn(Optional.of(new BookLoreUserEntity()));
         lenient().when(userTransformer.toDTO(any())).thenReturn(new BookLoreUser());
         lenient().when(bookAccessService.isAccessible(any(), any())).thenReturn(true);
-        lenient().when(startedFiles.madeFor(USER)).thenReturn(_ -> null);
+        lenient().when(madeFiles.madeFor(USER)).thenReturn(_ -> null);
         lenient().when(matchRepository.findByUserIdAndBookFileId(anyLong(), anyLong())).thenReturn(Optional.empty());
         lenient().when(bookFileRepository.findAndLockWithoutWaiting(anyLong()))
                 .thenAnswer(call -> Optional.of(book(call.getArgument(0), "A book").getBookFiles().iterator().next()));
         service = new MoonBookLinkService(new MoonFolderListing(google), matchRepository, bookRepository, bookFileRepository,
                 userRepository, userTransformer, bookAccessService, new TransactionTemplate(transactionManager), linkMapper, stateRepository, highlightRepository,
-                deletedHighlights, history, warnings, downloads, startedFiles);
+                deletedHighlights, history, warnings, downloads, madeFiles);
     }
 
     @Test

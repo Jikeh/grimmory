@@ -1,6 +1,6 @@
 package org.booklore.repository;
 
-import org.booklore.model.entity.MoonStartedFileEntity;
+import org.booklore.model.entity.MoonMadeFileEntity;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
@@ -13,29 +13,29 @@ import java.util.List;
 import java.util.Optional;
 
 @Repository
-public interface MoonStartedFileRepository extends JpaRepository<MoonStartedFileEntity, Long> {
+public interface MoonMadeFileRepository extends JpaRepository<MoonMadeFileEntity, Long> {
 
     /** Without those of deleted books: such a book can be back as a new one, with a file of the same name. */
     @Query("""
-            SELECT f FROM MoonStartedFileEntity f JOIN BookFileEntity b ON b.id = f.bookFileId
+            SELECT f FROM MoonMadeFileEntity f JOIN BookFileEntity b ON b.id = f.bookFileId
             WHERE f.userId = :userId AND (b.book.deleted IS NULL OR b.book.deleted = false)
             """)
-    List<MoonStartedFileEntity> findOfBooksThatAreThere(@Param("userId") Long userId);
+    List<MoonMadeFileEntity> findOfBooksThatAreThere(@Param("userId") Long userId);
 
-    Optional<MoonStartedFileEntity> findByUserIdAndMoonFileName(Long userId, String moonFileName);
+    Optional<MoonMadeFileEntity> findByUserIdAndMoonFileName(Long userId, String moonFileName);
 
     boolean existsByUserIdAndMoonFileNameInAndKnownInMoon(Long userId, Collection<String> moonFileNames, boolean knownInMoon);
 
     /**
-     * Grimmory is about to make a file. In one statement: Google's answer can have got lost the last time. What was known of whether Moon+ knows the book then
-     * stays.
+     * Grimmory is about to make a file. In one statement, by Hibernate's own {@code ON CONFLICT}: Google's answer can have got lost the last time. What was known
+     * of whether Moon+ knows the book then stays.
      *
      * @param md5 of what it writes
      */
     @Transactional
     @Modifying
     @Query("""
-            INSERT INTO MoonStartedFileEntity (userId, bookFileId, moonFileName, md5, knownInMoon) VALUES (:userId, :bookFileId, :moonFileName, :md5, :isKnown)
+            INSERT INTO MoonMadeFileEntity (userId, bookFileId, moonFileName, md5, knownInMoon) VALUES (:userId, :bookFileId, :moonFileName, :md5, :isKnown)
             ON CONFLICT (userId, moonFileName) DO UPDATE SET bookFileId = :bookFileId, md5 = :md5, nextMd5 = NULL
             """)
     void saveMade(@Param("userId") Long userId, @Param("bookFileId") Long bookFileId, @Param("moonFileName") String moonFileName, @Param("md5") String md5,
@@ -50,7 +50,7 @@ public interface MoonStartedFileRepository extends JpaRepository<MoonStartedFile
     @Transactional
     @Modifying
     @Query("""
-            UPDATE MoonStartedFileEntity f SET f.md5 = :before, f.nextMd5 = :md5
+            UPDATE MoonMadeFileEntity f SET f.md5 = :before, f.nextMd5 = :md5
             WHERE f.userId = :userId AND f.moonFileName = :moonFileName AND (f.md5 = :before OR f.nextMd5 = :before)
             """)
     void setNext(@Param("userId") Long userId, @Param("moonFileName") String moonFileName, @Param("before") String before, @Param("md5") String md5);
@@ -58,12 +58,12 @@ public interface MoonStartedFileRepository extends JpaRepository<MoonStartedFile
     /** @return how many there were: one or none */
     @Transactional
     @Modifying
-    @Query("DELETE FROM MoonStartedFileEntity f WHERE f.userId = :userId AND f.moonFileName = :moonFileName")
+    @Query("DELETE FROM MoonMadeFileEntity f WHERE f.userId = :userId AND f.moonFileName = :moonFileName")
     int deleteByName(@Param("userId") Long userId, @Param("moonFileName") String moonFileName);
 
     /** @return for how many that is news: one or none */
     @Transactional
     @Modifying
-    @Query("UPDATE MoonStartedFileEntity f SET f.knownInMoon = TRUE WHERE f.userId = :userId AND f.moonFileName = :moonFileName AND f.knownInMoon = FALSE")
+    @Query("UPDATE MoonMadeFileEntity f SET f.knownInMoon = TRUE WHERE f.userId = :userId AND f.moonFileName = :moonFileName AND f.knownInMoon = FALSE")
     int setKnownInMoon(@Param("userId") Long userId, @Param("moonFileName") String moonFileName);
 }

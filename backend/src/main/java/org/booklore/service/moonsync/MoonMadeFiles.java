@@ -1,10 +1,11 @@
 package org.booklore.service.moonsync;
 
 import lombok.RequiredArgsConstructor;
-import org.booklore.model.entity.MoonStartedFileEntity;
-import org.booklore.repository.MoonStartedFileRepository;
+import org.booklore.model.entity.MoonMadeFileEntity;
+import org.booklore.repository.MoonMadeFileRepository;
 import org.booklore.service.moonsync.matching.MoonBookFile;
 import org.booklore.service.moonsync.store.MoonFile;
+import org.booklore.service.moonsync.store.MoonFolderListing;
 import org.booklore.service.moonsync.store.MoonStore;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Service;
@@ -22,19 +23,20 @@ import java.util.stream.Collectors;
  */
 @Service
 @RequiredArgsConstructor
-class MoonStartedFiles {
+class MoonMadeFiles {
 
-    private final MoonStartedFileRepository repository;
+    private final MoonMadeFileRepository repository;
+    private final MoonFolderListing folderListing;
 
     /**
      * The book file that one of Moon+'s files was made for, as long as it is still as Grimmory made it, or wrote it since, and Moon+ isn't known to have written
      * the book's other one; null for any other. {@link MoonBookFile} compares the two as well.
      */
     Function<MoonFile, @Nullable Long> madeFor(long userId) {
-        Map<String, MoonStartedFileEntity> made = repository.findOfBooksThatAreThere(userId).stream()
-                .collect(Collectors.toMap(MoonStartedFileEntity::getMoonFileName, Function.identity()));
+        Map<String, MoonMadeFileEntity> made = repository.findOfBooksThatAreThere(userId).stream()
+                .collect(Collectors.toMap(MoonMadeFileEntity::getMoonFileName, Function.identity()));
         return file -> Optional.ofNullable(made.get(file.name())).filter(one -> !one.isKnownInMoon() && isAsMade(one, file.md5()))
-                .map(MoonStartedFileEntity::getBookFileId).orElse(null);
+                .map(MoonMadeFileEntity::getBookFileId).orElse(null);
     }
 
     /** Whether one of a linked book's files in Moon+'s folder is as Grimmory made it, or wrote it since. */
@@ -51,7 +53,7 @@ class MoonStartedFiles {
         return repository.findByUserIdAndMoonFileName(link.userId(), name).filter(made -> isAsMade(made, md5)).isPresent();
     }
 
-    private static boolean isAsMade(MoonStartedFileEntity made, String md5) {
+    private static boolean isAsMade(MoonMadeFileEntity made, String md5) {
         return md5.equals(made.getMd5()) || md5.equals(made.getNextMd5());
     }
 
@@ -61,8 +63,7 @@ class MoonStartedFiles {
     }
 
     /**
-     * Makes a file that isn't there. That is remembered before it is done: Google's answer can get lost, and the book's other file, which is synced at the same
-     * time, mustn't take this one for Moon+'s.
+     * Makes a file that isn't there.
      *
      * @param name of the {@code .po} or {@code .an}
      * @return empty when Moon+ was faster
@@ -71,18 +72,28 @@ class MoonStartedFiles {
         String other = MoonFile.isPosition(name) ? MoonFile.notesName(link.moonFileName()) : MoonFile.positionName(link.moonFileName());
         boolean isKnown = repository.existsByUserIdAndMoonFileNameInAndKnownInMoon(link.userId(), bothNames(link.moonFileName()), true)
                 || store.find(other).filter(file -> !isAsMade(link, file)).isPresent();
-        repository.saveMade(link.userId(), link.bookFileId(), name, DigestUtils.md5DigestAsHex(content), isKnown);
-        return store.writeIfUnchanged(name, content, Optional.empty());
+        Optional<MoonFile> made = make(link, store, name, Optional.empty(), content, isKnown);
+        // Or the book's page would go on saying for a while that Moon+ has no file of the book.
+        folderListing.forget();
+        return made;
     }
 
     /**
-     * {@link #make} for a highlight file of Moon+'s that only has deleted notes: every highlight in it is one of Grimmory's then.
+     * Makes a highlight file of Moon+'s that only has deleted notes one of Grimmory's: every highlight in it is then.
      *
      * @return empty when Moon+ has changed it
      */
-    Optional<MoonFile> makeOf(MoonLinkedFile link, MoonStore store, MoonFile before, byte[] content) {
-        repository.saveMade(link.userId(), link.bookFileId(), before.name(), DigestUtils.md5DigestAsHex(content), true);
-        return store.writeIfUnchanged(before.name(), content, Optional.of(before));
+    Optional<MoonFile> takeOver(MoonLinkedFile link, MoonStore store, MoonFile before, byte[] content) {
+        return make(link, store, before.name(), Optional.of(before), content, true);
+    }
+
+    /**
+     * That is remembered before it is done: Google's answer can get lost, and the book's other file, which is synced at the same time, mustn't take this one for
+     * Moon+'s.
+     */
+    private Optional<MoonFile> make(MoonLinkedFile link, MoonStore store, String name, Optional<MoonFile> before, byte[] content, boolean isKnown) {
+        repository.saveMade(link.userId(), link.bookFileId(), name, DigestUtils.md5DigestAsHex(content), isKnown);
+        return store.writeIfUnchanged(name, content, before);
     }
 
     /**

@@ -242,6 +242,23 @@ class MoonHighlightFileDatabaseTest extends HighlightSyncDatabaseTest {
         assertThat(warnings()).extracting(MoonSyncWarning::kind).containsExactly(MoonWarningKind.HIGHLIGHTS_WAITING);
     }
 
+    @Test
+    void theHighlightsGoOnceThePositionIsBack() {
+        startBooks(true);
+        readOnTo(LATER);
+        store.remove(STARTED + ".po");
+        highlightHere(cfiOf(NAVY), NAVY, "#FACC15", null, NOW);
+        runPlanned(MoonReadingListener.AFTER_LAST_HIGHLIGHT);
+        assertThat(store.list()).isEmpty();
+
+        moonIsAt(STARTED, PLACE, 33.8, SOON);
+        folderListing.forget();
+        sync();
+
+        assertThat(startedNotes(STARTED).highlights()).hasSize(1);
+        assertThat(warnings()).isEmpty();
+    }
+
     /** As when the library isn't mounted. */
     @Test
     void aBookWithoutHighlightsNeedsNoFileHere() throws IOException {
@@ -469,6 +486,40 @@ class MoonHighlightFileDatabaseTest extends HighlightSyncDatabaseTest {
         assertThat(startedNotes("Odysseus -.epub").highlights()).hasSize(2);
     }
 
+    /** No spare file is used for a name that the phone doesn't have. */
+    @ParameterizedTest
+    @ValueSource(strings = {"sync all", "its page", "Sync now", "the reader"})
+    void turningItOnMakesTheFileUnderTheNameOfTheDownload(String how) {
+        settings.getHighlights().setCreateMoonFiles(false);
+        saveSettings();
+        startBooks(true);
+        readOnTo(LATER);
+        assertThat(linkedTo()).containsExactly(STARTED);
+        startBooks(false);
+        highlightHere(cfiOf(NAVY), NAVY, "#FACC15", null, NOW);
+        setTitle("Odysseus");
+        downloadAndSync();
+        assertThat(linkedTo()).containsExactly(STARTED);
+
+        settings.getHighlights().setCreateMoonFiles(true);
+        signIn(userId, true);
+        if (how.equals("sync all")) {
+            controller.saveSettings(settings);
+            awaitSyncAll();
+        } else {
+            saveSettings();
+            switch (how) {
+                case "its page" -> pull();
+                case "Sync now" -> sync();
+                default -> controller.syncHighlights(bookId, bookFileId);
+            }
+        }
+
+        assertThat(linkedTo()).containsExactly("Odysseus -.epub");
+        assertThat(store.find(STARTED + ".an")).isEmpty();
+        assertThat(startedNotes("Odysseus -.epub").highlights()).hasSize(1);
+    }
+
     /** Moon+ knows the book by the name of its file here, and the download is a second copy. */
     @ParameterizedTest
     @ValueSource(booleans = {false, true})
@@ -619,6 +670,49 @@ class MoonHighlightFileDatabaseTest extends HighlightSyncDatabaseTest {
         pull();
 
         assertThat(linkedTo()).containsExactly(bookFileName());
+    }
+
+    /** Nothing was known of the highlight yet when it was deleted, only that it is in the file. */
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void aHighlightThatIsDeletedAfterTheAnswerGotLostStaysDeleted(boolean isDeletedInMoon) {
+        settings.getHighlights().setDeleteInMoon(isDeletedInMoon);
+        saveSettings();
+        linkWithoutNotes();
+        afterWriting(NOTES, () -> {
+            throw new MoonStoreException(Problem.UNREACHABLE, "The test asked for it");
+        });
+        long id = highlightHere(cfiOf(NAVY), NAVY, "#FACC15", null, NOW);
+        highlightHere(cfiOf(CITIZEN), CITIZEN, "#FACC15", null, NOW);
+        sync();
+        factory().store = store;
+        annotationService.deleteAnnotation(id);
+
+        sync();
+        assertThat(notes().highlights()).extracting(MoonAnnotationRecord::text).containsExactlyElementsOf(isDeletedInMoon ? List.of(CITIZEN) : List.of(NAVY, CITIZEN));
+        moonHas(SOON, highlight(NAVY).withTime(NOW.toEpochMilli()), highlight(CITIZEN));
+        sync();
+
+        assertThat(annotations()).extracting(AnnotationEntity::getText).containsExactly(CITIZEN);
+    }
+
+    /** Which book they are of is written down before the file is. */
+    @Test
+    void theHighlightsAlsoComeAlongToAnotherBookAfterTheAnswerGotLost() {
+        addAnotherFile(BookFileType.MOBI);
+        linkWithoutNotes();
+        afterWriting(NOTES, () -> {
+            throw new MoonStoreException(Problem.UNREACHABLE, "The test asked for it");
+        });
+        highlightHere(cfiOf(NAVY), NAVY, "#FACC15", null, NOW);
+        sync();
+        factory().store = store;
+        signIn(userId, true);
+        long newBook = detachmentService.detachBookFile(bookId, bookFileId, false).newBook().getId();
+
+        controller.pullBook(newBook);
+
+        assertThat(annotationsOf(newBook)).extracting(AnnotationEntity::getText).containsExactly(NAVY);
     }
 
     /** Reading on looks at the position first. */

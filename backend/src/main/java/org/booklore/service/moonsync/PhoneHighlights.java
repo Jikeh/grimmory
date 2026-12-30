@@ -20,7 +20,7 @@ class PhoneHighlights {
 
     private final MoonHighlightRepository highlightRepository;
     private final MoonDeletedHighlightRepository deletedRepository;
-    private final MoonStartedFiles startedFiles;
+    private final MoonMadeFiles madeFiles;
 
     /**
      * Without the highlights that Grimmory added: they fit the way that Grimmory took for the phone's then, and would confirm it for good. Those deleted
@@ -31,7 +31,7 @@ class PhoneHighlights {
      * @param md5     of that file
      */
     List<MoonAnnotationRecord> among(List<MoonAnnotationRecord> records, String md5, MoonLinkedFile link) {
-        if (startedFiles.areNotesAsMade(link, md5)) {
+        if (madeFiles.areNotesAsMade(link, md5)) {
             return List.of();
         }
         Set<MoonHighlightKey> madeHere = Stream.concat(

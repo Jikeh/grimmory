@@ -5,6 +5,7 @@ import com.github.benmanes.caffeine.cache.LoadingCache;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.booklore.model.dto.Annotation;
+import org.booklore.model.dto.CreateAnnotationRequest;
 import org.booklore.model.dto.UpdateAnnotationRequest;
 import org.booklore.model.dto.moonsync.MoonHighlightChanges;
 import org.booklore.model.dto.moonsync.MoonSyncHistoryEntry;
@@ -31,7 +32,6 @@ import org.booklore.service.moonsync.position.format.MoonAnnotationHeader;
 import org.booklore.service.moonsync.position.format.MoonAnnotationRecord;
 import org.booklore.service.moonsync.position.format.MoonFormatException;
 import org.booklore.service.moonsync.store.MoonFile;
-import org.booklore.service.moonsync.store.MoonFolderListing;
 import org.booklore.service.moonsync.store.MoonStore;
 import org.booklore.service.moonsync.store.MoonStoreException;
 import org.booklore.service.moonsync.store.MoonStoreFactory;
@@ -71,12 +71,11 @@ class MoonHighlightService {
     private static final String NO_FILE = "";
 
     private final MoonStoreFactory storeFactory;
-    private final MoonFolderListing folderListing;
     private final MoonBookMatchRepository matchRepository;
     private final MoonHighlightRepository highlightRepository;
     private final DeletedHighlights deletedHighlights;
     private final PhoneHighlights phoneHighlights;
-    private final MoonStartedFiles startedFiles;
+    private final MoonMadeFiles madeFiles;
     private final MoonDownloads downloads;
     private final MoonSyncStateRepository stateRepository;
     private final AnnotationService annotationService;
@@ -212,6 +211,8 @@ class MoonHighlightService {
         private boolean hasOnlyOurNotes;
         /** Whether Grimmory wrote the highlight file last, so that it doesn't show what the phone has of what was sent. */
         private boolean isLastWrittenHere;
+        /** Whether there is no highlight file because someone deleted it, or the position file. */
+        private boolean isFileGone;
         /** The checksum of the highlight file, as it was found. */
         private String notesMd5 = NO_FILE;
         /** Read when it is needed first, and anew for another highlight file. */
@@ -265,12 +266,14 @@ class MoonHighlightService {
             }
             notesMd5 = file == null ? NO_FILE : file.md5();
             book = null;
-            hasOnlyOurNotes = file != null && startedFiles.isAsMade(link, file);
+            hasOnlyOurNotes = file != null && madeFiles.isAsMade(link, file);
             boolean hasNews = file != null && hasNews(file, match);
             Here here = readHere();
             // What the match has only goes back as far as the link does.
-            isLastWrittenHere = hasOnlyOurNotes
-                    || file != null && (file.md5().equals(match.getHighlightsWrittenMd5()) || file.md5().equals(match.getHighlightsWritingMd5()));
+            boolean isWrittenForLink = file != null && (file.md5().equals(match.getHighlightsWrittenMd5()) || file.md5().equals(match.getHighlightsWritingMd5()));
+            isLastWrittenHere = hasOnlyOurNotes || isWrittenForLink;
+            boolean showsDeletions = hasOnlyOurNotes && isWrittenForLink && Long.valueOf(link.bookId()).equals(match.getHighlightsBookId());
+            isFileGone = file == null && makesFiles && !here.annotations().isEmpty() && isFileGone(store, match, here);
             sizeOnPhone = SizeOnPhone.latest(downloads.sizeOf(link),
                     Optional.ofNullable(match.getPhoneSize()).map(size -> new SizeOnPhone(size, match.getPhoneSizeAt())));
             boolean hasUnsent = sends && !sentHash(file, here).equals(match.getHighlightsSentHash());
@@ -281,13 +284,13 @@ class MoonHighlightService {
             }
             if (file == null) {
                 direction = MoonSyncDirection.TO_MOON;
-                if (makesFiles && !here.annotations().isEmpty() && !isFileGone(store, match, here)) {
+                if (makesFiles && !here.annotations().isEmpty() && !isFileGone) {
                     return send(store, null, MoonAnnotationFile.of(newHeader(Optional.empty()), List.of()), new Settled(here, planWithoutMoon(here)));
                 }
                 waitForMoon(null, here);
                 return true;
             }
-            startedFiles.forgetIfMoonWrote(link, file);
+            madeFiles.forgetIfMoonWrote(link, file);
             MoonAnnotationFile notes = store.read(file.name()).map(MoonAnnotationFile::parse).orElse(null);
             if (notes == null) {
                 return true;
@@ -297,8 +300,8 @@ class MoonHighlightService {
             if (!isLastWrittenHere || isSizeUnread) {
                 notes.header().ifPresent(header -> takeSize(header, file.modifiedAt()));
             }
-            Settled settled = settle(file, notes.records(), new MoonHighlightPlan.Source(takesOver, deletesHere, hasNews, isLastWrittenHere, file.modifiedAt(),
-                    MoonNotePlace.parse(match.getHighlightsPlaces()))).orElse(null);
+            Settled settled = settle(file, notes.records(), new MoonHighlightPlan.Source(takesOver, deletesHere, hasNews, isLastWrittenHere, showsDeletions,
+                    file.modifiedAt(),                    MoonNotePlace.parse(match.getHighlightsPlaces()))).orElse(null);
             return settled == null || !sends || send(store, file, notes, settled);
         }
 
@@ -310,11 +313,11 @@ class MoonHighlightService {
         }
 
         /** Moon+ gives the size of its own copy. A file with only deleted notes has none. */
-        private void takeSize(MoonAnnotationHeader header, Instant uploadedAt) {
-            if (!header.totalLength().matches("\\d{1,18}")) {
+        private void takeSize(MoonAnnotationHeader header, Instant writtenAt) {
+            if (header.size().isEmpty()) {
                 return;
             }
-            SizeOnPhone said = new SizeOnPhone(Long.parseLong(header.totalLength()), uploadedAt);
+            SizeOnPhone said = new SizeOnPhone(header.size().getAsInt(), writtenAt);
             if (!dryRun) {
                 matchRepository.setPhoneSize(link.matchId(), link.moonFileName(), said.bytes(), said.at());
             }
@@ -389,6 +392,10 @@ class MoonHighlightService {
             if (!readHere().equals(before)) {
                 return Commit.OUTDATED;
             }
+            if (!dryRun && !plan.deletedUnnoted().isEmpty()) {
+                plan.deletedUnnoted().forEach(this::noteDeleted);
+                return Commit.OUTDATED;
+            }
             if (!dryRun) {
                 highlightRepository.deleteAllInBatch(before.elsewhere());
                 plan.steps().forEach(step -> take(step, plan.atRiskTime(step.key())));
@@ -405,6 +412,12 @@ class MoonHighlightService {
                     .flatMap(result -> addToHistory(entry(result).highlights(changes).note(plan.isExact() ? null : MoonSyncNote.INEXACT))));
         }
 
+        private void noteDeleted(MoonHighlightPlan.Unnoted deleted) {
+            CreateAnnotationRequest was = deleted.highlight();
+            deletedHighlights.addDeletedOnTheWay(link.matchId(), deleted.key(), Annotation.builder().userId(link.userId()).bookId(was.getBookId()).cfi(was.getCfi())
+                    .text(was.getText()).color(was.getColor()).style(was.getStyle()).note(was.getNote()).chapterTitle(was.getChapterTitle()).build());
+        }
+
         private static Map<Long, Annotation> byId(Here here) {
             return here.annotations().stream().collect(Collectors.toMap(Annotation::getId, Function.identity()));
         }
@@ -414,8 +427,6 @@ class MoonHighlightService {
             matchRepository.setHighlightsPlaces(link.matchId(), link.moonFileName(), MoonNotePlace.format(MoonNotePlace.ofLive(records)));
             if (takesOver) {
                 matchRepository.setHighlightsSeen(link.matchId(), link.moonFileName(), file.md5(), link.bookId(), deletesHere);
-            } else {
-                matchRepository.setFirstHighlightsBook(link.matchId(), link.moonFileName(), link.bookId());
             }
         }
 
@@ -533,7 +544,7 @@ class MoonHighlightService {
 
         /**
          * Of both sides, to tell whether anything changed since Grimmory's highlights were last sent. Being allowed to make files counts as that, as what
-         * waited for one can go then, and so does another size of the book on the phone, which the file has to say.
+         * waited for one can go then, and so do another size of the book on the phone, which the file has to say, and that the position file is back.
          *
          * @param file null when Moon+ has none
          */
@@ -548,6 +559,9 @@ class MoonHighlightService {
             }
             if (makesFiles) {
                 state.append("\nmakes files");
+            }
+            if (isFileGone) {
+                state.append("\nfile is gone");
             }
             sizeOnPhone.ifPresent(size -> state.append("\nfor ").append(size.bytes()));
             return MoonHighlightKey.hash(state.toString());
@@ -638,20 +652,18 @@ class MoonHighlightService {
         }
 
         /**
-         * @param file     as it is; null when there is none
-         * @param hadNotes whether that has any but deleted ones
+         * @param file      as it is; null when there is none
+         * @param hasHeader whether that has one, without which Moon+ imports nothing: it only has deleted notes then
          * @return empty when Moon+ was faster
          */
-        private Optional<MoonFile> write(MoonStore store, @Nullable MoonFile file, boolean hadNotes, byte[] content) {
+        private Optional<MoonFile> write(MoonStore store, @Nullable MoonFile file, boolean hasHeader, byte[] content) {
             // For any file, but only as long as the link. That a file is Grimmory's own outlasts it.
+            matchRepository.setFirstHighlightsBook(link.matchId(), link.moonFileName(), link.bookId());
             matchRepository.setHighlightsWriting(link.matchId(), link.moonFileName(), notesMd5, DigestUtils.md5DigestAsHex(content));
             if (file != null) {
-                return hadNotes ? startedFiles.replace(link, store, file, content) : startedFiles.makeOf(link, store, file, content);
+                return hasHeader ? madeFiles.replace(link, store, file, content) : madeFiles.takeOver(link, store, file, content);
             }
-            Optional<MoonFile> made = startedFiles.make(link, store, MoonFile.notesName(link.moonFileName()), content);
-            // Or the book's page would go on saying for a while that Moon+ has nothing of a book that is started with it.
-            folderListing.forget();
-            return made;
+            return madeFiles.make(link, store, MoonFile.notesName(link.moonFileName()), content);
         }
 
         /**

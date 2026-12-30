@@ -22,10 +22,10 @@ import org.booklore.repository.MoonBookMatchRepository;
 import org.booklore.repository.MoonHighlightRepository;
 import org.booklore.service.book.BookFileAttachmentService;
 import org.booklore.service.book.BookFileDetachmentService;
+import org.booklore.service.moonsync.position.epub.EpubPackage;
 import org.booklore.service.moonsync.position.epub.MoonChapterAssembly;
 import org.booklore.service.moonsync.position.epub.MoonChapterText;
 import org.booklore.service.moonsync.position.epub.MoonRenderMode;
-import org.booklore.service.moonsync.position.epub.EpubPackage;
 import org.booklore.service.moonsync.position.format.MoonAnnotationRecord;
 import org.booklore.service.moonsync.store.MoonStoreException.Problem;
 import org.booklore.test.DatabaseTest;
@@ -61,7 +61,7 @@ class MoonHighlightDatabaseTest extends HighlightSyncDatabaseTest {
     @Autowired
     private PhoneHighlights phoneHighlights;
     @Autowired
-    private MoonStartedFiles startedFiles;
+    private MoonMadeFiles madeFiles;
     @Autowired
     private MoonDownloads downloads;
     @Autowired
@@ -730,7 +730,7 @@ class MoonHighlightDatabaseTest extends HighlightSyncDatabaseTest {
             return known;
         }).when(changing).findByMatchId(any());
         MoonLinkedFile link = linkService.filesToSync(bookId, settings).getFirst();
-        return new MoonHighlightService(storeFactory, folderListing, matchRepository, changing, deletedHighlights, phoneHighlights, startedFiles,
+        return new MoonHighlightService(storeFactory, matchRepository, changing, deletedHighlights, phoneHighlights, madeFiles,
                 downloads, stateRepository, annotationService, history, warningService, transactionTemplate).sync(link, settings);
     }
 

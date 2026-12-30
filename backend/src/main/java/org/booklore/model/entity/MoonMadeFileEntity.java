@@ -22,7 +22,7 @@ import java.util.Objects;
 @Getter
 @Setter
 @NoArgsConstructor
-public class MoonStartedFileEntity {
+public class MoonMadeFileEntity {
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
@@ -48,7 +48,7 @@ public class MoonStartedFileEntity {
     @Column(name = "next_md5", length = 32)
     private String nextMd5;
 
-    /** Whether Moon+ is known to have written the book's other file, so that the phone has the book under this name. */
+    /** Whether Moon+ is known to have written either of the book's two files, now or before, so that the phone has the book under this name. */
     @Column(name = "known_in_moon", nullable = false)
     private boolean knownInMoon;
 
@@ -56,7 +56,7 @@ public class MoonStartedFileEntity {
     public final boolean equals(Object o) {
         if (this == o) return true;
         if (o == null || Hibernate.getClass(this) != Hibernate.getClass(o)) return false;
-        MoonStartedFileEntity that = (MoonStartedFileEntity) o;
+        MoonMadeFileEntity that = (MoonMadeFileEntity) o;
         return getId() != null && Objects.equals(getId(), that.getId());
     }
 

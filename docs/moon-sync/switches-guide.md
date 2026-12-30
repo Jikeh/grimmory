@@ -474,7 +474,7 @@ new here. That happens
 - **A file with only deleted highlights**, which is what Moon+ leaves when you delete the last one on the phone, is made usable again. That takes no spare file.
 - **A highlight file that was deleted in Google Drive isn't made again**, as the phone can have highlights that a new one wouldn't have. Nor is one made when the
   book's position file was deleted there after it was synced. Both only as long as the book isn't linked anew: under another name, or because its file in Grimmory was
-  replaced. New highlights wait until you highlight something in the book on the phone. So deleting it is also how to undo it, before the phone has opened the book.
+  replaced. New highlights wait until you highlight something in the book on the phone, or, if it was only the position file, until Moon+ uploads that again. So deleting it is also how to undo it, before the phone has opened the book.
 - **Without a spare file** the history says so, and it is tried again with the next sync of the book.
 
 ### Deleted highlights
@@ -484,7 +484,8 @@ deleted can be [restored](#recently-deleted-by-sync) for 30 days.
 
 - **Without its switch**, a deleted highlight stays on the other side, and doesn't come back on the side where you deleted it, unless the book is linked anew. One that you
   deleted here also comes back when you change it on the phone later, and one that you deleted in Moon+ if Grimmory never saw a file of Moon+'s with it.
-- **While *Enable Moon+ sync* is off**, Grimmory doesn't write down what you delete here. Such a highlight comes back with the next change to the book's highlights in Moon+.
+- **While *Enable Moon+ sync* is off**, Grimmory doesn't write down what you delete here. Such a highlight comes back with the next change to the book's highlights in Moon+, unless
+  Grimmory made the book's highlight file and sees that it is gone here before Moon+ has written to that file.
 - **When both sides did something, the later one counts.** A highlight that you change on the phone after you deleted it here comes back here. One that
   you change here after the phone uploaded that it is gone stays, and goes back to Moon+ with *Grimmory to Moon+* on. That goes by the phone's clock and Grimmory's, so a phone
   whose clock is ahead can bring back a highlight that you deleted here right after you had made it there.

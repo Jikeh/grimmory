@@ -73,7 +73,7 @@ public class MoonBookMatchEntity {
     @Column(name = "highlights_md5", length = 32)
     private String highlightsMd5;
 
-    /** The ID of the book that the linked file was in then, and that has the highlights. Before that, of the one that it was in when they were first sent. */
+    /** The ID of the book that the linked file was in then, and that has the highlights. Before that, of the one that it was in when Grimmory first set out to write them. */
     @Column(name = "highlights_book_id")
     private Long highlightsBookId;
 
@@ -100,11 +100,14 @@ public class MoonBookMatchEntity {
     @Column(name = "highlights_writing_md5", length = 32)
     private String highlightsWritingMd5;
 
-    /** How large the phone's copy of the book is, in bytes, by the last highlight file of Moon+'s own that said so. Null before that. */
+    /**
+     * How large the phone's copy of the book is, in bytes, by the last highlight file of Moon+'s own that said so, or by one that an older version of Grimmory
+     * wrote to since, which left the size as it was. Null before that.
+     */
     @Column(name = "phone_size")
     private Long phoneSize;
 
-    /** When Moon+ uploaded that file. */
+    /** When that file was written. */
     @Column(name = "phone_size_at")
     private Instant phoneSizeAt;
 
