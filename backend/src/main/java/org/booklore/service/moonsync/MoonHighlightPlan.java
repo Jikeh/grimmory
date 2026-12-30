@@ -69,8 +69,12 @@ final class MoonHighlightPlan {
             MOON,
             /** It doesn't. */
             GRIMMORY,
-            /** And everything in it was sent from this book: what isn't here any more was deleted here, also when nobody noted that. */
-            GRIMMORY_FROM_THIS_BOOK
+            /** And everything in it was sent from this book, or came to it: what isn't here any more was deleted here, also when nobody noted that. */
+            GRIMMORY_FROM_THIS_BOOK;
+
+            boolean isGrimmory() {
+                return this != MOON;
+            }
         }
 
         /** For a book that Moon+ has no highlight file of. */
@@ -83,7 +87,7 @@ final class MoonHighlightPlan {
         }
 
         boolean isLastWrittenHere() {
-            return writer != Writer.MOON;
+            return writer.isGrimmory();
         }
 
         boolean showsDeletions() {

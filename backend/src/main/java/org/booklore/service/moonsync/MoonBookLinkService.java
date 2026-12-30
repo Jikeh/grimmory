@@ -341,9 +341,6 @@ public class MoonBookLinkService {
      * @throws MoonStoreException when Moon+'s folder can't be read
      */
     void link(MoonLinkedFile file, MoonSyncSettings settings) {
-        if (isLinkedInVain(file, settings)) {
-            return;
-        }
         linking.lock();
         try {
             linkNewBooks(settings);
@@ -353,10 +350,7 @@ public class MoonBookLinkService {
             }
             String name = file.moonFileName();
             List<MoonBookFile> moonBooks = moonBooks(file.userId(), folderListing.recent(connection(settings.getConnection())));
-            if (name.equals(linkedTo(file)) || isLinkedToMoonsOwn(file, moonBooks)) {
-                return;
-            }
-            if (name.length() > LONGEST_NAME || moonBooks.stream().anyMatch(book -> book.name().equals(name))) {
+            if (name.equals(linkedTo(file)) || !canGetName(file, moonBooks)) {
                 return;
             }
             List<MoonBookFile> withThisOne = Stream.concat(moonBooks.stream(), Stream.of(new MoonBookFile(name, null, null, null))).toList();
@@ -380,10 +374,10 @@ public class MoonBookLinkService {
         return isLinkedToMoonsOwn(file, lastSeen(file.userId(), settings));
     }
 
-    /** Whether a linked book can't get the name, as every sync of it can ask: that needn't go through the whole library then. */
-    private boolean isLinkedInVain(MoonLinkedFile file, MoonSyncSettings settings) {
-        List<MoonBookFile> moonBooks = lastSeen(file.userId(), settings);
-        return linkedTo(file) != null && (isLinkedToMoonsOwn(file, moonBooks) || moonBooks.stream().anyMatch(book -> book.name().equals(file.moonFileName())));
+    /** Not once Moon+ has written under the one that it is linked to, nor when another file in the folder has it. */
+    private boolean canGetName(MoonLinkedFile file, List<MoonBookFile> moonBooks) {
+        String name = file.moonFileName();
+        return !isLinkedToMoonsOwn(file, moonBooks) && name.length() <= LONGEST_NAME && moonBooks.stream().noneMatch(book -> book.name().equals(name));
     }
 
     /** By the last look at the folder; none when it couldn't be read. */
@@ -494,6 +488,7 @@ public class MoonBookLinkService {
             match.setPhoneSizeAt(null);
             match.setContentHash(BookFileContentTracker.hashOnDisk(bookFile).orElse(null));
             matchRepository.saveAndFlush(match);
+            madeFiles.linked(userId, found.moonFileName(), found.bookFileId());
         });
         if (failure.isEmpty()) {
             log.debug("Moon+ sync: linked '{}' to book file {}", found.moonFileName(), found.bookFileId());
@@ -684,13 +679,20 @@ public class MoonBookLinkService {
      * to, by that name. Also those that couldn't be started and would get another name by now. Only while files can be made there.
      */
     List<MoonLinkedFile> filesToStartAnew(long bookId, MoonSyncSettings settings) {
-        return filesToStartAgain(bookId, settings, (link, name) -> !name.equals(link.getMoonFileName()));
+        return filesToStartAgain(bookId, settings, MoonBookLinkService::hasOtherName);
     }
 
-    /** {@link #filesToStartAnew}, of those that have highlights whose file may be made. */
+    private static boolean hasOtherName(MoonBookMatchEntity link, String name) {
+        return !name.equals(link.getMoonFileName());
+    }
+
+    /**
+     * {@link #filesToStartAnew}, of those that have highlights whose file may be made. Not when one can't get the name, by the last look at the folder: every sync of
+     * the book asks, and needn't go through the whole library then.
+     */
     List<MoonLinkedFile> filesWithHighlightsToStartAnew(long bookId, Predicate<BookFileEntity> which, MoonSyncSettings settings) {
-        return filesToStartAgain(bookId, settings, (link, name) -> which.test(link.getBookFile()) && !name.equals(link.getMoonFileName())).stream()
-                .filter(file -> hasHighlightsToStartWith(file, settings)).toList();
+        return filesToStartAgain(bookId, settings, (link, name) -> which.test(link.getBookFile()) && hasOtherName(link, name)).stream()
+                .filter(file -> hasHighlightsToStartWith(file, settings) && canGetName(file, lastSeen(file.userId(), settings))).toList();
     }
 
     /** Whether a file has highlights to start it in Moon+ with, and their file may be made. */
@@ -703,7 +705,7 @@ public class MoonBookLinkService {
      * only their highlights are there.
      */
     List<MoonLinkedFile> filesToStartOnDownload(long bookId, MoonSyncSettings settings) {
-        return filesToStartAgain(bookId, settings, (link, name) -> !name.equals(link.getMoonFileName()) || isStillToBeStarted(link));
+        return filesToStartAgain(bookId, settings, (link, name) -> hasOtherName(link, name) || isStillToBeStarted(link));
     }
 
     /** Whether it was linked to have its files made, and neither Grimmory nor Moon+ has written a position since. */

@@ -306,7 +306,7 @@ class MoonHighlightService {
             }
             // An older version of Grimmory wrote to Moon+'s file without writing the size down.
             boolean isSizeUnread = moon.sizeOnPhone().isEmpty() && !moon.hasOnlyOurNotes();
-            if (moon.writer() == Writer.MOON || isSizeUnread) {
+            if (!moon.writer().isGrimmory() || isSizeUnread) {
                 notes.header().ifPresent(header -> takeSize(header, file.modifiedAt()));
             }
             Settled settled = settle(file, notes.records(), new MoonHighlightPlan.Source(takesOver, deletesHere, hasNews, moon.writer(), file.modifiedAt(),
@@ -323,11 +323,16 @@ class MoonHighlightService {
                 return new MoonSide(NO_FILE, false, Writer.MOON, isHeldBack, sizeOnPhone);
             }
             boolean hasOnlyOurNotes = madeFiles.isAsMade(link, file);
-            // What the match has only goes back as far as the link does.
+            return new MoonSide(file.md5(), hasOnlyOurNotes, writerOf(file, hasOnlyOurNotes, match), false, sizeOnPhone);
+        }
+
+        private Writer writerOf(MoonFile file, boolean hasOnlyOurNotes, MoonBookMatchEntity match) {
+            if (hasOnlyOurNotes) {
+                return madeFiles.areNotesOfBook(link, file) ? Writer.GRIMMORY_FROM_THIS_BOOK : Writer.GRIMMORY;
+            }
+            // That only goes back as far as the link does.
             boolean isWrittenForLink = file.md5().equals(match.getHighlightsWrittenMd5()) || file.md5().equals(match.getHighlightsWritingMd5());
-            Writer writer = hasOnlyOurNotes && madeFiles.areNotesOfBook(link, file) ? Writer.GRIMMORY_FROM_THIS_BOOK
-                    : hasOnlyOurNotes || isWrittenForLink ? Writer.GRIMMORY : Writer.MOON;
-            return new MoonSide(file.md5(), hasOnlyOurNotes, writer, false, sizeOnPhone);
+            return isWrittenForLink ? Writer.GRIMMORY : Writer.MOON;
         }
 
         /** Whether the book has highlights, and may get a file for them if there is none. */
@@ -506,8 +511,8 @@ class MoonHighlightService {
          * was lost, and so was one that is only made here now, as the book file came to another book, if nothing in the file is of Moon+'s.
          */
         private MoonHighlightEntity known(MoonHighlightPlan.Step step, long annotationId) {
-            boolean staysUnseen = moon.writer() != Writer.MOON && step.known() != null && step.key().equals(MoonHighlightKey.of(step.known()));
-            boolean canBeSent = moon.writer() != Writer.MOON && !staysUnseen && (step.toMake() == null || moon.hasOnlyOurNotes());
+            boolean staysUnseen = moon.writer().isGrimmory() && step.known() != null && step.key().equals(MoonHighlightKey.of(step.known()));
+            boolean canBeSent = moon.writer().isGrimmory() && !staysUnseen && (step.toMake() == null || moon.hasOnlyOurNotes());
             MoonHighlightEntity known = known(step.known(), step.key(), annotationId);
             known.setLookHash(step.lookHash());
             known.setNoteHash(step.noteHash());
@@ -679,7 +684,7 @@ class MoonHighlightService {
             MoonAnnotationFile notes = there.header().isEmpty() ? MoonHighlightSending.withFirstHeader(there, newHeader(Optional.empty()))
                     : moon.sizeOnPhone().isPresent() ? there.withHeader(newHeader(there.header())) : there;
             // What is in Moon+'s own is on the phone already, whatever size it says.
-            boolean hasOldSize = moon.writer() != Writer.MOON && there.header().isPresent() && !notes.header().equals(there.header());
+            boolean hasOldSize = moon.writer().isGrimmory() && there.header().isPresent() && !notes.header().equals(there.header());
             MoonHighlightPlan plan = settled.plan();
             // With the other way on, the history has said already which changes in Moon+ stay, and which don't.
             MoonHighlightSending sending = MoonHighlightSending.of(notes, bookOnPhone, here.known(), deletesInMoon ? plan.stillThere() : List.of(), here.annotations(), plan.unclear(),

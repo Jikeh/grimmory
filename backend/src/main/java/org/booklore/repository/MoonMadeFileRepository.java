@@ -27,19 +27,19 @@ public interface MoonMadeFileRepository extends JpaRepository<MoonMadeFileEntity
     boolean existsByUserIdAndMoonFileNameInAndKnownInMoon(Long userId, Collection<String> moonFileNames, boolean knownInMoon);
 
     /**
-     * Grimmory is about to make a file. In one statement, by Hibernate's own {@code ON CONFLICT}: Google's answer can have got lost the last time. What was known
-     * of whether Moon+ knows the book then stays.
+     * Grimmory is about to make a file that it had made, or set out to make, before. What was known of whether Moon+ knows the book stays.
      *
      * @param md5 of what it writes
+     * @return how many there were: one or none
      */
     @Transactional
     @Modifying
     @Query("""
-            INSERT INTO MoonMadeFileEntity (userId, bookFileId, bookId, moonFileName, md5, knownInMoon) VALUES (:userId, :bookFileId, :bookId, :moonFileName, :md5, :isKnown)
-            ON CONFLICT (userId, moonFileName) DO UPDATE SET bookFileId = :bookFileId, bookId = :bookId, md5 = :md5, nextMd5 = NULL
+            UPDATE MoonMadeFileEntity f SET f.bookFileId = :bookFileId, f.bookId = :bookId, f.md5 = :md5, f.nextMd5 = NULL
+            WHERE f.userId = :userId AND f.moonFileName = :moonFileName
             """)
-    void saveMade(@Param("userId") Long userId, @Param("bookFileId") Long bookFileId, @Param("bookId") Long bookId, @Param("moonFileName") String moonFileName,
-                  @Param("md5") String md5, @Param("isKnown") boolean isKnown);
+    int setMade(@Param("userId") Long userId, @Param("bookFileId") Long bookFileId, @Param("bookId") Long bookId, @Param("moonFileName") String moonFileName,
+                @Param("md5") String md5);
 
     /**
      * Grimmory is about to write over a file. Nothing changes when that isn't its own.
@@ -51,18 +51,22 @@ public interface MoonMadeFileRepository extends JpaRepository<MoonMadeFileEntity
     @Transactional
     @Modifying
     @Query("""
-            UPDATE MoonMadeFileEntity f SET f.md5 = :before, f.nextMd5 = :md5, f.bookFileId = :bookFileId,
-                f.bookId = CASE WHEN f.bookId = :bookId THEN f.bookId ELSE NULL END
+            UPDATE MoonMadeFileEntity f SET f.md5 = :before, f.nextMd5 = :md5, f.bookId = CASE WHEN f.bookId = :bookId THEN f.bookId ELSE NULL END
             WHERE f.userId = :userId AND f.moonFileName = :moonFileName AND (f.md5 = :before OR f.nextMd5 = :before)
             """)
-    void setNext(@Param("userId") Long userId, @Param("bookFileId") Long bookFileId, @Param("bookId") Long bookId, @Param("moonFileName") String moonFileName,
-                 @Param("before") String before, @Param("md5") String md5);
+    void setNext(@Param("userId") Long userId, @Param("bookId") Long bookId, @Param("moonFileName") String moonFileName, @Param("before") String before,
+                 @Param("md5") String md5);
 
     /** All highlights in the file are in that book now, or were deleted there. */
     @Transactional
     @Modifying
-    @Query("UPDATE MoonMadeFileEntity f SET f.bookFileId = :bookFileId, f.bookId = :bookId WHERE f.userId = :userId AND f.moonFileName = :moonFileName")
-    void setBook(@Param("userId") Long userId, @Param("moonFileName") String moonFileName, @Param("bookFileId") Long bookFileId, @Param("bookId") Long bookId);
+    @Query("UPDATE MoonMadeFileEntity f SET f.bookId = :bookId WHERE f.userId = :userId AND f.moonFileName = :moonFileName")
+    void setBook(@Param("userId") Long userId, @Param("moonFileName") String moonFileName, @Param("bookId") Long bookId);
+
+    @Transactional
+    @Modifying
+    @Query("UPDATE MoonMadeFileEntity f SET f.bookFileId = :bookFileId WHERE f.userId = :userId AND f.moonFileName IN :moonFileNames")
+    void setBookFile(@Param("userId") Long userId, @Param("moonFileNames") Collection<String> moonFileNames, @Param("bookFileId") Long bookFileId);
 
     /** @return how many there were: one or none */
     @Transactional

@@ -471,7 +471,9 @@ new here. That happens
 - **Download it under another name**, as after a change of its title, and Grimmory makes a second file under that one, which uses up another spare file. Not
   once Moon+ has uploaded anything under the first name: then the book stays linked to that. When it turns out that
   the phone has the book under the name that its file has here, Grimmory makes one there. The first file is left over in Google Drive. If that couldn't be
-  done right after the download, the next sync of the book does it, and the highlights wait until then. When you only open the book here, your place follows later, with the next sync that sends it.
+  done right after the download, the next sync of the book does it, and the highlights wait until then.
+  When another file in the folder has that name already, as that of a second book with the same title and authors, they go on waiting: change the title of one of the two, and
+  download it again. When you only open the book here, your place follows later, with the next sync that sends it.
 - **A file with only deleted highlights**, which is what Moon+ leaves when you delete the last one on the phone, is made usable again. That takes no spare file.
 - **A highlight file that was deleted in Google Drive isn't made again**, as the phone can have highlights that a new one wouldn't have. Nor is one made when the
   book's position file was deleted there after it was synced. Both only as long as the book isn't linked anew: under another name, or because its file in Grimmory was
@@ -560,7 +562,7 @@ The linked user and admins are told what is wrong with sync, without reloading t
 | **The book's page**, at the top | Its last sync failed, or Grimmory's position wasn't sent because its place in Moon+ isn't known, or no device ID could be borrowed. Not when Grimmory only has a percentage, as after a Kobo or KOReader. **Sync now** tries again. | With the next sync that works. One about sending your position stays when you only open the page, as that doesn't send it. After an outage there can be both: Moon+'s position couldn't be read, and yours not sent. |
 | **The book's page**, at the top | Moon+'s highlights couldn't be read, or not be brought here. Not for single ones that were left out: those are in the history. | With the next sync of its highlights that works. |
 | **The book's page**, at the top | Grimmory's highlights couldn't be sent to Moon+: mostly because the folder is only shared as **Viewer**, or Google Drive couldn't be reached. | With the next sync of its highlights that works. |
-| **The book's page**, at the top | Highlights wait for Moon+'s highlight file, see [To Moon+](#to-moon). | With the next sync after Moon+ made the file, or Grimmory made it, once *Create highlight files* is on. With that on, it stays when the file or the position file was [deleted in Google Drive](#highlight-files-that-grimmory-makes). |
+| **The book's page**, at the top | Highlights wait for Moon+'s highlight file, see [To Moon+](#to-moon). | With the next sync after Moon+ made the file, or Grimmory made it, once *Create highlight files* is on. With that on, it stays when the file or the position file was deleted in Google Drive, or another book has the name that the phone gave this one, see [there](#highlight-files-that-grimmory-makes). |
 | **The book's page**, at the top | A highlight wasn't sent, or not deleted in Moon+, because a bookmark or another highlight starts at the same character there. | With the next sync after you deleted one of the two in Moon+. If the one in the way is on both sides, delete it in both, unless deleting is synced. |
 | **The book's page**, at the top | Moon+'s position wasn't taken over. The two buttons choose a side, see [the rules](#the-rules). | When you choose, or read on in either. |
 | **Settings, Warnings** | All of these in one list. | With them. |

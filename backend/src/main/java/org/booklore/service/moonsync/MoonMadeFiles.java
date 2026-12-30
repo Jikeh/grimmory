@@ -58,6 +58,11 @@ class MoonMadeFiles {
         return repository.findByUserIdAndMoonFileName(link.userId(), name).filter(made -> isAsMade(made, md5));
     }
 
+    /** A book file is linked to the name: what was made under it is for that one now. It can have been for one that came back as another one. */
+    void linked(long userId, String moonFileName, long bookFileId) {
+        repository.setBookFile(userId, bothNames(moonFileName), bookFileId);
+    }
+
     /** Whether everything in a highlight file that is as Grimmory made it was sent from the book that the linked file is in, or came there. */
     boolean areNotesOfBook(MoonLinkedFile link, MoonFile notes) {
         return find(link, notes.name(), notes.md5()).filter(made -> Objects.equals(made.getBookId(), link.bookId())).isPresent();
@@ -65,7 +70,7 @@ class MoonMadeFiles {
 
     /** Everything in a highlight file that Grimmory made came to the book that the linked file is in, unless it was deleted there. */
     void cameToBook(MoonLinkedFile link, MoonFile notes) {
-        repository.setBook(link.userId(), notes.name(), link.bookFileId(), link.bookId());
+        repository.setBook(link.userId(), notes.name(), link.bookId());
     }
 
     private static boolean isAsMade(MoonMadeFileEntity made, String md5) {
@@ -107,7 +112,18 @@ class MoonMadeFiles {
      * Moon+'s.
      */
     private Optional<MoonFile> make(MoonLinkedFile link, MoonStore store, String name, Optional<MoonFile> before, byte[] content, boolean isKnown) {
-        repository.saveMade(link.userId(), link.bookFileId(), link.bookId(), name, DigestUtils.md5DigestAsHex(content), isKnown);
+        String md5 = DigestUtils.md5DigestAsHex(content);
+        // Google's answer can have got lost the last time.
+        if (repository.setMade(link.userId(), link.bookFileId(), link.bookId(), name, md5) == 0) {
+            MoonMadeFileEntity made = new MoonMadeFileEntity();
+            made.setUserId(link.userId());
+            made.setBookFileId(link.bookFileId());
+            made.setBookId(link.bookId());
+            made.setMoonFileName(name);
+            made.setMd5(md5);
+            made.setKnownInMoon(isKnown);
+            repository.save(made);
+        }
         return store.writeIfUnchanged(name, content, before);
     }
 
@@ -117,7 +133,7 @@ class MoonMadeFiles {
      * @return empty when Moon+ has changed it
      */
     Optional<MoonFile> replace(MoonLinkedFile link, MoonStore store, MoonFile before, byte[] content) {
-        repository.setNext(link.userId(), link.bookFileId(), link.bookId(), before.name(), before.md5(), DigestUtils.md5DigestAsHex(content));
+        repository.setNext(link.userId(), link.bookId(), before.name(), before.md5(), DigestUtils.md5DigestAsHex(content));
         return store.writeIfUnchanged(before.name(), content, Optional.of(before));
     }
 

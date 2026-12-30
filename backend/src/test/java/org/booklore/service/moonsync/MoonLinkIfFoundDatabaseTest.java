@@ -495,6 +495,19 @@ class MoonLinkIfFoundDatabaseTest extends MoonSyncDatabaseTest {
         assertThat(store.list()).hasSize(1);
     }
 
+    /** The phone had another edition under that name, and has this one now: Grimmory's place is to be there when it is opened. */
+    @Test
+    void aDownloadUnderANameOfMoonsOwnBringsThePlaceThere() {
+        readOnTo(LATER);
+        rename();
+        moonIsAt("Odysseus -.epub", START, 0, NOW);
+        download();
+        runPlanned(Duration.ZERO);
+
+        assertThat(linkedTo()).containsExactly("Odysseus -.epub");
+        assertThat(new String(store.read("Odysseus -.epub.po").orElseThrow(), UTF_8)).contains("*" + LATER + ":");
+    }
+
     /** Grimmory can't tell whether it was read or only opened. */
     @Test
     void downloadingABookThatWasNotStartedMakesNothing() {
