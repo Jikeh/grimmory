@@ -194,7 +194,7 @@ abstract class MoonScenariosDatabaseTest extends MoonSyncDatabaseTest {
         assertThat(sync()).isEmpty();
         assertThat(progress().getPositionData()).isEqualTo(read);
 
-        readOnPhone(book.at(80));
+        readOnPhone(book.at(20)); // in a short book, 80 can be the same place as 60
         assertTakenOver(pull());
         assertSamePassage();
     }

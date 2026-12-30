@@ -75,12 +75,16 @@ class EmulatedMoonHighlightScenariosDatabaseTest extends MoonHighlightScenariosD
         return passageAt(book.at(20), 0, 45);
     }
 
-    /** From one paragraph into the next. */
+    /** From one paragraph into the next. It doesn't start with a blank, which wouldn't be sent. */
     @Override
     MoonPassage second() {
         MoonPosition.Epub at = parse(book.at(20));
-        int lineBreak = shown(at).indexOf('\n', (int) at.offset() + 100);
-        return passageAt(book.at(20), lineBreak - 20 - (int) at.offset(), 45);
+        String shown = shown(at);
+        int start = shown.indexOf('\n', (int) at.offset() + 100) - 20;
+        while (Character.isWhitespace(shown.charAt(start))) {
+            start++;
+        }
+        return passageAt(book.at(20), start - (int) at.offset(), 45);
     }
 
     @Override

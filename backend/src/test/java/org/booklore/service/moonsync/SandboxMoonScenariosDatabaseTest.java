@@ -14,6 +14,7 @@ import java.time.Instant;
 import java.util.stream.Stream;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assumptions.assumeThat;
 
 /**
  * The scenarios with the emulated Moon+ and a real folder on Google Drive, the one of {@code GoogleDriveSandboxTest}:
@@ -40,6 +41,13 @@ class SandboxMoonScenariosDatabaseTest extends EmulatedPhoneScenariosDatabaseTes
         MoonStore sandbox = RealPhone.onDrive(System.getenv("MOON_SANDBOX_KEY_FILE"), System.getenv("MOON_SANDBOX_FOLDER_ID"));
         assertThat(sandbox.list()).as("the files of the sandbox folder").extracting(MoonFile::name).containsExactly(positionName());
         return sandbox;
+    }
+
+    /** To start a book takes a spare file that Moon+ made. This folder has none, and what is made of one couldn't be taken away again. */
+    @Override
+    String nameLikeADownload() {
+        assumeThat(folder.spareFiles()).as("spare files in the sandbox folder").isPositive();
+        return super.nameLikeADownload();
     }
 
     /** Google's clock and this one can be a bit apart, and Grimmory keeps the time of reading in whole seconds. */

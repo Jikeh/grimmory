@@ -399,9 +399,10 @@ abstract class MoonSyncDatabaseTest {
             em.find(BookFileEntity.class, bookFileId).setFileName(fileName);
             BookMetadataEntity metadata = em.find(BookMetadataEntity.class, bookId);
             metadata.setTitle(title);
-            // Authors stay when a scenario is over.
+            // Authors stay when a scenario is over, and the database finds one in other letter case, too.
             AuthorEntity known = em.createQuery("SELECT a FROM AuthorEntity a WHERE a.name = :name", AuthorEntity.class).setParameter("name", author)
-                    .getResultStream().findFirst().orElseGet(() -> AuthorEntity.builder().name(author).build());
+                    .getResultStream().findFirst().orElseGet(AuthorEntity::new);
+            known.setName(author);
             metadata.setAuthors(new ArrayList<>(List.of(known)));
         });
         try {
