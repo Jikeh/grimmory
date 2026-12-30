@@ -329,7 +329,8 @@ here, or a few seconds after you close the reader. From then on it is linked and
 - If something goes wrong after it was linked, such as no spare file being left, the history says so, the page says
   *Moon+ file missing*, and it is tried again when you read on, press **Sync now** or download it with Moon+.
 - **Its highlights** go along only with *Create highlight files* on, see [below](#highlight-files-that-grimmory-makes).
-- **To undo it**, delete the book's `.po` in Google Drive, and its `.an` if Grimmory made one. Grimmory doesn't make the `.po` again, unless the phone uploaded highlights
+- **To undo it**, delete the book's `.po` in Google Drive, and its `.an` if Grimmory made one. If the phone had the book open in the last 10 minutes, wait that long
+  before you open it there again: until then Moon+ goes on writing into the deleted files, in Drive's trash. Grimmory doesn't make the `.po` again, unless the phone uploaded highlights
   of the book, its progress was never synced before you deleted the file, or its file in Grimmory was replaced since.
 
 ## Spare files
@@ -716,8 +717,8 @@ They only touch the books of a list: `tools/moon-device/test_books.txt`, or the 
 
 To check something by hand, use only the test books (`tools/moon-device/test_books.txt`), with Moon+'s sync set to automatic. "Write a
 `.po`" means having Grimmory push, or uploading a new version of the same file in Drive ("Manage versions"). Don't
-delete the file and upload another: Moon+ may go on using the deleted one, by its Drive file id, until it hasn't used it
-for 10 minutes (`Gdrive.getGdriveFile`).
+delete the file and upload another: Moon+ goes on using the deleted one, in Drive's trash, by its Drive file id, until it hasn't used it
+for 10 minutes (`Gdrive.getGdriveFile`; seen on 2026-12-30, when a position went nowhere that way).
 
 ### 1. Device ID: does Moon+ take a position that carries its own?
 
@@ -774,7 +775,7 @@ After 2f the phone may show Moon+'s shelf first: stopped with a book open, it do
 | 3a | Close, open and close without moving, within 5 minutes. | the `.po` isn't written again | same, 2026-12-23 | `Sync.uploadCloudPositionFile` |
 | 3b | The same, more than 5 minutes after the last upload. | it **is** written again: new modified time, same content | same, 2026-12-23 | same |
 | 3c | Force-stop Moon+, open and close without moving, within 5 minutes. | it is written again | same, 2026-12-23 | `Sync.lastUploadedText` isn't kept |
-| 3d | A book with notes, more than 10 minutes after Moon+ last synced it (it remembers Drive's file ids that long): delete its `.po` in Drive, open and close without a note change. | both files are written | not checked | `Sync.dealDownloadedCloudPosition` |
+| 3d | A book with notes, more than 10 minutes after Moon+ last synced it (it remembers Drive's file ids that long): delete its `.po` in Drive, open and close without a note change. | both files are written | same, 2026-12-30, by hand | `Sync.dealDownloadedCloudPosition` |
 | 3e | Close at a page. Within 5 minutes, write another position, open, answer Cancel, close. | the `.po` keeps the other position | same, 2026-12-26 **[test]** | the 5-minute rule doesn't look at the cloud |
 
 ### 4. Notes

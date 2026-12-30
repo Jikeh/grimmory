@@ -10,6 +10,7 @@ import org.booklore.service.moonsync.emulator.MoonSettings;
 import org.booklore.service.moonsync.position.format.MoonPosition;
 import org.booklore.service.moonsync.store.MoonStore;
 import org.booklore.test.DatabaseTest;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.Parameter;
 import org.junit.jupiter.params.ParameterizedClass;
@@ -21,6 +22,7 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.List;
 import java.util.stream.Stream;
 
@@ -56,6 +58,14 @@ class EmulatedMoonHighlightScenariosDatabaseTest extends MoonHighlightScenariosD
     @Override
     MoonReader phone() {
         return new EmulatedMoonReader(folder, drive, "1738611943423", MoonSettings.likeThePhone());
+    }
+
+    /** Grimmory notes the real time of a change to a highlight. The phone's clock can't be behind that, however long the tests before took. */
+    @BeforeEach
+    @Override
+    void setUp() throws IOException {
+        drive.advance(Duration.between(drive.instant(), Instant.now()));
+        super.setUp();
     }
 
     @Override

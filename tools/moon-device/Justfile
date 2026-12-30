@@ -1,9 +1,11 @@
 set shell := ["bash", "-eu", "-o", "pipefail", "-c"]
 set working-directory := '.'
 
-adb := justfile_directory() + '/.tools/platform-tools/adb' + if os_family() == 'windows' { '.exe' } else { '' }
+adb := source_directory() + '/.tools/platform-tools/adb' + if os_family() == 'windows' { '.exe' } else { '' }
 platform_tools_url := if os_family() == 'windows' { 'https://dl.google.com/android/repository/platform-tools-latest-windows.zip' } else if os() == 'macos' { 'https://dl.google.com/android/repository/platform-tools-latest-darwin.zip' } else { 'https://dl.google.com/android/repository/platform-tools-latest-linux.zip' }
 
+# Moon+ keeps covers and unpacked books of what it opened in `.MoonReader`, next to its two book folders.
+find_test_files := 'find /storage/emulated/0/Books/MoonReader/TEST /storage/emulated/0/eBooks/MoonReader /storage/emulated/0/Books/.MoonReader /storage/emulated/0/eBooks/.MoonReader -name "TEST - *" -prune'
 offline_tests := 'test_safety test_compare_versions test_make_spares'
 
 # Has JDK 25; `docker compose -f dev.docker-compose.yml build backend` makes it.
@@ -74,11 +76,15 @@ push-test-books source:
 make-spares folder count='1000':
     uv run python make_spares.py "{{ folder }}" {{ count }}
 
-# Remove the test books from the phone: the TEST folder and Moon+'s cached covers for those books. Their Drive .po/.an files and Moon+ library/history entries are listed in the README as manual steps.
+# List what remove-test-books would remove.
+list-test-books:
+    MSYS_NO_PATHCONV=1 "{{ adb }}" shell '{{ find_test_files }}'
+
+# Remove the test books from the phone: everything whose name starts with "TEST - " in the TEST folder, among Moon+'s downloads, and in its caches of covers and books. Look at `just device list-test-books` first. Their Drive .po/.an files and Moon+ library/history entries are listed in the README as manual steps.
 remove-test-books:
-    MSYS_NO_PATHCONV=1 "{{ adb }}" shell rm -rf "/storage/emulated/0/Books/MoonReader/TEST"
-    grep -v '^#' test_books.txt | grep -v '^[[:space:]]*$' | while IFS= read -r f; do MSYS_NO_PATHCONV=1 "{{ adb }}" shell "rm -f \"/storage/emulated/0/Books/.MoonReader/$f\"*.png"; done
-    MSYS_NO_PATHCONV=1 "{{ adb }}" shell ls "/storage/emulated/0/Books/MoonReader/" | grep -c 'TEST' || echo "test books removed"
+    MSYS_NO_PATHCONV=1 "{{ adb }}" shell '{{ find_test_files }} -exec rm -rf {} +'
+    MSYS_NO_PATHCONV=1 "{{ adb }}" shell 'rmdir /storage/emulated/0/Books/MoonReader/TEST 2>/dev/null || true'
+    @echo "Left: $(MSYS_NO_PATHCONV=1 "{{ adb }}" shell '{{ find_test_files }}' | wc -l)"
 
 # Remove the uiautomator2 helper apps from the phone.
 uninstall-helper:
