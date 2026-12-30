@@ -29,7 +29,7 @@ public record MoonBookFile(String name, Instant positionModifiedAt, Instant note
     /**
      * The books behind a folder's files, by name. Other files are left out.
      *
-     * @param madeFor for a file that is as Grimmory made it, the book file; null for any other
+     * @param madeFor for a file that is as Grimmory made it, the book file, as long as Moon+ isn't known to have the book by that name; null for any other
      */
     public static List<MoonBookFile> of(Collection<MoonFile> files, Function<MoonFile, @Nullable Long> madeFor) {
         Map<String, MoonBookFile> books = new TreeMap<>();

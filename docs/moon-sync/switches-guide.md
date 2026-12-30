@@ -306,8 +306,8 @@ here, or a few seconds after you close the reader. From then on it is linked and
 - **When you copied the file to the phone yourself,** and it has the name there that it has here, the link goes to Moon+'s own file as soon as you have opened and closed the
   book on the phone, and open it or its page here, or all books are synced. Your place here isn't lost: as long as Moon+ is in the first 1% of the book, yours
   is kept and goes to the phone with the next sync that sends. If you read on there meanwhile, but are still more than 1% behind, you are asked which place to
-  keep. Otherwise the newer one counts. That goes until the phone has got your place, or you have taken Moon+'s. If you keep yours and it can't be sent, you are asked again. The file that Grimmory made is
-  left over, and its spare file is used up. **Linked books** says so, and you can delete it in Google Drive.
+  keep. Otherwise the newer one counts. That goes until the phone has got your place, or you have taken Moon+'s. If you keep yours and it can't be sent, you are asked again. What Grimmory made is
+  left over, the position file and the highlight file if there is one, and their spare files are used up. **Linked books** says so, and you can delete them in Google Drive.
 - **Any other name is never found.** Then both the link and the spare file are wasted. A number at the end of the name that the file has here is
   [ignored](#which-books-are-linked), but not when the book was started under that same name: when the phone's is `Dune_230.epub` and Grimmory made
   `Dune.epub.po` or `Dune.epub.an`, that is another volume. To link the phone's after all, delete both in Google Drive, or the one that is there, and press **Sync all**.
@@ -468,13 +468,13 @@ new here. That happens
   book's progress after that, such as **Sync now**, **Sync all** or downloading it. When reading on starts a book, the
   highlights that it has already go along. Opening a book never starts it, nor does deleting a highlight, or **Sync all**. If Google Drive can't be reached before
   the book is linked, it is tried again when you make or change another highlight, and with *Start books in Moon+* also when you read on.
-- **Download it under another name**, as after a change of its title, and Grimmory makes a second file under that one, which uses up another spare file. Not
-  once Moon+ has uploaded anything under the first name: then the book stays linked to that. If the first name isn't exactly the one that the file has here, the
+- **Download it under another name**, as after a change of its title, and Grimmory makes a second file under that one, which uses up another spare file. If that
+  can't be done right after the download, the next sync of the book does it, and the highlights wait until then. It isn't done once Moon+ has uploaded anything under the first name: then the book stays linked to that. If the first name isn't exactly the one that the file has here, the
   link goes to a second copy once you opened and closed that on the phone and all books are linked again, as by **Sync all**. That can take another spare file. When it turns out that
-  the phone has the book under the name that its file has here, Grimmory makes one there. The first file is left over in Google Drive. If that couldn't be
-  done right after the download, the next sync of the book does it, and the highlights wait until then.
+  the phone has the book under the name that its file has here, Grimmory makes one there. The first file is left over in Google Drive.
   When another file in the folder has that name already, as that of a second book with the same title and authors, they go on waiting: change the title of one of the two, and
-  download it again. When you only open the book here, your place follows later, with the next sync that sends it.
+  download it again. When you only open the book here, your place follows later, with the next sync that sends it. If the new title and authors come to more than 100
+  characters, Grimmory can't know the new name, and the highlights still go to the first one, until you highlight something in the book on the phone or read on there.
 - **A file with only deleted highlights**, which is what Moon+ leaves when you delete the last one on the phone, is made usable again. That takes no spare file.
 - **A highlight file that was deleted in Google Drive isn't made again**, as the phone can have highlights that a new one wouldn't have. Nor is one made when the
   book's position file was deleted there after it was synced. Both only as long as the book isn't linked anew: under another name, or because its file in Grimmory was
@@ -486,8 +486,8 @@ new here. That happens
 Each way has its switch: *Delete in Grimmory* for what you delete in Moon+, *Delete in Moon+* for what you delete here. Nothing asks first; what sync
 deleted can be [restored](#recently-deleted-by-sync) for 30 days.
 
-- **Without its switch**, a deleted highlight stays on the other side, and doesn't come back on the side where you deleted it, unless the book is linked anew. Then neither, if
-  Grimmory made the highlight file and Moon+ hasn't written to it since. One that you
+- **Without its switch**, a deleted highlight stays on the other side, and doesn't come back on the side where you deleted it, unless the book is linked anew. Even then it doesn't come
+  back if Grimmory made the highlight file and Moon+ hasn't written to it since. One that you
   deleted here also comes back when you change it on the phone later, and one that you deleted in Moon+ if Grimmory never saw a file of Moon+'s with it.
 - **While *Enable Moon+ sync* is off**, Grimmory doesn't write down what you delete here. Such a highlight comes back with the next change to the book's highlights in Moon+, unless
   Grimmory made the book's highlight file and sees that it is gone here before Moon+ has written to that file.
