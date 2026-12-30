@@ -34,8 +34,8 @@ force-stop; decompiled `Sync.uploadCloudPositionFile`]
 
 Moon+ remembers each file's Drive id: for 5 minutes without checking, and for 10 minutes if Drive still returns a file for
 it. Both start again whenever it checks or uploads the file, so with regular use there is no upper limit. [decompiled `Gdrive.getGdriveFile`, `hasCachePref`] It doesn't ask Drive whether that file is in the trash, so after
-a file is deleted and created again under the same name, Moon+ may go on using the deleted one [from the code, not
-tested]. **Replace a file's content, never the file.**
+a file is deleted and created again under the same name, Moon+ can go on using the deleted one. [device, 2026-12-30: closing a book
+some 10 minutes after its `.po` was deleted made no new one, and closing it again 12 minutes after that did] **Replace a file's content, never the file.**
 
 Moon+ only sees files that it made itself: it asks Google for `drive.file` and nothing more. A file that another app added to its
 folder isn't in its lists, also when that app signed in as the folder's owner; Moon+ then makes a second one of that name. One that
@@ -449,7 +449,7 @@ reader resumes (including after the dictionary app), Moon+ downloads the cloud `
 the new highlight included. A highlight is compared with the first note at its position; if that is the bookmark, both
 are deleted, and the highlight isn't put back because Moon+ still finds it in its list in memory. By the same code,
 "Add new bookmark" on a page that has a bookmark replaces it, and the new one is gone from the phone after the next
-resume, while the `.an` still has it live next to the old one's `*DELETED*` record. [not yet seen on the device]
+resume, while the `.an` still has it live next to the old one's `*DELETED*` record. [device, 2026-12-30]
 Consequences for Grimmory:
 - never write two notes at the same (chapter, split, position);
 - take a `*DELETED*` record for a position out of the `.an` in the same write that puts a note there, as when a deleted highlight is restored
@@ -479,9 +479,9 @@ What Moon+ does with a downloaded `.an` [decompiled `BookDb.importNotesFromText`
 - **A `*DELETED*` record whose note has two lines is misread**, because Moon+ doesn't escape the line break: every
   field after it is one line off, so instead of a deletion Moon+ adds a note of length 0, with the first line as its note
   and the second as its text. Moon+ doesn't show it, but its next upload has it as a live record. A live record of
-  length 0 without a bookmark name is therefore not a highlight. A note of three lines ends the import instead, and what was
+  length 0 without a bookmark name is therefore not a highlight. [device, 2026-12-30] A note of three lines ends the import instead, and what was
   imported before it is only shown the next time that the book is opened. Grimmory leaves such a record out when it writes the file.
-  [not yet seen on a device]
+  [three lines: not yet seen on a device]
 
 ## Text selection quirks (for the device driver and probe design)
 

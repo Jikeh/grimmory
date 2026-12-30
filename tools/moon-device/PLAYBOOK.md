@@ -45,7 +45,7 @@ section (`.scratch/moon-sync/spec.md`).
   unknown or mis-tapped dialog, press **Cancel**, never OK. (Last session a mis-timed tap selected
   "Squiggly" in the highlight-style dialog; Cancel kept the user's style.)
 - **Don't delete or uninstall anything on the phone.** Keep a list of what you leave
-  behind (since the cleanup of 2026-12-30 only the books of `test_books.txt`, without highlights or bookmarks, and uiautomator2's helper apps). The one exception: copies of books that you put there yourself, by name from the list you kept
+  behind (since the cleanup of 2026-12-30 only the books of `test_books.txt` and uiautomator2's helper apps). The one exception: copies of books that you put there yourself, by name from the list you kept
   of them, once the user has seen that list and said yes. `just device list-test-books` also shows Moon+'s covers and unpacked copies of them. Never with `remove-test-books`, which takes the permanent test books, too.
 
 ## 3. The loop that works

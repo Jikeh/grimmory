@@ -189,7 +189,7 @@ places, highlights there and compares what Moon+ writes down. It leaves highligh
    wrong stays so in the report; `MOON_PHONE_AGAIN=1` goes to the same one again, as after a fix, and
    `MOON_PHONE_CFI` to a place of your choice in the one book that you name. After stopping it, put the phone's settings back (PLAYBOOK.md, 2).
 4. Afterwards **show the user the list and ask** before anything is deleted: the copies on the phone, and their `.po` and `.an` files in Moon+'s Drive folder.
-   Delete exactly the names in your file. Not with `remove-test-books`: that deletes the whole folder, with the test books that stay.
+   Delete exactly the names in your file. Not with `remove-test-books`: that deletes the test books that stay, too.
 
 ## Calibration
 
