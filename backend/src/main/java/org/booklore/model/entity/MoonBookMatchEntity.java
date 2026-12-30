@@ -73,7 +73,10 @@ public class MoonBookMatchEntity {
     @Column(name = "highlights_md5", length = 32)
     private String highlightsMd5;
 
-    /** The ID of the book that the linked file was in then, and that has the highlights. Before that, of the one that it was in when Grimmory first set out to write them. */
+    /**
+     * The ID of the book that the linked file was in then, and that has the highlights. Before that, of the one that it was in when Grimmory first set out to write
+     * them.
+     */
     @Column(name = "highlights_book_id")
     private Long highlightsBookId;
 
@@ -88,7 +91,10 @@ public class MoonBookMatchEntity {
     @Column(name = "highlights_deletions_seen", nullable = false)
     private boolean highlightsDeletionsSeen;
 
-    /** Of Moon+'s highlight file and Grimmory's highlights when these were last sent. While both stay the same, there is nothing to send. */
+    /**
+     * Of Moon+'s highlight file, Grimmory's highlights and what else decides about sending these, when that was last done. While it stays the same, there is nothing
+     * to send.
+     */
     @Column(name = "highlights_sent_hash", length = 64, columnDefinition = "CHAR(64)")
     private String highlightsSentHash;
 

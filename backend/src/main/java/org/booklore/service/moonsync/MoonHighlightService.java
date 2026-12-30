@@ -24,6 +24,7 @@ import org.booklore.repository.MoonBookMatchRepository;
 import org.booklore.repository.MoonHighlightRepository;
 import org.booklore.repository.MoonSyncStateRepository;
 import org.booklore.service.book.AnnotationService;
+import org.booklore.service.moonsync.MoonHighlightPlan.Source.Writer;
 import org.booklore.service.moonsync.MoonHighlightSending.BookOnPhone;
 import org.booklore.service.moonsync.MoonWarningService.Cause;
 import org.booklore.service.moonsync.position.epub.MoonCfiConverter;
@@ -77,6 +78,7 @@ class MoonHighlightService {
     private final PhoneHighlights phoneHighlights;
     private final MoonMadeFiles madeFiles;
     private final MoonDownloads downloads;
+    private final MoonBookLinkService linkService;
     private final MoonSyncStateRepository stateRepository;
     private final AnnotationService annotationService;
     private final MoonSyncHistory history;
@@ -113,6 +115,25 @@ class MoonHighlightService {
     /** Whether a file has highlights to start it in Moon+ with. */
     boolean isToBeStarted(MoonLinkedFile file, MoonSyncSettings settings) {
         return mayMakeFile(file.holdsHighlights(), settings) && !annotationService.getAnnotationsForBook(file.userId(), file.bookId()).isEmpty();
+    }
+
+    /** {@link MoonBookLinkService#filesToStartAnew}, of those that have highlights to go there. */
+    List<MoonLinkedFile> filesToStartAnew(long bookId, MoonSyncSettings settings) {
+        return linkService.filesToStartAnew(bookId, settings).stream().filter(file -> isToBeStarted(file, settings)).toList();
+    }
+
+    /**
+     * Before a book is synced that was started under a name that the phone doesn't have, as its highlight file would be made there: links it to the name that it was
+     * downloaded under. That only links it. When Moon+'s folder can't be read, the sync says so.
+     */
+    void linkAsDownloaded(long bookId, MoonSyncSettings settings) {
+        for (MoonLinkedFile file : filesToStartAnew(bookId, settings)) {
+            try {
+                linkService.link(file, settings);
+            } catch (MoonStoreException e) {
+                log.warn("Moon+ sync: can't link '{}' yet ({}): {}", file.moonFileName(), e.getProblem(), e.getMessage());
+            }
+        }
     }
 
     /** Whether what is deleted in Moon+ is deleted here: only if changes to highlights come here, too. */
@@ -172,6 +193,13 @@ class MoonHighlightService {
     private record Settled(Here here, MoonHighlightPlan plan) {
     }
 
+    /**
+     * @param here    with those that turned out to be deleted here
+     * @param unnoted these, which are to be kept
+     */
+    private record Planned(Here here, List<MoonDeletedHighlightEntity> unnoted, MoonHighlightPlan plan) {
+    }
+
     /** @param entry of the history, if there is anything to say */
     private record Commit(End end, Optional<MoonSyncHistoryEntry> entry) {
 
@@ -195,7 +223,8 @@ class MoonHighlightService {
         private final boolean dryRun;
         private final boolean takesOver;
         private final boolean sends;
-        private final boolean makesFiles;
+        /** By the settings and the format. A dry run only says so. */
+        private final boolean makesFile;
         private final boolean deletesHere;
         private final boolean deletesInMoon;
         private final List<MoonSyncHistoryEntry> entries = new ArrayList<>();
@@ -224,7 +253,7 @@ class MoonHighlightService {
             this.dryRun = settings.getRunning().isDryRun();
             this.takesOver = settings.getHighlights().isToGrimmory();
             this.sends = isSent(link.holdsHighlights(), settings);
-            this.makesFiles = link.holdsHighlights() && makesFiles(settings);
+            this.makesFile = link.holdsHighlights() && makesFiles(settings);
             this.deletesHere = deletesHere(settings);
             this.deletesInMoon = deletesInMoon(settings);
             this.direction = firstDirection();
@@ -272,8 +301,9 @@ class MoonHighlightService {
             // What the match has only goes back as far as the link does.
             boolean isWrittenForLink = file != null && (file.md5().equals(match.getHighlightsWrittenMd5()) || file.md5().equals(match.getHighlightsWritingMd5()));
             isLastWrittenHere = hasOnlyOurNotes || isWrittenForLink;
-            boolean showsDeletions = hasOnlyOurNotes && isWrittenForLink && Long.valueOf(link.bookId()).equals(match.getHighlightsBookId());
-            isFileGone = file == null && makesFiles && !here.annotations().isEmpty() && isFileGone(store, match, here);
+            boolean isOnlyOfThisBook = hasOnlyOurNotes && isWrittenForLink && Long.valueOf(link.bookId()).equals(match.getHighlightsBookId());
+            Writer writer = isOnlyOfThisBook ? Writer.ONLY_GRIMMORY : isLastWrittenHere ? Writer.GRIMMORY : Writer.MOON;
+            isFileGone = file == null && makesFile && !here.annotations().isEmpty() && wasFileDeleted(store, match, here);
             sizeOnPhone = SizeOnPhone.latest(downloads.sizeOf(link),
                     Optional.ofNullable(match.getPhoneSize()).map(size -> new SizeOnPhone(size, match.getPhoneSizeAt())));
             boolean hasUnsent = sends && !sentHash(file, here).equals(match.getHighlightsSentHash());
@@ -284,13 +314,17 @@ class MoonHighlightService {
             }
             if (file == null) {
                 direction = MoonSyncDirection.TO_MOON;
-                if (makesFiles && !here.annotations().isEmpty() && !isFileGone) {
+                if (makesFile && !here.annotations().isEmpty() && !isFileGone) {
                     return send(store, null, MoonAnnotationFile.of(newHeader(Optional.empty()), List.of()), new Settled(here, planWithoutMoon(here)));
                 }
                 waitForMoon(null, here);
                 return true;
             }
-            madeFiles.forgetIfMoonWrote(link, file);
+            boolean wasUnread = madeFiles.isUnread(link.userId(), link.moonFileName());
+            if (madeFiles.forgetIfMoonWrote(link, file) && wasUnread) {
+                // As when it writes the position: it can have opened the book before Grimmory's place was there.
+                matchRepository.setPlaceUnknown(link.matchId(), link.moonFileName(), true);
+            }
             MoonAnnotationFile notes = store.read(file.name()).map(MoonAnnotationFile::parse).orElse(null);
             if (notes == null) {
                 return true;
@@ -300,8 +334,8 @@ class MoonHighlightService {
             if (!isLastWrittenHere || isSizeUnread) {
                 notes.header().ifPresent(header -> takeSize(header, file.modifiedAt()));
             }
-            Settled settled = settle(file, notes.records(), new MoonHighlightPlan.Source(takesOver, deletesHere, hasNews, isLastWrittenHere, showsDeletions,
-                    file.modifiedAt(),                    MoonNotePlace.parse(match.getHighlightsPlaces()))).orElse(null);
+            Settled settled = settle(file, notes.records(), new MoonHighlightPlan.Source(takesOver, deletesHere, hasNews, writer, file.modifiedAt(),
+                    MoonNotePlace.parse(match.getHighlightsPlaces()))).orElse(null);
             return settled == null || !sends || send(store, file, notes, settled);
         }
 
@@ -360,10 +394,12 @@ class MoonHighlightService {
          */
         private Optional<Settled> settle(MoonFile file, List<MoonAnnotationRecord> records, MoonHighlightPlan.Source source) {
             for (int attempt = 1; attempt <= ATTEMPTS; attempt++) {
-                Here here = readHere();
-                MoonHighlightPlan plan = MoonHighlightPlan.of(link.bookId(), records, here.known(), here.deleted(), here.annotations(), () -> book(records), source);
+                Here read = readHere();
+                Planned planned = plan(records, read, source);
+                Here here = planned.here();
+                MoonHighlightPlan plan = planned.plan();
                 try {
-                    Commit commit = transactionTemplate.execute(_ -> commit(file, records, plan, here));
+                    Commit commit = transactionTemplate.execute(_ -> commit(file, records, planned, read));
                     switch (commit.end()) {
                         case DONE -> {
                             commit.entry().ifPresent(entries::add);
@@ -385,18 +421,38 @@ class MoonHighlightService {
             return Optional.empty();
         }
 
-        private Commit commit(MoonFile file, List<MoonAnnotationRecord> records, MoonHighlightPlan plan, Here before) {
+        /** What was deleted here without anyone noting it counts as any other that was. */
+        private Planned plan(List<MoonAnnotationRecord> records, Here read, MoonHighlightPlan.Source source) {
+            MoonHighlightPlan plan = planOf(records, read, source);
+            if (plan.deletedUnnoted().isEmpty()) {
+                return new Planned(read, List.of(), plan);
+            }
+            List<MoonDeletedHighlightEntity> unnoted = plan.deletedUnnoted().stream().map(this::asDeleted).toList();
+            Here here = new Here(read.annotations(), read.known(), Stream.concat(read.deleted().stream(), unnoted.stream()).toList(), read.elsewhere());
+            return new Planned(here, unnoted, planOf(records, here, source));
+        }
+
+        private MoonHighlightPlan planOf(List<MoonAnnotationRecord> records, Here here, MoonHighlightPlan.Source source) {
+            return MoonHighlightPlan.of(link.bookId(), records, here.known(), here.deleted(), here.annotations(), () -> book(records), source);
+        }
+
+        private MoonDeletedHighlightEntity asDeleted(MoonHighlightPlan.Unnoted deleted) {
+            CreateAnnotationRequest was = deleted.highlight();
+            return DeletedHighlights.deletedHere(link.matchId(), deleted.key(), true, Annotation.builder().userId(link.userId()).bookId(was.getBookId()).cfi(was.getCfi())
+                    .text(was.getText()).color(was.getColor()).style(was.getStyle()).note(was.getNote()).chapterTitle(was.getChapterTitle()).build());
+        }
+
+        /** @param before what the plan was made from */
+        private Commit commit(MoonFile file, List<MoonAnnotationRecord> records, Planned planned, Here before) {
+            MoonHighlightPlan plan = planned.plan();
             if (!isStillLinked()) {
                 return Commit.UNLINKED;
             }
             if (!readHere().equals(before)) {
                 return Commit.OUTDATED;
             }
-            if (!dryRun && !plan.deletedUnnoted().isEmpty()) {
-                plan.deletedUnnoted().forEach(this::noteDeleted);
-                return Commit.OUTDATED;
-            }
             if (!dryRun) {
+                planned.unnoted().forEach(deletedHighlights::add);
                 highlightRepository.deleteAllInBatch(before.elsewhere());
                 plan.steps().forEach(step -> take(step, plan.atRiskTime(step.key())));
                 plan.confirmed().forEach(known -> confirm(known, plan.atRiskTime(MoonHighlightKey.of(known))));
@@ -410,12 +466,6 @@ class MoonHighlightService {
             MoonHighlightChanges changes = plan.changes();
             return new Commit(Commit.End.DONE, resultHere(changes).filter(_ -> takesOver)
                     .flatMap(result -> addToHistory(entry(result).highlights(changes).note(plan.isExact() ? null : MoonSyncNote.INEXACT))));
-        }
-
-        private void noteDeleted(MoonHighlightPlan.Unnoted deleted) {
-            CreateAnnotationRequest was = deleted.highlight();
-            deletedHighlights.addDeletedOnTheWay(link.matchId(), deleted.key(), Annotation.builder().userId(link.userId()).bookId(was.getBookId()).cfi(was.getCfi())
-                    .text(was.getText()).color(was.getColor()).style(was.getStyle()).note(was.getNote()).chapterTitle(was.getChapterTitle()).build());
         }
 
         private static Map<Long, Annotation> byId(Here here) {
@@ -557,7 +607,7 @@ class MoonHighlightService {
             if (deletesInMoon) {
                 here.deleted().stream().map(MoonDeletedHighlightEntity::getId).sorted().forEach(id -> state.append("\ndeleted ").append(id));
             }
-            if (makesFiles) {
+            if (makesFile) {
                 state.append("\nmakes files");
             }
             if (isFileGone) {
@@ -571,7 +621,7 @@ class MoonHighlightService {
          * Whether the book had a file in Moon+'s folder that is gone now, so that someone deleted it. As with a position, none is made again then. The phone can
          * have highlights that a new file wouldn't have, and that would count as deleted there.
          */
-        private boolean isFileGone(MoonStore store, MoonBookMatchEntity match, Here here) {
+        private boolean wasFileDeleted(MoonStore store, MoonBookMatchEntity match, Here here) {
             boolean hadHighlights = match.hasHadHighlightFile() || !here.known().isEmpty() || !here.elsewhere().isEmpty();
             return hadHighlights || stateRepository.existsById(link.matchId()) && store.find(MoonFile.positionName(link.moonFileName())).isEmpty();
         }
@@ -621,7 +671,7 @@ class MoonHighlightService {
         private boolean send(MoonStore store, @Nullable MoonFile file, MoonAnnotationFile there, Settled settled) {
             direction = MoonSyncDirection.TO_MOON;
             Here here = settled.here();
-            BookOnPhone bookOnPhone = MoonHighlightSending.bookIn(there).orElse(makesFiles ? BookOnPhone.named(link.moonFileName()) : null);
+            BookOnPhone bookOnPhone = MoonHighlightSending.bookIn(there).orElse(makesFile ? BookOnPhone.named(link.moonFileName()) : null);
             if (bookOnPhone == null) {
                 waitForMoon(file, here);
                 return true;

@@ -21,6 +21,8 @@ import org.booklore.service.moonsync.position.format.MoonAnnotationHeader;
 import org.booklore.service.moonsync.position.format.MoonAnnotationRecord;
 import org.booklore.service.moonsync.store.MoonFile;
 import org.booklore.service.moonsync.store.MoonStore;
+import org.booklore.service.moonsync.store.MoonStoreException.Problem;
+import org.booklore.service.moonsync.store.MoonStoreException;
 import org.junit.jupiter.api.BeforeEach;
 import org.springframework.beans.factory.annotation.Autowired;
 
@@ -197,6 +199,13 @@ abstract class HighlightSyncDatabaseTest extends MoonSyncDatabaseTest {
                 step.run();
             }
             return write.get();
+        });
+    }
+
+    /** It does write the next version of a file, but says that it failed. */
+    void loseTheAnswer(String name) {
+        afterWriting(name, () -> {
+            throw new MoonStoreException(Problem.UNREACHABLE, "The test asked for it");
         });
     }
 

@@ -1,13 +1,16 @@
--- moon_started_file has the position files that Grimmory made, and now also the highlight files, each in a row of its own. So moon_file_name is the name of the file
--- itself now, and no longer that of the book. md5 is the checksum of the file as Grimmory made it, or as it was before Grimmory wrote over it last, and next_md5 that of
--- what it wrote then, also when Google's answer to that got lost. So the file is Grimmory's as long as it has one of the two. The row goes once Moon+ has written to the
--- file. known_in_moon says that Moon+ is known to have written either of the book's two files, now or before, so that the phone has the book under this name.
-ALTER TABLE moon_started_file
+-- moon_made_file, as moon_started_file is called now, has the position files that Grimmory made, and also the highlight files, each in a row of its own. So
+-- moon_file_name is the name of the file itself now, and no longer that of the book. md5 is the checksum of the file as Grimmory made it, or as it was before
+-- Grimmory wrote over it last, and next_md5 that of what it wrote then, also when Google's answer to that got lost. So the file is Grimmory's as long as it has
+-- one of the two. The row goes once Moon+ has written to the file. known_in_moon says that Moon+ is known to have written either of the book's two files, now or
+-- before, so that the phone has the book under this name.
+ALTER TABLE IF EXISTS moon_started_file RENAME TO moon_made_file;
+
+ALTER TABLE moon_made_file
     MODIFY COLUMN moon_file_name VARCHAR(503) CHARACTER SET utf8mb4 COLLATE utf8mb4_nopad_bin NOT NULL,
     ADD COLUMN IF NOT EXISTS next_md5 VARCHAR(32) NULL,
     ADD COLUMN IF NOT EXISTS known_in_moon BOOLEAN NOT NULL DEFAULT FALSE;
 
-UPDATE moon_started_file
+UPDATE moon_made_file
 SET moon_file_name = CONCAT(moon_file_name, '.po')
 WHERE moon_file_name NOT LIKE '%.po'
   AND moon_file_name NOT LIKE '%.an';

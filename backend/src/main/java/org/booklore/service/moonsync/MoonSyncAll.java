@@ -151,9 +151,7 @@ class MoonSyncAll {
             List<MoonSyncHistoryEntry> entries = List.of();
             boolean failed;
             try {
-                // One that was started under a name that the phone doesn't have would get its highlight file there.
-                linkService.filesToStartAnew(bookId, settings).stream().filter(file -> highlightService.isToBeStarted(file, settings))
-                        .forEach(file -> linkService.link(file, settings));
+                highlightService.linkAsDownloaded(bookId, settings);
                 entries = linkService.filesToSync(bookId, settings).stream().flatMap(link -> syncUnasked(link, settings).stream()).toList();
                 failed = entries.stream().anyMatch(entry -> entry.result().isFailure());
             } catch (RuntimeException e) {

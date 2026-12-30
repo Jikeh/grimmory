@@ -702,7 +702,7 @@ class MoonLinkIfFoundDatabaseTest extends MoonSyncDatabaseTest {
         assertThat(pullOne().result()).as("says nothing about Moon+'s file").isEqualTo(MoonSyncResult.FAILED);
         factory().failure = null;
         folderListing.forget();
-        madeFileRepository.deleteAll();
+        transactionTemplate.executeWithoutResult(_ -> em.createNativeQuery("DROP TABLE moon_made_file").executeUpdate());
         transactionTemplate.executeWithoutResult(_ -> em.createNativeQuery("ALTER TABLE moon_book_match ADD COLUMN number_ignored BOOLEAN NOT NULL DEFAULT TRUE").executeUpdate());
 
         migrate("V159__Know_moon_downloads_and_started_files.sql");

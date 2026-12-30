@@ -731,7 +731,7 @@ class MoonHighlightDatabaseTest extends HighlightSyncDatabaseTest {
         }).when(changing).findByMatchId(any());
         MoonLinkedFile link = linkService.filesToSync(bookId, settings).getFirst();
         return new MoonHighlightService(storeFactory, matchRepository, changing, deletedHighlights, phoneHighlights, madeFiles,
-                downloads, stateRepository, annotationService, history, warningService, transactionTemplate).sync(link, settings);
+                downloads, linkService, stateRepository, annotationService, history, warningService, transactionTemplate).sync(link, settings);
     }
 
     /** Moon+'s highlight, and Grimmory has it, too. */

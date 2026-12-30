@@ -18,7 +18,7 @@ import java.util.Objects;
  * files, or be made anew: what Grimmory left in the folder is still its own then.
  */
 @Entity
-@Table(name = "moon_started_file")
+@Table(name = "moon_made_file")
 @Getter
 @Setter
 @NoArgsConstructor

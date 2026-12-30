@@ -7,6 +7,7 @@ import org.booklore.model.dto.moonsync.MoonSyncFailure;
 import org.booklore.model.dto.moonsync.MoonSyncHistoryEntry;
 import org.booklore.model.dto.moonsync.MoonSyncWarning;
 import org.booklore.model.entity.AnnotationEntity;
+import org.booklore.model.entity.MoonBookMatchEntity;
 import org.booklore.model.entity.MoonHighlightEntity;
 import org.booklore.model.entity.MoonSyncHistoryEntity;
 import org.booklore.model.enums.BookFileType;
@@ -27,6 +28,7 @@ import org.booklore.service.moonsync.position.format.MoonAnnotationFile;
 import org.booklore.service.moonsync.position.format.MoonAnnotationHeader;
 import org.booklore.service.moonsync.position.format.MoonAnnotationRecord;
 import org.booklore.service.moonsync.store.MoonFile;
+import org.booklore.service.moonsync.store.MoonStore;
 import org.booklore.service.moonsync.store.MoonStoreException;
 import org.booklore.service.moonsync.store.MoonStoreException.Problem;
 import org.booklore.test.DatabaseTest;
@@ -43,10 +45,15 @@ import java.nio.file.Files;
 import java.time.Duration;
 import java.util.List;
 import java.util.Random;
+import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.tuple;
+import static org.mockito.AdditionalAnswers.delegatesTo;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.doReturn;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 
 /** Grimmory makes Moon+'s highlight file for a book that has none, from a spare file. */
@@ -588,6 +595,67 @@ class MoonHighlightFileDatabaseTest extends HighlightSyncDatabaseTest {
         assertThat(linkedTo()).as("the phone doesn't have the other name").containsExactly(bookFileName());
     }
 
+    /** It can have opened the book before Grimmory's place was there, whichever file shows that first. */
+    @Test
+    void whenMoonWritesTheHighlightsFirstThePlaceIsUnknownToo() {
+        highlightHere(cfiOf(NAVY), NAVY, "#FACC15", null, NOW);
+        runPlanned(MoonReadingListener.AFTER_LAST_HIGHLIGHT);
+        eventPublisher.publishEvent(new BookFileReplacedEvent(bookFileId, "another book"));
+        folderListing.forget();
+        link();
+        assertThat(matchRepository.findAll()).singleElement().matches(match -> !match.isPlaceUnknown());
+
+        moonHas(STARTED, SOON, highlight(BLOODY));
+        highlightService.sync(linkService.filesToSync(bookId, settings).getFirst(), settings);
+
+        assertThat(matchRepository.findAll()).singleElement().matches(MoonBookMatchEntity::isPlaceUnknown);
+    }
+
+    /** That Moon+ knows it by another name is known from the last look at the folder. */
+    @Test
+    void aBookThatMoonKnowsByAnotherNameIsNotLookedForWithEverySync() {
+        linkWithoutNotes();
+        highlightHere(cfiOf(NAVY), NAVY, "#FACC15", null, NOW);
+        downloadAndSync();
+        sync();
+        folderListing.recent(MoonBookLinkService.connection(settings.getConnection()));
+        AtomicInteger listed = new AtomicInteger();
+        factory().store = mock(MoonStore.class, delegatesTo(store));
+        doAnswer(_ -> {
+            listed.incrementAndGet();
+            return store.list();
+        }).when(factory().store).list();
+
+        highlightService.linkAsDownloaded(bookId, settings);
+
+        assertThat(linkedTo()).containsExactly(bookFileName());
+        assertThat(listed).hasValue(0);
+    }
+
+    /** The book itself is synced all the same, and so are the others. */
+    @Test
+    void aFolderThatCannotBeListedOnceDoesNotEndTheSyncOfAllBooks() {
+        settings.getHighlights().setCreateMoonFiles(false);
+        saveSettings();
+        startBooks(true);
+        readOnTo(LATER);
+        startBooks(false);
+        highlightHere(cfiOf(NAVY), NAVY, "#FACC15", null, NOW);
+        setTitle("Odysseus");
+        downloadAndSync();
+        settings.getHighlights().setCreateMoonFiles(true);
+        saveSettings();
+        MoonStore failing = mock(MoonStore.class, delegatesTo(store));
+        doReturn(store.list()).doThrow(new MoonStoreException(Problem.RATE_LIMITED, "The test asked for it")).when(failing).list();
+        factory().store = failing;
+        signIn(userId, true);
+
+        controller.syncAll();
+        awaitSyncAll();
+
+        assertThat(controller.getSyncAll()).matches(run -> run.done() == 1 && run.failed() == 0 && run.problem() == null);
+    }
+
     /** Moon+ uploads no position when nobody turned a page. */
     @Test
     void whenMoonOnlyWroteTheHighlightsTheNameIsKnownToo() {
@@ -656,9 +724,7 @@ class MoonHighlightFileDatabaseTest extends HighlightSyncDatabaseTest {
             highlightHere(cfiOf(CITIZEN), CITIZEN, "#FACC15", null, NOW);
             runPlanned(MoonReadingListener.AFTER_LAST_HIGHLIGHT);
         }
-        afterWriting(STARTED + ".an", () -> {
-            throw new MoonStoreException(Problem.UNREACHABLE, "The test asked for it");
-        });
+        loseTheAnswer(STARTED + ".an");
         highlightHere(cfiOf(NAVY), NAVY, "#FACC15", null, SOON);
         runPlanned(MoonReadingListener.AFTER_LAST_HIGHLIGHT);
         assertThat(historyRepository.findAll()).extracting(MoonSyncHistoryEntity::getResult).contains(MoonSyncResult.FAILED);
@@ -679,9 +745,7 @@ class MoonHighlightFileDatabaseTest extends HighlightSyncDatabaseTest {
         settings.getHighlights().setDeleteInMoon(isDeletedInMoon);
         saveSettings();
         linkWithoutNotes();
-        afterWriting(NOTES, () -> {
-            throw new MoonStoreException(Problem.UNREACHABLE, "The test asked for it");
-        });
+        loseTheAnswer(NOTES);
         long id = highlightHere(cfiOf(NAVY), NAVY, "#FACC15", null, NOW);
         highlightHere(cfiOf(CITIZEN), CITIZEN, "#FACC15", null, NOW);
         sync();
@@ -696,14 +760,32 @@ class MoonHighlightFileDatabaseTest extends HighlightSyncDatabaseTest {
         assertThat(annotations()).extracting(AnnotationEntity::getText).containsExactly(CITIZEN);
     }
 
+    @Test
+    void aDryRunCountsWhatWasDeletedAfterTheAnswerGotLost() {
+        settings.getHighlights().setDeleteInMoon(true);
+        saveSettings();
+        linkWithoutNotes();
+        loseTheAnswer(NOTES);
+        long id = highlightHere(cfiOf(NAVY), NAVY, "#FACC15", null, NOW);
+        highlightHere(cfiOf(CITIZEN), CITIZEN, "#FACC15", null, NOW);
+        sync();
+        factory().store = store;
+        annotationService.deleteAnnotation(id);
+        settings.getRunning().setDryRun(true);
+        saveSettings();
+
+        assertThat(sync()).extracting(MoonSyncHistoryEntry::dryRun, entry -> entry.highlights().deleted()).contains(tuple(true, 1));
+
+        assertThat(notes().highlights()).hasSize(2);
+        assertThat(em.createQuery("SELECT COUNT(d) FROM MoonDeletedHighlightEntity d", Long.class).getSingleResult()).isZero();
+    }
+
     /** Which book they are of is written down before the file is. */
     @Test
     void theHighlightsAlsoComeAlongToAnotherBookAfterTheAnswerGotLost() {
         addAnotherFile(BookFileType.MOBI);
         linkWithoutNotes();
-        afterWriting(NOTES, () -> {
-            throw new MoonStoreException(Problem.UNREACHABLE, "The test asked for it");
-        });
+        loseTheAnswer(NOTES);
         highlightHere(cfiOf(NAVY), NAVY, "#FACC15", null, NOW);
         sync();
         factory().store = store;
@@ -721,9 +803,7 @@ class MoonHighlightFileDatabaseTest extends HighlightSyncDatabaseTest {
         startBooks(false);
         highlightHere(cfiOf(CITIZEN), CITIZEN, "#FACC15", null, NOW);
         runPlanned(MoonReadingListener.AFTER_LAST_HIGHLIGHT);
-        afterWriting(STARTED + ".an", () -> {
-            throw new MoonStoreException(Problem.UNREACHABLE, "The test asked for it");
-        });
+        loseTheAnswer(STARTED + ".an");
         highlightHere(cfiOf(NAVY), NAVY, "#FACC15", null, SOON);
         runPlanned(MoonReadingListener.AFTER_LAST_HIGHLIGHT);
 

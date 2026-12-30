@@ -55,19 +55,25 @@ class DeletedHighlights {
             return;
         }
         highlightRepository.findByAnnotationId(highlight.getId())
-                .forEach(known -> addDeletedHere(known.getMatchId(), MoonHighlightKey.of(known), known.isMadeHere(), highlight));
+                .forEach(known -> add(deletedHere(known.getMatchId(), MoonHighlightKey.of(known), known.isMadeHere(), highlight)));
     }
 
     /** One that someone deletes while it is on its way to Moon+: nothing was known of it yet. */
     @Transactional
     public void addDeletedOnTheWay(long matchId, MoonHighlightKey key, Annotation highlight) {
-        addDeletedHere(matchId, key, true, highlight);
+        add(deletedHere(matchId, key, true, highlight));
     }
 
-    private void addDeletedHere(long matchId, MoonHighlightKey key, boolean madeHere, Annotation highlight) {
-        forget(matchId, key);
+    /** Not kept yet: {@link #add} does that. */
+    static MoonDeletedHighlightEntity deletedHere(long matchId, MoonHighlightKey key, boolean madeHere, Annotation highlight) {
         MoonDeletedHighlightEntity deleted = of(matchId, key, madeHere, highlight, MoonSyncDirection.TO_MOON);
         deleted.setAwaitsPhone(true);
+        return deleted;
+    }
+
+    @Transactional
+    public void add(MoonDeletedHighlightEntity deleted) {
+        forget(deleted.getMatchId(), MoonHighlightKey.of(deleted));
         repository.save(deleted);
     }
 

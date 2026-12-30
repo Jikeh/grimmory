@@ -425,7 +425,7 @@ new here. That happens
   Google Drive.
 - **Moon+ must have a highlight file for the book.** Grimmory adds to it, and only makes one with [*Create highlight files*](#highlight-files-that-grimmory-makes)
   on. Without one, your highlights wait, and a [warning](#warnings) says so. Make one highlight or bookmark in the book on the phone and close it. The next sync of the book sends all that
-  wait. The same goes once you have deleted every highlight and bookmark of the book on the phone, as Moon+'s file is of no use then. When you
+  wait. Without that switch, the same goes once you have deleted every highlight and bookmark of the book on the phone, as Moon+'s file is of no use then. When you
   delete the last one here instead, Grimmory can go on using the file.
 - **Two can't start at the same character.** Moon+ would lose one of them without a word. So a highlight that starts where Moon+ has a
   bookmark or another highlight isn't sent. A warning says so, and the history says which. A bookmark is at the first character
@@ -470,7 +470,8 @@ new here. That happens
   the book is linked, it is tried again when you make or change another highlight, and with *Start books in Moon+* also when you read on.
 - **Download it under another name**, as after a change of its title, and Grimmory makes a second file under that one, which uses up another spare file. Not
   once Moon+ has uploaded anything under the first name: then the book stays linked to that. When it turns out that
-  the phone has the book under the name that its file has here, Grimmory makes one there. The first file is left over in Google Drive.
+  the phone has the book under the name that its file has here, Grimmory makes one there. The first file is left over in Google Drive. If that couldn't be
+  done right after the download, the next sync of the book does it. When you only open the book here, your place follows later, with the next sync that sends it.
 - **A file with only deleted highlights**, which is what Moon+ leaves when you delete the last one on the phone, is made usable again. That takes no spare file.
 - **A highlight file that was deleted in Google Drive isn't made again**, as the phone can have highlights that a new one wouldn't have. Nor is one made when the
   book's position file was deleted there after it was synced. Both only as long as the book isn't linked anew: under another name, or because its file in Grimmory was

@@ -315,6 +315,9 @@ public class MoonBookLinkService {
      * @throws MoonStoreException when Moon+'s folder can't be read
      */
     void link(MoonLinkedFile file, MoonSyncSettings settings) {
+        if (isKnownAsMoonsOwn(file, settings)) {
+            return;
+        }
         linking.lock();
         try {
             linkNewBooks(settings);
@@ -324,8 +327,7 @@ public class MoonBookLinkService {
             }
             String name = file.moonFileName();
             List<MoonBookFile> moonBooks = moonBooks(file.userId(), folderListing.recent(connection(settings.getConnection())));
-            String linkedTo = matchRepository.findByUserIdAndBookFileId(file.userId(), file.bookFileId()).map(MoonBookMatchEntity::getMoonFileName).orElse(null);
-            if (name.equals(linkedTo) || moonBooks.stream().anyMatch(book -> !book.madeHere() && book.name().equals(linkedTo))) {
+            if (name.equals(linkedTo(file)) || isLinkedToMoonsOwn(file, moonBooks)) {
                 return;
             }
             if (name.length() > LONGEST_NAME || moonBooks.stream().anyMatch(book -> book.name().equals(name))) {
@@ -338,6 +340,26 @@ public class MoonBookLinkService {
         } finally {
             linking.unlock();
         }
+    }
+
+    /** By the last look at the folder, as every sync of the book can ask: that needn't go through the whole library then. */
+    private boolean isKnownAsMoonsOwn(MoonLinkedFile file, MoonSyncSettings settings) {
+        try {
+            return isLinkedToMoonsOwn(file, moonBooks(file.userId(), folderListing.recent(connection(settings.getConnection()))));
+        } catch (MoonStoreException e) {
+            log.debug("Moon+ sync: can't tell yet whether Moon+ wrote to the files of '{}' ({})", file.moonFileName(), e.getProblem());
+            return false;
+        }
+    }
+
+    /** Whether Moon+ has written to a file of the name that a book is linked to: the phone has the book under that one then. */
+    private boolean isLinkedToMoonsOwn(MoonLinkedFile file, List<MoonBookFile> moonBooks) {
+        String linkedTo = linkedTo(file);
+        return moonBooks.stream().anyMatch(book -> !book.madeHere() && book.name().equals(linkedTo));
+    }
+
+    private @Nullable String linkedTo(MoonLinkedFile file) {
+        return matchRepository.findByUserIdAndBookFileId(file.userId(), file.bookFileId()).map(MoonBookMatchEntity::getMoonFileName).orElse(null);
     }
 
     /**

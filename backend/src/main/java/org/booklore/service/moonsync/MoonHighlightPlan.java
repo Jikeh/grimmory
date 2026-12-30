@@ -54,26 +54,40 @@ final class MoonHighlightPlan {
     /**
      * About the file of Moon+'s that the highlights are from.
      *
-     * @param takesOver         whether anything may be made or changed in Grimmory
-     * @param deletes           whether anything may be deleted in Grimmory
-     * @param hasNews           whether Moon+'s file can have highlights that weren't brought over yet; those it had before were deleted here, and so were
-     *                          others in a file that has no notes of Moon+'s, unless the book file is in another book since
-     * @param isLastWrittenHere whether Grimmory wrote the file, so that it doesn't show what the phone has
-     * @param showsDeletions    whether everything in the file was sent from this book, so that what isn't here any more was deleted here, also when nobody
-     *                          noted that
-     * @param savedAt           when the file was written
-     * @param before            where the notes were in the file that was looked at last; null when that isn't known
+     * @param takesOver whether anything may be made or changed in Grimmory
+     * @param deletes   whether anything may be deleted in Grimmory
+     * @param hasNews   whether Moon+'s file can have highlights that weren't brought over yet; those it had before were deleted here, and so were
+     *                  others in a file that has no notes of Moon+'s, unless the book file is in another book since
+     * @param writer    who wrote the file last
+     * @param savedAt   when the file was written
+     * @param before    where the notes were in the file that was looked at last; null when that isn't known
      */
-    record Source(boolean takesOver, boolean deletes, boolean hasNews, boolean isLastWrittenHere, boolean showsDeletions, Instant savedAt,
-                  @Nullable Set<MoonNotePlace> before) {
+    record Source(boolean takesOver, boolean deletes, boolean hasNews, Writer writer, Instant savedAt, @Nullable Set<MoonNotePlace> before) {
+
+        enum Writer {
+            /** The file shows what the phone has. */
+            MOON,
+            /** It doesn't. */
+            GRIMMORY,
+            /** And everything in it was sent from this book: what isn't here any more was deleted here, also when nobody noted that. */
+            ONLY_GRIMMORY
+        }
 
         /** For a book that Moon+ has no highlight file of. */
         static Source ofNoFile() {
-            return new Source(false, false, false, false, false, Instant.now(), null);
+            return new Source(false, false, false, Writer.MOON, Instant.now(), null);
         }
 
         boolean bringsNew() {
             return takesOver && hasNews;
+        }
+
+        boolean isLastWrittenHere() {
+            return writer != Writer.MOON;
+        }
+
+        boolean showsDeletions() {
+            return writer == Writer.ONLY_GRIMMORY;
         }
     }
 
@@ -212,7 +226,7 @@ final class MoonHighlightPlan {
     }
 
     /**
-     * Those that were deleted here without anyone noting it, as Google's answer to sending them got lost. Once they are noted, there is another plan to make.
+     * Those that were deleted here without anyone noting it, as Google's answer to sending them got lost. They are to count as deleted in another plan.
      */
     List<Unnoted> deletedUnnoted() {
         return deletedUnnoted;

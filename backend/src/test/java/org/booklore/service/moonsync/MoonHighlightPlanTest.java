@@ -40,7 +40,7 @@ class MoonHighlightPlanTest {
                 .withHighlightedText("two.\nThree");
 
         MoonHighlightPlan plan = MoonHighlightPlan.of(1, List.of(there), List.of(), List.of(), List.of(here), () -> book,
-                new MoonHighlightPlan.Source(true, false, true, false, false, Instant.now(), null));
+                new MoonHighlightPlan.Source(true, false, true, MoonHighlightPlan.Source.Writer.MOON, Instant.now(), null));
 
         assertThat(plan.steps()).singleElement().satisfies(step -> {
             assertThat(step.annotation()).isEqualTo(7L);

@@ -52,7 +52,7 @@ public class MoonDeletedHighlightEntity {
     @Column(nullable = false, length = 20)
     private MoonSyncDirection direction;
 
-    /** When it was deleted here; for one deleted in Moon+, when Grimmory learned of that. */
+    /** When it was deleted here; for one deleted in Moon+, or here before anything was known of it, when a sync noticed that. */
     @Column(name = "deleted_at", nullable = false)
     private Instant deletedAt;
 
