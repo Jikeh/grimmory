@@ -11,7 +11,7 @@ import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 
 import java.io.IOException;
 
-/** With Moon+ itself: {@code just api test-moon-phone-checks}. Nobody can use the phone meanwhile, for about 15 minutes. */
+/** With Moon+ itself: {@code just api test-moon-phone-checks}. Nobody can use the phone meanwhile; these take about 15 minutes. */
 @EnabledIfEnvironmentVariable(named = RealPhone.DRIVER, matches = ".+")
 class PhoneMoonFidelityTest extends MoonFidelityChecks {
 

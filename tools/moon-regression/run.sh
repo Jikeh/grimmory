@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Runs the automated layers of the Moon+ sync tests in Docker, one after another, also when one fails, and sums up at the end.
+# Runs the automated layers of the Moon+ sync tests in Docker, several at the same time, also when one fails, and sums up at the end.
 # Without arguments all of them, else those named. README.md says what each one is.
 set -uo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/../.."
@@ -8,8 +8,11 @@ root="$(pwd)"
 out="$root/tools/moon-regression/out"
 books="$out/books"
 local_books="$out/local-books"
+random_out="$out/random"
 committed=backend/src/test/resources/moonsync
 all=(reader unit database scenarios random harness frontend browser driver sandbox)
+# Each runs its layers one after another, next to the others. `reader` comes before them, as `unit` takes what it writes.
+lanes=("unit random harness" "database" "scenarios" "sandbox" "frontend browser" "driver")
 
 # The committed books, and the test books, of which some can't be committed. Tests of what the phone captured go by the checksum of
 # its book, and are skipped without that one.
@@ -31,12 +34,18 @@ collect_books() {
 
 # Fails when a Moon+ unit test was skipped, other than those that another layer runs or that need a phone or Google Drive.
 no_unit_test_skipped() {
-  local skipped
-  skipped="$(docker compose -f dev.docker-compose.yml run --rm --no-deps -T backend sh -c "grep -h -B1 '<skipped' /backend/build/test-results/test/*.xml" \
-    | sed -n 's/.*<testcase name="\(.*\)" classname="\([^"]*\)".*/\2: \1/p' | grep -F 'org.booklore.service.moonsync.' \
+  local found skipped
+  found="$(docker compose -f dev.docker-compose.yml run --rm --no-deps -T backend sh -c "grep -h -B1 '<skipped' /backend/build/test-results/test/*.xml" \
+    | sed -n 's/.*<testcase name="\(.*\)" classname="\([^"]*\)".*/\2: \1/p')"
+  # Those for the phone always are.
+  [[ "$found" == *.PhoneMoonFidelityTest:* ]] || { echo "Can't tell which tests were skipped"; return 1; }
+  skipped="$(grep -F 'org.booklore.service.moonsync.' <<< "$found" \
     | grep -vE '\.(Phone[A-Za-z]+Test|GoogleDriveSandboxTest|MoonDifferentialHarnessTest)[^A-Za-z]')"
   [[ -z "$skipped" ]] || { printf 'Skipped:\n%s\n' "$skipped"; return 1; }
 }
+
+# The recipes of the modules run in folders of their own.
+absolute() { (cd "$1" && pwd); }
 
 capture_reader() { just reader-cfi capture "$books" "$books"; }
 
@@ -51,7 +60,7 @@ reader() {
 
 unit() {
   [[ -f "$books/ulysses.json" ]] || capture_reader || return 1
-  MOON_LOCAL_BOOKS="$local_books" MOON_READER_CAPTURES="$books" just api test-moon-position '*' && no_unit_test_skipped
+  MOON_LOCAL_BOOKS="$local_books" MOON_READER_CAPTURES="$books" just api test-moon-unit && no_unit_test_skipped
 }
 
 database() {
@@ -63,12 +72,17 @@ scenarios() {
 }
 
 random() {
-  export MOON_RANDOM_BOOKS="${MOON_RANDOM_BOOKS:-$local_books}" MOON_RANDOM_OUT="$out/random"
+  local folder
+  folder="$(absolute "${MOON_RANDOM_BOOKS:-$local_books}")" || return 1
+  export MOON_RANDOM_BOOKS="$folder" MOON_RANDOM_OUT="$random_out"
+  rm -rf "$random_out" # or the first run would check the reader's pages of the last time
   just api test-moon-random && just reader-cfi pages "$MOON_RANDOM_BOOKS" "$MOON_RANDOM_OUT" && just api test-moon-random
 }
 
 harness() {
-  export MOON_HARNESS_CORPUS="${MOON_HARNESS_CORPUS:-$books}"
+  local folder
+  folder="$(absolute "${MOON_HARNESS_CORPUS:-$books}")" || return 1
+  export MOON_HARNESS_CORPUS="$folder"
   just harness selftest && just harness test-reference && just harness run
 }
 
@@ -88,27 +102,47 @@ done
 mkdir -p "$out"
 collect_books || { echo "Not all test books are in MOON_LOCAL_BOOKS, or not the same files" >&2; exit 1; }
 
-failed=0
-summary=()
-for layer in "${layers[@]}"; do
+revision="$(git rev-parse --short HEAD)$([[ -z "$(git status --porcelain)" ]] || echo ', with changes'), $(date '+%Y-%m-%d %H:%M')"
+rm -f "$out"/*.result
+
+# Writes how it went into a file, as the lanes are processes of their own.
+run_layer() {
+  local layer=$1 start=$SECONDS state=passed
   if [[ "$layer" == sandbox && -z "${MOON_SANDBOX_KEY_FILE:-}${MOON_SANDBOX_FOLDER_ID:-}" ]]; then
-    summary+=("NOT RUN  sandbox: MOON_SANDBOX_KEY_FILE and MOON_SANDBOX_FOLDER_ID aren't set")
-    continue
+    echo "NOT RUN  sandbox: MOON_SANDBOX_KEY_FILE and MOON_SANDBOX_FOLDER_ID aren't set" > "$out/sandbox.result"
+    return
   fi
-  echo "== $layer (log: tools/moon-regression/out/$layer.log)"
-  start=$SECONDS
-  if ("$layer") > "$out/$layer.log" 2>&1; then
-    state=passed
-  else
-    state=FAILED
+  ("$layer") > "$out/$layer.log" 2>&1 || state=FAILED
+  printf '%-8s %s (%d min)\n' "$state" "$layer" $(((SECONDS - start + 59) / 60)) | tee "$out/$layer.result"
+}
+
+is_wanted() { [[ " ${layers[*]} " == *" $1 "* ]]; }
+
+# With Ctrl-C, the lanes have to end, too.
+trap 'trap - INT TERM; kill 0' INT TERM
+echo "Logs: tools/moon-regression/out/<layer>.log"
+if is_wanted reader; then run_layer reader; fi
+for lane in "${lanes[@]}"; do
+  (
+    # Gradle can't share its folders between containers: the first lane has those of the dev stack, the others have volumes of their own.
+    [[ "$lane" == unit* ]] || export COMPOSE_PROJECT_NAME="moon-regression-${lane%% *}"
+    for layer in $lane; do
+      if is_wanted "$layer"; then run_layer "$layer"; fi
+    done
+  ) &
+done
+wait
+
+failed=0
+{
+  echo; echo "$revision"
+  for layer in "${layers[@]}"; do cat "$out/$layer.result"; done
+} | tee "$out/summary.txt"
+for layer in "${layers[@]}"; do
+  if [[ "$(cat "$out/$layer.result")" == FAILED* ]]; then
     failed=1
+    printf '\n== The end of %s.log\n' "$layer"
     tail -n 30 "$out/$layer.log"
   fi
-  summary+=("$(printf '%-8s %s (%d min)' "$state" "$layer" $(((SECONDS - start + 59) / 60)))")
 done
-
-{
-  echo "$(git rev-parse --short HEAD)$([[ -z "$(git status --porcelain)" ]] || echo ', with changes'), $(date '+%Y-%m-%d %H:%M')"
-  printf '%s\n' "${summary[@]}"
-} | tee "$out/summary.txt"
 exit $failed

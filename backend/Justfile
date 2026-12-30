@@ -45,8 +45,11 @@ test-database-class test_class database='mariadb' version='':
 test-docker filter='':
     docker compose -f ../dev.docker-compose.yml run --rm --no-deps -T backend sh -c 'cd /backend && ./gradlew test --no-daemon --build-cache {{ if filter == "" { "" } else { "--tests \"" + filter + "\"" } }}'
 
-# Run the Moon+ sync position conversion library tests in Docker, or with a filter others, '*' for all unit tests. Books that can't be committed are mounted read-only when found: MOON_LOCAL_BOOKS (the device test books, any file names), MOON_READER_CAPTURES (books with the reader's CFIs, see tools/reader-cfi), MOON_LIBMOBI_EPUBS (what libmobi makes of those that are MOBI books, see LibmobiFilesTest) and MOON_READSYNC_FIXTURES (readsync's tests/fixtures/grimmory, default: the readsync checkout next to this repo). Tests needing an absent book are reported as skipped.
-test-moon-position filter='org.booklore.service.moonsync.position.*':
+# Run the Moon+ sync position conversion library tests in Docker, with the books of test-moon-unit.
+test-moon-position: (test-moon-unit 'org.booklore.service.moonsync.position.*')
+
+# Run all backend unit tests in Docker, or those of a filter, with the books that Moon+ sync tests can use. Books that can't be committed are mounted read-only when found: MOON_LOCAL_BOOKS (the device test books, any file names), MOON_READER_CAPTURES (books with the reader's CFIs, see tools/reader-cfi), MOON_LIBMOBI_EPUBS (what libmobi makes of those that are MOBI books, see LibmobiFilesTest) and MOON_READSYNC_FIXTURES (readsync's tests/fixtures/grimmory, default: the readsync checkout next to this repo). Tests needing an absent book are reported as skipped.
+test-moon-unit filter='*':
     abs() { (cd "$1" && (pwd -W 2>/dev/null || pwd)); }; args=(); \
     fixtures="${MOON_READSYNC_FIXTURES:-{{ source_directory() }}/../../readsync/tests/fixtures/grimmory}"; \
     if [[ -d "$fixtures" ]]; then args+=(-v "$(abs "$fixtures"):/moon-readsync-fixtures:ro" -e MOON_READSYNC_FIXTURES=/moon-readsync-fixtures); fi; \
@@ -59,7 +62,7 @@ test-moon-position filter='org.booklore.service.moonsync.position.*':
 # Run the Moon+ emulator's tests in Docker, one per rule of Moon+'s cloud sync it imitates.
 test-moon-emulator: (test-docker 'org.booklore.service.moonsync.emulator.*')
 
-# Run the Moon+ sync database tests in Docker. MOON_LOCAL_BOOKS is as in test-moon-position. They start MariaDB with Testcontainers through the host's Docker socket, so its container is the host's and is reached through the host: by name on Docker Desktop, by the gateway's address elsewhere.
+# Run the Moon+ sync database tests in Docker. MOON_LOCAL_BOOKS is as in test-moon-unit. They start MariaDB with Testcontainers through the host's Docker socket, so its container is the host's and is reached through the host: by name on Docker Desktop, by the gateway's address elsewhere.
 test-moon-database filter='org.booklore.service.moonsync.*':
     args=(); \
     if [[ -n "${MOON_LOCAL_BOOKS:-}" ]]; then args+=(-v "$(cd "$MOON_LOCAL_BOOKS" && (pwd -W 2>/dev/null || pwd)):/moon-local-books:ro" -e MOON_LOCAL_BOOKS=/moon-local-books); fi; \

@@ -508,7 +508,8 @@ public final class EmulatedMoonReader implements MoonReader {
         return open;
     }
 
-    static byte[] compress(String text) {
+    /** As Moon+ packs a highlight file. */
+    public static byte[] compress(String text) {
         ByteArrayOutputStream out = new ByteArrayOutputStream();
         try (DeflaterOutputStream deflater = new DeflaterOutputStream(out)) {
             deflater.write(text.getBytes(UTF_8));

@@ -1,6 +1,7 @@
 package org.booklore.service.moonsync;
 
 import org.booklore.service.moonsync.emulator.DeviceMoonReader;
+import org.booklore.service.moonsync.emulator.EmulatedMoonReader;
 import org.booklore.service.moonsync.emulator.MoonBook;
 import org.booklore.service.moonsync.emulator.MoonPage;
 import org.booklore.service.moonsync.emulator.MoonPassage;
@@ -15,16 +16,11 @@ import org.booklore.service.moonsync.store.MoonStore;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 
-import java.io.ByteArrayOutputStream;
-import java.io.IOException;
-import java.io.UncheckedIOException;
 import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
 import java.util.stream.Stream;
-import java.util.zip.DeflaterOutputStream;
 
-import static java.nio.charset.StandardCharsets.UTF_8;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
@@ -39,6 +35,10 @@ abstract class MoonNoteFidelityChecks {
     private static final String BOOKMARK = "A bookmark of the checks";
     private static final int SIZE_TOLERANCE = 100_000;
     private static final int COLOR = 1996532479;
+    /** Where a bookmark on the page is. */
+    private static final MoonPassage PAGE = new MoonPassage(FIRST.chapter(), FIRST.split(), 0, "");
+
+    private boolean bookmarked;
 
     abstract MoonStore folder();
 
@@ -52,8 +52,8 @@ abstract class MoonNoteFidelityChecks {
     void tidyUp() {
         phone().forceStop();
         List<MoonAnnotationRecord> others = records().stream().filter(record -> !isOurs(record)).toList();
-        List<MoonAnnotationRecord> gone = Stream.concat(records().stream().filter(MoonNoteFidelityChecks::isOurs), Stream.of(record(FIRST), record(SECOND)))
-                .map(MoonAnnotationRecord::asDeleted).toList();
+        List<MoonAnnotationRecord> gone = Stream.concat(records().stream().filter(MoonNoteFidelityChecks::isOurs),
+                (bookmarked ? Stream.of(FIRST, SECOND, PAGE) : Stream.of(FIRST, SECOND)).map(this::record)).map(MoonAnnotationRecord::asDeleted).toList();
         write(epub().sizeBytes(), Stream.concat(others.stream(), gone.stream()).toList());
         openThere();
         phone().close();
@@ -95,14 +95,16 @@ abstract class MoonNoteFidelityChecks {
         assertThat(live(FIRST)).hasSize(1);
     }
 
-    /** 4c. */
+    /** 4c. The note shows that Moon+ took the file. */
     @Test
     void keepsAHighlightThatTheFileLeavesOut() {
         haveBoth();
-        write(epub().sizeBytes(), records().stream().filter(record -> !isOn(FIRST, record)).toList());
+        write(epub().sizeBytes(), records().stream().filter(record -> !isOn(FIRST, record))
+                .map(record -> isOn(SECOND, record) ? record.withNoteText("from the file") : record).toList());
 
         onPhone(() -> phone().changeColor(SECOND));
 
+        assertThat(live(SECOND)).extracting(MoonAnnotationRecord::noteText).containsExactly("from the file");
         assertThat(live(FIRST)).hasSize(1);
     }
 
@@ -111,6 +113,7 @@ abstract class MoonNoteFidelityChecks {
     void losesABookmarkThatReplacedAnother() {
         String replaced = BOOKMARK + " 1";
         String replacing = BOOKMARK + " 2";
+        bookmarked = true;
         onPhone(() -> {
             phone().addBookmark(replaced);
             phone().addBookmark(replacing);
@@ -125,17 +128,19 @@ abstract class MoonNoteFidelityChecks {
         assertThat(records()).filteredOn(MoonNoteFidelityChecks::isOurs).noneMatch(MoonAnnotationRecord::isBookmark);
     }
 
-    /** 4e: Moon+ reads the size of the book from the first line. */
+    /** 4e: Moon+ reads the size of the book from the first line. With a header, the same record deletes the highlight. */
     @Test
     void ignoresDeletedNotesWithoutAHeader() {
         haveBoth();
         MoonAnnotationFile onlyDeleted = file(epub().sizeBytes(), List.of(record(FIRST).asDeleted()));
         String text = onlyDeleted.toText();
-        folder().write(notesName(), compressed(text.substring(text.indexOf('#'))));
-
+        folder().write(notesName(), EmulatedMoonReader.compress(text.substring(text.indexOf('#'))));
         onPhone(() -> phone().changeColor(SECOND));
-
         assertThat(live(FIRST)).hasSize(1);
+
+        folder().write(notesName(), onlyDeleted.toBytes());
+        onPhone(() -> phone().changeColor(SECOND));
+        assertThat(live(FIRST)).isEmpty();
     }
 
     // ---- Steps ----
@@ -198,15 +203,5 @@ abstract class MoonNoteFidelityChecks {
     private MoonAnnotationRecord record(MoonPassage passage) {
         return new MoonAnnotationRecord("1", epub().title(), epub().path(), epub().path().toLowerCase(Locale.ROOT), passage.chapter(), passage.split(), passage.offset(),
                 passage.text().length(), COLOR, System.currentTimeMillis(), "", "", passage.text(), "0", "0", "0");
-    }
-
-    private static byte[] compressed(String text) {
-        ByteArrayOutputStream out = new ByteArrayOutputStream();
-        try (DeflaterOutputStream deflater = new DeflaterOutputStream(out)) {
-            deflater.write(text.getBytes(UTF_8));
-        } catch (IOException e) {
-            throw new UncheckedIOException(e);
-        }
-        return out.toByteArray();
     }
 }

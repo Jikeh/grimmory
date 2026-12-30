@@ -5,13 +5,17 @@ another image is deployed.
 
 ```
 export MOON_LOCAL_BOOKS=<folder with the test books>
-just moon-regression                 # everything, about an hour
+just moon-regression                 # everything, about 25 minutes
 just moon-regression unit browser    # only these
 ```
+
+Up to six layers run at the same time, for which Docker needs about 16 GB of memory. The first run takes longer, as it fills a Gradle cache of 1.3 GB for each of the
+volumes `moon-regression-…`. Don't run other backend tests in Docker meanwhile.
 
 It goes on after a layer that failed, and then ends with an error. `out/` (git-ignored) has a log for each layer and `summary.txt`. The books of
 `tools/moon-device/test_books.txt` all have to be in `MOON_LOCAL_BOOKS`, the very files that the phone's captures are from: some can't be committed, and
 without them tests of these captures would be skipped. It stops before the first layer when one is missing.
+readsync's source has to be next to this repository, for `harness` and for the books of its own tests.
 
 | Layer | What runs |
 |---|---|

@@ -779,7 +779,7 @@ After 2f the phone may show Moon+'s shelf first: stopped with a book open, it do
 
 ### 4. Notes
 
-Those that were checked are among the scenarios of `just api test-moon-phone-highlights`.
+4a to 4e are **[test]**. Those after them are among the scenarios of `just api test-moon-phone-highlights`.
 
 | # | Do | The emulator says | On the phone | Source |
 |---|---|---|---|---|
@@ -882,4 +882,4 @@ before that when the folder holds any file but its own.
 3. Set `MOON_SANDBOX_KEY_FILE` (path of the key file) and `MOON_SANDBOX_FOLDER_ID`, and run the command.
 
 `just api test-moon-scenarios-drive-sandbox` plays the scenarios of the emulated Moon+ in the same folder, in about 20 minutes,
-but for those that start a book, as that takes a spare file. The scenarios on the phone cover these.
+but for those that start a book, as that takes a spare file, and those with highlights, as the folder has no `.an` file. The scenarios on the phone cover these.

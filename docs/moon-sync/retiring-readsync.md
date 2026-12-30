@@ -6,23 +6,28 @@ same positions and highlights undo each other's work, so only one of them may ru
 
 ## Ready to stop it?
 
+As long as readsync runs, keep **Dry run** on in Grimmory, and turn it on *before* any other switch: some of them sync every linked book right away.
+Set readsync to manual only (`SCHEDULER_ENABLED=false`), so that it writes nothing between two looks at what Grimmory would do.
+
+If Grimmory writes already, go on with [Stop it](#stop-it) now, and come back to this list after that.
+
 - [ ] `just moon-regression` passed, `sandbox` included (`tools/moon-regression/README.md`).
 - [ ] The tests with Moon+ on the phone passed (`tools/moon-device/README.md`), and "Checks on a real phone" in the guide says so.
-- [ ] **Test connection** in Grimmory works, and says that the folder is shared as Editor.
+- [ ] **Test connection** in Grimmory works, and doesn't warn that the account can only view the folder.
 - [ ] **Linked books** has the books that readsync synced. It matched by title and author, too, and Grimmory only
       [by the name of the file](switches-guide.md#which-books-are-linked).
-- [ ] The switches are on for what readsync did: *Sync progress*, *Exact position in Grimmory* and *in Moon+*, *Grimmory to Moon+*, and the two for deleting.
-- [ ] Some days of reading on both sides, or a **dry run**, showed nothing wrong in the sync history.
+- [ ] With Dry run on, the switches are on for what readsync did, as far as its `config.yaml` had it on: *Sync progress*, *Exact position in Grimmory* and
+      *in Moon+*, *Moon+ to Grimmory*, *Grimmory to Moon+*, and the two for deleting.
+- [ ] After **Sync all**, the sync history has nothing that you wouldn't want.
 
-**What changes:** highlights made in Moon+ come to Grimmory as well, with notes. There are no Telegram messages: Grimmory has [warnings](switches-guide.md#warnings)
-instead. Files ending in `.prc` aren't synced, as Grimmory doesn't know them. Nothing is taken over from readsync's database: the first sync recognizes the
-highlights that are on both sides already.
+**What changes:** highlights bring their notes along, in both directions, and a new color alone is synced, too. There are no Telegram messages: Grimmory has
+[warnings](switches-guide.md#warnings) instead. Files ending in `.prc` aren't synced, as Grimmory doesn't know them. Nothing is taken over from readsync's database:
+the first sync recognizes the highlights that are on both sides already.
 
 ## Stop it
 
 1. **Settle what waits there.** Approve or restore what is on its page */delete-candidates*. Grimmory doesn't know of it.
-2. **Back up Grimmory's database.**
-3. **Stop the container and remove it**, in the folder with readsync's `docker-compose.yml`:
+2. **Stop the container and remove it**, in the folder with readsync's `docker-compose.yml`:
 
    ```
    docker compose down
@@ -30,7 +35,8 @@ highlights that are on both sides already.
 
    Only stopped, it is one click away from running again. Its settings and its database stay in the folder.
    `SCHEDULER_ENABLED=false` isn't enough: **Sync now** on its page still writes.
-4. **Look for others:** `docker ps -a` lists none named readsync, on the server and on any computer where it was tried.
+3. **Look for others:** `docker ps -a` lists none named readsync, on the server and on any computer where it was tried.
+4. **Back up Grimmory's database.**
 5. **Turn off Dry run** in Grimmory, if it was on, and press **Sync all**.
 
 ## Make sure that only Grimmory writes
@@ -41,8 +47,10 @@ readsync can't write without its two keys. Take both away, so that it can't when
   - Two accounts: remove readsync's from the sharing of Moon+'s folder in Google Drive.
   - The same one: leave the sharing alone. Give Grimmory a key of its own (guide, "Set up the connection", 1 and 3), see that **Test connection** works,
     and then delete readsync's key in the Google Cloud console.
-- [ ] **Grimmory.** If readsync signed in with a user of its own, delete that one. If it was yours, change the password.
-- [ ] **The phone tests of this repository** may use readsync's key: look at `MOON_DRIVE_SA_JSON` in `tools/moon-device/.env`, and name the new one there.
+- [ ] **Grimmory.** Change the password of the user that readsync signed in as. Don't delete that user: readsync synced their progress and highlights, which
+      would be deleted with them, and it is mostly the linked user of Moon+ sync.
+- [ ] **The tools of this repository** may use the same: `MOON_DRIVE_SA_JSON` in `tools/moon-device/.env` and `MOON_SANDBOX_KEY_FILE` the key,
+      `GRIMMORY_CREDENTIALS_FILE` of `tools/grimmory-api` the password in readsync's `.env`. Give them the new ones, in files outside readsync's folder.
 
 Then check, after a few days of reading on both sides:
 
@@ -57,7 +65,8 @@ After a few weeks without trouble:
 
 - [ ] Delete readsync's folder on the server, with `state/`, `secrets/` and `.env`, and its image.
 - [ ] If its Telegram bot is for nothing else, delete it with BotFather. The token can be in `docker-compose.yml` in plain text.
-- [ ] Keep the source code next to this repository as long as `just harness run` is wanted: it builds readsync from there.
+- [ ] Keep the source code next to this repository as long as the tests are wanted: `just harness run` builds readsync from there, and some unit tests use its
+      books.
 
 ## Going back
 

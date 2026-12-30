@@ -3,6 +3,7 @@ package org.booklore.service.moonsync;
 import org.booklore.service.moonsync.store.MoonFile;
 import org.booklore.service.moonsync.store.MoonStore;
 import org.booklore.test.DatabaseTest;
+import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 import org.junit.jupiter.params.ParameterizedClass;
 import org.junit.jupiter.params.provider.MethodSource;
@@ -14,7 +15,6 @@ import java.time.Instant;
 import java.util.stream.Stream;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assumptions.assumeThat;
 
 /**
  * The scenarios with the emulated Moon+ and a real folder on Google Drive, the one of {@code GoogleDriveSandboxTest}:
@@ -43,11 +43,10 @@ class SandboxMoonScenariosDatabaseTest extends EmulatedPhoneScenariosDatabaseTes
         return sandbox;
     }
 
-    /** To start a book takes a spare file that Moon+ made. This folder has none, and what is made of one couldn't be taken away again. */
+    /** To start a book takes a spare file that Moon+ made. What is made of one couldn't be taken away again, and this folder has none. */
     @Override
     String nameLikeADownload() {
-        assumeThat(folder.spareFiles()).as("spare files in the sandbox folder").isPositive();
-        return super.nameLikeADownload();
+        return Assumptions.abort("No books are started in the sandbox folder");
     }
 
     /** Google's clock and this one can be a bit apart, and Grimmory keeps the time of reading in whole seconds. */

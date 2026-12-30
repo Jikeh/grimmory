@@ -28,6 +28,7 @@ services:
     volumes:
       - './backend:/backend'
       - backend_build:/backend/build
+      - backend_project_cache:/backend/.gradle
       - backend_gradle_cache:/home/gradle/.gradle
       - backend_native_cache:/home/gradle/.cache
       - ./shared/data:/app/data
@@ -80,5 +81,6 @@ volumes:
   frontend_node_modules:
   backend_db:
   backend_build:
+  backend_project_cache:
   backend_gradle_cache:
   backend_native_cache:
