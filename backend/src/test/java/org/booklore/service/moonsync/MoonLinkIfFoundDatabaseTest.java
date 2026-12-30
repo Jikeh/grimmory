@@ -694,7 +694,7 @@ class MoonLinkIfFoundDatabaseTest extends MoonSyncDatabaseTest {
         assertThat(linkedTo()).containsExactly(OWN);
     }
 
-    /** V159 finds out about files made before it, and keeps how links were made. */
+    /** V159 finds out about files made before it, and keeps how links were made. V161 names the files themselves. */
     @Test
     void theUpgradeKnowsWhichFilesWereMadeHere() throws IOException {
         startUnderItsOwnName();
@@ -703,19 +703,12 @@ class MoonLinkIfFoundDatabaseTest extends MoonSyncDatabaseTest {
         factory().failure = null;
         folderListing.forget();
         startedFileRepository.deleteAll();
-        String migration;
-        try (InputStream file = getClass().getResourceAsStream("/db/migration/V159__Know_moon_downloads_and_started_files.sql")) {
-            migration = new String(file.readAllBytes(), UTF_8).replaceAll("(?m)^--.*$", "");
-        }
         transactionTemplate.executeWithoutResult(_ -> em.createNativeQuery("ALTER TABLE moon_book_match ADD COLUMN number_ignored BOOLEAN NOT NULL DEFAULT TRUE").executeUpdate());
 
-        for (String statement : migration.split(";")) {
-            if (!statement.isBlank()) {
-                transactionTemplate.executeWithoutResult(_ -> em.createNativeQuery(statement).executeUpdate());
-            }
-        }
+        migrate("V159__Know_moon_downloads_and_started_files.sql");
+        migrate("V161__Know_highlight_files_made_for_moon.sql");
 
-        assertThat(startedFileRepository.findOfBooksThatAreThere(userId)).extracting(MoonStartedFileEntity::getMoonFileName).containsExactly(OWN);
+        assertThat(startedFileRepository.findOfBooksThatAreThere(userId)).extracting(MoonStartedFileEntity::getMoonFileName).containsExactly(OWN + ".po");
         assertThat(matchRepository.findAll()).extracting(MoonBookMatchEntity::getMatchedBy).containsExactly(MoonNameMatch.NUMBER_IGNORED);
         moonIsAt(DOWNLOADED, START, 0, TOMORROW);
         pull();
@@ -769,5 +762,17 @@ class MoonLinkIfFoundDatabaseTest extends MoonSyncDatabaseTest {
     private String placeInMoon(String moonFileName) {
         String position = new String(store.read(moonFileName + ".po").orElseThrow(), UTF_8);
         return position.substring(position.indexOf('*') + 1, position.indexOf(':'));
+    }
+
+    private void migrate(String script) throws IOException {
+        String migration;
+        try (InputStream file = getClass().getResourceAsStream("/db/migration/" + script)) {
+            migration = new String(file.readAllBytes(), UTF_8).replaceAll("(?m)^--.*$", "");
+        }
+        for (String statement : migration.split(";")) {
+            if (!statement.isBlank()) {
+                transactionTemplate.executeWithoutResult(_ -> em.createNativeQuery(statement).executeUpdate());
+            }
+        }
     }
 }

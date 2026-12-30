@@ -537,6 +537,25 @@ class MoonHighlightFileDatabaseTest extends HighlightSyncDatabaseTest {
         assertThat(linkedTo()).as("the phone doesn't have the other name").containsExactly(bookFileName());
     }
 
+    /** Moon+ uploads no position when nobody turned a page. */
+    @Test
+    void whenMoonOnlyWroteTheHighlightsTheNameIsKnownToo() {
+        startBooks(true);
+        highlightHere(cfiOf(NAVY), NAVY, "#FACC15", null, NOW);
+        readOnTo(LATER);
+        assertThat(linkedTo()).containsExactly(STARTED);
+        assertThat(startedNotes(STARTED).highlights()).hasSize(1);
+        moonHas(STARTED, TOMORROW, highlight(NAVY), highlight(CITIZEN));
+        sync();
+        setTitle("Another title");
+        int spareFiles = store.spareFiles;
+
+        downloadAndSync();
+
+        assertThat(linkedTo()).containsExactly(STARTED);
+        assertThat(store.spareFiles).isEqualTo(spareFiles);
+    }
+
     /** It has written a highlight file under it, if only with deleted ones. */
     @Test
     void thatMoonKnowsTheNameIsNotForgottenWhenThePositionIsMade() {
@@ -812,6 +831,46 @@ class MoonHighlightFileDatabaseTest extends HighlightSyncDatabaseTest {
     }
 
     @Test
+    void theyAlsoComeAlongWhenNoHighlightCameHereBefore() {
+        settings.getHighlights().setToGrimmory(false);
+        saveSettings();
+        addAnotherFile(BookFileType.MOBI);
+        linkWithoutNotes();
+        highlightHere(cfiOf(NAVY), NAVY, "#FACC15", null, NOW);
+        syncOne();
+        settings.getHighlights().setToGrimmory(true);
+        saveSettings();
+        assertThat(sync()).isEmpty();
+        signIn(userId, true);
+
+        long newBook = detachmentService.detachBookFile(bookId, bookFileId, false).newBook().getId();
+        controller.pullBook(newBook);
+
+        assertThat(annotationsOf(newBook)).extracting(AnnotationEntity::getText).containsExactly(NAVY);
+    }
+
+    /** That one is still to be seen once highlights come here again. */
+    @Test
+    void theyAlsoComeAlongFromAMoveWhileNoneCameHere() {
+        addAnotherFile(BookFileType.MOBI);
+        linkWithoutNotes();
+        highlightHere(cfiOf(NAVY), NAVY, "#FACC15", null, NOW);
+        syncOne();
+        settings.getHighlights().setToGrimmory(false);
+        saveSettings();
+        signIn(userId, true);
+        long newBook = detachmentService.detachBookFile(bookId, bookFileId, false).newBook().getId();
+        controller.pullBook(newBook);
+        assertThat(annotationsOf(newBook)).isEmpty();
+
+        settings.getHighlights().setToGrimmory(true);
+        saveSettings();
+        controller.pullBook(newBook);
+
+        assertThat(annotationsOf(newBook)).extracting(AnnotationEntity::getText).containsExactly(NAVY);
+    }
+
+    @Test
     void whatWasDeletedAfterTheMoveStaysDeleted() {
         addAnotherFile(BookFileType.MOBI);
         linkWithoutNotes();
@@ -923,6 +982,30 @@ class MoonHighlightFileDatabaseTest extends HighlightSyncDatabaseTest {
 
         assertThat(startedNotes(STARTED).highlights()).hasSize(2);
         assertThat(sizeIn(STARTED)).isEqualTo(said);
+    }
+
+    /** It left that in Moon+'s file when it wrote to it, but didn't write it down. */
+    @Test
+    void theSizeThatMoonSaidToAnOlderVersionCounts() throws IOException {
+        settings.getHighlights().setCreateMoonFiles(false);
+        saveSettings();
+        moonHas(NOW, highlight(CITIZEN));
+        link();
+        long said = sizeIn(bookFileName());
+        highlightHere(cfiOf(NAVY), NAVY, "#FACC15", null, NOW);
+        sync();
+        transactionTemplate.executeWithoutResult(_ -> em.createQuery("UPDATE MoonBookMatchEntity m SET m.phoneSize = NULL, m.phoneSizeAt = NULL").executeUpdate());
+        settings.getHighlights().setCreateMoonFiles(true);
+        saveSettings();
+        sync();
+
+        enlargeBook();
+        moonHasOnlyDeleted(LATER_ON, highlight(CITIZEN));
+        highlightHere(cfiOf(BLOODY), BLOODY, "#FACC15", null, LATER_ON);
+        sync();
+
+        assertThat(notes().highlights()).extracting(MoonAnnotationRecord::text).contains(BLOODY);
+        assertThat(sizeIn(bookFileName())).isEqualTo(said);
     }
 
     /** As when the library isn't mounted. It is about sending, as Moon+ has nothing to bring here. */

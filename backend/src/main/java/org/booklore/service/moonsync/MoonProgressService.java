@@ -133,7 +133,7 @@ class MoonProgressService {
         };
     }
 
-    /** Whether a book that Moon+ has nothing of may get its file there once it is read on in Grimmory, as things are now. */
+    /** Whether a book that Moon+ has nothing of may get its position file there once it is read on in Grimmory, as things are now. */
     static boolean canStart(BookFileType type, MoonSyncSettings settings) {
         return isSent(type, settings) && settings.getProgress().isStartInMoon() && !settings.getRunning().isDryRun();
     }
@@ -585,7 +585,7 @@ class MoonProgressService {
             if (file == null || last != null && isLastSeen(file)) {
                 return null;
             }
-            if (startedFiles.forgetPositionIfMoonWrote(link, file)) {
+            if (startedFiles.forgetIfMoonWrote(link, file)) {
                 // It can have opened the book before the file was there, and then written its own place over it.
                 matchRepository.setPlaceUnknown(link.matchId(), link.moonFileName(), true);
             }
@@ -1468,8 +1468,8 @@ class MoonProgressService {
                 return Outcome.NOTHING_TO_DO;
             }
             byte[] content = position.serialize().getBytes(StandardCharsets.UTF_8);
-            MoonFile written = (file == null ? startedFiles.makePosition(link, store(), content)
-                    : startedFiles.replacePosition(link, store(), file, content)).orElse(null);
+            MoonFile written = (file == null ? startedFiles.make(link, store(), MoonFile.positionName(link.moonFileName()), content)
+                    : startedFiles.replace(link, store(), file, content)).orElse(null);
             if (written == null) {
                 return Outcome.OUTDATED;
             }

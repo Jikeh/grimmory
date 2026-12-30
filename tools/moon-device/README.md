@@ -166,8 +166,8 @@ put the title back. Moon+ saves it in `eBooks/MoonReader`, where `open` finds it
 book under that name in `MOON_PHONE_BOOKS`.
 
 `highlightsAreInABookThatThePhoneNeverHadOpen` needs such a copy, too: Grimmory makes the highlight file of a book that the phone never had open. Here it has to be one of
-`TEST - Pride Prejudice.epub`, as the driver only knows the places of sentences in that one:
-`just api test-moon-phone-highlights highlightsAreInABookThatThePhoneNeverHadOpen '<file name>'`. It uses up one spare file, and writes the `.an` of the copy. With the usual
+`TEST - Pride Prejudice.epub`, byte for byte, as the driver only knows the places of sentences in that one; any other is refused.
+`just api test-moon-phone-highlights highlightsAreInABookThatThePhoneNeverHadOpen '<file name>'` plays it. It uses up one spare file, and writes the `.an` of the copy. With the usual
 book it is skipped.
 
 `TEST - Rendering rules.epub` is made by `make_rendering_book.py`; its copy in the repo is

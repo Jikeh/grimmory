@@ -51,7 +51,7 @@ public final class GoogleDriveMoonStore implements MoonStore {
     /** In Moon+'s folder. The files can also be in folders within it. */
     private static final String SPARES = "Grimmory spares";
     private static final String SPARE_NAME = "grimmory-spare-";
-    /** Two books must not get the same spare file. */
+    /** Two files must not come from the same spare file, neither of two books nor of one. */
     private static final ReentrantLock TAKING_A_SPARE = new ReentrantLock();
 
     private final DriveClient drive;

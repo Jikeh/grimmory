@@ -1,14 +1,16 @@
--- moon_started_file has the position files that Grimmory made, and now also the highlight files. md5 is the checksum of the position file as Grimmory made it, or as
--- it was before Grimmory wrote over it last, and next_md5 that of what it wrote then, also when Google's answer to that got lost. So the file is Grimmory's as long as
--- it has one of the two. Both are null when Grimmory didn't make the file, or Moon+ has written to it since. notes_md5 and next_notes_md5 are the same for the
--- highlight file. known_in_moon says that Moon+ has written a file under this name, so that the phone has the book under it. A row goes once Moon+ has written both
--- files, or the one that Grimmory made.
+-- moon_started_file has the position files that Grimmory made, and now also the highlight files, each in a row of its own. So moon_file_name is the name of the file
+-- itself now, and no longer that of the book. md5 is the checksum of the file as Grimmory made it, or as it was before Grimmory wrote over it last, and next_md5 that of
+-- what it wrote then, also when Google's answer to that got lost. So the file is Grimmory's as long as it has one of the two. The row goes once Moon+ has written to the
+-- file. known_in_moon says that Moon+ has written the book's other file since, or before, so that the phone has the book under this name.
 ALTER TABLE moon_started_file
-    MODIFY COLUMN md5 VARCHAR(32) NULL,
+    MODIFY COLUMN moon_file_name VARCHAR(503) CHARACTER SET utf8mb4 COLLATE utf8mb4_nopad_bin NOT NULL,
     ADD COLUMN IF NOT EXISTS next_md5 VARCHAR(32) NULL,
-    ADD COLUMN IF NOT EXISTS notes_md5 VARCHAR(32) NULL,
-    ADD COLUMN IF NOT EXISTS next_notes_md5 VARCHAR(32) NULL,
     ADD COLUMN IF NOT EXISTS known_in_moon BOOLEAN NOT NULL DEFAULT FALSE;
+
+UPDATE moon_started_file
+SET moon_file_name = CONCAT(moon_file_name, '.po')
+WHERE moon_file_name NOT LIKE '%.po'
+  AND moon_file_name NOT LIKE '%.an';
 
 -- Moon+ only takes highlights that are for a file of about the size of its own. file_size is how many bytes the book file had when Moon+ downloaded it: null for
 -- downloads from before this, and when it couldn't be read. downloaded_at is when that was: null only for downloads from before this.

@@ -14,8 +14,8 @@ import org.hibernate.Hibernate;
 import java.util.Objects;
 
 /**
- * The position file, the highlight file or both that Grimmory made in Moon+'s folder for a book. Apart from the book's link, which can go to another of
- * Moon+'s files, or be made anew: what Grimmory left in the folder is still its own then.
+ * A position or highlight file that Grimmory made in Moon+'s folder, until Moon+ writes to it. Apart from the book's link, which can go to another of Moon+'s
+ * files, or be made anew: what Grimmory left in the folder is still its own then.
  */
 @Entity
 @Table(name = "moon_started_file")
@@ -36,30 +36,19 @@ public class MoonStartedFileEntity {
     @Column(name = "book_file_id", nullable = false)
     private Long bookFileId;
 
-    /** As in {@link MoonBookMatchEntity#getMoonFileName}. */
-    @Column(name = "moon_file_name", nullable = false, length = 500)
+    /** Of the file itself: {@link MoonBookMatchEntity#getMoonFileName} with {@code .po} or {@code .an}. */
+    @Column(name = "moon_file_name", nullable = false, length = 503)
     private String moonFileName;
 
-    /**
-     * Of the position file as Grimmory made it, or as it was before Grimmory wrote over it last. While the file has this or {@link #nextMd5}, Moon+ hasn't written
-     * to it. Null when Grimmory made none, or Moon+ has.
-     */
-    @Column(length = 32)
+    /** Of the file as Grimmory made it, or as it was before Grimmory wrote over it last. While it has this or {@link #nextMd5}, Moon+ hasn't written to it. */
+    @Column(nullable = false, length = 32)
     private String md5;
 
     /** Of what Grimmory wrote over that, also when Google's answer got lost, so that nobody knows whether it is there. Null as long as it wrote over none. */
     @Column(name = "next_md5", length = 32)
     private String nextMd5;
 
-    /** {@link #md5} of the highlight file. */
-    @Column(name = "notes_md5", length = 32)
-    private String notesMd5;
-
-    /** {@link #nextMd5} of the highlight file. */
-    @Column(name = "next_notes_md5", length = 32)
-    private String nextNotesMd5;
-
-    /** Whether Moon+ has written a file under this name, so that the phone has the book under it. */
+    /** Whether Moon+ is known to have written the book's other file, so that the phone has the book under this name. */
     @Column(name = "known_in_moon", nullable = false)
     private boolean knownInMoon;
 

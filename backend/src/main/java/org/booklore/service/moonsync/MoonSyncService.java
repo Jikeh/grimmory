@@ -321,13 +321,15 @@ public class MoonSyncService {
             usernameOf(userId).ifPresent(username -> tellOfFailure(username, anew.entries()));
             startedAnew.addAll(anew.bookFileIds());
         }
-        linkService.filesToSync(bookId, settings).stream().filter(link -> MoonHighlightService.isSent(link.holdsHighlights(), settings))
-                .filter(link -> !startedAnew.contains(link.bookFileId())).forEach(link -> {
+        for (MoonLinkedFile link : linkService.filesToSync(bookId, settings)) {
+            if (startedAnew.contains(link.bookFileId()) || !MoonHighlightService.isSent(link.holdsHighlights(), settings)) {
+                continue;
+            }
             List<MoonSyncHistoryEntry> entries = highlightService.sync(link, settings);
             if (!isToldWithProgress(entries, link, settings)) {
                 usernameOf(userId).ifPresent(username -> tellOfFailure(username, entries));
             }
-        });
+        }
     }
 
     /**

@@ -82,7 +82,7 @@ public class MoonBookLinkService {
 
     /** The formats both Moon+ and Grimmory read and that have positions to sync. */
     static final Set<BookFileType> SYNCABLE = EnumSet.of(BookFileType.EPUB, BookFileType.MOBI, BookFileType.AZW3, BookFileType.PDF);
-    /** As long as the column. File systems on phones allow 255. */
+    /** As long as the columns, of which that for a file of Moon+'s own has room for the extension. File systems on phones allow 255. */
     private static final int LONGEST_NAME = 500;
     /** Enough for the requests that opening one book makes, and less than it takes to get from the phone to Grimmory. */
     private static final Duration JUST_NOW = Duration.ofSeconds(5);
@@ -635,7 +635,7 @@ public class MoonBookLinkService {
 
     private List<MoonLinkedFile> filesToStartAgain(long bookId, MoonSyncSettings settings, BiPredicate<MoonBookMatchEntity, String> isToBeStarted) {
         return fromOpenBook(bookId, settings, (userId, _) -> matchRepository.findByUserIdAndBookFileBookId(userId, bookId).stream()
-                .filter(link -> canStart(link.getBookFile(), settings) && mayBeWithoutFile(link))
+                .filter(link -> mayMakeAnyFile(link.getBookFile(), settings) && mayBeWithoutFile(link))
                 .flatMap(link -> downloads.of(userId, link.getBookFile().getId())
                         .or(() -> isStillToBeStarted(link) && !link.hasHadHighlightFile() ? MoonDownloads.nameNow(link.getBookFile()) : Optional.empty())
                         .filter(MoonDownloadName::isWhole).filter(name -> isToBeStarted.test(link, name))
@@ -644,7 +644,7 @@ public class MoonBookLinkService {
     }
 
     /** Whether any file may be made for it in Moon+'s folder. */
-    private static boolean canStart(BookFileEntity file, MoonSyncSettings settings) {
+    private static boolean mayMakeAnyFile(BookFileEntity file, MoonSyncSettings settings) {
         return MoonProgressService.canStart(file.getBookType(), settings) || MoonHighlightService.mayMakeFile(holdsHighlights(file), settings);
     }
 

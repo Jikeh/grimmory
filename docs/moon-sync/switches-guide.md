@@ -310,7 +310,7 @@ here, or a few seconds after you close the reader. From then on it is linked and
   left over, and its spare file is used up. **Linked books** says so, and you can delete it in Google Drive.
 - **Any other name is never found.** Then both the link and the spare file are wasted. A number at the end of the name that the file has here is
   [ignored](#which-books-are-linked), but not when the book was started under that same name: when the phone's is `Dune_230.epub` and Grimmory made
-  `Dune.epub.po`, that is another volume. To link the phone's after all, delete `Dune.epub.po` in Google Drive and press **Sync all**.
+  `Dune.epub.po` or `Dune.epub.an`, that is another volume. To link the phone's after all, delete both in Google Drive, or the one that is there, and press **Sync all**.
 - **A book with a long title and authors isn't started**: Moon+ cuts a name of more than 100 characters and adds a random number, which Grimmory can't
   know. It is linked once you opened and closed it on the phone.
 - **Nothing is made when the name isn't clear:** when several books here have the same title and authors, another book's file has exactly that name, or the
@@ -466,7 +466,8 @@ new here. That happens
 - **A book that Moon+ doesn't know yet** is started and linked about 2 minutes after you made or changed a highlight in it, under the same name and by the same rules
   as when you [read on in it](#books-you-start-here), but without a position. That takes *Start books in Moon+* as well, and reading on, or whatever else syncs the
   book's progress after that, such as **Sync now**, **Sync all** or downloading it. When reading on starts a book, the
-  highlights that it has already go along. Opening a book never starts it, nor does deleting a highlight, or **Sync all**.
+  highlights that it has already go along. Opening a book never starts it, nor does deleting a highlight, or **Sync all**. If Google Drive can't be reached before
+  the book is linked, it is tried again when you make or change another highlight, and with *Start books in Moon+* also when you read on.
 - **Download it under another name**, as after a change of its title, and Grimmory makes a second file under that one, which uses up another spare file. Not
   once Moon+ has uploaded anything under the first name: then the book stays linked to that. When it turns out that
   the phone has the book under the name that its file has here, Grimmory makes one there. The first file is left over in Google Drive.

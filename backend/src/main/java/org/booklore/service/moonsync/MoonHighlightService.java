@@ -287,12 +287,14 @@ class MoonHighlightService {
                 waitForMoon(null, here);
                 return true;
             }
-            startedFiles.forgetNotesIfMoonWrote(link, file);
+            startedFiles.forgetIfMoonWrote(link, file);
             MoonAnnotationFile notes = store.read(file.name()).map(MoonAnnotationFile::parse).orElse(null);
             if (notes == null) {
                 return true;
             }
-            if (!isLastWrittenHere) {
+            // An older version of Grimmory wrote to Moon+'s file without writing the size down.
+            boolean isSizeUnread = sizeOnPhone.isEmpty() && !hasOnlyOurNotes;
+            if (!isLastWrittenHere || isSizeUnread) {
                 notes.header().ifPresent(header -> takeSize(header, file.modifiedAt()));
             }
             Settled settled = settle(file, notes.records(), new MoonHighlightPlan.Source(takesOver, deletesHere, hasNews, isLastWrittenHere, file.modifiedAt(),
@@ -412,6 +414,8 @@ class MoonHighlightService {
             matchRepository.setHighlightsPlaces(link.matchId(), link.moonFileName(), MoonNotePlace.format(MoonNotePlace.ofLive(records)));
             if (takesOver) {
                 matchRepository.setHighlightsSeen(link.matchId(), link.moonFileName(), file.md5(), link.bookId(), deletesHere);
+            } else {
+                matchRepository.setFirstHighlightsBook(link.matchId(), link.moonFileName(), link.bookId());
             }
         }
 
@@ -640,11 +644,11 @@ class MoonHighlightService {
          */
         private Optional<MoonFile> write(MoonStore store, @Nullable MoonFile file, boolean hadNotes, byte[] content) {
             // For any file, but only as long as the link. That a file is Grimmory's own outlasts it.
-            matchRepository.setHighlightsWriting(link.matchId(), link.moonFileName(), file == null ? NO_FILE : file.md5(), DigestUtils.md5DigestAsHex(content));
+            matchRepository.setHighlightsWriting(link.matchId(), link.moonFileName(), notesMd5, DigestUtils.md5DigestAsHex(content));
             if (file != null) {
-                return hadNotes ? startedFiles.replaceNotes(link, store, file, content) : startedFiles.makeNotesOf(link, store, file, content);
+                return hadNotes ? startedFiles.replace(link, store, file, content) : startedFiles.makeOf(link, store, file, content);
             }
-            Optional<MoonFile> made = startedFiles.makeNotes(link, store, content);
+            Optional<MoonFile> made = startedFiles.make(link, store, MoonFile.notesName(link.moonFileName()), content);
             // Or the book's page would go on saying for a while that Moon+ has nothing of a book that is started with it.
             folderListing.forget();
             return made;
