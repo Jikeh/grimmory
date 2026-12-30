@@ -471,7 +471,7 @@ new here. That happens
 - **Download it under another name**, as after a change of its title, and Grimmory makes a second file under that one, which uses up another spare file. Not
   once Moon+ has uploaded anything under the first name: then the book stays linked to that. When it turns out that
   the phone has the book under the name that its file has here, Grimmory makes one there. The first file is left over in Google Drive. If that couldn't be
-  done right after the download, the next sync of the book does it. When you only open the book here, your place follows later, with the next sync that sends it.
+  done right after the download, the next sync of the book does it, and the highlights wait until then. When you only open the book here, your place follows later, with the next sync that sends it.
 - **A file with only deleted highlights**, which is what Moon+ leaves when you delete the last one on the phone, is made usable again. That takes no spare file.
 - **A highlight file that was deleted in Google Drive isn't made again**, as the phone can have highlights that a new one wouldn't have. Nor is one made when the
   book's position file was deleted there after it was synced. Both only as long as the book isn't linked anew: under another name, or because its file in Grimmory was
@@ -702,7 +702,7 @@ The runs were on Moon+ 11.0 on a Galaxy S25, unless it says otherwise: those of 
   step both have to be at the same passage, give or take the line at the top of the screen.
 - `just api test-moon-phone-highlights` plays the highlight scenarios: someone highlights on the phone, and finds the same passage
   highlighted in Grimmory, or highlights in Grimmory, and finds it on the phone. They passed on 2026-12-28, and those with deletions on 2026-12-30. The two in which Grimmory makes the highlight file
-  are 4j and 4k below.
+  are 4j and 4k below: 4k passed on 2026-12-30, and 4j hasn't run to its end yet.
 - `just api test-moon-phone-places` goes to random places in copies of many books, and highlights there: whether Moon+ has the text that Grimmory says it
   has. See [section 8](#8-random-places-in-many-books).
 
@@ -787,7 +787,7 @@ rows say: those are among the scenarios of `just api test-moon-phone-highlights`
 | 4g | Write a `*DELETED*` record in the place of one of the phone's highlights, as Grimmory does when it is deleted here. Open, change another highlight, close. | the highlight is gone, also from the `.an` | `BookDb.importNotesFromText` |
 | 4h | Delete a highlight and close. Open the book again, change another highlight, close. | the `.an` has neither the highlight nor its `*DELETED*` record | `ActivityTxt.initExtras`, `BookDb.deletedNotesToText` |
 | 4i | Delete a highlight that is in the `.an`, and stop the app before closing the book. Open. | the highlight is back | `A.hasNewNoteForUpload`, `BookDb.importNotesFromText` |
-| 4j | **Experimental.** With *Create highlight files* on, highlight in Grimmory in a book that the phone never had open, so that Grimmory makes its `.an` from a [spare file](#spare-files). The phone needs the same file: its size may be 100,000 bytes off at most. Open. By `highlightsAreInABookThatThePhoneNeverHadOpen` of `test-moon-phone-highlights`, which takes a copy of the book (`tools/moon-device/README.md`). On the phone the highlight was there with its note; the test itself stopped at a later step, which was changed since. | the highlight is there | same |
+| 4j | **Experimental.** With *Create highlight files* on, highlight in Grimmory in a book that the phone never had open, so that Grimmory makes its `.an` from a [spare file](#spare-files). The phone needs the same file: its size may be 100,000 bytes off at most. Open. By `highlightsAreInABookThatThePhoneNeverHadOpen` of `test-moon-phone-highlights`, which takes a copy of the book (`tools/moon-device/README.md`). On the phone the highlight was there with its note; the test itself stopped at a later step, which was changed since. | the highlight is there | `BookDb.importNotesFromText` |
 | 4k | **Experimental.** The same in a book that the phone knows, and has no highlights in. The phone was checked with a file that only had deleted ones. By `highlightsNeedNoFileOfMoonsWhenGrimmoryMayMakeIt`. | the highlight is there | same |
 
 ### 5. Display

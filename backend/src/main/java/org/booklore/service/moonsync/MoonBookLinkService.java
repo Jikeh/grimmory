@@ -82,7 +82,7 @@ public class MoonBookLinkService {
 
     /** The formats both Moon+ and Grimmory read and that have positions to sync. */
     static final Set<BookFileType> SYNCABLE = EnumSet.of(BookFileType.EPUB, BookFileType.MOBI, BookFileType.AZW3, BookFileType.PDF);
-    /** As long as the columns, of which that for a file of Moon+'s own has room for the extension. File systems on phones allow 255. */
+    /** As long as the columns, of which the one for files that Grimmory made has room for the extension. File systems on phones allow 255. */
     private static final int LONGEST_NAME = 500;
     /** Enough for the requests that opening one book makes, and less than it takes to get from the phone to Grimmory. */
     private static final Duration JUST_NOW = Duration.ofSeconds(5);
@@ -342,6 +342,14 @@ public class MoonBookLinkService {
         }
     }
 
+    /**
+     * Whether a linked book is to get another name before a file is made for it: the phone doesn't have it under the one that it is linked to, as far as that can be
+     * told. Not once Moon+ has written under that.
+     */
+    boolean isToBeLinkedAnew(MoonLinkedFile link, MoonSyncSettings settings) {
+        return filesToStartAnew(link.bookId(), settings).stream().anyMatch(file -> file.bookFileId() == link.bookFileId() && !isKnownAsMoonsOwn(file, settings));
+    }
+
     /** By the last look at the folder, as every sync of the book can ask: that needn't go through the whole library then. */
     private boolean isKnownAsMoonsOwn(MoonLinkedFile file, MoonSyncSettings settings) {
         try {
@@ -440,6 +448,7 @@ public class MoonBookLinkService {
             match.setOpenedPercent(null);
             match.setOpenedUnsent(false);
             match.setHighlightsMd5(null);
+            match.setHighlightsBookId(null);
             match.setHighlightsPlaces(null);
             match.setHighlightsDeletionsSeen(false);
             match.setHighlightsSentHash(null);

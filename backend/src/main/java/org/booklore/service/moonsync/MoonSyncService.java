@@ -166,7 +166,7 @@ public class MoonSyncService {
         MoonSyncSettings settings = currentSettings();
         if (MoonBookLinkService.concerns(authenticationService.getAuthenticatedUser(), settings)) {
             linkService.linkIfFound(bookId, settings);
-            highlightService.linkAsDownloaded(bookId, settings);
+            highlightService.linkToNameOnPhone(bookId, settings);
         }
         return tellingOfFailure(forEachFile(bookId, step));
     }
@@ -250,7 +250,7 @@ public class MoonSyncService {
             throw ApiError.GENERIC_BAD_REQUEST.createException("Nothing is brought back in a dry run");
         }
         deletedHighlights.restore(userId, bookId, deletedId);
-        highlightService.linkAsDownloaded(bookId, settings);
+        highlightService.linkToNameOnPhone(bookId, settings);
         return tellingOfFailure(forEachFile(bookId, highlightService::sync));
     }
 
@@ -279,7 +279,7 @@ public class MoonSyncService {
         MoonSyncSettings settings = currentSettings();
         linkOpenedIfFound(bookId, bookFileId, settings);
         if (isLinkedUser(settings)) {
-            highlightService.linkAsDownloaded(bookId, settings);
+            highlightService.linkToNameOnPhone(bookId, settings);
         }
         return linkedFile(bookId, bookFileId, settings).map(link -> {
             List<MoonSyncHistoryEntry> entries = highlightService.sync(link, settings);
@@ -305,7 +305,7 @@ public class MoonSyncService {
      * started there if it has highlights, and their file may be made. One that was started under a name that the phone doesn't have is started anew then, with its
      * place.
      *
-     * @param isOnlyDeletion whether all that was done was to delete some, which starts nothing
+     * @param isOnlyDeletion whether all that was done was to delete some, which starts nothing, and brings no place to a new name
      */
     void syncAfterHighlighting(long userId, long bookId, boolean isOnlyDeletion) {
         MoonSyncSettings settings = currentSettings();
@@ -314,7 +314,9 @@ public class MoonSyncService {
         }
         linkService.linkIfFound(bookId, settings);
         Set<Long> startedAnew = new HashSet<>();
-        if (!isOnlyDeletion) {
+        if (isOnlyDeletion) {
+            highlightService.linkToNameOnPhone(bookId, settings);
+        } else {
             linkService.filesToStart(bookId, settings).stream().filter(file -> highlightService.isToBeStarted(file, settings))
                     .forEach(file -> linkToStart(file, settings, MoonSyncKind.HIGHLIGHTS));
             // With the place, which was under the old name.

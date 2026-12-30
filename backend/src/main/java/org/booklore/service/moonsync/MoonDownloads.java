@@ -16,8 +16,7 @@ import org.springframework.context.event.EventListener;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionTemplate;
 
-import java.io.IOException;
-import java.nio.file.Files;
+import java.io.UncheckedIOException;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
@@ -82,8 +81,8 @@ class MoonDownloads {
 
     private static @Nullable Long sizeNow(BookFileEntity file) {
         try {
-            return Files.size(file.getFullFilePath());
-        } catch (IOException e) {
+            return MoonLinkedFile.size(file.getFullFilePath());
+        } catch (UncheckedIOException e) {
             log.warn("Moon+ sync: can't tell how large book file {} was when Moon+ downloaded it: {}", file.getId(), e.toString());
             return null;
         }

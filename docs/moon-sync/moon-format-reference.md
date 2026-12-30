@@ -407,7 +407,8 @@ checked against the app's own `notes` table; [decompiled] `BookDb.exportNotesToT
 - An edited note rewrites the same record; the old text isn't kept anywhere.
 - Deleted records write the note unescaped (real newlines), but import still decodes `<BR>`. Grimmory writes
   every note `<BR>`-encoded, deleted records included, so each record keeps Moon+'s fixed 16 lines;
-  Moon+'s own deleted records with a note of two lines are left verbatim while unchanged, those with more are left out ("Import").
+  Moon+'s own deleted records with a note of two lines are left verbatim while unchanged, but left out of a
+  file that had no header until then; those with more lines are always left out ("Import").
 - Grimmory treats `\r\n` and `\r` as line breaks when encoding (Moon+'s `readLine` would split on them).
 
 In code: `MoonAnnotationRecord.noteText()` / `highlightedText()` decode, `withNoteText()` encodes; the raw

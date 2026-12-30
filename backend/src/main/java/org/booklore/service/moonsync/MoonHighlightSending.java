@@ -11,6 +11,7 @@ import org.booklore.service.moonsync.position.epub.MoonCfiConverter.MoonPassage;
 import org.booklore.service.moonsync.position.epub.MoonHighlightFinder;
 import org.booklore.service.moonsync.position.epub.MoonHighlightFinder.FoundInMoon;
 import org.booklore.service.moonsync.position.format.MoonAnnotationFile;
+import org.booklore.service.moonsync.position.format.MoonAnnotationHeader;
 import org.booklore.service.moonsync.position.format.MoonAnnotationRecord;
 import org.jspecify.annotations.Nullable;
 
@@ -294,6 +295,14 @@ final class MoonHighlightSending {
                 cleared = true;
             }
         }
+    }
+
+    /**
+     * Makes a file of Moon+'s that only has deleted notes one that it imports. With the first header, it would take its own record of a deleted note of two lines for a
+     * note without a length ({@code BookDb.importNotesFromText}). The phone has deleted that one already, so it needs no such record.
+     */
+    static MoonAnnotationFile withFirstHeader(MoonAnnotationFile file, MoonAnnotationHeader header) {
+        return file.withHeader(header).withRecords(file.records().stream().filter(record -> !record.isDeleted() || record.note().indexOf('\n') < 0).toList());
     }
 
     /**

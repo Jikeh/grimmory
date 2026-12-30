@@ -123,10 +123,10 @@ class MoonHighlightService {
     }
 
     /**
-     * Before a book is synced that was started under a name that the phone doesn't have, as its highlight file would be made there: links it to the name that it was
-     * downloaded under. That only links it. When Moon+'s folder can't be read, the sync says so.
+     * Before a sync of a book that was started under a name that the phone doesn't have: links it to the one that it was downloaded under, or would be now. That only
+     * links it. As long as it couldn't be, as when Moon+'s folder can't be listed, no highlight file is made for it.
      */
-    void linkAsDownloaded(long bookId, MoonSyncSettings settings) {
+    void linkToNameOnPhone(long bookId, MoonSyncSettings settings) {
         for (MoonLinkedFile file : filesToStartAnew(bookId, settings)) {
             try {
                 linkService.link(file, settings);
@@ -240,8 +240,8 @@ class MoonHighlightService {
         private boolean hasOnlyOurNotes;
         /** Whether Grimmory wrote the highlight file last, so that it doesn't show what the phone has of what was sent. */
         private boolean isLastWrittenHere;
-        /** Whether there is no highlight file because someone deleted it, or the position file. */
-        private boolean isFileGone;
+        /** Whether there is no highlight file, and none may be made now: someone deleted it, or the position file, or the book is to get another name first. */
+        private boolean isHeldBack;
         /** The checksum of the highlight file, as it was found. */
         private String notesMd5 = NO_FILE;
         /** Read when it is needed first, and anew for another highlight file. */
@@ -303,7 +303,8 @@ class MoonHighlightService {
             isLastWrittenHere = hasOnlyOurNotes || isWrittenForLink;
             boolean isOnlyOfThisBook = hasOnlyOurNotes && isWrittenForLink && Long.valueOf(link.bookId()).equals(match.getHighlightsBookId());
             Writer writer = isOnlyOfThisBook ? Writer.ONLY_GRIMMORY : isLastWrittenHere ? Writer.GRIMMORY : Writer.MOON;
-            isFileGone = file == null && makesFile && !here.annotations().isEmpty() && wasFileDeleted(store, match, here);
+            boolean isWanted = file == null && makesFile && !here.annotations().isEmpty();
+            isHeldBack = isWanted && (wasFileDeleted(store, match, here) || linkService.isToBeLinkedAnew(link, settings));
             sizeOnPhone = SizeOnPhone.latest(downloads.sizeOf(link),
                     Optional.ofNullable(match.getPhoneSize()).map(size -> new SizeOnPhone(size, match.getPhoneSizeAt())));
             boolean hasUnsent = sends && !sentHash(file, here).equals(match.getHighlightsSentHash());
@@ -314,7 +315,7 @@ class MoonHighlightService {
             }
             if (file == null) {
                 direction = MoonSyncDirection.TO_MOON;
-                if (makesFile && !here.annotations().isEmpty() && !isFileGone) {
+                if (isWanted && !isHeldBack) {
                     return send(store, null, MoonAnnotationFile.of(newHeader(Optional.empty()), List.of()), new Settled(here, planWithoutMoon(here)));
                 }
                 waitForMoon(null, here);
@@ -594,7 +595,7 @@ class MoonHighlightService {
 
         /**
          * Of both sides, to tell whether anything changed since Grimmory's highlights were last sent. Being allowed to make files counts as that, as what
-         * waited for one can go then, and so do another size of the book on the phone, which the file has to say, and that the position file is back.
+         * waited for one can go then, and so do another size of the book on the phone, which the file has to say, and that nothing holds the file back any more.
          *
          * @param file null when Moon+ has none
          */
@@ -610,8 +611,8 @@ class MoonHighlightService {
             if (makesFile) {
                 state.append("\nmakes files");
             }
-            if (isFileGone) {
-                state.append("\nfile is gone");
+            if (isHeldBack) {
+                state.append("\nheld back");
             }
             sizeOnPhone.ifPresent(size -> state.append("\nfor ").append(size.bytes()));
             return MoonHighlightKey.hash(state.toString());
@@ -676,7 +677,8 @@ class MoonHighlightService {
                 waitForMoon(file, here);
                 return true;
             }
-            MoonAnnotationFile notes = sizeOnPhone.isPresent() || there.header().isEmpty() ? there.withHeader(newHeader(there.header())) : there;
+            MoonAnnotationFile notes = there.header().isEmpty() ? MoonHighlightSending.withFirstHeader(there, newHeader(Optional.empty()))
+                    : sizeOnPhone.isPresent() ? there.withHeader(newHeader(there.header())) : there;
             // What is in Moon+'s own is on the phone already, whatever size it says.
             boolean hasOldSize = isLastWrittenHere && there.header().isPresent() && !notes.header().equals(there.header());
             MoonHighlightPlan plan = settled.plan();
@@ -708,7 +710,7 @@ class MoonHighlightService {
          */
         private Optional<MoonFile> write(MoonStore store, @Nullable MoonFile file, boolean hasHeader, byte[] content) {
             // For any file, but only as long as the link. That a file is Grimmory's own outlasts it.
-            matchRepository.setFirstHighlightsBook(link.matchId(), link.moonFileName(), link.bookId());
+            matchRepository.setHighlightsWrittenFrom(link.matchId(), link.moonFileName(), link.bookId());
             matchRepository.setHighlightsWriting(link.matchId(), link.moonFileName(), notesMd5, DigestUtils.md5DigestAsHex(content));
             if (file != null) {
                 return hasHeader ? madeFiles.replace(link, store, file, content) : madeFiles.takeOver(link, store, file, content);

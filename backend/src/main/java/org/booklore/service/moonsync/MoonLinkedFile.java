@@ -57,6 +57,10 @@ record MoonLinkedFile(long matchId, long userId, long bookId, long bookFileId, B
 
     /** In bytes. */
     long size() {
+        return size(path);
+    }
+
+    static long size(Path path) {
         try {
             return Files.size(path);
         } catch (IOException e) {
