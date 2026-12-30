@@ -3,6 +3,7 @@ package org.booklore.service.moonsync;
 import org.booklore.service.moonsync.emulator.DeviceMoonReader;
 import org.booklore.service.moonsync.emulator.EmulatedMoonReader;
 import org.booklore.service.moonsync.emulator.MoonBook;
+import org.booklore.service.moonsync.emulator.MoonNote;
 import org.booklore.service.moonsync.emulator.MoonPage;
 import org.booklore.service.moonsync.emulator.MoonPassage;
 import org.booklore.service.moonsync.emulator.MoonReader;
@@ -13,6 +14,7 @@ import org.booklore.service.moonsync.position.format.MoonAnnotationHeader;
 import org.booklore.service.moonsync.position.format.MoonAnnotationRecord;
 import org.booklore.service.moonsync.store.MoonFile;
 import org.booklore.service.moonsync.store.MoonStore;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 
@@ -34,11 +36,12 @@ abstract class MoonNoteFidelityChecks {
     private static final MoonPassage SECOND = DeviceMoonReader.FORTNIGHT;
     private static final String BOOKMARK = "A bookmark of the checks";
     private static final int SIZE_TOLERANCE = 100_000;
-    private static final int COLOR = 1996532479;
     /** Where a bookmark on the page is. */
     private static final MoonPassage PAGE = new MoonPassage(FIRST.chapter(), FIRST.split(), 0, "");
 
     private boolean bookmarked;
+    /** The book's other notes, while its file doesn't have them. */
+    private @Nullable List<MoonAnnotationRecord> others;
 
     abstract MoonStore folder();
 
@@ -51,13 +54,13 @@ abstract class MoonNoteFidelityChecks {
     @AfterEach
     void tidyUp() {
         phone().forceStop();
-        List<MoonAnnotationRecord> others = records().stream().filter(record -> !isOurs(record)).toList();
+        List<MoonAnnotationRecord> kept = others != null ? others : others();
         List<MoonAnnotationRecord> gone = Stream.concat(records().stream().filter(MoonNoteFidelityChecks::isOurs),
                 (bookmarked ? Stream.of(FIRST, SECOND, PAGE) : Stream.of(FIRST, SECOND)).map(this::record)).map(MoonAnnotationRecord::asDeleted).toList();
-        write(epub().sizeBytes(), Stream.concat(others.stream(), gone.stream()).toList());
+        write(epub().sizeBytes(), Stream.concat(kept.stream(), gone.stream()).toList());
         openThere();
         phone().close();
-        write(epub().sizeBytes(), others);
+        write(epub().sizeBytes(), kept);
     }
 
     /** 4a: Moon+ reads its own record of a deleted note of two lines one line off, and makes a note without a length of it. */
@@ -134,6 +137,7 @@ abstract class MoonNoteFidelityChecks {
         haveBoth();
         MoonAnnotationFile onlyDeleted = file(epub().sizeBytes(), List.of(record(FIRST).asDeleted()));
         String text = onlyDeleted.toText();
+        others = others();
         folder().write(notesName(), EmulatedMoonReader.compress(text.substring(text.indexOf('#'))));
         onPhone(() -> phone().changeColor(SECOND));
         assertThat(live(FIRST)).hasSize(1);
@@ -175,6 +179,10 @@ abstract class MoonNoteFidelityChecks {
         return records().stream().filter(record -> isOn(passage, record) && !record.isDeleted()).toList();
     }
 
+    private List<MoonAnnotationRecord> others() {
+        return records().stream().filter(record -> !isOurs(record)).toList();
+    }
+
     private List<MoonAnnotationRecord> records() {
         return folder().read(notesName()).map(content -> MoonAnnotationFile.parse(content).records()).orElse(List.of());
     }
@@ -202,6 +210,6 @@ abstract class MoonNoteFidelityChecks {
     /** As another device would upload it. */
     private MoonAnnotationRecord record(MoonPassage passage) {
         return new MoonAnnotationRecord("1", epub().title(), epub().path(), epub().path().toLowerCase(Locale.ROOT), passage.chapter(), passage.split(), passage.offset(),
-                passage.text().length(), COLOR, System.currentTimeMillis(), "", "", passage.text(), "0", "0", "0");
+                passage.text().length(), MoonNote.HIGHLIGHT_COLOR, System.currentTimeMillis(), "", "", passage.text(), "0", "0", "0");
     }
 }

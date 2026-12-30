@@ -7,7 +7,11 @@ same positions and highlights undo each other's work, so only one of them may ru
 ## Ready to stop it?
 
 As long as readsync runs, keep **Dry run** on in Grimmory, and turn it on *before* any other switch: some of them sync every linked book right away.
-Set readsync to manual only (`SCHEDULER_ENABLED=false`), so that it writes nothing between two looks at what Grimmory would do.
+Set readsync to manual only, so that it writes nothing between two looks at what Grimmory would do: `SCHEDULER_ENABLED=false` in its `docker-compose.yml`, and
+then `docker compose up -d`. Only restarted, it keeps the old setting.
+
+**Delete no highlights in Grimmory** until readsync is stopped and Dry run is off. In a dry run Grimmory doesn't write down what was deleted, and readsync looks for that only
+after it has copied what is in Moon+, so either can bring such a highlight back. If one comes back, delete it again once Dry run is off.
 
 If Grimmory writes already, go on with [Stop it](#stop-it) now, and come back to this list after that.
 
@@ -45,8 +49,8 @@ readsync can't write without its two keys. Take both away, so that it can't when
 
 - [ ] **Google.** Find out which service account each one uses: Grimmory's is shown by **Test connection**, readsync's is the `client_email` in its key file.
   - Two accounts: remove readsync's from the sharing of Moon+'s folder in Google Drive.
-  - The same one: leave the sharing alone. Give Grimmory a key of its own (guide, "Set up the connection", 1 and 3), see that **Test connection** works,
-    and then delete readsync's key in the Google Cloud console.
+  - The same one: leave the sharing alone. Add another JSON key to the same service account for Grimmory, and give it to the server (guide, "Set up the
+    connection", 3). See that **Test connection** works, and then delete readsync's key in the Google Cloud console.
 - [ ] **Grimmory.** Change the password of the user that readsync signed in as. Don't delete that user: readsync synced their progress and highlights, which
       would be deleted with them, and it is mostly the linked user of Moon+ sync.
 - [ ] **The tools of this repository** may use the same: `MOON_DRIVE_SA_JSON` in `tools/moon-device/.env` and `MOON_SANDBOX_KEY_FILE` the key,

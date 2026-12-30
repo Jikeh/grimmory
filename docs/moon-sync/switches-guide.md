@@ -779,15 +779,15 @@ After 2f the phone may show Moon+'s shelf first: stopped with a book open, it do
 
 ### 4. Notes
 
-4a to 4e are **[test]**. Those after them are among the scenarios of `just api test-moon-phone-highlights`.
+4f to 4k are among the scenarios of `just api test-moon-phone-highlights`.
 
 | # | Do | The emulator says | On the phone | Source |
 |---|---|---|---|---|
-| 4a | Highlight with a two-line note, close, open, delete it, switch to another app and back, change another note, close. | the `.an` has a live record at that place with length 0, the note's first line as note and its second line as text | not checked | `BookDb.deletedNotesToText`, `importNotesFromText` |
-| 4b | Write an `.an` whose first line is 100,001 bytes off the book's size. Open. | nothing is imported | not checked | `BookDb.importNotesFromText` |
-| 4c | Write an `.an` without one of the phone's highlights. Open. | the highlight stays | not checked | same |
-| 4d | Bookmarks → ADD NEW BOOKMARK on a page that has a bookmark. Switch to another app and back. | the new one replaces the old one, and is gone after the switch; the `.an` has the new one live and the old one's `*DELETED*` record | not checked | `ActivityTxt.createBookmark`, `BookDb.importNotesFromText` |
-| 4e | Write an `.an` with only `*DELETED*` records and no header. Open. | nothing is deleted | not checked | `BookDb.importNotesFromText` |
+| 4a | Highlight with a two-line note, close, open, delete it, switch to another app and back, change another note, close. | the `.an` has a live record at that place with length 0, the note's first line as note and its second line as text | same, 2026-12-30 **[test]** | `BookDb.deletedNotesToText`, `importNotesFromText` |
+| 4b | Write an `.an` whose first line is 100,001 bytes off the book's size. Open. | nothing is imported | same, 2026-12-30 **[test]** | `BookDb.importNotesFromText` |
+| 4c | Write an `.an` without one of the phone's highlights. Open. | the highlight stays | same, 2026-12-30 **[test]** | same |
+| 4d | Bookmarks → ADD NEW BOOKMARK on a page that has a bookmark. Switch to another app and back. | the new one replaces the old one, and is gone after the switch; the `.an` has the new one live and the old one's `*DELETED*` record | same, 2026-12-30 **[test]** | `ActivityTxt.createBookmark`, `BookDb.importNotesFromText` |
+| 4e | Write an `.an` with only `*DELETED*` records and no header. Open. | nothing is deleted | same, 2026-12-30 **[test]** | `BookDb.importNotesFromText` |
 | 4f | Change the color of a highlight with a note. Close. | the `.an` has it once, with the new color, the note, and the time of the change | same, 2026-12-27 | `ActivityTxt.doHighlight2`, `BookDb.insertNote` |
 | 4g | Write a `*DELETED*` record in the place of one of the phone's highlights, as Grimmory does when it is deleted here. Open, change another highlight, close. | the highlight is gone, also from the `.an` | same, 2026-12-30 | `BookDb.importNotesFromText` |
 | 4h | Delete a highlight and close. Open the book again, change another highlight, close. | the `.an` has neither the highlight nor its `*DELETED*` record | same, 2026-12-30 | `ActivityTxt.initExtras`, `BookDb.deletedNotesToText` |
@@ -805,13 +805,13 @@ After 2f the phone may show Moon+'s shelf first: stopped with a book open, it do
 
 ### 6. MOBI books
 
-6a and 6b aren't the emulator's rules, but what [mobi-decoding.md](mobi-decoding.md) says of Moon+ without a phone having shown it.
+6a and 6b aren't the emulator's rules, but what [mobi-decoding.md](mobi-decoding.md) says of Moon+.
 6c and 6d are the scenarios that `just api test-moon-phone` plays with an EPUB, played with these books: give it their names.
 
 | # | Do | Expected | On the phone | Source |
 |---|---|---|---|---|
-| 6a | Open a joint MOBI6+KF8 file whose halves have different chapter lists, and look at Moon+'s list. | the KF8 half's chapters | not checked | libmobi's default; [disassembled] |
-| 6b | Alice AZW: highlight the first words after the cover in chapter 0, close, and read the offset in the `.an`. | unknown: 1 if Moon+ doesn't add the cover, more if it does | not checked | [device: alice-azw `po-chapter0-start`] fits both |
+| 6a | Open a joint MOBI6+KF8 file whose halves have different chapter lists, and look at Moon+'s list. | the KF8 half's chapters | same, 2026-12-30, by hand, with a file made for this | libmobi's default; [disassembled] |
+| 6b | Alice AZW: highlight the first words after the cover in chapter 0, close, and read the offset in the `.an`. | 1, as the cover isn't in the text that libmobi gives | same, 2026-12-30, by hand | [device: alice-azw `Z0`] |
 | 6c | MOBI6 (`TEST - Alices Adventures in Wonderland MOBI.mobi`): read by turns on the phone and in Grimmory. | after each step both are at the same passage, give or take a line; `4@0#1943` is the first word of the page | same, 2026-12-27 | the scenarios, with the emulator |
 | 6d | AZW3 (`TEST - Alices Adventures in Wonderland AZW.azw`): the same. Its MOBI6 half has the same text, so this doesn't show which half Moon+ reads, see 6a. | the same | same, 2026-12-27 | same |
 

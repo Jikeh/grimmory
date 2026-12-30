@@ -143,7 +143,7 @@ and in the highlight scenarios and the checks of notes the `.an` of `TEST - Prid
 
 ```
 export MOON_PHONE_BOOKS=<folder with the test books>
-just api test-moon-phone-checks                    # does Moon+ ask, and take and lose notes, as the emulator does? about 40 minutes
+just api test-moon-phone-checks                    # does Moon+ ask, and take and lose notes, as the emulator does? about 30 minutes
 just api test-moon-phone-highlights                # highlighting on the phone and in a test Grimmory, and what the other one gets of it, about 80 minutes; 'aHighlight*Delet*' for those with deletions, about 45
 just api test-moon-phone                           # reading by turns on the phone and in a test Grimmory, about 30 minutes
 just api test-moon-phone '' theReaderAsksAndJumps      # one of them

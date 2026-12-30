@@ -26,7 +26,8 @@ books in both formats) and 4 others. They aren't committed: not all are free. Te
 
 ## Which half of a joint file Moon+ reads
 
-**KF8**, like Grimmory's reader. Moon+'s native loader (`libmloader.so`, the same file in 10.6 and 11.0) is the open-source
+**KF8**, like Grimmory's reader. A phone showed it on 2026-12-30 (Moon+ 11.0), with a joint file made for this: Ulysses by Calibre, in which two chapters had
+other names in the MOBI6 half. Moon+'s chapter list had the names of the KF8 half. Moon+'s native loader (`libmloader.so`, the same file in 10.6 and 11.0) is the open-source
 library libmobi. Its entry point (`Java_com_dozof_app_MLoader_load`) sets up libmobi with KF8 preferred, which is the
 library's default, and never calls the function that switches to the MOBI6 half (`mobi_parse_kf7`). [disassembled]
 
@@ -53,9 +54,9 @@ differ, often by the whole chapter list: in 6 of 8 others, libmobi finds only a 
   (`trySplitChapters`), if there are at least three of them [decompiled]. MOBI books without a table of contents have that.
 - **Chapters** are the compiled NCX (`INDX` records) in the order of its tree, as libmobi writes it. Text before the first
   one is chapter 0.
-- **Still open: the cover in chapter 0.** On the phone, Alice AZW opened on its cover, at offset 1. libmobi's text has no
-  picture before chapter 1; it starts with a line break, so offset 1 is also its first word, and that is where the position
-  leads. If Moon+ adds the cover itself, other positions in such a chapter 0 are a character or two off.
+- **The cover isn't in chapter 0.** On the phone, Alice AZW opened on its cover once, at offset 1. libmobi's text has no
+  picture before chapter 1; it starts with a line break, so offset 1 is its first word. That is where Moon+ has it, too: a highlight there
+  was at 1 [device: alice-azw `Z0`].
 
 ## Known gaps
 

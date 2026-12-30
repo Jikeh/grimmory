@@ -7,6 +7,7 @@ import org.booklore.service.moonsync.store.MoonConnection;
 import org.booklore.service.moonsync.store.MoonStore;
 import org.booklore.service.moonsync.store.TestBooksStore;
 import org.booklore.service.moonsync.store.drive.GoogleDriveMoonStoreFactory;
+import org.springframework.util.DigestUtils;
 import tools.jackson.databind.json.JsonMapper;
 
 import java.io.IOException;
@@ -29,6 +30,8 @@ import java.util.stream.Collectors;
  */
 record RealPhone(URI driver, String token, TestBooksStore folder, Set<String> testBooks, Path books) {
 
+    /** The checksum of Pride and Prejudice, and so of any copy of it: the one book where the driver knows the places of two sentences. */
+    private static final String PRIDE = "b52fcdc76be669ae496db119754e9ee5";
     /** Set when there is a phone. */
     static final String DRIVER = "MOON_PHONE_DRIVER";
     private static final Map<String, String> FRONT_MATTER_TITLES = Map.of(
@@ -58,6 +61,17 @@ record RealPhone(URI driver, String token, TestBooksStore folder, Set<String> te
         DeviceMoonReader reader = DeviceMoonReader.at(driver, token, folder, testBooks, chapterTitles);
         reader.forceStop();
         return reader;
+    }
+
+    /**
+     * The folder, where the highlight file of one book may be written, too. The user agreed to that for Pride and Prejudice on 2026-12-28. A copy of it needs
+     * their OK, too, before it is named.
+     */
+    MoonStore withHighlightsOf(String copyOfPride) throws IOException {
+        if (!DigestUtils.md5DigestAsHex(Files.readAllBytes(fileOf(copyOfPride))).equals(PRIDE)) {
+            throw new IllegalStateException(copyOfPride + " is no copy of Pride and Prejudice");
+        }
+        return folder.withHighlightsOf(copyOfPride);
     }
 
     Path fileOf(String name) {

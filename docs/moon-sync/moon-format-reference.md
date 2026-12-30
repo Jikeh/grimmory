@@ -546,12 +546,11 @@ record 66, EXTH 121), from Project Gutenberg #19033. [file headers; fixtures `al
   `po-chapter-i-start`]
 - **Images count** in MOBI text as in EPUB: the first line after an illustration is 3 characters further than a naive
   count. [device: alice-azw]
-- [unknown] **Whether Moon+ adds the cover to chapter 0.** The phone showed Alice AZW's cover there, at `0@0#1`, but the
-  file libmobi makes starts with a line break and text, which gives the same offset. [device: alice-azw
-  `po-chapter0-start`] A highlight in that chapter would tell.
+- **Moon+ doesn't add the cover to chapter 0.** It showed Alice AZW's cover there once, at `0@0#1`, but a highlight of the first word is
+  at 1, right after the line break that the file libmobi makes starts with. [device: alice-azw `po-chapter0-start`, `Z0`]
 - **Of a joint MOBI6+KF8 file, Moon+ reads the KF8 half.** Its native loader is the open-source library libmobi, set up
-  with KF8 preferred. [disassembled: `libmloader.so`, the same file in 10.6 and 11.0] The fixture can't confirm it: in
-  Alice AZW both halves give the same text in every chapter.
+  with KF8 preferred. [disassembled: `libmloader.so`, the same file in 10.6 and 11.0] Moon+ 11.0 listed the chapters of the KF8 half of a file whose
+  halves name them differently. [device, 2026-12-30] The fixture can't show it: in Alice AZW both halves give the same text in every chapter.
 - **Moon+ reads what libmobi writes**: HTML files (KF8: one for each file of the book; MOBI6: a single one) and an NCX.
   The rules for EPUBs applied to them put every probe at exactly its captured offset. [device: `alice-azw`, `alice-mobi`]
 - **MOBI books differ in three things** (`Epub.isMobi`): `<mbp:pagebreak/>` is taken out of chapters that are read by their

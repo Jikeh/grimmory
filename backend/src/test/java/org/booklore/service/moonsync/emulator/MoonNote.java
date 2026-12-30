@@ -10,7 +10,7 @@ public record MoonNote(int id, String title, String path, int chapter, int split
                        String bookmark, String note, String original, boolean underline, boolean strikethrough, boolean squiggly) {
 
     /** The highlight colour in every device sample. */
-    static final int HIGHLIGHT_COLOR = 1996532479;
+    public static final int HIGHLIGHT_COLOR = 1996532479;
     /** Another one, for {@link MoonReader#changeColor}. */
     static final int OTHER_COLOR = 0x77FF8800;
 

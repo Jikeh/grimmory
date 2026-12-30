@@ -14,7 +14,7 @@
   "notes": [
     "Moon+'s chapter list is the NCX tree flattened in document order, with chapter 0 (front matter, listed under the book title) first: 0 title, 1 THE \"STORYLAND\" SERIES, 2 ALICE'S ADVENTURES IN WONDERLAND, 3 SAM'L GABRIEL SONS & COMPANY NEW YORK, 4 Copyright…, 5 I—DOWN THE RABBIT-HOLE … 14 X—ALICE'S EVIDENCE. So chapter I is 5. Indexing the MOBI6 NCX in record order would give 4 (the copyright entry is stored last), and readsync's fileposes[chapter] would give 3.",
     "These captures don't tell which half Moon+ reads (MOBI6 or KF8), as both carry the same text. It is KF8, by its native loader (docs/moon-sync/mobi-decoding.md). The rendering is styled (centred heading and image, paragraph spacing). Against a naive tag-strip of the MOBI6 half from filepos 2402: Moon+ 2 / 24 / 616 vs naive 2 / 23 / 613 (the illustration before Z3 appears to count).",
-    "Chapter 0 opens with an image: its .po is 0@0#1, as in Pride and Prejudice.",
+    "Chapter 0's .po is 0@0#1. Moon+ 10.8 showed the cover there on 2026-11-21, and 11.0 the text on 2026-12-30. The cover isn't in the text: its first word is at 1 (Z0), after a line break.",
     "The last chapter (X) runs to the end of the text, Gutenberg licence included: 15 pages, end of book at offset 21378."
   ],
   "captures": [
@@ -39,6 +39,37 @@
         "percent": "0.0",
         "scroll": null
       }
+    },
+    {
+      "id": "Z0",
+      "kind": "probe",
+      "text": "The Projec",
+      "screen": {
+        "from": [
+          110,
+          168
+        ],
+        "to": [
+          250,
+          168
+        ]
+      },
+      "context": {
+        "page": "po-chapter0-start",
+        "note": "The first words of the text, on 2026-12-30 with Moon+ 11.0. No cover was shown there, and none counts: the text starts with a line break at 0."
+      },
+      "raw": "#\n932\nAlice's Adventures in Wonderland\n/sdcard/Books/MoonReader/TEST/TEST - Alices Adventures in Wonderland AZW.azw\n/sdcard/books/moonreader/test/test - alices adventures in wonderland azw.azw\n0\n0\n1\n10\n1996532479\n1798657433444\n\n\nThe Projec\n0\n0\n0\n",
+      "parsed": {
+        "chapter": 0,
+        "split": 0,
+        "position": 1,
+        "length": 10
+      },
+      "anHeader": [
+        "1150199",
+        "indent:true",
+        "trim:true"
+      ]
     },
     {
       "id": "po-chapter-i-start",

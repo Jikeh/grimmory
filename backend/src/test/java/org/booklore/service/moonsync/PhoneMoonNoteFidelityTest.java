@@ -13,8 +13,8 @@ import java.io.IOException;
 import java.nio.file.Files;
 
 /**
- * With Moon+ itself: {@code just api test-moon-phone-checks}. In the one book where the driver knows the places of two sentences, whose
- * highlight file the user agreed to have written on 2026-12-28.
+ * With Moon+ itself: {@code just api test-moon-phone-checks}. In the one book where the driver knows the places of two sentences, and whose
+ * highlight file may be written ({@link RealPhone#withHighlightsOf}).
  */
 @EnabledIfEnvironmentVariable(named = RealPhone.DRIVER, matches = ".+")
 class PhoneMoonNoteFidelityTest extends MoonNoteFidelityChecks {
@@ -29,7 +29,7 @@ class PhoneMoonNoteFidelityTest extends MoonNoteFidelityChecks {
     void connect() throws IOException {
         RealPhone real = RealPhone.connect();
         MoonCfiConverter pride = new MoonCfiConverter(EpubPackage.read(real.fileOf(PRIDE)), MoonRenderMode.DEFAULT);
-        folder = real.folder().withHighlightsOf(PRIDE);
+        folder = real.withHighlightsOf(PRIDE);
         phone = real.reader(chapter -> pride.chapterTitle(chapter).orElseThrow());
         book = RealPhone.onPhone(PRIDE, Files.size(real.fileOf(PRIDE)));
     }

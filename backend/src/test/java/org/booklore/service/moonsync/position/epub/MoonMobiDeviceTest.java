@@ -25,10 +25,8 @@ import static org.assertj.core.api.Assumptions.assumeThat;
  * which the captures must be exactly where the code for EPUBs says: by libmobi itself ({@code alice-azw.libmobi.epub}),
  * and with the sections {@link MobiBook} decodes.
  *
- * <p>Not checked is {@code po-chapter0-start}: it is open whether Moon+ adds the cover to chapter 0
+ * <p>The captures say nothing about which half of the joint file Moon+ reads: for this book, both give the same text. It is the KF8 one
  * ({@code docs/moon-sync/mobi-decoding.md}).
- *
- * <p>The captures say nothing about which half of the joint file Moon+ reads: for this book, both give the same text.
  */
 class MoonMobiDeviceTest {
 
@@ -66,7 +64,7 @@ class MoonMobiDeviceTest {
     }
 
     private static void assertAliceAzw(EpubPackage epub) {
-        assertProbes(epub, "alice-azw", 3);
+        assertProbes(epub, "alice-azw", 4);
         assertThat(chunk(epub, po("alice-azw", "po-chapter-i-start")).text()).startsWith("I\u2014DOWN THE RABBIT-HOLE");
         assertEndsWithTheBook(epub, "alice-azw");
     }

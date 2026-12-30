@@ -7,11 +7,9 @@ import org.booklore.service.moonsync.emulator.MoonReader;
 import org.booklore.service.moonsync.store.MoonStore;
 import org.booklore.test.DatabaseTest;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
-import org.springframework.util.DigestUtils;
 
 import java.io.IOException;
 import java.io.UncheckedIOException;
-import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
 
@@ -24,8 +22,6 @@ import java.time.Duration;
 class PhoneMoonHighlightScenariosDatabaseTest extends MoonHighlightScenariosDatabaseTest {
 
     private static final String BOOK = RealPhone.chosen().orElse("TEST - Pride Prejudice.epub");
-    /** The checksum of Pride and Prejudice, and so of any copy of it. */
-    private static final String CONTENT = "b52fcdc76be669ae496db119754e9ee5";
     private static final int CHAPTER = 2;
 
     @Override
@@ -33,17 +29,9 @@ class PhoneMoonHighlightScenariosDatabaseTest extends MoonHighlightScenariosData
         return connect().fileOf(BOOK);
     }
 
-    /** The user agreed on 2026-12-28 that the highlight file of Pride and Prejudice is written there. A copy of it needs their OK, too, before it is named. */
     @Override
-    MoonStore folder() {
-        try {
-            if (!DigestUtils.md5DigestAsHex(Files.readAllBytes(book())).equals(CONTENT)) {
-                throw new IllegalStateException(BOOK + " is no copy of Pride and Prejudice");
-            }
-        } catch (IOException e) {
-            throw new UncheckedIOException(e);
-        }
-        return connect().folder().withHighlightsOf(BOOK);
+    MoonStore folder() throws IOException {
+        return connect().withHighlightsOf(BOOK);
     }
 
     @Override
