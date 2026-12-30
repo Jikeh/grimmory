@@ -225,7 +225,7 @@ class MoonHighlightService {
         /** Moon+'s folder answered. */
         private boolean sawFolder;
         /** As the last attempt found it. */
-        private MoonSide moon = new MoonSide(NO_FILE, Writer.MOON, false, Optional.empty());
+        private MoonSide moon = new MoonSide(NO_FILE, Writer.NOBODY, false, Optional.empty());
         /** Read when it is needed first, and anew for another highlight file. */
         private @Nullable MoonCfiConverter book;
 
@@ -319,7 +319,7 @@ class MoonHighlightService {
                     Optional.ofNullable(match.getPhoneSize()).map(size -> new SizeOnPhone(size, match.getPhoneSizeAt())));
             if (file == null) {
                 boolean isHeldBack = wantsFile(here) && (wasFileDeleted(store, match, here) || linkService.isToBeLinkedAnew(link, settings));
-                return new MoonSide(NO_FILE, Writer.MOON, isHeldBack, sizeOnPhone);
+                return new MoonSide(NO_FILE, Writer.NOBODY, isHeldBack, sizeOnPhone);
             }
             return new MoonSide(file.md5(), writerOf(file, match), false, sizeOnPhone);
         }

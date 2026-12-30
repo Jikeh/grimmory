@@ -474,7 +474,8 @@ public class MoonSyncService {
         if (files.isEmpty()) {
             return new StartedAnew(Set.of(), List.of());
         }
-        files.forEach(file -> linkToStart(file, settings, MoonProgressService.canStart(file.type(), settings) ? MoonSyncKind.PROGRESS : MoonSyncKind.HIGHLIGHTS));
+        files.forEach(file -> linkToStart(file, settings,
+                MoonProgressService.canStart(file.type(), settings) ? MoonSyncKind.PROGRESS : MoonSyncKind.HIGHLIGHTS, () -> true));
         Set<String> names = files.stream().map(MoonLinkedFile::moonFileName).collect(Collectors.toSet());
         List<MoonLinkedFile> started = linkService.filesToSync(bookId, settings).stream().filter(link -> names.contains(link.moonFileName())).toList();
         return new StartedAnew(started.stream().map(MoonLinkedFile::bookFileId).collect(Collectors.toSet()),
@@ -525,10 +526,6 @@ public class MoonSyncService {
     private Set<Long> start(long bookId, MoonSyncSettings settings, MoonSyncKind kind, Predicate<MoonLinkedFile> isToBeStarted) {
         return linkService.filesToStart(bookId, settings).stream().filter(file -> linkToStart(file, settings, kind, () -> isToBeStarted.test(file)))
                 .map(MoonLinkedFile::bookFileId).collect(Collectors.toSet());
-    }
-
-    private void linkToStart(MoonLinkedFile file, MoonSyncSettings settings, MoonSyncKind kind) {
-        linkToStart(file, settings, kind, () -> true);
     }
 
     /**

@@ -379,11 +379,8 @@ public class MoonBookLinkService {
      * told. Not once Moon+ has written under that.
      */
     boolean isToBeLinkedAnew(MoonLinkedFile link, MoonSyncSettings settings) {
-        return filesToStartAnew(link.bookId(), settings).stream().anyMatch(file -> file.bookFileId() == link.bookFileId() && !isKnownAsMoonsOwn(file, settings));
-    }
-
-    private boolean isKnownAsMoonsOwn(MoonLinkedFile file, MoonSyncSettings settings) {
-        return isLinkedToMoonsOwn(file, lastSeen(file.userId(), settings));
+        return filesToStartAnew(link.bookId(), settings).stream()
+                .anyMatch(file -> file.bookFileId() == link.bookFileId() && !isLinkedToMoonsOwn(file, lastSeen(file.userId(), settings)));
     }
 
     /** Not once Moon+ has written under the one that it is linked to, nor when another file in the folder has it. */

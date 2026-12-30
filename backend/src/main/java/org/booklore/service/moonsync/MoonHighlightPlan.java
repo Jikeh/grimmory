@@ -65,6 +65,8 @@ final class MoonHighlightPlan {
     record Source(boolean takesOver, boolean deletes, boolean hasNews, Writer writer, Instant savedAt, @Nullable Set<MoonNotePlace> before) {
 
         enum Writer {
+            /** There is no file. */
+            NOBODY,
             /** The file shows what the phone has. */
             MOON,
             /** Grimmory wrote to a file that has Moon+'s notes, too. What of that the phone has isn't known. */
@@ -79,13 +81,13 @@ final class MoonHighlightPlan {
             }
 
             boolean isGrimmory() {
-                return this != MOON;
+                return this != NOBODY && this != MOON;
             }
         }
 
         /** For a book that Moon+ has no highlight file of. */
         static Source ofNoFile() {
-            return new Source(false, false, false, Writer.MOON, Instant.now(), null);
+            return new Source(false, false, false, Writer.NOBODY, Instant.now(), null);
         }
 
         boolean bringsNew() {
@@ -576,7 +578,7 @@ final class MoonHighlightPlan {
         added++;
     }
 
-    /** Then it needn't have been deleted, and its place can only have been found elsewhere. */
+    /** Then it may not have been deleted at all, but only have been found at another place. */
     private boolean isTextHere(MoonAnnotationRecord highlight) {
         String text = HighlightText.key(highlight.text());
         return annotations.stream().map(annotation -> HighlightText.key(annotation.getText())).anyMatch(text::equals);

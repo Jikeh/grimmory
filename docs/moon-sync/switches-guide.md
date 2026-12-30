@@ -469,8 +469,8 @@ new here. That happens
   highlights that it has already go along. Opening a book never starts it, nor does deleting a highlight, or **Sync all**. If Google Drive can't be reached before
   the book is linked, it is tried again when you make or change another highlight, and with *Start books in Moon+* also when you read on.
 - **Download it under another name**, as after a change of its title, and Grimmory makes a second file under that one, which uses up another spare file. Not
-  once Moon+ has uploaded anything under the first name: then the book stays linked to that, until you open the second copy on the phone and close it. The link then goes to
-  that one, which can take another spare file. When it turns out that
+  once Moon+ has uploaded anything under the first name: then the book stays linked to that. If the first name isn't exactly the one that the file has here, the
+  link goes to a second copy once you opened and closed that on the phone and all books are linked again, as by **Sync all**. That can take another spare file. When it turns out that
   the phone has the book under the name that its file has here, Grimmory makes one there. The first file is left over in Google Drive. If that couldn't be
   done right after the download, the next sync of the book does it, and the highlights wait until then.
   When another file in the folder has that name already, as that of a second book with the same title and authors, they go on waiting: change the title of one of the two, and
@@ -486,7 +486,8 @@ new here. That happens
 Each way has its switch: *Delete in Grimmory* for what you delete in Moon+, *Delete in Moon+* for what you delete here. Nothing asks first; what sync
 deleted can be [restored](#recently-deleted-by-sync) for 30 days.
 
-- **Without its switch**, a deleted highlight stays on the other side, and doesn't come back on the side where you deleted it, unless the book is linked anew. One that you
+- **Without its switch**, a deleted highlight stays on the other side, and doesn't come back on the side where you deleted it, unless the book is linked anew. Then neither, if
+  Grimmory made the highlight file and Moon+ hasn't written to it since. One that you
   deleted here also comes back when you change it on the phone later, and one that you deleted in Moon+ if Grimmory never saw a file of Moon+'s with it.
 - **While *Enable Moon+ sync* is off**, Grimmory doesn't write down what you delete here. Such a highlight comes back with the next change to the book's highlights in Moon+, unless
   Grimmory made the book's highlight file and sees that it is gone here before Moon+ has written to that file.
