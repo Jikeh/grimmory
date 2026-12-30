@@ -707,8 +707,8 @@ The runs were on Moon+ 11.0 on a Galaxy S25, unless it says otherwise: those of 
 - `just api test-moon-phone` plays the progress scenarios with the phone: someone reads by turns there and in Grimmory, and after each
   step both have to be at the same passage, give or take the line at the top of the screen.
 - `just api test-moon-phone-highlights` plays the highlight scenarios: someone highlights on the phone, and finds the same passage
-  highlighted in Grimmory, or highlights in Grimmory, and finds it on the phone. They passed on 2026-12-28, and those with deletions on 2026-12-30. The two in which Grimmory makes the highlight file
-  are 4j and 4k below: 4k passed on 2026-12-30, and 4j hasn't run to its end yet.
+  highlighted in Grimmory, or highlights in Grimmory, and finds it on the phone. All of them passed on 2026-12-30. The two in which Grimmory makes the highlight file
+  are 4j and 4k below.
 - `just api test-moon-phone-places` goes to random places in copies of many books, and highlights there: whether Moon+ has the text that Grimmory says it
   has. See [section 8](#8-random-places-in-many-books).
 
@@ -792,7 +792,7 @@ After 2f the phone may show Moon+'s shelf first: stopped with a book open, it do
 | 4g | Write a `*DELETED*` record in the place of one of the phone's highlights, as Grimmory does when it is deleted here. Open, change another highlight, close. | the highlight is gone, also from the `.an` | same, 2026-12-30 | `BookDb.importNotesFromText` |
 | 4h | Delete a highlight and close. Open the book again, change another highlight, close. | the `.an` has neither the highlight nor its `*DELETED*` record | same, 2026-12-30 | `ActivityTxt.initExtras`, `BookDb.deletedNotesToText` |
 | 4i | Delete a highlight that is in the `.an`, and stop the app before closing the book. Open. | the highlight is back | same, 2026-12-30 | `A.hasNewNoteForUpload`, `BookDb.importNotesFromText` |
-| 4j | **Experimental.** With *Create highlight files* on, highlight in Grimmory in a book that the phone never had open, so that Grimmory makes its `.an` from a [spare file](#spare-files). The phone needs the same file: its size may be 100,000 bytes off at most. Open. By `highlightsAreInABookThatThePhoneNeverHadOpen` of `test-moon-phone-highlights`, which takes a copy of the book (`tools/moon-device/README.md`). | the highlight is there | same, 2026-12-30, with its note. The test itself stopped at a later step, which was changed since, and hasn't run to its end yet | `BookDb.importNotesFromText` |
+| 4j | **Experimental.** With *Create highlight files* on, highlight in Grimmory in a book that the phone never had open, so that Grimmory makes its `.an` from a [spare file](#spare-files). The phone needs the same file: its size may be 100,000 bytes off at most. Open. By `highlightsAreInABookThatThePhoneNeverHadOpen` of `test-moon-phone-highlights`, which takes a copy of the book (`tools/moon-device/README.md`). | the highlight is there | same, 2026-12-30, with its note | `BookDb.importNotesFromText` |
 | 4k | **Experimental.** The same in a book that the phone knows, and has no highlights in. By `highlightsNeedNoFileOfMoonsWhenGrimmoryMayMakeIt`. | the highlight is there | same, 2026-12-30, with a file that only had deleted ones | same |
 
 ### 5. Display

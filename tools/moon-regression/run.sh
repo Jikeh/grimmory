@@ -114,7 +114,7 @@ trap 'rm -rf "$out/running"' EXIT
 collect_books || { echo "Not all test books are in MOON_LOCAL_BOOKS, or not the same files" >&2; exit 1; }
 
 revision="$(git rev-parse --short HEAD)$([[ -z "$(git status --porcelain)" ]] || echo ', with changes'), $(date '+%Y-%m-%d %H:%M')"
-rm -f "$out"/*.result
+rm -f "$out"/*.result "$out/summary.txt"
 
 # Writes how it went into a file, as the lanes are processes of their own.
 run_layer() {

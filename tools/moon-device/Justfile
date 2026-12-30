@@ -4,6 +4,8 @@ set working-directory := '.'
 adb := justfile_directory() + '/.tools/platform-tools/adb' + if os_family() == 'windows' { '.exe' } else { '' }
 platform_tools_url := if os_family() == 'windows' { 'https://dl.google.com/android/repository/platform-tools-latest-windows.zip' } else if os() == 'macos' { 'https://dl.google.com/android/repository/platform-tools-latest-darwin.zip' } else { 'https://dl.google.com/android/repository/platform-tools-latest-linux.zip' }
 
+offline_tests := 'test_safety test_compare_versions test_make_spares'
+
 # Has JDK 25; `docker compose -f dev.docker-compose.yml build backend` makes it.
 decompile_image := env('MOON_DECOMPILE_IMAGE', 'grimmory-backend:latest')
 
@@ -56,12 +58,12 @@ scenario name:
 
 # Offline checks of the test-book guard, the version comparison and the spare files (no phone needed).
 test:
-    uv run python -m unittest -v test_safety test_compare_versions test_make_spares
+    uv run python -m unittest -v {{ offline_tests }}
 
 # The same in Docker.
 test-docker:
     MSYS_NO_PATHCONV=1 docker run --rm -v "$(pwd -W 2>/dev/null || pwd):/driver:ro" -w /driver -e UV_PROJECT_ENVIRONMENT=/tmp/venv -e PYTHONDONTWRITEBYTECODE=1 \
-      ghcr.io/astral-sh/uv:0.13.8-python3.13-trixie uv run --frozen python -m unittest -v test_safety test_compare_versions test_make_spares
+      ghcr.io/astral-sh/uv:0.13.8-python3.13-trixie uv run --frozen python -m unittest -v {{ offline_tests }}
 
 # Copy the allowlisted test books from a local folder to the phone's test folder, e.g. `just device push-test-books 'C:/Users/Eddy/Downloads/moon-an-samples'`.
 push-test-books source:
