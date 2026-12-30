@@ -585,7 +585,7 @@ class MoonProgressService {
             if (file == null || last != null && isLastSeen(file)) {
                 return null;
             }
-            if (startedFiles.forgetIfMoonWrote(link, file)) {
+            if (startedFiles.forgetPositionIfMoonWrote(link, file)) {
                 // It can have opened the book before the file was there, and then written its own place over it.
                 matchRepository.setPlaceUnknown(link.matchId(), link.moonFileName(), true);
             }
@@ -1469,7 +1469,7 @@ class MoonProgressService {
             }
             byte[] content = position.serialize().getBytes(StandardCharsets.UTF_8);
             MoonFile written = (file == null ? startedFiles.makePosition(link, store(), content)
-                    : store().writeIfUnchanged(file.name(), content, Optional.of(file))).orElse(null);
+                    : startedFiles.replacePosition(link, store(), file, content)).orElse(null);
             if (written == null) {
                 return Outcome.OUTDATED;
             }
@@ -1483,9 +1483,6 @@ class MoonProgressService {
                     known.setInStep(true);
                     replaceState(known);
                     markPlaceKnown();
-                }
-                if (file != null) {
-                    startedFiles.positionWritten(link, file, written);
                 }
                 return history.add(link.bookFileId(), sent);
             }));

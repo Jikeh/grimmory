@@ -315,9 +315,9 @@ public class MoonSyncService {
                     .forEach(file -> linkToStart(file, settings, MoonSyncKind.HIGHLIGHTS));
             List<MoonLinkedFile> toStartAnew = linkService.filesToStartAnew(bookId, settings).stream().filter(file -> highlightService.isToBeStarted(file, settings)).toList();
             // With the place, which was under the old name.
-            List<MoonSyncHistoryEntry> entries = startAnew(bookId, toStartAnew, settings);
-            usernameOf(userId).ifPresent(username -> tellOfFailure(username, entries));
-            toStartAnew.forEach(file -> startedAnew.add(file.bookFileId()));
+            StartedAnew anew = startAnew(bookId, toStartAnew, settings);
+            usernameOf(userId).ifPresent(username -> tellOfFailure(username, anew.entries()));
+            startedAnew.addAll(anew.bookFileIds());
         }
         linkService.filesToSync(bookId, settings).stream().filter(link -> MoonHighlightService.isSent(link.holdsHighlights(), settings))
                 .filter(link -> !startedAnew.contains(link.bookFileId())).forEach(link -> {
@@ -429,7 +429,7 @@ public class MoonSyncService {
             }
         }
         // It was read on in before, so its place goes there whatever was done with it now.
-        List<MoonSyncHistoryEntry> startedAnew = startAnew(bookId, linkService.filesToStartAnew(bookId, settings), settings);
+        List<MoonSyncHistoryEntry> startedAnew = startAnew(bookId, linkService.filesToStartAnew(bookId, settings), settings).entries();
         linkService.linkIfFound(bookId, file -> firstRead.containsKey(file.getId()) && MoonProgressService.isSent(file.getBookType(), settings), settings);
         Map<Boolean, List<MoonLinkedFile>> bySent = linkService.filesToSync(bookId, settings).stream()
                 .filter(link -> firstRead.containsKey(link.bookFileId()) && MoonProgressService.isSynced(link.type(), settings))
@@ -455,25 +455,32 @@ public class MoonSyncService {
             return;
         }
         List<MoonLinkedFile> toStart = linkService.filesToStartOnDownload(bookId, settings).stream().filter(file -> file.bookFileId() == bookFileId).toList();
-        List<MoonSyncHistoryEntry> started = startAnew(bookId, toStart, settings);
+        StartedAnew started = startAnew(bookId, toStart, settings);
         // Moon+ can have had another edition under that name, and has this one now.
         linkService.linkIfFound(bookId, file -> file.getId() == bookFileId, settings);
-        List<MoonSyncHistoryEntry> entries = !toStart.isEmpty() ? started
+        List<MoonSyncHistoryEntry> entries = !started.bookFileIds().isEmpty() ? started.entries()
                 : linkService.filesToSync(bookId, settings).stream().filter(link -> link.bookFileId() == bookFileId)
                 .flatMap(link -> withHighlights(List.of(), link, settings).stream()).toList();
         usernameOf(userId).ifPresent(username -> tellOfFailure(username, entries));
     }
 
+    /**
+     * @param bookFileIds those that have the name now, and were synced. Not when Moon+ knows the book by the old one, or the new one is taken
+     * @param entries     what came of it
+     */
+    private record StartedAnew(Set<Long> bookFileIds, List<MoonSyncHistoryEntry> entries) {
+    }
+
     /** Files of a book that were to be started before, under the name that the phone has, or will have. */
-    private List<MoonSyncHistoryEntry> startAnew(long bookId, List<MoonLinkedFile> files, MoonSyncSettings settings) {
+    private StartedAnew startAnew(long bookId, List<MoonLinkedFile> files, MoonSyncSettings settings) {
         if (files.isEmpty()) {
-            return List.of();
+            return new StartedAnew(Set.of(), List.of());
         }
         files.forEach(file -> linkToStart(file, settings, MoonProgressService.canStart(file.type(), settings) ? MoonSyncKind.PROGRESS : MoonSyncKind.HIGHLIGHTS));
         Set<String> names = files.stream().map(MoonLinkedFile::moonFileName).collect(Collectors.toSet());
-        // Not when it couldn't be linked to that name.
-        return linkService.filesToSync(bookId, settings).stream().filter(link -> names.contains(link.moonFileName()))
-                .flatMap(link -> withHighlights(progressService.sync(link, settings), link, settings).stream()).toList();
+        List<MoonLinkedFile> started = linkService.filesToSync(bookId, settings).stream().filter(link -> names.contains(link.moonFileName())).toList();
+        return new StartedAnew(started.stream().map(MoonLinkedFile::bookFileId).collect(Collectors.toSet()),
+                started.stream().flatMap(link -> withHighlights(progressService.sync(link, settings), link, settings).stream()).toList());
     }
 
     /** Of a book that was just started or downloaded, so that they are there, too, when it is first opened on the phone. */

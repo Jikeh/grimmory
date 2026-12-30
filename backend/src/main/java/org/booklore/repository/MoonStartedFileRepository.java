@@ -25,33 +25,58 @@ public interface MoonStartedFileRepository extends JpaRepository<MoonStartedFile
 
     boolean existsByUserIdAndMoonFileNameAndKnownInMoonFalse(Long userId, String moonFileName);
 
-    /** In one statement: the position and the highlights are synced at the same time. */
+    /**
+     * Grimmory is about to make the position file. In one statement, as each of these: the position and the highlights are synced at the same time.
+     *
+     * @param md5 of what it writes
+     */
     @Transactional
     @Modifying
     @Query("""
             INSERT INTO MoonStartedFileEntity (userId, bookFileId, moonFileName, md5, knownInMoon) VALUES (:userId, :bookFileId, :moonFileName, :md5, FALSE)
-            ON CONFLICT (userId, moonFileName) DO UPDATE SET bookFileId = :bookFileId, md5 = :md5, knownInMoon = FALSE
+            ON CONFLICT (userId, moonFileName) DO UPDATE SET bookFileId = :bookFileId, md5 = :md5, nextMd5 = NULL, knownInMoon = FALSE
             """)
     void savePosition(@Param("userId") Long userId, @Param("bookFileId") Long bookFileId, @Param("moonFileName") String moonFileName, @Param("md5") String md5);
 
-    /** As {@link #savePosition}. */
+    /**
+     * {@link #savePosition} for the highlight file.
+     *
+     * @param isKnown whether Moon+ knows the book by this name. What is known of that already stays: the sync of the position is to find it out
+     */
     @Transactional
     @Modifying
     @Query("""
             INSERT INTO MoonStartedFileEntity (userId, bookFileId, moonFileName, notesMd5, knownInMoon) VALUES (:userId, :bookFileId, :moonFileName, :md5, :isKnown)
-            ON CONFLICT (userId, moonFileName) DO UPDATE SET bookFileId = :bookFileId, notesMd5 = :md5, nextNotesMd5 = NULL, knownInMoon = :isKnown
+            ON CONFLICT (userId, moonFileName) DO UPDATE SET bookFileId = :bookFileId, notesMd5 = :md5, nextNotesMd5 = NULL
             """)
     void saveNotes(@Param("userId") Long userId, @Param("bookFileId") Long bookFileId, @Param("moonFileName") String moonFileName, @Param("md5") String md5,
                    @Param("isKnown") boolean isKnown);
 
-    /** @param before of the position file as it was; nothing changes when that wasn't the one that Grimmory wrote last */
+    /**
+     * Grimmory is about to write over the position file. Nothing changes when that isn't its own.
+     *
+     * @param before of the file as it is
+     * @param md5    of what it writes
+     */
     @Transactional
     @Modifying
-    @Query("UPDATE MoonStartedFileEntity f SET f.md5 = :md5 WHERE f.userId = :userId AND f.moonFileName = :moonFileName AND f.md5 = :before")
-    void replacePosition(@Param("userId") Long userId, @Param("moonFileName") String moonFileName, @Param("before") String before, @Param("md5") String md5);
+    @Query("""
+            UPDATE MoonStartedFileEntity f SET f.md5 = :before, f.nextMd5 = :md5
+            WHERE f.userId = :userId AND f.moonFileName = :moonFileName AND (f.md5 = :before OR f.nextMd5 = :before)
+            """)
+    void setNextPosition(@Param("userId") Long userId, @Param("moonFileName") String moonFileName, @Param("before") String before, @Param("md5") String md5);
+
+    /** {@link #setNextPosition} for the highlight file. */
+    @Transactional
+    @Modifying
+    @Query("""
+            UPDATE MoonStartedFileEntity f SET f.notesMd5 = :before, f.nextNotesMd5 = :md5
+            WHERE f.userId = :userId AND f.moonFileName = :moonFileName AND (f.notesMd5 = :before OR f.nextNotesMd5 = :before)
+            """)
+    void setNextNotes(@Param("userId") Long userId, @Param("moonFileName") String moonFileName, @Param("before") String before, @Param("md5") String md5);
 
     /**
-     * Moon+ has written a position when the file isn't the one that Grimmory wrote last.
+     * Moon+ has written a position when the file isn't one of Grimmory's.
      *
      * @param md5 of the position file as it is now
      * @return for how many that is so, and wasn't known: one or none
@@ -59,24 +84,18 @@ public interface MoonStartedFileRepository extends JpaRepository<MoonStartedFile
     @Transactional
     @Modifying
     @Query("""
-            UPDATE MoonStartedFileEntity f SET f.md5 = NULL, f.knownInMoon = TRUE
-            WHERE f.userId = :userId AND f.moonFileName = :moonFileName AND f.knownInMoon = FALSE AND (f.md5 IS NULL OR f.md5 <> :md5)
+            UPDATE MoonStartedFileEntity f SET f.md5 = NULL, f.nextMd5 = NULL, f.knownInMoon = TRUE
+            WHERE f.userId = :userId AND f.moonFileName = :moonFileName AND f.knownInMoon = FALSE
+              AND (f.md5 IS NULL OR f.md5 <> :md5) AND (f.nextMd5 IS NULL OR f.nextMd5 <> :md5)
             """)
     int forgetOtherPosition(@Param("userId") Long userId, @Param("moonFileName") String moonFileName, @Param("md5") String md5);
 
-    /** Nothing changes when Grimmory didn't make the highlight file. */
-    @Transactional
-    @Modifying
-    @Query("UPDATE MoonStartedFileEntity f SET f.nextNotesMd5 = :md5 WHERE f.userId = :userId AND f.moonFileName = :moonFileName AND f.notesMd5 IS NOT NULL")
-    void setNextNotes(@Param("userId") Long userId, @Param("moonFileName") String moonFileName, @Param("md5") String md5);
-
-    /** As {@link #setNextNotes}. */
-    @Transactional
-    @Modifying
-    @Query("UPDATE MoonStartedFileEntity f SET f.notesMd5 = :md5 WHERE f.userId = :userId AND f.moonFileName = :moonFileName AND f.notesMd5 IS NOT NULL")
-    void replaceNotes(@Param("userId") Long userId, @Param("moonFileName") String moonFileName, @Param("md5") String md5);
-
-    /** @param md5 of the highlight file as it is now */
+    /**
+     * Moon+ has written notes when the file isn't one of Grimmory's.
+     *
+     * @param md5 of the highlight file as it is now
+     * @return for how many that is so: one or none
+     */
     @Transactional
     @Modifying
     @Query("""

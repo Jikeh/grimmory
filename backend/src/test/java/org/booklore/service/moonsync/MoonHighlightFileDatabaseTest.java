@@ -38,7 +38,6 @@ import java.nio.file.FileSystem;
 import java.nio.file.FileSystems;
 import java.nio.file.Files;
 import java.time.Duration;
-import java.util.List;
 import java.util.Random;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -462,6 +461,24 @@ class MoonHighlightFileDatabaseTest extends HighlightSyncDatabaseTest {
         assertThat(startedNotes("Odysseus -.epub").highlights()).hasSize(2);
     }
 
+    /** Moon+ knows the book by the name of its file here, and the download is a second copy. */
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void aDownloadOfABookThatMoonKnowsByAnotherNameDoesNotStopItsHighlights(boolean isHighlightedBefore) {
+        linkWithoutNotes();
+        if (isHighlightedBefore) {
+            highlightHere(cfiOf(NAVY), NAVY, "#FACC15", null, NOW);
+            downloadAndSync();
+        } else {
+            downloadAndSync();
+            highlightHere(cfiOf(NAVY), NAVY, "#FACC15", null, NOW);
+            runPlanned(MoonReadingListener.AFTER_LAST_HIGHLIGHT);
+        }
+
+        assertThat(linkedTo()).containsExactly(bookFileName());
+        assertThat(notes().highlights()).extracting(MoonAnnotationRecord::text).containsExactly(NAVY);
+    }
+
     /** Nothing was made under the first name, so nothing has to be. */
     @ParameterizedTest
     @ValueSource(booleans = {false, true})
@@ -504,6 +521,29 @@ class MoonHighlightFileDatabaseTest extends HighlightSyncDatabaseTest {
         highlightHere(cfiOf(NAVY), NAVY, "#FACC15", null, NOW);
         afterWriting(STARTED + ".po", () -> highlightService.sync(linkService.filesToSync(bookId, settings).getFirst(), settings));
         readOnTo(LATER);
+        assertThat(startedNotes(STARTED).highlights()).hasSize(1);
+        moonIsAt(bookFileName(), START, 0, TOMORROW);
+
+        pull();
+
+        assertThat(linkedTo()).as("the phone doesn't have the other name").containsExactly(bookFileName());
+    }
+
+    /** The same when there is a position already, and Google may not even say that it has the new one. */
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void theHighlightsCanGoThereWhileThePositionIsBeingChanged(boolean isAnswerLost) {
+        startBooks(true);
+        readOnTo(LATER);
+        highlightHere(cfiOf(NAVY), NAVY, "#FACC15", null, NOW);
+        afterWriting(STARTED + ".po", () -> {
+            highlightService.sync(linkService.filesToSync(bookId, settings).getFirst(), settings);
+            if (isAnswerLost) {
+                throw new MoonStoreException(Problem.UNREACHABLE, "The test asked for it");
+            }
+        });
+        readOnTo(EVEN_LATER);
+        factory().store = store;
         assertThat(startedNotes(STARTED).highlights()).hasSize(1);
         moonIsAt(bookFileName(), START, 0, TOMORROW);
 
@@ -653,14 +693,17 @@ class MoonHighlightFileDatabaseTest extends HighlightSyncDatabaseTest {
 
     /** Then the book is linked anew, and to the same file. */
     @ParameterizedTest
-    @ValueSource(booleans = {false, true})
-    void aFileIsStillGrimmorysAfterTheBookWasReplaced(boolean isKnown) throws IOException {
+    @ValueSource(strings = {"nothing", "a position", "deleted highlights"})
+    void aFileIsStillGrimmorysAfterTheBookWasReplaced(String inMoon) throws IOException {
         settings.getHighlights().setDeleteInGrimmory(true);
         saveSettings();
-        if (isKnown) {
-            moonIsAt(STARTED, PLACE, 33.8, NOW);
-            link();
+        switch (inMoon) {
+            case "a position" -> moonIsAt(STARTED, PLACE, 33.8, NOW);
+            case "deleted highlights" -> moonHasOnlyDeleted(STARTED, NOW, highlight("British navy"));
+            default -> assertThat(store.list()).isEmpty();
         }
+        folderListing.forget();
+        link();
         highlightHere(cfiOf(NAVY), NAVY, "#FACC15", null, NOW);
         runPlanned(MoonReadingListener.AFTER_LAST_HIGHLIGHT);
         eventPublisher.publishEvent(new BookFileReplacedEvent(bookFileId, "another book"));

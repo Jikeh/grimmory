@@ -47,7 +47,10 @@ class MoonStartedFiles {
     }
 
     private static boolean isAsMade(MoonStartedFileEntity made, MoonFile file) {
-        return MoonFile.isPosition(file.name()) ? file.md5().equals(made.getMd5()) : areNotesAsMade(made, file.md5());
+        if (MoonFile.isPosition(file.name())) {
+            return file.md5().equals(made.getMd5()) || file.md5().equals(made.getNextMd5());
+        }
+        return areNotesAsMade(made, file.md5());
     }
 
     private static boolean areNotesAsMade(MoonStartedFileEntity made, String md5) {
@@ -73,7 +76,7 @@ class MoonStartedFiles {
         return store.writeIfUnchanged(MoonFile.positionName(link.moonFileName()), content, Optional.empty());
     }
 
-    /** {@link #makePosition} for the highlight file. Moon+ can have the book already, and only no highlights in it. */
+    /** {@link #makePosition} for the highlight file. Moon+ can know the book already, and only have no highlights in it. */
     Optional<MoonFile> makeNotes(MoonLinkedFile link, MoonStore store, byte[] content) {
         boolean isKnown = store.find(MoonFile.positionName(link.moonFileName())).filter(position -> !isAsMade(link, position)).isPresent();
         repository.saveNotes(link.userId(), link.bookFileId(), link.moonFileName(), DigestUtils.md5DigestAsHex(content), isKnown);
@@ -81,27 +84,33 @@ class MoonStartedFiles {
     }
 
     /**
-     * Writes to a highlight file that is there. When it is Grimmory's own, it is to stay that, also when Google's answer gets lost.
+     * {@link #makeNotes} for a file of Moon+'s that only has deleted notes: every highlight in it is one of Grimmory's then.
      *
      * @return empty when Moon+ has changed it
      */
-    Optional<MoonFile> replaceNotes(MoonLinkedFile link, MoonStore store, MoonFile before, byte[] content) {
-        repository.setNextNotes(link.userId(), link.moonFileName(), DigestUtils.md5DigestAsHex(content));
+    Optional<MoonFile> makeNotesOf(MoonLinkedFile link, MoonStore store, MoonFile before, byte[] content) {
+        repository.saveNotes(link.userId(), link.bookFileId(), link.moonFileName(), DigestUtils.md5DigestAsHex(content), true);
         return store.writeIfUnchanged(before.name(), content, Optional.of(before));
     }
 
-    /** Grimmory wrote a position to a file that was there. Nothing changes when that was Moon+'s own. */
-    void positionWritten(MoonLinkedFile link, MoonFile before, MoonFile now) {
-        repository.replacePosition(link.userId(), link.moonFileName(), before.md5(), now.md5());
+    /**
+     * Writes to a position file that is there. When it is Grimmory's own, it is to stay that, also when Google's answer gets lost.
+     *
+     * @return empty when Moon+ has changed it
+     */
+    Optional<MoonFile> replacePosition(MoonLinkedFile link, MoonStore store, MoonFile before, byte[] content) {
+        repository.setNextPosition(link.userId(), link.moonFileName(), before.md5(), DigestUtils.md5DigestAsHex(content));
+        return store.writeIfUnchanged(before.name(), content, Optional.of(before));
     }
 
-    /** Grimmory wrote the highlight file as it is now. Nothing changes when Moon+ had written to it before, once {@link #forgetNotesIfMoonWrote} saw that. */
-    void notesWritten(MoonLinkedFile link, MoonFile now) {
-        repository.replaceNotes(link.userId(), link.moonFileName(), now.md5());
+    /** {@link #replacePosition} for the highlight file. */
+    Optional<MoonFile> replaceNotes(MoonLinkedFile link, MoonStore store, MoonFile before, byte[] content) {
+        repository.setNextNotes(link.userId(), link.moonFileName(), before.md5(), DigestUtils.md5DigestAsHex(content));
+        return store.writeIfUnchanged(before.name(), content, Optional.of(before));
     }
 
     /**
-     * When someone else wrote to the highlight file since, it is Moon+'s. Of the position, {@link #forgetIfMoonWrote} has to find that out.
+     * When someone else wrote to the highlight file since, it is Moon+'s. Of the position, {@link #forgetPositionIfMoonWrote} has to find that out.
      *
      * @param notes as they are now
      */
@@ -116,7 +125,7 @@ class MoonStartedFiles {
      *
      * @return whether that is so, and is news
      */
-    boolean forgetIfMoonWrote(MoonLinkedFile link, MoonFile file) {
+    boolean forgetPositionIfMoonWrote(MoonLinkedFile link, MoonFile file) {
         if (repository.forgetOtherPosition(link.userId(), link.moonFileName(), file.md5()) == 0) {
             return false;
         }

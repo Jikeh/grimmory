@@ -55,14 +55,14 @@ final class MoonHighlightPlan {
      * About the file of Moon+'s that the highlights are from.
      *
      * @param takesOver whether anything may be made or changed in Grimmory
-     * @param deletes   whether anything may be deleted in Grimmory
-     * @param hasNews   whether Moon+'s file can have highlights that weren't brought over yet; those it had before were deleted here, and so were others in a
-     *                  file that nobody but Grimmory has written to
-     * @param isOurs    whether Grimmory wrote the file, so that it doesn't show what the phone has
-     * @param savedAt   when the file was written
-     * @param before    where the notes were in the file that was looked at last; null when that isn't known
+     * @param deletes whether anything may be deleted in Grimmory
+     * @param hasNews whether Moon+'s file can have highlights that weren't brought over yet; those it had before were deleted here, and so were others in a
+     *                file that has no notes of Moon+'s
+     * @param isLastWrittenHere whether Grimmory wrote the file, so that it doesn't show what the phone has
+     * @param savedAt when the file was written
+     * @param before where the notes were in the file that was looked at last; null when that isn't known
      */
-    record Source(boolean takesOver, boolean deletes, boolean hasNews, boolean isOurs, Instant savedAt, @Nullable Set<MoonNotePlace> before) {
+    record Source(boolean takesOver, boolean deletes, boolean hasNews, boolean isLastWrittenHere, Instant savedAt, @Nullable Set<MoonNotePlace> before) {
 
         boolean bringsNew() {
             return takesOver && hasNews;
@@ -170,7 +170,7 @@ final class MoonHighlightPlan {
      */
     @Nullable Long atRiskTime(MoonHighlightKey key) {
         MoonAnnotationRecord highlight = inMoon.get(key);
-        if (highlight == null || source.isOurs()) {
+        if (highlight == null || source.isLastWrittenHere()) {
             return null;
         }
         List<MoonAnnotationRecord> others = records.stream().filter(record -> MoonNotePlace.of(record).equals(MoonNotePlace.of(key)))
@@ -278,9 +278,9 @@ final class MoonHighlightPlan {
             MoonAnnotationRecord highlight = inMoon.get(key);
             if (highlight == null) {
                 boolean isOurRecord = records.stream().anyMatch(record -> record.isDeletedByGrimmory() && MoonNotePlace.of(record).equals(MoonNotePlace.of(key)));
-                if (source.isOurs() && isOurRecord) {
+                if (source.isLastWrittenHere() && isOurRecord) {
                     sentAsDeleted.add(deleted);
-                } else if (!source.isOurs() || deleted.getSyncedAt() == null) {
+                } else if (!source.isLastWrittenHere() || deleted.getSyncedAt() == null) {
                     // In a file of Grimmory's, it is only missing without that when the phone had deleted it before.
                     goneThere.add(deleted);
                 }
@@ -379,7 +379,7 @@ final class MoonHighlightPlan {
         MoonHighlightPart look = MoonHighlightPart.look(before, theirs, ours);
         MoonHighlightPart note = MoonHighlightPart.note(before, theirs, ours);
         if (!look.isNews() && !note.isNews()) {
-            if (!source.isOurs() && (before.getSent() != null || !Objects.equals(before.getAtRiskTime(), atRiskTime(key)))) {
+            if (!source.isLastWrittenHere() && (before.getSent() != null || !Objects.equals(before.getAtRiskTime(), atRiskTime(key)))) {
                 confirmed.add(before);
             }
             return;

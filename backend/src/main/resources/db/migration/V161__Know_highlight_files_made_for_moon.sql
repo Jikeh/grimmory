@@ -1,9 +1,10 @@
 -- moon_started_file has the position files that Grimmory made, and now also the highlight files. notes_md5 is the checksum of the highlight file that Grimmory
--- wrote last, or set out to make, and next_notes_md5 that of the one that it is about to write over it, as Google's answer to that can get lost. Both are null when
--- Grimmory didn't make the highlight file, or Moon+ has written to it since. The same goes for md5, of the position. known_in_moon says that Moon+ has written a
--- position under this name, so that the phone has the book under it. A row goes once Moon+ has written both files, or the one that Grimmory made.
+-- wrote last, or set out to make, and next_notes_md5 that of the one that it set out to write over it, as Google's answer to that can get lost. Both are null when
+-- Grimmory didn't make the highlight file, or Moon+ has written notes to it since. md5 and next_md5 are the same for the position. known_in_moon says that Moon+
+-- has written a position under this name, so that the phone has the book under it. A row goes once Moon+ has written both files, or the one that Grimmory made.
 ALTER TABLE moon_started_file
     MODIFY COLUMN md5 VARCHAR(32) NULL,
+    ADD COLUMN IF NOT EXISTS next_md5 VARCHAR(32) NULL,
     ADD COLUMN IF NOT EXISTS notes_md5 VARCHAR(32) NULL,
     ADD COLUMN IF NOT EXISTS next_notes_md5 VARCHAR(32) NULL,
     ADD COLUMN IF NOT EXISTS known_in_moon BOOLEAN NOT NULL DEFAULT FALSE;

@@ -44,11 +44,15 @@ public class MoonStartedFileEntity {
     @Column(length = 32)
     private String md5;
 
-    /** The same of the highlight file. */
+    /** Of the one that Grimmory set out to write over that. It is there, too, if only Google's answer was lost. */
+    @Column(name = "next_md5", length = 32)
+    private String nextMd5;
+
+    /** {@link #md5} of the highlight file. */
     @Column(name = "notes_md5", length = 32)
     private String notesMd5;
 
-    /** Of the one that Grimmory set out to write over that. It is there, too, if only Google's answer was lost. */
+    /** {@link #nextMd5} of the highlight file. */
     @Column(name = "next_notes_md5", length = 32)
     private String nextNotesMd5;
 

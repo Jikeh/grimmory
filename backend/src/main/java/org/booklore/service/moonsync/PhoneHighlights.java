@@ -24,7 +24,7 @@ class PhoneHighlights {
 
     /**
      * Without the highlights that Grimmory added: they fit the way that Grimmory took for the phone's then, and would confirm it for good. Those deleted
-     * here since can still be in the file. None in a file that nobody but Grimmory has written to, also when the book was linked anew since, and nothing is
+     * here since can still be in the file. None in a file that has no notes of Moon+'s, also when the book was linked anew since, and nothing is
      * known of its highlights.
      *
      * @param records of Moon+'s file

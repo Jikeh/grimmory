@@ -208,8 +208,8 @@ class MoonHighlightService {
         private boolean sawFolder;
         /** By the download, or by Moon+ itself. */
         private Optional<SizeOnPhone> sizeOnPhone = Optional.empty();
-        /** Whether nobody but Grimmory has written to the highlight file, so that it says nothing at all about the phone. */
-        private boolean isUntouchedByMoon;
+        /** Whether the highlight file has no notes of Moon+'s, or only deleted ones, so that it doesn't say which highlights the phone has. */
+        private boolean hasOnlyOurNotes;
         /** The checksum of the highlight file, as it was found. */
         private String notesMd5 = NO_FILE;
         /** Read when it is needed first, and anew for another highlight file. */
@@ -263,11 +263,11 @@ class MoonHighlightService {
             }
             notesMd5 = file == null ? NO_FILE : file.md5();
             book = null;
-            isUntouchedByMoon = file != null && startedFiles.isAsMade(link, file);
-            boolean hasNews = file != null && !isUntouchedByMoon && !(file.md5().equals(match.getHighlightsMd5()) && Long.valueOf(link.bookId()).equals(match.getHighlightsBookId()));
+            hasOnlyOurNotes = file != null && startedFiles.isAsMade(link, file);
+            boolean hasNews = file != null && !hasOnlyOurNotes && !(file.md5().equals(match.getHighlightsMd5()) && Long.valueOf(link.bookId()).equals(match.getHighlightsBookId()));
             Here here = readHere();
             // What the match has only goes back as far as the link does.
-            boolean isLastWrittenHere = isUntouchedByMoon
+            boolean isLastWrittenHere = hasOnlyOurNotes
                     || file != null && (file.md5().equals(match.getHighlightsWrittenMd5()) || file.md5().equals(match.getHighlightsWritingMd5()));
             sizeOnPhone = SizeOnPhone.latest(downloads.sizeOf(link),
                     Optional.ofNullable(match.getPhoneSize()).map(size -> new SizeOnPhone(size, match.getPhoneSizeAt())));
@@ -285,12 +285,7 @@ class MoonHighlightService {
                 waitForMoon(null, here);
                 return true;
             }
-            if (isLastWrittenHere) {
-                // Also when that couldn't be written down after the last write.
-                startedFiles.notesWritten(link, file);
-            } else {
-                startedFiles.forgetNotesIfMoonWrote(link, file);
-            }
+            startedFiles.forgetNotesIfMoonWrote(link, file);
             MoonAnnotationFile notes = store.read(file.name()).map(MoonAnnotationFile::parse).orElse(null);
             if (notes == null) {
                 return true;
@@ -354,11 +349,11 @@ class MoonHighlightService {
                 Here here = readHere();
                 MoonHighlightPlan plan = MoonHighlightPlan.of(link.bookId(), records, here.known(), here.deleted(), here.annotations(), () -> book(records), source);
                 try {
-                    Commit commit = transactionTemplate.execute(_ -> commit(file, records, plan, here, source.isOurs()));
+                    Commit commit = transactionTemplate.execute(_ -> commit(file, records, plan, here, source.isLastWrittenHere()));
                     switch (commit.end()) {
                         case DONE -> {
                             commit.entry().ifPresent(entries::add);
-                            return Optional.of(new Settled(dryRun ? asPlanned(here, plan, source.isOurs()) : readAfter(here), plan));
+                            return Optional.of(new Settled(dryRun ? asPlanned(here, plan, source.isLastWrittenHere()) : readAfter(here), plan));
                         }
                         case UNLINKED -> {
                             return Optional.empty();
@@ -376,7 +371,7 @@ class MoonHighlightService {
             return Optional.empty();
         }
 
-        private Commit commit(MoonFile file, List<MoonAnnotationRecord> records, MoonHighlightPlan plan, Here before, boolean isOurs) {
+        private Commit commit(MoonFile file, List<MoonAnnotationRecord> records, MoonHighlightPlan plan, Here before, boolean isLastWrittenHere) {
             if (!isStillLinked()) {
                 return Commit.UNLINKED;
             }
@@ -385,7 +380,7 @@ class MoonHighlightService {
             }
             if (!dryRun) {
                 highlightRepository.deleteAllInBatch(before.elsewhere());
-                plan.steps().forEach(step -> take(step, isOurs, plan.atRiskTime(step.key())));
+                plan.steps().forEach(step -> take(step, isLastWrittenHere, plan.atRiskTime(step.key())));
                 plan.confirmed().forEach(known -> confirm(known, plan.atRiskTime(MoonHighlightKey.of(known))));
                 plan.lostThere().forEach(this::sendAgain);
                 Map<Long, Annotation> annotations = byId(before);
@@ -412,7 +407,7 @@ class MoonHighlightService {
         }
 
         /** @param atRiskTime {@link MoonHighlightPlan#atRiskTime} */
-        private void take(MoonHighlightPlan.Step step, boolean isOurs, @Nullable Long atRiskTime) {
+        private void take(MoonHighlightPlan.Step step, boolean isLastWrittenHere, @Nullable Long atRiskTime) {
             Long annotationId = step.annotation();
             if (step.toMake() != null) {
                 annotationId = annotationService.createAnnotation(link.userId(), step.toMake()).getId();
@@ -422,7 +417,7 @@ class MoonHighlightService {
                 annotationService.updateAnnotation(link.userId(), annotationId,
                         UpdateAnnotationRequest.builder().color(content.color()).style(content.style()).note(content.note()).build());
             }
-            MoonHighlightEntity known = known(step, annotationId, isOurs);
+            MoonHighlightEntity known = known(step, annotationId, isLastWrittenHere);
             boolean wasMadeHere = deletedHighlights.forget(link.matchId(), step.key());
             known.setMadeHere(known.isMadeHere() || wasMadeHere);
             if (atRiskTime != null) {
@@ -434,12 +429,12 @@ class MoonHighlightService {
         /**
          * What is known from now on. When Moon+'s own file has it, the phone has seen what was sent before, or has something newer.
          *
-         * @param isOurs whether Grimmory wrote the file, so that it says nothing about that. One of Grimmory's that nothing is known of, or that had
+         * @param isLastWrittenHere whether Grimmory wrote the file, so that it says nothing about that. One of Grimmory's that nothing is known of, or that had
          *               another place, can have been sent with it then, when Google's answer was lost
          */
-        private MoonHighlightEntity known(MoonHighlightPlan.Step step, long annotationId, boolean isOurs) {
-            boolean staysUnseen = isOurs && step.known() != null && step.key().equals(MoonHighlightKey.of(step.known()));
-            boolean canBeSent = isOurs && !staysUnseen && step.toMake() == null;
+        private MoonHighlightEntity known(MoonHighlightPlan.Step step, long annotationId, boolean isLastWrittenHere) {
+            boolean staysUnseen = isLastWrittenHere && step.known() != null && step.key().equals(MoonHighlightKey.of(step.known()));
+            boolean canBeSent = isLastWrittenHere && !staysUnseen && step.toMake() == null;
             MoonHighlightEntity known = known(step.known(), step.key(), annotationId);
             known.setLookHash(step.lookHash());
             known.setNoteHash(step.noteHash());
@@ -451,7 +446,7 @@ class MoonHighlightService {
 
         private MoonHighlightEntity known(@Nullable MoonHighlightEntity before, MoonHighlightKey key, long annotationId) {
             MoonHighlightEntity known = before == null ? new MoonHighlightEntity() : before;
-            known.setMadeHere(isUntouchedByMoon || before != null && before.isMadeHere() && key.equals(MoonHighlightKey.of(before)));
+            known.setMadeHere(hasOnlyOurNotes || before != null && before.isMadeHere() && key.equals(MoonHighlightKey.of(before)));
             known.setMatchId(link.matchId());
             known.setAnnotationId(annotationId);
             key.putInto(known);
@@ -487,11 +482,11 @@ class MoonHighlightService {
         }
 
         /** Grimmory's side as it would be after the plan, to say in a dry run what would be sent. */
-        private Here asPlanned(Here here, MoonHighlightPlan plan, boolean isOurs) {
+        private Here asPlanned(Here here, MoonHighlightPlan plan, boolean isLastWrittenHere) {
             Map<Long, Annotation> annotations = byId(here);
             Map<Long, MoonHighlightEntity> known = here.known().stream().collect(Collectors.toMap(MoonHighlightEntity::getAnnotationId, Function.identity()));
             plan.steps().stream().filter(step -> step.annotation() != null).forEach(step -> {
-                known.put(step.annotation(), known(step, step.annotation(), isOurs));
+                known.put(step.annotation(), known(step, step.annotation(), isLastWrittenHere));
                 if (step.toChange() != null) {
                     Annotation changed = annotations.get(step.annotation());
                     changed.setColor(step.toChange().color());
@@ -621,7 +616,7 @@ class MoonHighlightService {
                 if (!isStillLinked()) {
                     return true;
                 }
-                written = write(store, file, sending.toWrite().toBytes()).orElse(null);
+                written = write(store, file, there.header().isPresent(), sending.toWrite().toBytes()).orElse(null);
                 if (written == null) {
                     return false;
                 }
@@ -631,11 +626,15 @@ class MoonHighlightService {
             return true;
         }
 
-        /** @return empty when Moon+ was faster */
-        private Optional<MoonFile> write(MoonStore store, @Nullable MoonFile file, byte[] content) {
+        /**
+         * @param file     as it is; null when there is none
+         * @param hadNotes whether that has any but deleted ones
+         * @return empty when Moon+ was faster
+         */
+        private Optional<MoonFile> write(MoonStore store, @Nullable MoonFile file, boolean hadNotes, byte[] content) {
             matchRepository.setHighlightsWriting(link.matchId(), link.moonFileName(), file == null ? NO_FILE : file.md5(), DigestUtils.md5DigestAsHex(content));
             if (file != null) {
-                return startedFiles.replaceNotes(link, store, file, content);
+                return hadNotes ? startedFiles.replaceNotes(link, store, file, content) : startedFiles.makeNotesOf(link, store, file, content);
             }
             Optional<MoonFile> made = startedFiles.makeNotes(link, store, content);
             // Or the book's page would go on saying for a while that Moon+ has nothing of a book that is started with it.
@@ -663,7 +662,6 @@ class MoonHighlightService {
                 rememberSent(sentHash(written == null ? file : written, here), written);
                 if (written != null) {
                     rememberSeen(written, sending.toWrite().records());
-                    startedFiles.notesWritten(link, written);
                 }
             }
             if (sending.hasNews()) {
