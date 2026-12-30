@@ -7,6 +7,7 @@ import org.booklore.config.security.userdetails.KoreaderUserDetails;
 import org.booklore.controller.MoonSyncController;
 import org.booklore.mapper.custom.BookLoreUserTransformer;
 import org.booklore.model.dto.BookLoreUser;
+import org.booklore.model.dto.moonsync.MoonBookLink;
 import org.booklore.model.dto.moonsync.MoonSyncHistoryEntry;
 import org.booklore.model.dto.progress.KoreaderProgress;
 import org.booklore.model.dto.request.BookFileProgress;
@@ -440,6 +441,11 @@ abstract class MoonSyncDatabaseTest {
 
     void setTitle(String title) {
         transactionTemplate.executeWithoutResult(_ -> em.find(BookMetadataEntity.class, bookId).setTitle(title));
+    }
+
+    /** What Moon+ calls each of the book's files; null for one that isn't linked. */
+    List<String> linkedTo() {
+        return controller.getBookLinks(bookId).stream().map(MoonBookLink::moonFileName).toList();
     }
 
     /** With Moon+, from the catalog. */

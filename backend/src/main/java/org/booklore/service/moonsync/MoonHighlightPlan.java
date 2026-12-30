@@ -56,7 +56,8 @@ final class MoonHighlightPlan {
      *
      * @param takesOver whether anything may be made or changed in Grimmory
      * @param deletes   whether anything may be deleted in Grimmory
-     * @param hasNews   whether Moon+'s file can have highlights that weren't brought over yet; those it had before were deleted here
+     * @param hasNews   whether Moon+'s file can have highlights that weren't brought over yet; those it had before were deleted here, and so were others in a
+     *                  file that nobody but Grimmory has written to
      * @param isOurs    whether Grimmory wrote the file, so that it doesn't show what the phone has
      * @param savedAt   when the file was written
      * @param before    where the notes were in the file that was looked at last; null when that isn't known

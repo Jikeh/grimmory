@@ -648,7 +648,7 @@ public class MoonBookLinkService {
 
     /** Whether any file may be made for it in Moon+'s folder. */
     private static boolean canStart(BookFileEntity file, MoonSyncSettings settings) {
-        return MoonProgressService.canStart(file.getBookType(), settings) || MoonHighlightService.canStart(holdsHighlights(file), settings);
+        return MoonProgressService.canStart(file.getBookType(), settings) || MoonHighlightService.mayMakeFile(holdsHighlights(file), settings);
     }
 
     private List<MoonLinkedFile> filesNotLinked(long bookId, MoonSyncSettings settings, Function<BookFileEntity, Optional<String>> nameOnPhone) {

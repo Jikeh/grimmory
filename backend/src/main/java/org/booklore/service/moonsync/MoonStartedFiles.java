@@ -15,8 +15,8 @@ import java.util.function.Function;
 import java.util.stream.Collectors;
 
 /**
- * The position and highlight files that Grimmory made to start books in Moon+. As long as Moon+ hasn't written to one, the phone may have the book
- * under another name, and never read it.
+ * The position and highlight files that Grimmory made in Moon+'s folder. As long as Moon+ has written neither for a book, the phone may have it under
+ * another name, and never read them.
  */
 @Service
 @RequiredArgsConstructor
@@ -24,11 +24,14 @@ class MoonStartedFiles {
 
     private final MoonStartedFileRepository repository;
 
-    /** The book file that one of Moon+'s files was made for, as long as it is still as Grimmory made it, or wrote it since; null for any other. */
+    /**
+     * The book file that one of Moon+'s files was made for, as long as it is still as Grimmory made it, or wrote it since, and Moon+ has written no other one of
+     * the name; null for any other.
+     */
     Function<MoonFile, @Nullable Long> madeFor(long userId) {
         Map<String, MoonStartedFileEntity> started = repository.findOfBooksThatAreThere(userId).stream()
                 .collect(Collectors.toMap(MoonStartedFileEntity::getMoonFileName, Function.identity()));
-        return file -> MoonFile.bookFileName(file.name()).map(started::get).filter(made -> isAsMade(made, file))
+        return file -> MoonFile.bookFileName(file.name()).map(started::get).filter(made -> !made.isKnownInMoon() && isAsMade(made, file))
                 .map(MoonStartedFileEntity::getBookFileId).orElse(null);
     }
 
@@ -37,11 +40,17 @@ class MoonStartedFiles {
         return repository.findByUserIdAndMoonFileName(link.userId(), link.moonFileName()).filter(made -> isAsMade(made, file)).isPresent();
     }
 
+    /** {@link #isAsMade} for the highlight file, by its checksum. */
+    boolean areNotesAsMade(MoonLinkedFile link, String md5) {
+        return repository.findByUserIdAndMoonFileName(link.userId(), link.moonFileName()).filter(made -> areNotesAsMade(made, md5)).isPresent();
+    }
+
     private static boolean isAsMade(MoonStartedFileEntity made, MoonFile file) {
-        if (MoonFile.isPosition(file.name())) {
-            return file.md5().equals(made.getMd5());
-        }
-        return file.md5().equals(made.getNotesMd5()) || file.md5().equals(made.getNextNotesMd5());
+        return MoonFile.isPosition(file.name()) ? file.md5().equals(made.getMd5()) : areNotesAsMade(made, file.md5());
+    }
+
+    private static boolean areNotesAsMade(MoonStartedFileEntity made, String md5) {
+        return md5.equals(made.getNotesMd5()) || md5.equals(made.getNextNotesMd5());
     }
 
     /**
@@ -49,7 +58,7 @@ class MoonStartedFiles {
      * the highlight file, it is enough that Moon+ wrote to that.
      */
     boolean isUnread(long userId, String moonFileName) {
-        return repository.findByUserIdAndMoonFileName(userId, moonFileName).isPresent();
+        return repository.existsByUserIdAndMoonFileNameAndKnownInMoonFalse(userId, moonFileName);
     }
 
     /**
@@ -63,11 +72,10 @@ class MoonStartedFiles {
         return store.writeIfUnchanged(MoonFile.positionName(link.moonFileName()), content, Optional.empty());
     }
 
-    /** {@link #makePosition} for the highlight file. Only remembered when Moon+ has written no position: that says already that the phone has the book. */
+    /** {@link #makePosition} for the highlight file. Moon+ can have the book already, and only no highlights in it. */
     Optional<MoonFile> makeNotes(MoonLinkedFile link, MoonStore store, byte[] content) {
-        if (store.find(MoonFile.positionName(link.moonFileName())).filter(position -> !isAsMade(link, position)).isEmpty()) {
-            repository.saveNotes(link.userId(), link.bookFileId(), link.moonFileName(), DigestUtils.md5DigestAsHex(content));
-        }
+        boolean isKnown = store.find(MoonFile.positionName(link.moonFileName())).filter(position -> !isAsMade(link, position)).isPresent();
+        repository.saveNotes(link.userId(), link.bookFileId(), link.moonFileName(), DigestUtils.md5DigestAsHex(content), isKnown);
         return store.writeIfUnchanged(MoonFile.notesName(link.moonFileName()), content, Optional.empty());
     }
 
@@ -108,6 +116,10 @@ class MoonStartedFiles {
      * @return whether that is so, and is news
      */
     boolean forgetIfMoonWrote(MoonLinkedFile link, MoonFile file) {
-        return repository.deleteOfOtherContent(link.userId(), link.moonFileName(), file.md5()) > 0;
+        if (repository.forgetOtherPosition(link.userId(), link.moonFileName(), file.md5()) == 0) {
+            return false;
+        }
+        repository.deleteWithoutFiles(link.userId(), link.moonFileName());
+        return true;
     }
 }

@@ -106,14 +106,14 @@ class MoonHighlightService {
         return settings.getHighlights().isToMoon() && settings.getHighlights().isCreateMoonFiles();
     }
 
-    /** Whether a book that Moon+ has nothing of may get its highlight file there, as things are now. */
-    static boolean canStart(boolean holdsHighlights, MoonSyncSettings settings) {
+    /** Whether a book that Moon+ has no highlight file of may get one, as things are now. */
+    static boolean mayMakeFile(boolean holdsHighlights, MoonSyncSettings settings) {
         return holdsHighlights && makesFiles(settings) && !settings.getRunning().isDryRun();
     }
 
     /** Whether a file has highlights to start it in Moon+ with. */
     boolean isToBeStarted(MoonLinkedFile file, MoonSyncSettings settings) {
-        return canStart(file.holdsHighlights(), settings) && !annotationService.getAnnotationsForBook(file.userId(), file.bookId()).isEmpty();
+        return mayMakeFile(file.holdsHighlights(), settings) && !annotationService.getAnnotationsForBook(file.userId(), file.bookId()).isEmpty();
     }
 
     /** Whether what is deleted in Moon+ is deleted here: only if changes to highlights come here, too. */
@@ -208,7 +208,11 @@ class MoonHighlightService {
         private boolean sawFolder;
         /** {@link MoonDownloads#sizeOnPhone}, if files are made. */
         private Optional<Long> sizeOnPhone = Optional.empty();
-        /** Read when it is needed first. */
+        /** Whether nobody but Grimmory has written to the highlight file, so that it says nothing at all about the phone. */
+        private boolean isOnlyOurs;
+        /** The checksum of the highlight file, as it was found. */
+        private String notesMd5 = NO_FILE;
+        /** Read when it is needed first, and anew for another highlight file. */
         private @Nullable MoonCfiConverter book;
 
         Sync(MoonLinkedFile link, MoonSyncSettings settings) {
@@ -257,15 +261,18 @@ class MoonHighlightService {
             if (match == null) {
                 return true;
             }
-            boolean hasNews = file != null && !(file.md5().equals(match.getHighlightsMd5()) && Long.valueOf(link.bookId()).equals(match.getHighlightsBookId()));
+            notesMd5 = file == null ? NO_FILE : file.md5();
+            book = null;
+            isOnlyOurs = file != null && startedFiles.isAsMade(link, file);
+            boolean hasNews = file != null && !isOnlyOurs && !(file.md5().equals(match.getHighlightsMd5()) && Long.valueOf(link.bookId()).equals(match.getHighlightsBookId()));
             Here here = readHere();
-            boolean isOurs = file != null && (file.md5().equals(match.getHighlightsWrittenMd5()) || file.md5().equals(match.getHighlightsWritingMd5())
-                    // As far as this link goes back. The file can be from an earlier one.
-                    || startedFiles.isAsMade(link, file));
+            // What the match has only goes back as far as the link does.
+            boolean isOurs = isOnlyOurs
+                    || file != null && (file.md5().equals(match.getHighlightsWrittenMd5()) || file.md5().equals(match.getHighlightsWritingMd5()));
+            if (file != null && !isOurs) {
+                downloads.forgetSize(link, file.modifiedAt());
+            }
             if (makesFiles) {
-                if (file != null && !isOurs) {
-                    downloads.forgetSize(link, file.modifiedAt());
-                }
                 sizeOnPhone = downloads.sizeOnPhone(link);
             }
             boolean hasUnsent = sends && !sentHash(file, here).equals(match.getHighlightsSentHash());
@@ -275,6 +282,7 @@ class MoonHighlightService {
                 return true;
             }
             if (file == null) {
+                direction = MoonSyncDirection.TO_MOON;
                 if (makesFiles && !here.annotations().isEmpty() && !isFileGone(store, match, here)) {
                     return send(store, null, MoonAnnotationFile.of(newHeader(Optional.empty()), List.of()), true, new Settled(here, planWithoutMoon(here)));
                 }
@@ -314,7 +322,7 @@ class MoonHighlightService {
 
         private MoonCfiConverter book(List<MoonAnnotationRecord> records) {
             if (book == null) {
-                book = link.readBook(phoneHighlights.among(records, link));
+                book = link.readBook(phoneHighlights.among(records, notesMd5, link));
             }
             return book;
         }
@@ -432,7 +440,7 @@ class MoonHighlightService {
 
         private MoonHighlightEntity known(@Nullable MoonHighlightEntity before, MoonHighlightKey key, long annotationId) {
             MoonHighlightEntity known = before == null ? new MoonHighlightEntity() : before;
-            known.setMadeHere(before != null && before.isMadeHere() && key.equals(MoonHighlightKey.of(before)));
+            known.setMadeHere(isOnlyOurs || before != null && before.isMadeHere() && key.equals(MoonHighlightKey.of(before)));
             known.setMatchId(link.matchId());
             known.setAnnotationId(annotationId);
             key.putInto(known);
@@ -542,7 +550,8 @@ class MoonHighlightService {
          * @param before what the file has, if anything
          */
         private MoonAnnotationHeader newHeader(Optional<MoonAnnotationHeader> before) {
-            return new MoonAnnotationHeader(String.valueOf(sizeOnPhone.orElseGet(link::size)), before.map(MoonAnnotationHeader::indent).orElse(true), before.map(MoonAnnotationHeader::trim).orElse(true));
+            String size = String.valueOf(sizeOnPhone.orElseGet(link::size));
+            return before.map(header -> new MoonAnnotationHeader(size, header.indent(), header.trim())).orElseGet(() -> new MoonAnnotationHeader(size, true, true));
         }
 
         /** Nothing to bring here or to settle. */

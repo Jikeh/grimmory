@@ -20,14 +20,20 @@ class PhoneHighlights {
 
     private final MoonHighlightRepository highlightRepository;
     private final MoonDeletedHighlightRepository deletedRepository;
+    private final MoonStartedFiles startedFiles;
 
     /**
      * Without the highlights that Grimmory added: they fit the way that Grimmory took for the phone's then, and would confirm it for good. Those deleted
-     * here since can still be in the file.
+     * here since can still be in the file. None in a file that nobody but Grimmory has written to, also when the book was linked anew since, and nothing is
+     * known of its highlights.
      *
      * @param records of Moon+'s file
+     * @param md5     of that file
      */
-    List<MoonAnnotationRecord> among(List<MoonAnnotationRecord> records, MoonLinkedFile link) {
+    List<MoonAnnotationRecord> among(List<MoonAnnotationRecord> records, String md5, MoonLinkedFile link) {
+        if (startedFiles.areNotesAsMade(link, md5)) {
+            return List.of();
+        }
         Set<MoonHighlightKey> madeHere = Stream.concat(
                 highlightRepository.findByMatchId(link.matchId()).stream().filter(MoonHighlightEntity::isMadeHere).map(MoonHighlightKey::of),
                 deletedRepository.findByMatchIdAndAwaitsPhoneTrue(link.matchId()).stream().filter(MoonDeletedHighlightEntity::isMadeHere).map(MoonHighlightKey::of))

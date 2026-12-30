@@ -137,7 +137,7 @@ class MoonInspector {
                 if (link.isPdf()) {
                     places = link.places(notes);
                 } else {
-                    converter = link.readBook(phoneHighlights.among(notes, link));
+                    converter = link.readBook(notesFile == null ? List.of() : phoneHighlights.among(notes, notesFile.md5(), link));
                     places = new EbookPlaces(converter);
                 }
             } catch (RuntimeException e) {

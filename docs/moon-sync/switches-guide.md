@@ -388,6 +388,7 @@ new here. That happens
   after the book is open.
 - with *Grimmory to Moon+* on, about 2 minutes after you last made, changed or deleted a highlight here, or a few seconds after you closed the reader, if you read for at least half a minute.
 - by **Sync now**, **Sync all** and the background sync.
+- with [*Create highlight files*](#highlight-files-that-grimmory-makes) on, also right after Moon+ downloaded the book from Grimmory's catalog, and when reading on here starts it in Moon+.
 
 ### Both ways
 
@@ -458,7 +459,7 @@ new here. That happens
   from the catalog again. Or make a highlight or bookmark in the book on the phone and close it: Moon+ uploads its own highlight file then, and with the next sync yours
   go into that one.
 - **A book that Moon+ doesn't know yet** is started and linked about 2 minutes after you made or changed a highlight in it, under the same name and by the same rules
-  as when you [read on in it](#books-you-start-here), but without a position. That takes *Start books in Moon+* as well, and reading on, **Sync now**, or downloading it. When reading on starts a book, the
+  as when you [read on in it](#books-you-start-here), but without a position. That takes *Start books in Moon+* as well, and reading on, **Sync now**, **Sync all**, the background sync, or downloading it. When reading on starts a book, the
   highlights that it has already go along. Opening a book never starts it, nor does deleting a highlight, or **Sync all**.
 - **Download it under another name**, as after a change of its title, and Grimmory makes a second file under that one, which uses up another spare file. When it turns out that
   the phone has the book under the name that its file has here, Grimmory makes one there. The first file is left over in Google Drive.
@@ -534,7 +535,7 @@ while Google Drive couldn't be reached or Grimmory was restarted.
   progress* was off then. So when you turn sync on, a book that you only opened here lately can count as read later than on the
   phone, see [the rules](#the-rules): a **dry run** first shows it.
 - It never starts books in Moon+ that aren't linked yet: that takes reading on in them here, or a highlight. One that is linked but has no position
-  file yet, because there was no spare file, gets it.
+  file yet, because there was no spare file, or a highlight started it, gets it.
 - A position that would be left alone is left alone here, too, and becomes a [warning](#warnings).
 - A book that fails stops no other. When Moon+'s folder can't be used at all, the run ends early, and the next one tries again.
 

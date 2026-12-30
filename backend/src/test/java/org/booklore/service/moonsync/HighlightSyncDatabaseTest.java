@@ -130,6 +130,12 @@ abstract class HighlightSyncDatabaseTest extends MoonSyncDatabaseTest {
         return new MoonAnnotationRecord("2", "Ulysses.epub", "/a", "/a", CHAPTER, 0, 0, 0, BLUE, NOW.toEpochMilli(), name, "", "", "0", "0", "0");
     }
 
+    /** Moon+ has the book, but no highlight file of it. */
+    void linkWithoutNotes() {
+        moonIsAt(PLACE, 33.8, NOW);
+        link();
+    }
+
     /** What Moon+ writes once a highlight or bookmark was deleted there. */
     static MoonAnnotationRecord deleted(MoonAnnotationRecord one) {
         return new MoonAnnotationRecord("0", "0", "0", "0", one.chapter(), one.split(), one.offset(), 0, 0, one.time(), one.bookmark(), one.note(), "0", "0", "0",

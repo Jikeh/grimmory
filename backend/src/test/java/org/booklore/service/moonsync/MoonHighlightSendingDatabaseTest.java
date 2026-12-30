@@ -1038,10 +1038,4 @@ class MoonHighlightSendingDatabaseTest extends HighlightSyncDatabaseTest {
     private void moonUploads(Instant at, MoonAnnotationRecord... records) {
         moonHas(at, records);
     }
-
-    /** Moon+ has the book, but no highlight file of it. */
-    private void linkWithoutNotes() {
-        moonIsAt(PLACE, 33.8, NOW);
-        link();
-    }
 }

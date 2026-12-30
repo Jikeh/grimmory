@@ -766,10 +766,6 @@ class MoonLinkIfFoundDatabaseTest extends MoonSyncDatabaseTest {
         assertThat(linkedTo()).containsExactly(OWN);
     }
 
-    private Iterable<String> linkedTo() {
-        return controller.getBookLinks(bookId).stream().map(MoonBookLink::moonFileName).toList();
-    }
-
     private String placeInMoon(String moonFileName) {
         String position = new String(store.read(moonFileName + ".po").orElseThrow(), UTF_8);
         return position.substring(position.indexOf('*') + 1, position.indexOf(':'));

@@ -6,6 +6,8 @@ import org.booklore.model.dto.moonsync.MoonLinkState;
 import org.booklore.model.dto.moonsync.MoonSyncFailure;
 import org.booklore.model.dto.moonsync.MoonSyncHistoryEntry;
 import org.booklore.model.dto.moonsync.MoonSyncWarning;
+import org.booklore.model.entity.AnnotationEntity;
+import org.booklore.model.entity.MoonHighlightEntity;
 import org.booklore.model.entity.MoonSyncHistoryEntity;
 import org.booklore.model.enums.MoonSyncDirection;
 import org.booklore.model.enums.MoonSyncKind;
@@ -14,6 +16,10 @@ import org.booklore.model.enums.MoonWarningKind;
 import org.booklore.model.websocket.Topic;
 import org.booklore.repository.MoonBookMatchRepository;
 import org.booklore.service.event.BookFileReplacedEvent;
+import org.booklore.service.moonsync.position.epub.EpubPackage;
+import org.booklore.service.moonsync.position.epub.MoonChapterAssembly;
+import org.booklore.service.moonsync.position.epub.MoonChapterText;
+import org.booklore.service.moonsync.position.epub.MoonRenderMode;
 import org.booklore.service.moonsync.position.format.MoonAnnotationFile;
 import org.booklore.service.moonsync.position.format.MoonAnnotationHeader;
 import org.booklore.service.moonsync.position.format.MoonAnnotationRecord;
@@ -53,6 +59,8 @@ class MoonHighlightFileDatabaseTest extends HighlightSyncDatabaseTest {
     private MoonBookMatchRepository matchRepository;
     @Autowired
     private MoonHighlightService highlightService;
+    @Autowired
+    private PhoneHighlights phoneHighlights;
 
     @BeforeEach
     void makeFiles() {
@@ -248,6 +256,22 @@ class MoonHighlightFileDatabaseTest extends HighlightSyncDatabaseTest {
 
         assertThat(notes().highlights()).extracting(MoonAnnotationRecord::text).containsExactly(CITIZEN, NAVY);
         assertThat(store.spareFiles).isEqualTo(100);
+    }
+
+    /** The phone has other settings than Grimmory assumes, which only shows in Moon+'s file. */
+    @Test
+    void theirPlacesAreThenThoseThatThePhoneCounts() {
+        EpubPackage epub = EpubPackage.read(file);
+        String untrimmed = MoonChapterText.of(MoonChapterAssembly.of(epub).chapter(CHAPTER).orElseThrow(), epub, new MoonRenderMode(false, false)).rendered(0).text();
+        int assumed = shown().lastIndexOf(BLOODY);
+        assertThat(untrimmed.lastIndexOf(BLOODY)).isNotEqualTo(assumed);
+        linkWithoutNotes();
+        highlightHere(converter.toSelection(CHAPTER, 0, assumed, BLOODY.length()).orElseThrow().cfi(), BLOODY, "#FACC15", null, NOW);
+        beforeWriting(1, () -> moonHas(SOON, moved(highlight(CITIZEN), CHAPTER, 0, untrimmed.lastIndexOf(CITIZEN))));
+
+        sync();
+
+        assertThat(in(BLOODY).offset()).isEqualTo(untrimmed.lastIndexOf(BLOODY));
     }
 
     @Test
@@ -608,10 +632,15 @@ class MoonHighlightFileDatabaseTest extends HighlightSyncDatabaseTest {
     }
 
     /** Then the book is linked anew, and to the same file. */
-    @Test
-    void aFileIsStillGrimmorysAfterTheBookWasReplaced() throws IOException {
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void aFileIsStillGrimmorysAfterTheBookWasReplaced(boolean isKnown) throws IOException {
         settings.getHighlights().setDeleteInGrimmory(true);
         saveSettings();
+        if (isKnown) {
+            moonIsAt(STARTED, PLACE, 33.8, NOW);
+            link();
+        }
         highlightHere(cfiOf(NAVY), NAVY, "#FACC15", null, NOW);
         runPlanned(MoonReadingListener.AFTER_LAST_HIGHLIGHT);
         eventPublisher.publishEvent(new BookFileReplacedEvent(bookFileId, "another book"));
@@ -623,12 +652,113 @@ class MoonHighlightFileDatabaseTest extends HighlightSyncDatabaseTest {
         runPlanned(MoonReadingListener.AFTER_LAST_HIGHLIGHT);
         assertThat(linkedTo()).containsExactly(STARTED);
         assertThat(sizeIn(STARTED)).isEqualTo(Files.size(file));
+        assertThat(known()).hasSize(2).as("says nothing about how the phone counts characters").allMatch(MoonHighlightEntity::isMadeHere);
 
         // The phone never got them.
         moonHas(STARTED, TOMORROW, highlight(BLOODY));
         sync();
         assertThat(annotations()).hasSize(3);
         assertThat(startedNotes(STARTED).highlights()).extracting(MoonAnnotationRecord::text).containsExactlyInAnyOrder(BLOODY, NAVY, CITIZEN);
+    }
+
+    /** Positions go by it, too, and can be synced before the highlights are known again. */
+    @Test
+    void grimmorysOwnFileDoesNotShowHowThePhoneCounts() {
+        linkWithoutNotes();
+        highlightHere(cfiOf(NAVY), NAVY, "#FACC15", null, NOW);
+        syncOne();
+        highlightRepository.deleteAll();
+        MoonLinkedFile link = linkService.filesToSync(bookId, settings).getFirst();
+        assertThat(phoneHighlights.among(notes().records(), notesFile().md5(), link)).isEmpty();
+
+        moonHas(SOON, in(NAVY));
+        assertThat(phoneHighlights.among(notes().records(), notesFile().md5(), link)).hasSize(1);
+    }
+
+    /** What is only in Grimmory's own file isn't in Moon+. */
+    @Test
+    void aDeletedHighlightDoesNotComeBackFromGrimmorysOwnFile() {
+        long id = highlightHere(cfiOf(NAVY), NAVY, "#FACC15", null, NOW);
+        highlightHere(cfiOf(CITIZEN), CITIZEN, "#FACC15", null, NOW);
+        runPlanned(MoonReadingListener.AFTER_LAST_HIGHLIGHT);
+        annotationService.deleteAnnotation(id);
+        runPlanned(MoonReadingListener.AFTER_LAST_HIGHLIGHT);
+        eventPublisher.publishEvent(new BookFileReplacedEvent(bookFileId, "another book"));
+
+        highlightHere(cfiOf(BLOODY), BLOODY, "#FACC15", null, SOON);
+        runPlanned(MoonReadingListener.AFTER_LAST_HIGHLIGHT);
+
+        assertThat(linkedTo()).containsExactly(STARTED);
+        assertThat(annotations()).extracting(AnnotationEntity::getText).containsExactly(CITIZEN, BLOODY);
+    }
+
+    /** Only a highlight file of Moon+'s own would say that the phone still has the book. */
+    @Test
+    void aPositionThatWasDeletedIsNotMadeAgainForGrimmorysHighlights() {
+        startBooks(false);
+        moonIsAt(STARTED, PLACE, 33.8, NOW);
+        link();
+        sync();
+        highlightHere(cfiOf(NAVY), NAVY, "#FACC15", null, NOW);
+        runPlanned(MoonReadingListener.AFTER_LAST_HIGHLIGHT);
+        assertThat(startedNotes(STARTED).highlights()).hasSize(1);
+        store.remove(STARTED + ".po");
+
+        readOnTo(EVEN_LATER);
+
+        assertThat(store.list()).extracting(MoonFile::name).containsExactly(STARTED + ".an");
+    }
+
+    /** Moon+ adds a random number to it. */
+    @Test
+    void theSizeOfADownloadCountsForALongNameToo() throws IOException {
+        String name = "x".repeat(100) + "42.epub";
+        setTitle("x".repeat(150));
+        long downloaded = Files.size(file);
+        download();
+        moonIsAt(name, PLACE, 33.8, NOW);
+        link();
+        enlargeBook();
+
+        highlightHere(cfiOf(NAVY), NAVY, "#FACC15", null, NOW);
+        runPlanned(MoonReadingListener.AFTER_LAST_HIGHLIGHT);
+
+        assertThat(sizeIn(name)).isEqualTo(downloaded);
+    }
+
+    /** Also when that was while no files were made. */
+    @Test
+    void theSizeThatMoonSaidBeforeThisWasTurnedOnCounts() {
+        settings.getHighlights().setCreateMoonFiles(false);
+        saveSettings();
+        download();
+        moonHas(STARTED, TOMORROW, highlight(CITIZEN));
+        link();
+        long said = sizeIn(STARTED);
+        // Another one than when it was downloaded.
+        transactionTemplate.executeWithoutResult(_ -> em.createQuery("UPDATE MoonDownloadEntity d SET d.fileSize = 5 WHERE d.fileSize IS NOT NULL").executeUpdate());
+        highlightHere(cfiOf(NAVY), NAVY, "#FACC15", null, TOMORROW);
+        runPlanned(MoonReadingListener.AFTER_LAST_HIGHLIGHT);
+        settings.getHighlights().setCreateMoonFiles(true);
+        saveSettings();
+
+        sync();
+
+        assertThat(startedNotes(STARTED).highlights()).hasSize(2);
+        assertThat(sizeIn(STARTED)).isEqualTo(said);
+    }
+
+    /** As when the library isn't mounted. It is about sending, as Moon+ has nothing to bring here. */
+    @Test
+    void whenTheBookCannotBeReadItsHighlightsAreNotSent() throws IOException {
+        linkWithoutNotes();
+        highlightHere(cfiOf(NAVY), NAVY, "#FACC15", null, NOW);
+        Files.delete(file);
+
+        assertThat(syncOne()).extracting(MoonSyncHistoryEntry::direction, MoonSyncHistoryEntry::result).containsExactly(MoonSyncDirection.TO_MOON, MoonSyncResult.FAILED);
+
+        assertThat(warnings()).extracting(MoonSyncWarning::kind).containsExactly(MoonWarningKind.HIGHLIGHTS_NOT_SENT);
+        assertThat(store.spareFiles).isEqualTo(100);
     }
 
     /** Only highlights may be sent there, so it wasn't a position that failed. */
@@ -657,12 +787,6 @@ class MoonHighlightFileDatabaseTest extends HighlightSyncDatabaseTest {
     }
 
     // ---- Steps ----
-
-    /** Moon+ has the book, but no highlight file of it. */
-    private void linkWithoutNotes() {
-        moonIsAt(PLACE, 33.8, NOW);
-        link();
-    }
 
     private void downloadAndSync() {
         download();
@@ -699,10 +823,6 @@ class MoonHighlightFileDatabaseTest extends HighlightSyncDatabaseTest {
 
     private long sizeIn(String moonFileName) {
         return Long.parseLong(startedNotes(moonFileName).header().orElseThrow().totalLength());
-    }
-
-    private List<String> linkedTo() {
-        return controller.getBookLinks(bookId).stream().map(MoonBookLink::moonFileName).toList();
     }
 
     private void assertNothingDone() {

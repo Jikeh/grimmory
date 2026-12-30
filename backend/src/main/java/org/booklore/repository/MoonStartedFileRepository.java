@@ -23,12 +23,14 @@ public interface MoonStartedFileRepository extends JpaRepository<MoonStartedFile
 
     Optional<MoonStartedFileEntity> findByUserIdAndMoonFileName(Long userId, String moonFileName);
 
+    boolean existsByUserIdAndMoonFileNameAndKnownInMoonFalse(Long userId, String moonFileName);
+
     /** In one statement: the position and the highlights are synced at the same time. */
     @Transactional
     @Modifying
     @Query("""
-            INSERT INTO MoonStartedFileEntity (userId, bookFileId, moonFileName, md5) VALUES (:userId, :bookFileId, :moonFileName, :md5)
-            ON CONFLICT (userId, moonFileName) DO UPDATE SET bookFileId = :bookFileId, md5 = :md5
+            INSERT INTO MoonStartedFileEntity (userId, bookFileId, moonFileName, md5, knownInMoon) VALUES (:userId, :bookFileId, :moonFileName, :md5, FALSE)
+            ON CONFLICT (userId, moonFileName) DO UPDATE SET bookFileId = :bookFileId, md5 = :md5, knownInMoon = FALSE
             """)
     void savePosition(@Param("userId") Long userId, @Param("bookFileId") Long bookFileId, @Param("moonFileName") String moonFileName, @Param("md5") String md5);
 
@@ -36,10 +38,11 @@ public interface MoonStartedFileRepository extends JpaRepository<MoonStartedFile
     @Transactional
     @Modifying
     @Query("""
-            INSERT INTO MoonStartedFileEntity (userId, bookFileId, moonFileName, notesMd5) VALUES (:userId, :bookFileId, :moonFileName, :md5)
-            ON CONFLICT (userId, moonFileName) DO UPDATE SET bookFileId = :bookFileId, notesMd5 = :md5, nextNotesMd5 = NULL
+            INSERT INTO MoonStartedFileEntity (userId, bookFileId, moonFileName, notesMd5, knownInMoon) VALUES (:userId, :bookFileId, :moonFileName, :md5, :isKnown)
+            ON CONFLICT (userId, moonFileName) DO UPDATE SET bookFileId = :bookFileId, notesMd5 = :md5, nextNotesMd5 = NULL, knownInMoon = :isKnown
             """)
-    void saveNotes(@Param("userId") Long userId, @Param("bookFileId") Long bookFileId, @Param("moonFileName") String moonFileName, @Param("md5") String md5);
+    void saveNotes(@Param("userId") Long userId, @Param("bookFileId") Long bookFileId, @Param("moonFileName") String moonFileName, @Param("md5") String md5,
+                   @Param("isKnown") boolean isKnown);
 
     /** @param before of the position file as it was; nothing changes when that wasn't the one that Grimmory wrote last */
     @Transactional
@@ -48,13 +51,18 @@ public interface MoonStartedFileRepository extends JpaRepository<MoonStartedFile
     void replacePosition(@Param("userId") Long userId, @Param("moonFileName") String moonFileName, @Param("before") String before, @Param("md5") String md5);
 
     /**
+     * Moon+ has written a position when the file isn't the one that Grimmory wrote last.
+     *
      * @param md5 of the position file as it is now
-     * @return how many that were: one or none
+     * @return for how many that is so, and wasn't known: one or none
      */
     @Transactional
     @Modifying
-    @Query("DELETE FROM MoonStartedFileEntity f WHERE f.userId = :userId AND f.moonFileName = :moonFileName AND (f.md5 IS NULL OR f.md5 <> :md5)")
-    int deleteOfOtherContent(@Param("userId") Long userId, @Param("moonFileName") String moonFileName, @Param("md5") String md5);
+    @Query("""
+            UPDATE MoonStartedFileEntity f SET f.md5 = NULL, f.knownInMoon = TRUE
+            WHERE f.userId = :userId AND f.moonFileName = :moonFileName AND f.knownInMoon = FALSE AND (f.md5 IS NULL OR f.md5 <> :md5)
+            """)
+    int forgetOtherPosition(@Param("userId") Long userId, @Param("moonFileName") String moonFileName, @Param("md5") String md5);
 
     /** Nothing changes when Grimmory didn't make the highlight file. */
     @Transactional
@@ -77,6 +85,7 @@ public interface MoonStartedFileRepository extends JpaRepository<MoonStartedFile
             """)
     int forgetOtherNotes(@Param("userId") Long userId, @Param("moonFileName") String moonFileName, @Param("md5") String md5);
 
+    /** Only when nothing there is Grimmory's any more. */
     @Transactional
     @Modifying
     @Query("DELETE FROM MoonStartedFileEntity f WHERE f.userId = :userId AND f.moonFileName = :moonFileName AND f.md5 IS NULL AND f.notesMd5 IS NULL")

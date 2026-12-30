@@ -44,6 +44,7 @@ import org.booklore.service.progress.ReadingProgressService.TakenOver;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionTemplate;
+import org.springframework.util.DigestUtils;
 
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
@@ -1009,8 +1010,8 @@ class MoonProgressService {
         /** Moon+'s highlights show how it counts characters. */
         private List<MoonAnnotationRecord> readNotes() {
             try {
-                return store().read(MoonFile.notesName(link.moonFileName())).map(content -> MoonAnnotationFile.parse(content).records())
-                        .map(records -> phoneHighlights.among(records, link)).orElse(List.of());
+                return store().read(MoonFile.notesName(link.moonFileName()))
+                        .map(content -> phoneHighlights.among(MoonAnnotationFile.parse(content).records(), DigestUtils.md5DigestAsHex(content), link)).orElse(List.of());
             } catch (MoonFormatException e) {
                 log.debug("Moon+ sync: can't read the highlights of '{}'", link.moonFileName(), e);
                 return List.of();

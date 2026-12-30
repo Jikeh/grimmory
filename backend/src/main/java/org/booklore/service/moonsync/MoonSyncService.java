@@ -437,8 +437,9 @@ public class MoonSyncService {
 
     /**
      * Moon+ has downloaded a file from the catalog. If it was started before that, under a name that the phone doesn't have then, it is started
-     * anew under the one that it has, so that Moon+ asks when it is first opened there. If it couldn't be started, that is tried again. A highlight file
-     * that Grimmory wrote gets the size that the book has now. Without anyone being logged in, and only for the linked user.
+     * anew under the one that it has, so that Moon+ asks when it is first opened there. If it couldn't be started, that is tried again. If the
+     * book's highlight file may be made, its highlights are synced, too, which also brings the size in that file up to date. Without anyone being logged in, and
+     * only for the linked user.
      */
     void syncAfterDownload(long userId, long bookId, long bookFileId) {
         MoonSyncSettings settings = currentSettings();
@@ -469,7 +470,7 @@ public class MoonSyncService {
 
     /** Of a book that was just started or downloaded, so that they are there, too, when it is first opened on the phone. */
     private List<MoonSyncHistoryEntry> withHighlights(List<MoonSyncHistoryEntry> ofProgress, MoonLinkedFile link, MoonSyncSettings settings) {
-        return MoonHighlightService.canStart(link.holdsHighlights(), settings) ? highlightService.syncAfter(ofProgress, link, settings) : ofProgress;
+        return MoonHighlightService.mayMakeFile(link.holdsHighlights(), settings) ? highlightService.syncAfter(ofProgress, link, settings) : ofProgress;
     }
 
     private Optional<String> usernameOf(long userId) {

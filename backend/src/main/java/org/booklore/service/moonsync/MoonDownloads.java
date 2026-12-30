@@ -28,7 +28,7 @@ import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
 /**
- * What Moon+ calls the files it downloads from Grimmory's OPDS catalog, and which ones it did. Remembered also while sync is off, or for
+ * What Moon+ calls the files it downloads from Grimmory's OPDS catalog, which ones it did, and how large they were. Remembered also while sync is off, or for
  * another user: a book can be downloaded long before that changes.
  */
 @Slf4j
@@ -92,10 +92,12 @@ class MoonDownloads {
     /**
      * How large the phone's copy of a linked file is, in bytes. That needn't be the size that it has here: Grimmory can have written another cover into it since.
      *
-     * @return empty when Moon+ didn't download it under the name that it is linked to, or has said the size itself since
+     * @return empty when it isn't known: Moon+ didn't download it under the name that it is linked to, or before Grimmory wrote that down, the file couldn't be
+     * read then, or Moon+ has said the size itself since
      */
     Optional<Long> sizeOnPhone(MoonLinkedFile link) {
-        return repository.findByUserIdAndBookFileId(link.userId(), link.bookFileId()).filter(download -> download.getMoonFileName().equals(link.moonFileName()))
+        return repository.findByUserIdAndBookFileId(link.userId(), link.bookFileId())
+                .filter(download -> download.getMoonFileName().equals(MoonDownloadName.withoutRandomNumber(link.moonFileName())))
                 .map(MoonDownloadEntity::getFileSize);
     }
 

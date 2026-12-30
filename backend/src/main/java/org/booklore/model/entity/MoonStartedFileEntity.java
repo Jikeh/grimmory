@@ -40,17 +40,21 @@ public class MoonStartedFileEntity {
     @Column(name = "moon_file_name", nullable = false, length = 500)
     private String moonFileName;
 
-    /** Of the position that Grimmory wrote last, or set out to make. While the file is still that, Moon+ hasn't written to it. Null when Grimmory made none. */
+    /** Of the position that Grimmory wrote last, or set out to make. While the file is still that, Moon+ hasn't written to it. Null when Grimmory made none, or Moon+ has. */
     @Column(length = 32)
     private String md5;
 
-    /** The same of the highlight file. Also null once Moon+ has written to that. */
+    /** The same of the highlight file. */
     @Column(name = "notes_md5", length = 32)
     private String notesMd5;
 
     /** Of the one that Grimmory set out to write over that. It is there, too, if only Google's answer was lost. */
     @Column(name = "next_notes_md5", length = 32)
     private String nextNotesMd5;
+
+    /** Whether Moon+ has written a position under this name, so that the phone has the book under it. */
+    @Column(name = "known_in_moon", nullable = false)
+    private boolean knownInMoon;
 
     @Override
     public final boolean equals(Object o) {
