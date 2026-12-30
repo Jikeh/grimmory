@@ -13,6 +13,7 @@ import org.booklore.model.dto.request.BookFileProgress;
 import org.booklore.model.dto.request.ReadProgressRequest;
 import org.booklore.model.dto.settings.AppSettingKey;
 import org.booklore.model.dto.settings.MoonSyncSettings;
+import org.booklore.model.entity.AuthorEntity;
 import org.booklore.model.entity.BookEntity;
 import org.booklore.model.entity.BookFileEntity;
 import org.booklore.model.entity.BookLoreUserEntity;
@@ -64,11 +65,13 @@ import org.springframework.transaction.support.TransactionTemplate;
 
 import java.io.IOException;
 import java.io.InputStream;
+import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDateTime;
+import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Optional;
@@ -373,6 +376,36 @@ abstract class MoonSyncDatabaseTest {
         int file = start.indexOf('!') + 1;
         assertThat(end).startsWith(start.substring(0, file));
         return start.substring(0, file) + "," + start.substring(file, start.length() - 1) + "," + end.substring(file);
+    }
+
+    /** The name that the scenarios' book can have on the phone as a download from Grimmory's catalog: a test book's is like that already. */
+    String downloadName() {
+        return bookFileName().startsWith("TEST - ") ? bookFileName() : "TEST - " + bookFileName();
+    }
+
+    /** Gives the book the title and author that make {@link #downloadName}, and its file another name. */
+    void nameForDownload() {
+        String downloaded = downloadName();
+        nameHere("ULYSSES (1922)" + downloaded.substring(downloaded.lastIndexOf('.')), "TEST", downloaded.substring("TEST - ".length(), downloaded.lastIndexOf('.')));
+    }
+
+    /** Grimmory's file and its metadata. */
+    void nameHere(String fileName, String title, String author) {
+        transactionTemplate.executeWithoutResult(_ -> {
+            em.find(BookFileEntity.class, bookFileId).setFileName(fileName);
+            BookMetadataEntity metadata = em.find(BookMetadataEntity.class, bookId);
+            metadata.setTitle(title);
+            // Authors stay when a scenario is over.
+            AuthorEntity known = em.createQuery("SELECT a FROM AuthorEntity a WHERE a.name = :name", AuthorEntity.class).setParameter("name", author)
+                    .getResultStream().findFirst().orElseGet(() -> AuthorEntity.builder().name(author).build());
+            metadata.setAuthors(new ArrayList<>(List.of(known)));
+        });
+        try {
+            // What finds the places in it still reads the old one.
+            Files.copy(file, file.resolveSibling(fileName));
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
     }
 
     String bookFileName() {

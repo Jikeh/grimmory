@@ -626,10 +626,18 @@ class MoonBookMatcherTest {
     // --- Moon+'s folder
 
     @Test
-    void onlyAPositionWithoutNotesIsAsGrimmoryMadeIt() {
+    void aPositionWithNotesOfMoonsIsNotAsGrimmoryMadeIt() {
         assertThat(MoonBookFile.of(List.of(new MoonFile("Dune.epub.po", MONDAY, "a"), new MoonFile("Emma.epub.po", MONDAY, "a"),
                 new MoonFile("Emma.epub.an", MONDAY, "b"), new MoonFile("Kim.epub.po", MONDAY, "c")), file -> file.md5().equals("a") ? 1L : null))
                 .filteredOn(MoonBookFile::madeHere).extracting(MoonBookFile::name).containsExactly("Dune.epub");
+    }
+
+    /** Of a position of Grimmory's and notes of Moon+'s, or the other way round, the phone has the book. */
+    @Test
+    void notesCanBeAsGrimmoryMadeThemToo() {
+        assertThat(MoonBookFile.of(List.of(new MoonFile("Dune.epub.po", MONDAY, "a"), new MoonFile("Dune.epub.an", MONDAY, "a"), new MoonFile("Emma.epub.an", MONDAY, "a"),
+                new MoonFile("Kim.epub.po", MONDAY, "b"), new MoonFile("Kim.epub.an", MONDAY, "a")), file -> file.md5().equals("a") ? 1L : null))
+                .filteredOn(MoonBookFile::madeHere).extracting(MoonBookFile::name).containsExactly("Dune.epub", "Emma.epub");
     }
 
     @Test

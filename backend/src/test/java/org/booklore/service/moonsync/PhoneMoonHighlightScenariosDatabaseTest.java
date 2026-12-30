@@ -21,7 +21,7 @@ import java.time.Duration;
 @EnabledIfEnvironmentVariable(named = RealPhone.DRIVER, matches = ".+")
 class PhoneMoonHighlightScenariosDatabaseTest extends MoonHighlightScenariosDatabaseTest {
 
-    private static final String BOOK = "TEST - Pride Prejudice.epub";
+    private static final String BOOK = RealPhone.chosenBook().orElse("TEST - Pride Prejudice.epub");
     private static final int CHAPTER = 2;
 
     @Override
@@ -29,7 +29,7 @@ class PhoneMoonHighlightScenariosDatabaseTest extends MoonHighlightScenariosData
         return connect().fileOf(BOOK);
     }
 
-    /** The user agreed on 2026-12-28 that this book's highlight file is written there, and no other. */
+    /** The user agreed on 2026-12-28 that the highlight file of Pride and Prejudice is written there. Of a copy of it, whoever names that agrees. */
     @Override
     MoonStore folder() {
         return connect().folder().withHighlightsOf(BOOK);

@@ -40,6 +40,7 @@ import org.booklore.service.moonsync.store.MoonStoreException;
 import org.booklore.service.moonsync.store.MoonStoreFactory;
 import org.springframework.stereotype.Service;
 
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -296,7 +297,8 @@ public class MoonSyncService {
 
     /**
      * Syncs the highlights of a book in which someone made, changed or deleted one, without anyone being logged in, if they are sent to Moon+. Does
-     * nothing unless that was the linked user. Links the book when Moon+ has it by now, also when they aren't sent.
+     * nothing unless that was the linked user. Links the book when Moon+ has it by now, also when they aren't sent. One that Moon+ doesn't know yet is
+     * started there if it has highlights, and their file may be made.
      */
     void syncAfterHighlighting(long userId, long bookId) {
         MoonSyncSettings settings = currentSettings();
@@ -304,6 +306,8 @@ public class MoonSyncService {
             return;
         }
         linkService.linkIfFound(bookId, settings);
+        linkService.filesToStart(bookId, settings).stream().filter(file -> highlightService.isToBeStarted(file, settings))
+                .forEach(file -> linkToStart(file, settings, MoonSyncKind.HIGHLIGHTS));
         linkService.filesToSync(bookId, settings).stream().filter(link -> MoonHighlightService.isSent(link.holdsHighlights(), settings)).forEach(link -> {
             List<MoonSyncHistoryEntry> entries = highlightService.sync(link, settings);
             if (!isToldWithProgress(entries, link, settings)) {
@@ -393,8 +397,8 @@ public class MoonSyncService {
 
     /**
      * Syncs the files of a book that someone has read on in, without anyone being logged in. Does nothing unless that was the
-     * linked user, and only for formats that are sent to Moon+. A book that Moon+ doesn't know yet is started there, if that is on, and one
-     * that it knows by now is linked.
+     * linked user, and only for formats that are sent to Moon+. A book that Moon+ doesn't know yet is started there, if that is on, with its highlights
+     * if their file may be made, and one that it knows by now is linked.
      *
      * @param firstRead by book file, the first place saved since the last such sync
      */
@@ -403,9 +407,11 @@ public class MoonSyncService {
         if (!isLinked(userId, settings)) {
             return;
         }
+        Set<Long> started = new HashSet<>();
         if (settings.getProgress().isStartInMoon()) {
             linkService.filesToStart(bookId, settings).stream().filter(file -> firstRead.containsKey(file.bookFileId()))
-                    .forEach(file -> linkToStart(file, settings, () -> progressService.isToBeStarted(file, settings, firstRead.get(file.bookFileId()))));
+                    .filter(file -> linkToStart(file, settings, MoonSyncKind.PROGRESS, () -> progressService.isToBeStarted(file, settings, firstRead.get(file.bookFileId()))))
+                    .forEach(file -> started.add(file.bookFileId()));
         }
         // It was read on in before, so its place goes there whatever was done with it now.
         List<MoonSyncHistoryEntry> startedAnew = startAnew(bookId, linkService.filesToStartAnew(bookId, settings), settings);
@@ -415,7 +421,10 @@ public class MoonSyncService {
                 .collect(Collectors.partitioningBy(link -> MoonProgressService.isSent(link.type(), settings)));
         bySent.get(false).forEach(link -> progressService.noteReading(link, settings, firstRead.get(link.bookFileId())));
         List<MoonSyncHistoryEntry> entries = Stream.concat(startedAnew.stream(), bySent.get(true).stream()
-                .flatMap(link -> progressService.syncAfterReading(link, settings, firstRead.get(link.bookFileId())).stream())).toList();
+                .flatMap(link -> {
+                    List<MoonSyncHistoryEntry> ofProgress = progressService.syncAfterReading(link, settings, firstRead.get(link.bookFileId()));
+                    return (started.contains(link.bookFileId()) ? withHighlights(ofProgress, link, settings) : ofProgress).stream();
+                })).toList();
         usernameOf(userId).ifPresent(username -> tellOfFailure(username, entries));
     }
 
@@ -441,11 +450,16 @@ public class MoonSyncService {
         if (files.isEmpty()) {
             return List.of();
         }
-        files.forEach(file -> linkToStart(file, settings, () -> true));
+        files.forEach(file -> linkToStart(file, settings, MoonSyncKind.PROGRESS));
         Set<String> names = files.stream().map(MoonLinkedFile::moonFileName).collect(Collectors.toSet());
         // Not when it couldn't be linked to that name.
         return linkService.filesToSync(bookId, settings).stream().filter(link -> names.contains(link.moonFileName()))
-                .flatMap(link -> progressService.sync(link, settings).stream()).toList();
+                .flatMap(link -> withHighlights(progressService.sync(link, settings), link, settings).stream()).toList();
+    }
+
+    /** Of a book that was just started, so that they are there, too, when it is first opened on the phone. */
+    private List<MoonSyncHistoryEntry> withHighlights(List<MoonSyncHistoryEntry> ofProgress, MoonLinkedFile link, MoonSyncSettings settings) {
+        return MoonHighlightService.canStart(link.holdsHighlights(), settings) ? highlightService.syncAfter(ofProgress, link, settings) : ofProgress;
     }
 
     private Optional<String> usernameOf(long userId) {
@@ -455,13 +469,17 @@ public class MoonSyncService {
     /**
      * Once it is linked, syncing it makes Moon+'s file.
      *
+     * @param kind          what it is started with
      * @param isToBeStarted may need Moon+'s folder, too
+     * @return whether it was to be, and nothing went wrong
      */
-    private void linkToStart(MoonLinkedFile file, MoonSyncSettings settings, BooleanSupplier isToBeStarted) {
+    private boolean linkToStart(MoonLinkedFile file, MoonSyncSettings settings, MoonSyncKind kind, BooleanSupplier isToBeStarted) {
         try {
-            if (isToBeStarted.getAsBoolean()) {
-                linkService.link(file, settings);
+            if (!isToBeStarted.getAsBoolean()) {
+                return false;
             }
+            linkService.link(file, settings);
+            return true;
         } catch (MoonStoreException e) {
             log.warn("Moon+ sync: can't start '{}' in Moon+ ({}): {}", file.moonFileName(), e.getProblem(), e.getMessage());
             // It has no history yet that could say so, and no link that could have a warning.
@@ -469,8 +487,13 @@ public class MoonSyncService {
                 warningService.folderFailed(file.userId(), e.getProblem());
             }
             usernameOf(file.userId()).ifPresent(username -> sendFailure(username, new MoonSyncFailure(file.moonFileName(),
-                    MoonSyncKind.PROGRESS, MoonSyncDirection.TO_MOON, MoonSyncResult.FAILED, e.getProblem(), file.moonFileName())));
+                    kind, MoonSyncDirection.TO_MOON, MoonSyncResult.FAILED, e.getProblem(), file.moonFileName())));
+            return false;
         }
+    }
+
+    private void linkToStart(MoonLinkedFile file, MoonSyncSettings settings, MoonSyncKind kind) {
+        linkToStart(file, settings, kind, () -> true);
     }
 
     /**

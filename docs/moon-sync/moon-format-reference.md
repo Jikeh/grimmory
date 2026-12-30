@@ -468,7 +468,7 @@ What Moon+ does with a downloaded `.an` [decompiled `BookDb.importNotesFromText`
 `confirmNoteNotExistAgain`]:
 
 - The first line is the book's size. When it isn't a number, as in a file of only `*DELETED*` records, nothing is
-  imported; when it is more than 100,000 bytes off the phone's copy, neither.
+  imported; when it is more than 100,000 bytes off the phone's copy, neither. Moon+ doesn't say so. Nothing else in the header is read.
 - Records are read line by line at fixed places, and `<BR>` becomes a line break. A field that should be a number and
   isn't ends the import; what was imported before it stays.
 - A record is looked up by chapter, split and position (a bookmark among bookmarks only). The same bookmark name,

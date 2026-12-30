@@ -5,9 +5,7 @@ import org.booklore.model.dto.moonsync.MoonReaderOpening;
 import org.booklore.model.dto.moonsync.MoonReaderPlace;
 import org.booklore.model.dto.moonsync.MoonSyncHistoryEntry;
 import org.booklore.model.dto.settings.MoonSyncSettings.DeviceId;
-import org.booklore.model.entity.AuthorEntity;
 import org.booklore.model.entity.BookFileEntity;
-import org.booklore.model.entity.BookMetadataEntity;
 import org.booklore.model.entity.UserBookFileProgressEntity;
 import org.booklore.model.enums.BookFileType;
 import org.booklore.model.enums.MoonSyncDirection;
@@ -28,11 +26,9 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.Parameter;
 
 import java.io.IOException;
-import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.time.Duration;
 import java.time.Instant;
-import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 
@@ -557,10 +553,10 @@ abstract class MoonScenariosDatabaseTest extends MoonSyncDatabaseTest {
      * @return what Moon+ calls it when it downloads it
      */
     String nameLikeADownload() {
-        String downloaded = bookFileName().startsWith("TEST - ") ? bookFileName() : "TEST - " + bookFileName();
+        String downloaded = downloadName();
         assumeThat(SyncedBooks.typeOf(file)).as("Moon+ can't use an AZW3 from the catalog").isNotEqualTo(BookFileType.AZW3);
         assumeThat(folder.find(MoonFile.positionName(downloaded))).as("Moon+'s file of %s", book).isEmpty();
-        nameHere("ULYSSES (1922)" + downloaded.substring(downloaded.lastIndexOf('.')), "TEST", downloaded.substring("TEST - ".length(), downloaded.lastIndexOf('.')));
+        nameForDownload();
         settings.getProgress().setStartInMoon(true);
         saveSettings();
         return downloaded;
@@ -577,25 +573,6 @@ abstract class MoonScenariosDatabaseTest extends MoonSyncDatabaseTest {
 
     String fileNameHere() {
         return transactionTemplate.execute(_ -> em.find(BookFileEntity.class, bookFileId).getFileName());
-    }
-
-    /** Grimmory's file and its metadata. */
-    void nameHere(String fileName, String title, String author) {
-        transactionTemplate.executeWithoutResult(_ -> {
-            em.find(BookFileEntity.class, bookFileId).setFileName(fileName);
-            BookMetadataEntity metadata = em.find(BookMetadataEntity.class, bookId);
-            metadata.setTitle(title);
-            // Authors stay when a scenario is over.
-            AuthorEntity known = em.createQuery("SELECT a FROM AuthorEntity a WHERE a.name = :name", AuthorEntity.class).setParameter("name", author)
-                    .getResultStream().findFirst().orElseGet(() -> AuthorEntity.builder().name(author).build());
-            metadata.setAuthors(new ArrayList<>(List.of(known)));
-        });
-        try {
-            // What finds the places in it still reads the old one.
-            Files.copy(file, file.resolveSibling(fileName));
-        } catch (IOException e) {
-            throw new UncheckedIOException(e);
-        }
     }
 
     /** What is in Moon+'s folder, whoever wrote it. */

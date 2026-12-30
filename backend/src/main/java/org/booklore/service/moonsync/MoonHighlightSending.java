@@ -19,6 +19,7 @@ import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
@@ -46,8 +47,21 @@ final class MoonHighlightSending {
     record Sent(MoonHighlightKey key, MoonHighlightPart look, MoonHighlightPart note, long annotationId, @Nullable MoonHighlightEntity known, MoonSentHighlight sent) {
     }
 
+    /** What every record says of the book. Moon+ doesn't read it: its import takes the book that is open ({@code BookDb.importNotesFromText}). */
+    record BookOnPhone(String title, String path, String lowerPath) {
+
+        /** All that is known of a book without a record of the phone's. */
+        static BookOnPhone named(String moonFileName) {
+            return new BookOnPhone(moonFileName, moonFileName, moonFileName.toLowerCase(Locale.ROOT));
+        }
+
+        private static BookOnPhone of(MoonAnnotationRecord record) {
+            return new BookOnPhone(record.filename(), record.path(), record.lowerPath());
+        }
+    }
+
     private final MoonAnnotationFile file;
-    private final MoonAnnotationRecord template;
+    private final BookOnPhone bookOnPhone;
     private final List<MoonAnnotationRecord> records;
     private final Supplier<MoonCfiConverter> book;
     /** Made when it is needed first, as that reads the book. */
@@ -64,28 +78,29 @@ final class MoonHighlightSending {
     private boolean exact = true;
     private boolean cleared;
 
-    private MoonHighlightSending(MoonAnnotationFile file, List<MoonHighlightEntity> known, Set<Long> changedThere, Supplier<MoonCfiConverter> book) {
+    private MoonHighlightSending(MoonAnnotationFile file, BookOnPhone bookOnPhone, List<MoonHighlightEntity> known, Set<Long> changedThere, Supplier<MoonCfiConverter> book) {
         this.file = file;
+        this.bookOnPhone = bookOnPhone;
         this.knownKeys = known.stream().map(MoonHighlightKey::of).collect(Collectors.toSet());
         this.changedThere = changedThere;
         this.records = new ArrayList<>(file.records().stream().filter(record -> !stopsImport(record)).toList());
         this.book = book;
-        this.template = template(file).orElseThrow();
     }
 
     /**
-     * What every record says of the book, which only the phone knows. A bookmark has another title than a highlight. When the last one was deleted
+     * What the phone calls the book, by the records in a file of Moon+'s. A bookmark has another title than a highlight. When the last one was deleted
      * here, Grimmory's record of that has it. Empty for a file of Moon+'s that only has deleted notes, which has no header either and so can't be
      * imported by Moon+.
      */
-    private static Optional<MoonAnnotationRecord> template(MoonAnnotationFile file) {
+    static Optional<BookOnPhone> bookIn(MoonAnnotationFile file) {
         List<MoonAnnotationRecord> live = file.records().stream().filter(record -> !record.isDeleted()).toList();
         return file.header().flatMap(_ -> live.stream().filter(MoonAnnotationRecord::isHighlight).findFirst().or(() -> live.stream().findFirst())
-                .or(() -> file.records().stream().filter(MoonAnnotationRecord::isDeletedByGrimmory).findFirst()));
+                .or(() -> file.records().stream().filter(MoonAnnotationRecord::isDeletedByGrimmory).findFirst())).map(BookOnPhone::of);
     }
 
     /**
-     * @param file         Moon+'s, which says what the phone calls the book: see {@link #canTake}
+     * @param file         Moon+'s, or a new one
+     * @param bookOnPhone  for the new records, by {@link #bookIn} if the file says it
      * @param known        of the highlights that both sides have
      * @param toDelete     what was deleted here and is still in the file
      * @param annotations  Grimmory's of the book, with every one that is {@code known}
@@ -94,9 +109,9 @@ final class MoonHighlightSending {
      * @param book         only read when there is a highlight that Moon+ doesn't have yet
      * @throws RuntimeException when the book can't be read
      */
-    static MoonHighlightSending of(MoonAnnotationFile file, List<MoonHighlightEntity> known, List<MoonDeletedHighlightEntity> toDelete, List<Annotation> annotations,
-                                   Set<Long> unclear, Set<Long> changedThere, Supplier<MoonCfiConverter> book) {
-        MoonHighlightSending sending = new MoonHighlightSending(file, known, changedThere, book);
+    static MoonHighlightSending of(MoonAnnotationFile file, BookOnPhone bookOnPhone, List<MoonHighlightEntity> known, List<MoonDeletedHighlightEntity> toDelete,
+                                   List<Annotation> annotations, Set<Long> unclear, Set<Long> changedThere, Supplier<MoonCfiConverter> book) {
+        MoonHighlightSending sending = new MoonHighlightSending(file, bookOnPhone, known, changedThere, book);
         // First, so that one that was made anew at the same place can take it.
         Set<MoonHighlightKey> keysToDelete = toDelete.stream().map(MoonHighlightKey::of).collect(Collectors.toSet());
         toDelete.forEach(highlight -> sending.delete(highlight, keysToDelete));
@@ -105,11 +120,6 @@ final class MoonHighlightSending {
                 .forEach(annotation -> sending.send(annotation, byAnnotation.get(annotation.getId()), unclear.contains(annotation.getId())));
         sending.clearPlacesOfLiveNotes();
         return sending;
-    }
-
-    /** Whether highlights can be added to a file of Moon+'s. */
-    static boolean canTake(MoonAnnotationFile file) {
-        return template(file).isPresent();
     }
 
     /** The highlights that only wait for Moon+ to make its file. */
@@ -234,7 +244,7 @@ final class MoonHighlightSending {
             return;
         }
         MoonHighlightContent content = MoonHighlightContent.inGrimmory(annotation);
-        MoonAnnotationRecord record = content.putInto(new MoonAnnotationRecord(nextId(), template.filename(), template.path(), template.lowerPath(),
+        MoonAnnotationRecord record = content.putInto(new MoonAnnotationRecord(nextId(), bookOnPhone.title(), bookOnPhone.path(), bookOnPhone.lowerPath(),
                 passage.chapter(), passage.split(), passage.offset(), passage.text().length(), MoonHighlightContent.HIGHLIGHT_OPACITY, timeOf(annotation, known),
                 "", "", "", "0", "0", "0").withHighlightedText(passage.text()));
         if (isOccupied(record)) {

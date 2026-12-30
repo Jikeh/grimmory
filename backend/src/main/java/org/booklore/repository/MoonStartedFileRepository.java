@@ -23,9 +23,28 @@ public interface MoonStartedFileRepository extends JpaRepository<MoonStartedFile
 
     Optional<MoonStartedFileEntity> findByUserIdAndMoonFileName(Long userId, String moonFileName);
 
-    /** @return how many that were: one or none */
+    /**
+     * @param md5 of the position file as it is now
+     * @return how many that were: one or none
+     */
     @Transactional
     @Modifying
-    @Query("DELETE FROM MoonStartedFileEntity f WHERE f.userId = :userId AND f.moonFileName = :moonFileName AND f.md5 <> :md5")
+    @Query("DELETE FROM MoonStartedFileEntity f WHERE f.userId = :userId AND f.moonFileName = :moonFileName AND (f.md5 IS NULL OR f.md5 <> :md5)")
     int deleteOfOtherContent(@Param("userId") Long userId, @Param("moonFileName") String moonFileName, @Param("md5") String md5);
+
+    @Transactional
+    @Modifying
+    @Query("UPDATE MoonStartedFileEntity f SET f.notesMd5 = :md5 WHERE f.userId = :userId AND f.moonFileName = :moonFileName AND f.notesMd5 = :before")
+    void replaceNotes(@Param("userId") Long userId, @Param("moonFileName") String moonFileName, @Param("before") String before, @Param("md5") String md5);
+
+    /** @param md5 of the highlight file as it is now */
+    @Transactional
+    @Modifying
+    @Query("UPDATE MoonStartedFileEntity f SET f.notesMd5 = NULL WHERE f.userId = :userId AND f.moonFileName = :moonFileName AND f.notesMd5 <> :md5")
+    int forgetOtherNotes(@Param("userId") Long userId, @Param("moonFileName") String moonFileName, @Param("md5") String md5);
+
+    @Transactional
+    @Modifying
+    @Query("DELETE FROM MoonStartedFileEntity f WHERE f.userId = :userId AND f.moonFileName = :moonFileName AND f.md5 IS NULL AND f.notesMd5 IS NULL")
+    void deleteWithoutFiles(@Param("userId") Long userId, @Param("moonFileName") String moonFileName);
 }

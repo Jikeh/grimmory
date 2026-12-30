@@ -13,15 +13,19 @@ import org.booklore.test.DatabaseTest;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.Parameter;
 import org.junit.jupiter.params.ParameterizedClass;
+import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import java.io.IOException;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.util.List;
 import java.util.stream.Stream;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 /**
  * The scenarios with the emulated Moon+ and its folder in memory, with every EPUB of {@link EmulatedMoonScenariosDatabaseTest}:
@@ -141,6 +145,33 @@ class EmulatedMoonHighlightScenariosDatabaseTest extends MoonHighlightScenariosD
 
         phone.open(onPhone);
         assertThat(((EmulatedMoonReader) phone).highlights()).extracting(MoonNote::original).contains(passage.text());
+        phone.close();
+    }
+
+    /** Moon+ says nothing when it doesn't take them. Once it has made a file of its own, with its own size, they get there with that. */
+    @ParameterizedTest
+    @ValueSource(ints = {-100_001, -100_000, 100_000, 100_001})
+    void aFileThatGrimmoryMadeIsOnlyForABookOfAboutTheSameSize(int larger) throws IOException {
+        long size = Files.size(book()) + larger;
+        assumeTrue(size > 0, "The book is too small");
+        makeFilesInMoon();
+        onPhone = RealPhone.onPhone(bookFileName(), size);
+        phone.open(onPhone);
+        phone.close();
+        link();
+        MoonPassage passage = withoutBlankEnd(second());
+        highlightHere(passage, "a note");
+        assertThat(sentChanges()).isEqualTo(sent(1, 0));
+
+        phone.open(onPhone);
+        assertThat(((EmulatedMoonReader) phone).highlights()).extracting(MoonNote::original)
+                .isEqualTo(Math.abs(larger) > 100_000 ? List.of() : List.of(passage.text()));
+        phone.close();
+
+        onPhone(() -> highlight(first(), ""));
+        sync();
+        phone.open(onPhone);
+        assertThat(((EmulatedMoonReader) phone).highlights()).extracting(MoonNote::original).contains(passage.text(), first().text());
         phone.close();
     }
 

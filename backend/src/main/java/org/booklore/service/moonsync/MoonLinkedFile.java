@@ -9,6 +9,9 @@ import org.booklore.service.moonsync.position.format.MoonPosition;
 import org.booklore.service.moonsync.position.mobi.SyncedMobi;
 import org.jspecify.annotations.Nullable;
 
+import java.io.IOException;
+import java.io.UncheckedIOException;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Instant;
 import java.util.List;
@@ -50,6 +53,15 @@ record MoonLinkedFile(long matchId, long userId, long bookId, long bookFileId, B
     /** As {@link #readBook}, for any format that can be linked. */
     BookPlaces places(List<MoonAnnotationRecord> notes) {
         return isPdf() ? PdfPlaces.read(path) : new EbookPlaces(readBook(notes));
+    }
+
+    /** In bytes. */
+    long size() {
+        try {
+            return Files.size(path);
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
     }
 
     boolean isPdf() {

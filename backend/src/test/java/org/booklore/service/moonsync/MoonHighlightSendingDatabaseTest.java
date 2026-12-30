@@ -25,7 +25,6 @@ import org.booklore.service.moonsync.position.epub.MoonRendered;
 import org.booklore.service.moonsync.position.format.MoonAnnotationFile;
 import org.booklore.service.moonsync.position.format.MoonAnnotationRecord;
 import org.booklore.service.moonsync.store.MoonFile;
-import org.booklore.service.moonsync.store.MoonStore;
 import org.booklore.service.moonsync.store.MoonStoreException.Problem;
 import org.booklore.test.DatabaseTest;
 import org.junit.jupiter.api.BeforeEach;
@@ -35,17 +34,14 @@ import org.junit.jupiter.params.provider.ValueSource;
 
 import java.time.Instant;
 import java.util.List;
-import java.util.Optional;
 import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.stream.IntStream;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.tuple;
-import static org.mockito.AdditionalAnswers.delegatesTo;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -1048,19 +1044,5 @@ class MoonHighlightSendingDatabaseTest extends HighlightSyncDatabaseTest {
     private void linkWithoutNotes() {
         moonIsAt(PLACE, 33.8, NOW);
         link();
-    }
-
-    /** @param times how often, before Grimmory writes to Moon+'s folder */
-    private void beforeWriting(int times, Runnable step) {
-        MoonStore changing = mock(MoonStore.class, delegatesTo(store));
-        AtomicInteger writes = new AtomicInteger();
-        doAnswer(call -> {
-            if (writes.getAndIncrement() < times) {
-                step.run();
-            }
-            Optional<MoonFile> lastSeen = call.getArgument(2);
-            return store.writeIfUnchanged(call.getArgument(0), call.getArgument(1), lastSeen);
-        }).when(changing).writeIfUnchanged(any(), any(), any());
-        factory().store = changing;
     }
 }

@@ -14,7 +14,7 @@ import org.hibernate.Hibernate;
 import java.util.Objects;
 
 /**
- * A position file that Grimmory made to start a book in Moon+. Apart from the book's link, which can go to another of Moon+'s files, or be
+ * The position file, the highlight file or both that Grimmory made to start a book in Moon+. Apart from the book's link, which can go to another of Moon+'s files, or be
  * made anew: what Grimmory left in the folder is still its own then.
  */
 @Entity
@@ -40,9 +40,13 @@ public class MoonStartedFileEntity {
     @Column(name = "moon_file_name", nullable = false, length = 500)
     private String moonFileName;
 
-    /** Of what Grimmory wrote last. While the file is still that, Moon+ hasn't written to it. */
-    @Column(nullable = false, length = 32)
+    /** Of the position that Grimmory wrote last. While the file is still that, Moon+ hasn't written to it. Null when Grimmory made none. */
+    @Column(length = 32)
     private String md5;
+
+    /** The same of the highlight file. */
+    @Column(name = "notes_md5", length = 32)
+    private String notesMd5;
 
     @Override
     public final boolean equals(Object o) {

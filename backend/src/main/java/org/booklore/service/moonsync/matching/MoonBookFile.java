@@ -7,6 +7,7 @@ import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.TreeMap;
 import java.util.function.Function;
 
@@ -16,8 +17,8 @@ import java.util.function.Function;
  * @param name               the name of the book's file on the phone
  * @param positionModifiedAt when the {@code .po} was last written, or null without one
  * @param notesModifiedAt    when the {@code .an} was last written, or null without one
- * @param madeFor            the book file that Grimmory made it for, if there is only a {@code .po}, and Moon+ hasn't written to that: the
- *                           phone may have the book under another name. Null for any of Moon+'s
+ * @param madeFor            the book file that Grimmory made it for, if Moon+ hasn't written to any of its files: the phone may have the book
+ *                           under another name. Null for any of Moon+'s
  */
 public record MoonBookFile(String name, Instant positionModifiedAt, Instant notesModifiedAt, @Nullable Long madeFor) {
 
@@ -28,7 +29,7 @@ public record MoonBookFile(String name, Instant positionModifiedAt, Instant note
     /**
      * The books behind a folder's files, by name. Other files are left out.
      *
-     * @param madeFor for a {@code .po} that is as Grimmory made it, the book file; null for any other
+     * @param madeFor for a file that is as Grimmory made it, the book file; null for any other
      */
     public static List<MoonBookFile> of(Collection<MoonFile> files, Function<MoonFile, @Nullable Long> madeFor) {
         Map<String, MoonBookFile> books = new TreeMap<>();
@@ -36,16 +37,17 @@ public record MoonBookFile(String name, Instant positionModifiedAt, Instant note
             MoonFile.bookFileName(file.name()).ifPresent(name -> books.merge(name,
                     MoonFile.isPosition(file.name())
                             ? new MoonBookFile(name, file.modifiedAt(), null, madeFor.apply(file))
-                            : new MoonBookFile(name, null, file.modifiedAt(), null),
+                            : new MoonBookFile(name, null, file.modifiedAt(), madeFor.apply(file)),
                     MoonBookFile::merge));
         }
         return List.copyOf(books.values());
     }
 
-    /** The two files of one book. Only Moon+ makes a {@code .an}. */
+    /** The two files of one book. */
     private MoonBookFile merge(MoonBookFile other) {
         return new MoonBookFile(name,
                 positionModifiedAt != null ? positionModifiedAt : other.positionModifiedAt,
-                notesModifiedAt != null ? notesModifiedAt : other.notesModifiedAt, null);
+                notesModifiedAt != null ? notesModifiedAt : other.notesModifiedAt,
+                Objects.equals(madeFor, other.madeFor) ? madeFor : null);
     }
 }

@@ -1297,11 +1297,11 @@ class MoonProgressService {
 
         /**
          * Whether a book without a position in Moon+'s folder gets one: a book that Moon+ doesn't know yet, if that is on, or one that
-         * the phone has by its notes. A position that was synced before was deleted by someone, and only comes back with notes.
+         * the phone has by its notes, unless Grimmory made their file. A position that was synced before was deleted by someone, and only comes back with notes.
          */
         private boolean getsFile() {
             boolean startedHere = state == null && canStart(link.type(), settings);
-            return startedHere || store().find(MoonFile.notesName(link.moonFileName())).isPresent();
+            return startedHere || store().find(MoonFile.notesName(link.moonFileName())).filter(notes -> !startedFiles.isAsMade(link, notes)).isPresent();
         }
 
         /** While the book's page asks which side to keep, nothing is written over. It can't ask what the history has forgotten. */

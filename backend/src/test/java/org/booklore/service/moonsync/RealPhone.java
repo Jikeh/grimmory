@@ -65,7 +65,12 @@ record RealPhone(URI driver, String token, TestBooksStore folder, Set<String> te
     }
 
     static MoonBook onPhone(String name) {
-        return new MoonBook("/sdcard/Books/MoonReader/TEST/" + name, name, 0);
+        return onPhone(name, 0);
+    }
+
+    /** @param sizeBytes only matters for highlights, and only to the emulator */
+    static MoonBook onPhone(String name, long sizeBytes) {
+        return new MoonBook("/sdcard/Books/MoonReader/TEST/" + name, name, sizeBytes);
     }
 
     /** What Moon+'s chapter list calls the text before the first chapter: by its captures ({@code moonsync/device}), the book's title. */
@@ -75,7 +80,11 @@ record RealPhone(URI driver, String token, TestBooksStore folder, Set<String> te
 
     /** The EPUBs, MOBI-family books and PDFs to use, by name, separated by {@code |}. */
     static List<String> chosenBooks() {
-        String chosen = System.getenv("MOON_PHONE_CHOSEN_BOOKS");
-        return List.of((chosen == null || chosen.isBlank() ? "TEST - ULYSSES.epub" : chosen).split("\\|"));
+        return List.of(chosenBook().orElse("TEST - ULYSSES.epub").split("\\|"));
+    }
+
+    /** What was chosen, for tests that use one book. */
+    static Optional<String> chosenBook() {
+        return Optional.ofNullable(System.getenv("MOON_PHONE_CHOSEN_BOOKS")).filter(chosen -> !chosen.isBlank());
     }
 }

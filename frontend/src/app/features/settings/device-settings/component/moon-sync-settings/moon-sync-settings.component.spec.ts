@@ -215,8 +215,8 @@ describe('MoonSyncSettingsComponent', () => {
   });
 
   it.each([
-    [987, 'Spare files left for books you start here: 987'],
-    [0, "There are no spare files, so books you start here can't be started in Moon+."],
+    [987, "Spare files left to make Moon+'s files from: 987"],
+    [0, "There are no spare files, so Grimmory can't make any of Moon+'s files."],
   ])('says so when %s spare files are left', async (spareFiles, message) => {
     stored = {...CONNECTED, connection: {...CONNECTED.connection, enabled: true}};
     fixture = TestBed.createComponent(MoonSyncSettingsComponent);
@@ -225,7 +225,7 @@ describe('MoonSyncSettingsComponent', () => {
     expect(text()).toContain(message);
   });
 
-  it('says nothing about spare files while no books are started in Moon+', async () => {
+  it('says nothing about spare files while Grimmory makes none of Moon+\'s files', async () => {
     await show({...CONNECTED, connection: {...CONNECTED.connection, enabled: true}});
 
     expect(text()).toContain('Linked (0)');

@@ -4918,14 +4918,14 @@
       },
       "highlights": {
         "title": "Highlights",
-        "description": "Highlights and their notes, in EPUB books. The first four switches work. The last one isn't built yet: it is remembered, but does nothing.",
+        "description": "Highlights and their notes, in EPUB books.",
         "toGrimmory": {
           "label": "Moon+ to Grimmory",
           "description": "Bring highlights made in Moon+ to Grimmory, with later changes to them, when a book or its page is opened. Turning it on syncs every linked book right away. Turn on Dry run first to only see what that would do."
         },
         "toMoon": {
           "label": "Grimmory to Moon+",
-          "description": "Add highlights made here to Moon+, with later changes to them, about 2 minutes after the last one, or when a book or its page is opened. Moon+ must have made a highlight file for the book: one highlight or bookmark on the phone is enough. The folder must be shared as Editor. Turning it on syncs every linked book right away. Turn on Dry run first to only see what that would do."
+          "description": "Add highlights made here to Moon+, with later changes to them, about 2 minutes after the last one, or when a book or its page is opened. Moon+ must have made a highlight file for the book: one highlight or bookmark on the phone is enough. With Create highlight files on, Grimmory makes it. The folder must be shared as Editor. Turning it on syncs every linked book right away. Turn on Dry run first to only see what that would do."
         },
         "deleteInGrimmory": {
           "label": "Delete in Grimmory",
@@ -4937,7 +4937,7 @@
         },
         "createMoonFiles": {
           "label": "Create highlight files (experimental)",
-          "description": "Send highlights for books that have none in Moon+ yet. Off, you make the first highlight on the phone."
+          "description": "Make Moon+'s highlight file for a book that has none, also for one that you highlight here before you ever open it in Moon+. Needs Grimmory to Moon+. Get such a book from Grimmory's catalog (OPDS). Moon+ only takes the highlights when the phone has the same file as Grimmory, and says nothing when it doesn't. Each book uses up one spare file. You upload them with Moon+ beforehand; the switches guide says how. Turning it on makes the file for every linked book whose highlights wait for one. Turn on Dry run first to only see what that would do. Off, you make the first highlight on the phone."
         }
       },
       "running": {
@@ -4979,7 +4979,7 @@
       "FOLDER_NOT_SHARED": "The service account can't see this folder. Check the ID, and share the folder with it.",
       "NOT_A_FOLDER": "This is the ID of a file, not of a folder.",
       "READ_ONLY": "The service account can only view this folder. Share it as Editor.",
-      "NO_SPARE_FILES": "There is no spare file left to make Moon+'s file from. Upload more with Moon+, as the switches guide says, or open the book in Moon+ and close it, so that Moon+ makes the file.",
+      "NO_SPARE_FILES": "There is no spare file left to make Moon+'s file from. Upload more with Moon+, as the switches guide says, or let Moon+ make the file: open the book there and close it, for highlights after you made one there.",
       "NO_STORAGE": "Google doesn't let the service account add files to this folder, only change those that are there. Open the book in Moon+ and close it, so that Moon+ makes the file.",
       "DRIVE_API_DISABLED": "The Google Drive API is turned off for the service account's project. Turn it on in the Google Cloud console.",
       "RATE_LIMITED": "Google Drive is getting too many requests. Try again in a few minutes.",
@@ -4994,8 +4994,8 @@
       "loadError": "Couldn't load the linked books.",
       "linked": "Linked ({{count}})",
       "unlinked": "In Moon+ but not linked ({{count}})",
-      "spareFiles": "Spare files left for books you start here: {{count}}",
-      "noSpareFiles": "There are no spare files, so books you start here can't be started in Moon+. The switches guide says how to upload some with Moon+.",
+      "spareFiles": "Spare files left to make Moon+'s files from: {{count}}",
+      "noSpareFiles": "There are no spare files, so Grimmory can't make any of Moon+'s files. The switches guide says how to upload some with Moon+.",
       "label": "Moon+:",
       "labelWithFormat": "Moon+ ({{format}}):",
       "state": {

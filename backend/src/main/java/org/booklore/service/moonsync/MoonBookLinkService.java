@@ -308,7 +308,7 @@ public class MoonBookLinkService {
     }
 
     /**
-     * Links a file that someone reads in Grimmory: to Moon+'s file of the book if there is one by now, and else to the name that it
+     * Links a file that someone reads or highlights in Grimmory: to Moon+'s file of the book if there is one by now, and else to the name that it
      * will have, for whoever makes it. By the rules of any link, so not when files of several books have that name.
      *
      * @param file one of {@link #filesToStart}, {@link #filesToStartAnew} or {@link #filesToStartOnDownload}
@@ -477,7 +477,7 @@ public class MoonBookLinkService {
             return MoonLinkOverview.LINKING;
         }
         Folder folder = readFolder(settings);
-        Integer spareFiles = folder.problem() == null && settings.getProgress().isStartInMoon() ? countSpareFiles(settings) : null;
+        Integer spareFiles = folder.problem() == null && usesSpareFiles(settings) ? countSpareFiles(settings) : null;
         long userId = settings.getConnection().getLinkedUserId();
         return transactionTemplate.execute(_ -> {
             Optional<BookLoreUser> user = findUser(userId);
@@ -495,6 +495,10 @@ public class MoonBookLinkService {
                     .toList();
             return new MoonLinkOverview(linked, unlinked, folder.problem(), false, spareFiles);
         });
+    }
+
+    private static boolean usesSpareFiles(MoonSyncSettings settings) {
+        return settings.getProgress().isStartInMoon() || settings.getHighlights().isToMoon() && settings.getHighlights().isCreateMoonFiles();
     }
 
     /** @return null when that can't be read just now */
@@ -626,12 +630,17 @@ public class MoonBookLinkService {
 
     private List<MoonLinkedFile> filesToStartAgain(long bookId, MoonSyncSettings settings, BiPredicate<MoonBookMatchEntity, String> isToBeStarted) {
         return fromOpenBook(bookId, settings, (userId, _) -> matchRepository.findByUserIdAndBookFileBookId(userId, bookId).stream()
-                .filter(link -> MoonProgressService.canStart(link.getBookFile().getBookType(), settings) && mayBeWithoutFile(link))
+                .filter(link -> canStart(link.getBookFile(), settings) && mayBeWithoutFile(link))
                 .flatMap(link -> downloads.of(userId, link.getBookFile().getId())
-                        .or(() -> isStillToBeStarted(link) ? MoonDownloads.nameNow(link.getBookFile()) : Optional.empty())
+                        .or(() -> isStillToBeStarted(link) && !startedFiles.isUnread(userId, link.getMoonFileName()) ? MoonDownloads.nameNow(link.getBookFile()) : Optional.empty())
                         .filter(MoonDownloadName::isWhole).filter(name -> isToBeStarted.test(link, name))
                         .map(name -> MoonLinkedFile.notLinkedYet(userId, link.getBookFile(), name, holdsHighlights(link.getBookFile()))).stream())
                 .toList());
+    }
+
+    /** Whether any file may be made for it in Moon+'s folder. */
+    private static boolean canStart(BookFileEntity file, MoonSyncSettings settings) {
+        return MoonProgressService.canStart(file.getBookType(), settings) || MoonHighlightService.canStart(holdsHighlights(file), settings);
     }
 
     private List<MoonLinkedFile> filesNotLinked(long bookId, MoonSyncSettings settings, Function<BookFileEntity, Optional<String>> nameOnPhone) {

@@ -19,6 +19,7 @@ import org.booklore.service.moonsync.position.format.MoonAnnotationFile;
 import org.booklore.service.moonsync.position.format.MoonAnnotationHeader;
 import org.booklore.service.moonsync.position.format.MoonAnnotationRecord;
 import org.booklore.service.moonsync.store.MoonFile;
+import org.booklore.service.moonsync.store.MoonStore;
 import org.junit.jupiter.api.BeforeEach;
 import org.springframework.beans.factory.annotation.Autowired;
 
@@ -33,11 +34,17 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Optional;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.stream.Collectors;
 import java.util.zip.DeflaterOutputStream;
 
 import static java.nio.charset.StandardCharsets.UTF_8;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.AdditionalAnswers.delegatesTo;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.mock;
 
 /** Highlights on both sides, in the chapter XII that the phone's captures are from. */
 abstract class HighlightSyncDatabaseTest extends MoonSyncDatabaseTest {
@@ -161,6 +168,20 @@ abstract class HighlightSyncDatabaseTest extends MoonSyncDatabaseTest {
             throw new UncheckedIOException(e);
         }
         return out.toByteArray();
+    }
+
+    /** @param times how often, before Grimmory writes to Moon+'s folder */
+    void beforeWriting(int times, Runnable step) {
+        MoonStore changing = mock(MoonStore.class, delegatesTo(store));
+        AtomicInteger writes = new AtomicInteger();
+        doAnswer(call -> {
+            if (writes.getAndIncrement() < times) {
+                step.run();
+            }
+            Optional<MoonFile> lastSeen = call.getArgument(2);
+            return store.writeIfUnchanged(call.getArgument(0), call.getArgument(1), lastSeen);
+        }).when(changing).writeIfUnchanged(any(), any(), any());
+        factory().store = changing;
     }
 
     MoonSyncHistoryEntry syncOne() {

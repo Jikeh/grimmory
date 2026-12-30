@@ -98,7 +98,7 @@ abstract class MoonHighlightScenariosDatabaseTest extends MoonSyncDatabaseTest {
         settings.getHighlights().setToGrimmory(true);
         saveSettings();
         passages = Passages.of(book());
-        onPhone = RealPhone.onPhone(bookFileName());
+        onPhone = RealPhone.onPhone(bookFileName(), Files.size(book()));
         phone = phone();
     }
 
@@ -271,6 +271,46 @@ abstract class MoonHighlightScenariosDatabaseTest extends MoonSyncDatabaseTest {
 
         onPhone(() -> phone.changeColor(passage));
         assertThat(noteInMoon(passage)).isEqualTo("a note from Grimmory");
+    }
+
+    /** Grimmory makes Moon+'s highlight file, or makes one usable that only has deleted notes. */
+    @Test
+    void highlightsNeedNoFileOfMoonsWhenGrimmoryMayMakeIt() {
+        makeFilesInMoon();
+        timePasses();
+        openThere();
+        phone.close();
+        link();
+        MoonPassage passage = withoutBlankEnd(second());
+        assumeTrue(folder.find(MoonFile.notesName(onPhone.fileName())).isEmpty() || moonsNotes().stream().allMatch(MoonAnnotationRecord::isDeleted),
+                "The phone has other highlights in the book");
+        highlightHere(passage, "a note from Grimmory");
+        assertThat(sentChanges()).isEqualTo(sent(1, 0));
+
+        onPhone(() -> phone.changeColor(passage));
+        assertThat(noteInMoon(passage)).isEqualTo("a note from Grimmory");
+        assertThat(pullChanges()).isEqualTo(changed(1));
+        highlightOn(passage);
+    }
+
+    /** The phone has it from Grimmory's catalog, or gets it from there later: the highlight file is there under that name. */
+    @Test
+    void highlightsAreInABookThatThePhoneNeverHadOpen() throws IOException {
+        String downloaded = downloadName();
+        assumeTrue(folder.find(MoonFile.positionName(downloaded)).isEmpty() && folder.find(MoonFile.notesName(downloaded)).isEmpty(), "Moon+ knows the book");
+        nameForDownload();
+        onPhone = RealPhone.onPhone(downloaded, Files.size(book()));
+        makeFilesInMoon();
+        planSyncs();
+        MoonPassage passage = withoutBlankEnd(first());
+        highlightHere(passage, "a note from Grimmory");
+        runPlanned(MoonReadingListener.AFTER_LAST_HIGHLIGHT);
+        assertThat(moonsNotes()).hasSize(1);
+
+        onPhone(() -> phone.changeColor(passage));
+        assertThat(noteInMoon(passage)).isEqualTo("a note from Grimmory");
+        assertThat(pullChanges()).isEqualTo(changed(1));
+        highlightOn(passage);
     }
 
     /** Moon+'s record of the deleted one would delete the new one, too. */
@@ -458,6 +498,11 @@ abstract class MoonHighlightScenariosDatabaseTest extends MoonSyncDatabaseTest {
         saveSettings();
     }
 
+    void makeFilesInMoon() {
+        settings.getHighlights().setCreateMoonFiles(true);
+        sendToMoon();
+    }
+
     /** Both sides have two highlights, the second one with a note, and everything goes both ways. */
     private void bothWithDeletions() {
         settings.getHighlights().setDeleteInGrimmory(true);
@@ -487,7 +532,7 @@ abstract class MoonHighlightScenariosDatabaseTest extends MoonSyncDatabaseTest {
     }
 
     private List<MoonAnnotationRecord> moonsNotes() {
-        return MoonAnnotationFile.parse(folder.read(MoonFile.notesName(bookFileName())).orElseThrow()).records();
+        return MoonAnnotationFile.parse(folder.read(MoonFile.notesName(onPhone.fileName())).orElseThrow()).records();
     }
 
     private static boolean isOn(MoonPassage passage, MoonAnnotationRecord record) {
@@ -534,11 +579,11 @@ abstract class MoonHighlightScenariosDatabaseTest extends MoonSyncDatabaseTest {
 
     void onPhone(Runnable steps) {
         timePasses();
-        MoonFile before = folder.find(MoonFile.notesName(bookFileName())).orElse(null);
+        MoonFile before = folder.find(MoonFile.notesName(onPhone.fileName())).orElse(null);
         openThere();
         steps.run();
         phone.close();
-        assertThat(folder.find(MoonFile.notesName(bookFileName()))).as("Moon+'s own upload").isPresent().get().isNotEqualTo(before);
+        assertThat(folder.find(MoonFile.notesName(onPhone.fileName()))).as("Moon+'s own upload").isPresent().get().isNotEqualTo(before);
     }
 
     private void openThere() {

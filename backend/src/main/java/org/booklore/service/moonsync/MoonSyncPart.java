@@ -10,6 +10,7 @@ enum MoonSyncPart {
     PROGRESS,
     HIGHLIGHTS_TO_GRIMMORY,
     HIGHLIGHTS_TO_MOON,
+    HIGHLIGHT_FILES,
     DELETE_IN_GRIMMORY,
     DELETE_IN_MOON;
 
@@ -27,6 +28,9 @@ enum MoonSyncPart {
         }
         if (settings.getHighlights().isToMoon()) {
             on.add(HIGHLIGHTS_TO_MOON);
+            if (settings.getHighlights().isCreateMoonFiles()) {
+                on.add(HIGHLIGHT_FILES);
+            }
         }
         if (MoonHighlightService.deletesHere(settings)) {
             on.add(DELETE_IN_GRIMMORY);

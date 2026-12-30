@@ -139,7 +139,7 @@ The backend's Moon+ tests can use the phone instead of their emulated Moon+. The
 commands on: it listens on this computer only, for as long as the tests run, and wants a token that it makes for them. They
 read and write Moon+'s Drive folder themselves, with the key of `.env`, but only the `.po` and `.an` files of the books in
 `test_books.txt` (or the list in `MOON_TEST_BOOKS`), and of those they only write the `.po`,
-and in the highlight scenarios the `.an` of `TEST - Pride Prejudice.epub` (`TestBooksStore`). The key needs **Editor** rights on the folder for that.
+and in the highlight scenarios the `.an` of `TEST - Pride Prejudice.epub`, or of the copy that you name (`TestBooksStore`). The key needs **Editor** rights on the folder for that.
 
 ```
 export MOON_PHONE_BOOKS=<folder with the test books>
@@ -159,6 +159,11 @@ names the capture of the phone's screen. The phone stays where the last test lef
 and author that make the name of its file on the phone, as if it came from the catalog. To
 play it, copy an EPUB under a new name that starts with `TEST - `, put that name in `test_books.txt`, copy the book to the phone
 (`push-test-books`), and name it: `just api test-moon-phone '<file name>' aBookStartedHere*`. It uses up one spare file.
+
+For highlights that is `highlightsAreInABookThatThePhoneNeverHadOpen`: Grimmory makes the highlight file of a book that the phone never had open. It takes a copy of
+`TEST - Pride Prejudice.epub`, as the driver only knows the places of sentences in that one:
+`just api test-moon-phone-highlights highlightsAreInABookThatThePhoneNeverHadOpen '<file name>'`. It uses up one spare file, and writes the `.an` of the copy. With the usual
+book it is skipped.
 
 The same goes for `aBookThatThePhoneDownloadedFromTheCatalogGoesOnThere`, the scenario of a book from Grimmory's OPDS catalog. To play it with a real
 download: give a book of the TEST library a title that starts with `TEST - ` and that no download had yet, download it in Moon+ without opening it, and
