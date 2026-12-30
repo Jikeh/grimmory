@@ -26,19 +26,19 @@ public interface MoonStartedFileRepository extends JpaRepository<MoonStartedFile
     /** In one statement: the position and the highlights are synced at the same time. */
     @Transactional
     @Modifying
-    @Query(value = """
-            INSERT INTO moon_started_file (user_id, book_file_id, moon_file_name, md5) VALUES (:userId, :bookFileId, :moonFileName, :md5)
-            ON DUPLICATE KEY UPDATE book_file_id = :bookFileId, md5 = :md5
-            """, nativeQuery = true)
+    @Query("""
+            INSERT INTO MoonStartedFileEntity (userId, bookFileId, moonFileName, md5) VALUES (:userId, :bookFileId, :moonFileName, :md5)
+            ON CONFLICT (userId, moonFileName) DO UPDATE SET bookFileId = :bookFileId, md5 = :md5
+            """)
     void savePosition(@Param("userId") Long userId, @Param("bookFileId") Long bookFileId, @Param("moonFileName") String moonFileName, @Param("md5") String md5);
 
     /** As {@link #savePosition}. */
     @Transactional
     @Modifying
-    @Query(value = """
-            INSERT INTO moon_started_file (user_id, book_file_id, moon_file_name, notes_md5) VALUES (:userId, :bookFileId, :moonFileName, :md5)
-            ON DUPLICATE KEY UPDATE book_file_id = :bookFileId, notes_md5 = :md5
-            """, nativeQuery = true)
+    @Query("""
+            INSERT INTO MoonStartedFileEntity (userId, bookFileId, moonFileName, notesMd5) VALUES (:userId, :bookFileId, :moonFileName, :md5)
+            ON CONFLICT (userId, moonFileName) DO UPDATE SET bookFileId = :bookFileId, notesMd5 = :md5, nextNotesMd5 = NULL
+            """)
     void saveNotes(@Param("userId") Long userId, @Param("bookFileId") Long bookFileId, @Param("moonFileName") String moonFileName, @Param("md5") String md5);
 
     /** @param before of the position file as it was; nothing changes when that wasn't the one that Grimmory wrote last */
@@ -59,13 +59,22 @@ public interface MoonStartedFileRepository extends JpaRepository<MoonStartedFile
     /** Nothing changes when Grimmory didn't make the highlight file. */
     @Transactional
     @Modifying
+    @Query("UPDATE MoonStartedFileEntity f SET f.nextNotesMd5 = :md5 WHERE f.userId = :userId AND f.moonFileName = :moonFileName AND f.notesMd5 IS NOT NULL")
+    void setNextNotes(@Param("userId") Long userId, @Param("moonFileName") String moonFileName, @Param("md5") String md5);
+
+    /** As {@link #setNextNotes}. */
+    @Transactional
+    @Modifying
     @Query("UPDATE MoonStartedFileEntity f SET f.notesMd5 = :md5 WHERE f.userId = :userId AND f.moonFileName = :moonFileName AND f.notesMd5 IS NOT NULL")
     void replaceNotes(@Param("userId") Long userId, @Param("moonFileName") String moonFileName, @Param("md5") String md5);
 
     /** @param md5 of the highlight file as it is now */
     @Transactional
     @Modifying
-    @Query("UPDATE MoonStartedFileEntity f SET f.notesMd5 = NULL WHERE f.userId = :userId AND f.moonFileName = :moonFileName AND f.notesMd5 <> :md5")
+    @Query("""
+            UPDATE MoonStartedFileEntity f SET f.notesMd5 = NULL, f.nextNotesMd5 = NULL
+            WHERE f.userId = :userId AND f.moonFileName = :moonFileName AND f.notesMd5 <> :md5 AND (f.nextNotesMd5 IS NULL OR f.nextNotesMd5 <> :md5)
+            """)
     int forgetOtherNotes(@Param("userId") Long userId, @Param("moonFileName") String moonFileName, @Param("md5") String md5);
 
     @Transactional

@@ -10,11 +10,15 @@ import org.booklore.repository.BookFileRepository;
 import org.booklore.repository.MoonDownloadRepository;
 import org.booklore.service.event.OpdsDownloadEvent;
 import org.booklore.service.moonsync.matching.MoonDownloadName;
+import org.jspecify.annotations.Nullable;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.context.event.EventListener;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionTemplate;
 
+import java.io.IOException;
+import java.nio.file.Files;
+import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -53,7 +57,7 @@ class MoonDownloads {
         try {
             Optional<MoonDownloadedEvent> downloaded = transactionTemplate.execute(_ -> bookFileRepository.findById(event.bookFileId())
                     .flatMap(file -> nameNow(file).map(name -> {
-                        remember(event, name);
+                        remember(event, name, sizeOf(file));
                         return new MoonDownloadedEvent(event.userId(), file.getBook().getId(), event.bookFileId());
                     })));
             downloaded.ifPresent(eventPublisher::publishEvent);
@@ -62,7 +66,7 @@ class MoonDownloads {
         }
     }
 
-    private void remember(OpdsDownloadEvent event, String moonFileName) {
+    private void remember(OpdsDownloadEvent event, String moonFileName, @Nullable Long size) {
         if (MoonDownloadName.isWhole(moonFileName)) {
             // Moon+ writes over a file of the same name, so the phone has only this one. Long names differ by their random numbers.
             repository.deleteOthers(event.userId(), moonFileName, event.bookFileId());
@@ -71,7 +75,33 @@ class MoonDownloads {
         download.setUserId(event.userId());
         download.setBookFileId(event.bookFileId());
         download.setMoonFileName(moonFileName);
+        download.setFileSize(size);
+        download.setDownloadedAt(Instant.now());
         repository.save(download);
+    }
+
+    private static @Nullable Long sizeOf(BookFileEntity file) {
+        try {
+            return Files.size(file.getFullFilePath());
+        } catch (IOException e) {
+            log.warn("Moon+ sync: can't tell how large book file {} was when Moon+ downloaded it: {}", file.getId(), e.toString());
+            return null;
+        }
+    }
+
+    /**
+     * How large the phone's copy of a linked file is, in bytes. That needn't be the size that it has here: Grimmory can have written another cover into it since.
+     *
+     * @return empty when Moon+ didn't download it under the name that it is linked to, or has said the size itself since
+     */
+    Optional<Long> sizeOnPhone(MoonLinkedFile link) {
+        return repository.findByUserIdAndBookFileId(link.userId(), link.bookFileId()).filter(download -> download.getMoonFileName().equals(link.moonFileName()))
+                .map(MoonDownloadEntity::getFileSize);
+    }
+
+    /** Moon+ uploaded a highlight file of its own, which says how large its copy of the book is. That counts, unless it downloaded the book after that. */
+    void forgetSize(MoonLinkedFile link, Instant uploadedAt) {
+        repository.forgetSize(link.userId(), link.bookFileId(), uploadedAt);
     }
 
     /** The names, {@link MoonDownloadName#withoutRandomNumber}, of what a user's Moon+ has downloaded, by book file. */

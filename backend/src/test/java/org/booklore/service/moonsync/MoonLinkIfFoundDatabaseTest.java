@@ -50,7 +50,6 @@ import static org.assertj.core.api.Assertions.tuple;
 @DatabaseTest
 class MoonLinkIfFoundDatabaseTest extends MoonSyncDatabaseTest {
 
-    private static final String MOON = "OPDS/Stanza iPhone/Aldiko/Moon+ Reader(Android)";
     /** Moon+'s name for a download of the book, which has no author. */
     private static final String DOWNLOADED = "Ulysses -.epub";
     /** The same after {@link #rename}. */
@@ -220,7 +219,7 @@ class MoonLinkIfFoundDatabaseTest extends MoonSyncDatabaseTest {
 
     @Test
     void whatMoonDownloadedIsStartedUnderTheNameThatItGivesIt() {
-        download(MOON);
+        download();
 
         readOnTo(LATER);
 
@@ -242,7 +241,7 @@ class MoonLinkIfFoundDatabaseTest extends MoonSyncDatabaseTest {
 
     @Test
     void whatSomeoneElseDownloadedSaysNothing() {
-        eventPublisher.publishEvent(new OpdsDownloadEvent(otherUserId, bookFileId, MOON));
+        eventPublisher.publishEvent(new OpdsDownloadEvent(otherUserId, bookFileId, MOON_USER_AGENT));
         rename();
 
         readOnTo(LATER);
@@ -253,7 +252,7 @@ class MoonLinkIfFoundDatabaseTest extends MoonSyncDatabaseTest {
     /** The phone has the name of the title at that time. */
     @Test
     void theNameOfADownloadIsRememberedWhenTheTitleIsChanged() {
-        download(MOON);
+        download();
         rename();
 
         readOnTo(LATER);
@@ -263,7 +262,7 @@ class MoonLinkIfFoundDatabaseTest extends MoonSyncDatabaseTest {
 
     @Test
     void aDownloadIsRecognizedAlsoWhenTheTitleWasChangedBeforeItWasOpened() {
-        download(MOON);
+        download();
         rename();
         moonIsAt(DOWNLOADED, PLACE, 33.8, NOW);
 
@@ -274,9 +273,9 @@ class MoonLinkIfFoundDatabaseTest extends MoonSyncDatabaseTest {
 
     @Test
     void theLastDownloadCounts() {
-        download(MOON);
+        download();
         rename();
-        download(MOON);
+        download();
 
         readOnTo(LATER);
 
@@ -288,7 +287,7 @@ class MoonLinkIfFoundDatabaseTest extends MoonSyncDatabaseTest {
     @Test
     void aDownloadWithALongNameIsNotStartedButLinkedOnceItIsThere() {
         setTitle("x".repeat(150));
-        download(MOON);
+        download();
         readOnTo(LATER);
         assertThat(store.list()).isEmpty();
         assertThat(matchRepository.findAll()).isEmpty();
@@ -304,7 +303,7 @@ class MoonLinkIfFoundDatabaseTest extends MoonSyncDatabaseTest {
     void downloadingAStartedBookTakesNoSecondSpareFile() {
         readOnTo(LATER);
 
-        download(MOON);
+        download();
         runPlanned(Duration.ZERO);
 
         assertThat(linkedTo()).containsExactly(DOWNLOADED);
@@ -320,7 +319,7 @@ class MoonLinkIfFoundDatabaseTest extends MoonSyncDatabaseTest {
         assertThat(linkedTo()).containsExactly(DOWNLOADED);
 
         rename();
-        download(MOON);
+        download();
         runPlanned(Duration.ZERO);
 
         assertThat(linkedTo()).containsExactly(RENAMED);
@@ -339,7 +338,7 @@ class MoonLinkIfFoundDatabaseTest extends MoonSyncDatabaseTest {
         readOnTo(LATER);
         String read = progress().getPositionData();
         rename();
-        download(MOON);
+        download();
         runPlanned(Duration.ZERO);
         moonIsAt(RENAMED, onPhone, percent, TOMORROW);
 
@@ -356,14 +355,14 @@ class MoonLinkIfFoundDatabaseTest extends MoonSyncDatabaseTest {
     @Test
     void downloadingAnotherBookWithTheSameLongBeginningLeavesTheFirstOnesLink() {
         setTitle("x".repeat(150));
-        download(MOON);
+        download();
         moonIsAt("x".repeat(100) + "42.epub", PLACE, 33.8, NOW);
         pull();
         long other = transactionTemplate.execute(_ -> persistTwin("Other.epub", "x".repeat(150)));
         long otherFile = transactionTemplate.execute(_ -> em.createQuery("SELECT f.id FROM BookFileEntity f WHERE f.book.id = :id", Long.class)
                 .setParameter("id", other).getSingleResult());
 
-        eventPublisher.publishEvent(new OpdsDownloadEvent(userId, otherFile, MOON));
+        eventPublisher.publishEvent(new OpdsDownloadEvent(userId, otherFile, MOON_USER_AGENT));
         runPlanned(Duration.ZERO);
 
         assertThat(linkedTo()).containsExactly("x".repeat(100) + "42.epub");
@@ -378,7 +377,7 @@ class MoonLinkIfFoundDatabaseTest extends MoonSyncDatabaseTest {
         assertThat(linkedTo()).containsExactly(DOWNLOADED);
         store.spareFiles = 1;
 
-        download(MOON);
+        download();
         runPlanned(Duration.ZERO);
 
         assertThat(placeInMoon(DOWNLOADED)).isEqualTo(LATER);
@@ -413,7 +412,7 @@ class MoonLinkIfFoundDatabaseTest extends MoonSyncDatabaseTest {
         readOnTo(EVEN_LATER);
         String read = progress().getPositionData();
         assertThat(store.list()).isEmpty();
-        download(MOON);
+        download();
         runPlanned(Duration.ZERO);
         moonIsAt(onPhone, FAR_BACK, 6, TOMORROW);
 
@@ -444,7 +443,7 @@ class MoonLinkIfFoundDatabaseTest extends MoonSyncDatabaseTest {
         store.spareFiles = 0;
         readOnTo(LATER);
         rename();
-        download(MOON);
+        download();
         store.spareFiles = 1;
 
         readOnTo(EVEN_LATER);
@@ -458,7 +457,7 @@ class MoonLinkIfFoundDatabaseTest extends MoonSyncDatabaseTest {
     void aBookThatCouldNotBeStartedAnewIsThatAlsoWhenItIsOnlyOpened() {
         readOnTo(LATER);
         rename();
-        download(MOON);
+        download();
         assertThat(linkedTo()).containsExactly(DOWNLOADED);
 
         readPage(userId, bookFileId, cfi(LATER), percent(LATER));
@@ -491,7 +490,7 @@ class MoonLinkIfFoundDatabaseTest extends MoonSyncDatabaseTest {
         pullOne();
 
         rename();
-        download(MOON);
+        download();
         runPlanned(Duration.ZERO);
 
         assertThat(linkedTo()).containsExactly(DOWNLOADED);
@@ -503,7 +502,7 @@ class MoonLinkIfFoundDatabaseTest extends MoonSyncDatabaseTest {
     void downloadingABookThatWasNotStartedMakesNothing() {
         grimmoryIsAt(cfi(PLACE), percent(PLACE), YESTERDAY);
 
-        download(MOON);
+        download();
         runPlanned(Duration.ZERO);
 
         assertThat(store.list()).isEmpty();
@@ -517,7 +516,7 @@ class MoonLinkIfFoundDatabaseTest extends MoonSyncDatabaseTest {
         saveSettings();
 
         rename();
-        download(MOON);
+        download();
         runPlanned(Duration.ZERO);
 
         assertThat(linkedTo()).containsExactly(DOWNLOADED);
@@ -652,7 +651,7 @@ class MoonLinkIfFoundDatabaseTest extends MoonSyncDatabaseTest {
     /** They have the same title, and so the same name on the phone. */
     @Test
     void downloadingAnotherEditionMovesTheLinkToIt() {
-        download(MOON);
+        download();
         moonIsAt(DOWNLOADED, PLACE, 33.8, NOW);
         pull();
         assertThat(linkedTo()).containsExactly(DOWNLOADED);
@@ -660,7 +659,7 @@ class MoonLinkIfFoundDatabaseTest extends MoonSyncDatabaseTest {
         long otherFile = transactionTemplate.execute(_ -> em.createQuery("SELECT f.id FROM BookFileEntity f WHERE f.book.id = :id", Long.class)
                 .setParameter("id", other).getSingleResult());
 
-        eventPublisher.publishEvent(new OpdsDownloadEvent(userId, otherFile, MOON));
+        eventPublisher.publishEvent(new OpdsDownloadEvent(userId, otherFile, MOON_USER_AGENT));
         runPlanned(Duration.ZERO);
 
         assertThat(linkedTo()).containsExactly((String) null);
@@ -736,16 +735,12 @@ class MoonLinkIfFoundDatabaseTest extends MoonSyncDatabaseTest {
         assertThat(matchRepository.findAll()).isEmpty();
 
         transactionTemplate.executeWithoutResult(_ -> em.find(BookMetadataEntity.class, other).setTitle("Another"));
-        download(MOON);
+        download();
         pull();
         assertThat(linkedTo()).containsExactly(DOWNLOADED);
     }
 
     // ---- Steps ----
-
-    private void download(String userAgent) {
-        eventPublisher.publishEvent(new OpdsDownloadEvent(userId, bookFileId, userAgent));
-    }
 
     /** Another book in the same library. Within a transaction. */
     private long persistTwin(String fileName, String title) {
@@ -769,16 +764,6 @@ class MoonLinkIfFoundDatabaseTest extends MoonSyncDatabaseTest {
         readOnTo(LATER);
         setTitle("Ulysses");
         assertThat(linkedTo()).containsExactly(OWN);
-    }
-
-    private void setTitle(String title) {
-        transactionTemplate.executeWithoutResult(_ -> em.find(BookMetadataEntity.class, bookId).setTitle(title));
-    }
-
-    private void readOnTo(String place) {
-        readPage(userId, bookFileId, cfi(PLACE), percent(PLACE));
-        readPage(userId, bookFileId, cfi(place), percent(place));
-        runPlanned(MoonReadingListener.AFTER_LAST_PAGE);
     }
 
     private Iterable<String> linkedTo() {

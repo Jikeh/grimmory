@@ -570,12 +570,6 @@ public class MoonBookLinkService {
         return file != null && file.isBookFormat() && file.getBookType() == BookFileType.EPUB;
     }
 
-    /** The link of a file that Moon+ has downloaded, if it is to the name that the download has. */
-    Optional<MoonLinkedFile> linkOfDownload(long bookId, long bookFileId, MoonSyncSettings settings) {
-        return filesToSync(bookId, settings).stream().filter(link -> link.bookFileId() == bookFileId)
-                .filter(link -> downloads.of(link.userId(), bookFileId).filter(link.moonFileName()::equals).isPresent()).findFirst();
-    }
-
     /** Every linked file that can be synced now, by the rules of {@link #filesToSync}, and has anything that is. */
     List<SyncedFile> syncedFiles(MoonSyncSettings settings) {
         if (!isActive(settings)) {

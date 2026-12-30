@@ -288,10 +288,6 @@ class MoonBookStartDatabaseTest extends MoonSyncDatabaseTest {
 
     // ---- Steps ----
 
-    private void setTitle(String title) {
-        transactionTemplate.executeWithoutResult(_ -> em.find(BookMetadataEntity.class, bookId).setTitle(title));
-    }
-
     /** Another book in the same library. */
     private void persistTwin(String fileName, String title) {
         transactionTemplate.executeWithoutResult(_ -> {

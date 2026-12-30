@@ -60,7 +60,7 @@ public class AnnotationService {
     public Annotation createAnnotation(CreateAnnotationRequest request) {
         Long userId = getCurrentUserId();
         Annotation created = createAnnotation(userId, request);
-        eventPublisher.publishEvent(new HighlightChangedEvent(userId, created.getBookId()));
+        eventPublisher.publishEvent(new HighlightChangedEvent(userId, created.getBookId(), false));
         return created;
     }
 
@@ -90,7 +90,7 @@ public class AnnotationService {
     public Annotation updateAnnotation(Long annotationId, UpdateAnnotationRequest request) {
         Long userId = getCurrentUserId();
         Annotation updated = updateAnnotation(userId, annotationId, request);
-        eventPublisher.publishEvent(new HighlightChangedEvent(userId, updated.getBookId()));
+        eventPublisher.publishEvent(new HighlightChangedEvent(userId, updated.getBookId(), false));
         return updated;
     }
 
@@ -110,7 +110,7 @@ public class AnnotationService {
         Annotation deleted = mapper.toDto(findAnnotationByIdAndUser(annotationId, userId));
         eventPublisher.publishEvent(new HighlightDeletedEvent(deleted));
         deleteAnnotation(userId, annotationId);
-        eventPublisher.publishEvent(new HighlightChangedEvent(userId, deleted.getBookId()));
+        eventPublisher.publishEvent(new HighlightChangedEvent(userId, deleted.getBookId(), true));
     }
 
     @Transactional

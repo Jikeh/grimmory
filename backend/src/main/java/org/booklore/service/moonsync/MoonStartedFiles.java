@@ -38,10 +38,16 @@ class MoonStartedFiles {
     }
 
     private static boolean isAsMade(MoonStartedFileEntity made, MoonFile file) {
-        return file.md5().equals(MoonFile.isPosition(file.name()) ? made.getMd5() : made.getNotesMd5());
+        if (MoonFile.isPosition(file.name())) {
+            return file.md5().equals(made.getMd5());
+        }
+        return file.md5().equals(made.getNotesMd5()) || file.md5().equals(made.getNextNotesMd5());
     }
 
-    /** Whether Grimmory made a file for a book of this name, or set out to, and no sync has seen since that Moon+ wrote its position. */
+    /**
+     * Whether Grimmory made a file for a book of this name, or set out to, and no sync has seen since that Moon+ wrote its position. When Grimmory only made
+     * the highlight file, it is enough that Moon+ wrote to that.
+     */
     boolean isUnread(long userId, String moonFileName) {
         return repository.findByUserIdAndMoonFileName(userId, moonFileName).isPresent();
     }
@@ -63,6 +69,16 @@ class MoonStartedFiles {
             repository.saveNotes(link.userId(), link.bookFileId(), link.moonFileName(), DigestUtils.md5DigestAsHex(content));
         }
         return store.writeIfUnchanged(MoonFile.notesName(link.moonFileName()), content, Optional.empty());
+    }
+
+    /**
+     * Writes to a highlight file that is there. When it is Grimmory's own, it is to stay that, also when Google's answer gets lost.
+     *
+     * @return empty when Moon+ has changed it
+     */
+    Optional<MoonFile> replaceNotes(MoonLinkedFile link, MoonStore store, MoonFile before, byte[] content) {
+        repository.setNextNotes(link.userId(), link.moonFileName(), DigestUtils.md5DigestAsHex(content));
+        return store.writeIfUnchanged(before.name(), content, Optional.of(before));
     }
 
     /** Grimmory wrote a position to a file that was there. Nothing changes when that was Moon+'s own. */

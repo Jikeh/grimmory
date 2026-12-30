@@ -36,6 +36,7 @@ import org.booklore.repository.UserBookProgressRepository;
 import org.booklore.repository.UserRepository;
 import org.booklore.service.appsettings.AppSettingService;
 import org.booklore.service.book.BookService;
+import org.booklore.service.event.OpdsDownloadEvent;
 import org.booklore.service.hardcover.HardcoverSyncService;
 import org.booklore.service.koreader.KoreaderService;
 import org.booklore.service.moonsync.position.epub.SyncedBooks;
@@ -110,6 +111,8 @@ abstract class MoonSyncDatabaseTest {
     static final String LATER = "15@0#35533";
     static final String EVEN_LATER = "15@0#68204";
     static final String FAR_BACK = "5@0#0";
+    /** What Moon+ calls itself in the catalog. */
+    static final String MOON_USER_AGENT = "OPDS/Stanza iPhone/Aldiko/Moon+ Reader(Android)";
     /** Where Moon+ opens a book that it doesn't know. */
     static final String START = "0@0#0";
     /** Chapter 99 doesn't exist. */
@@ -426,6 +429,26 @@ abstract class MoonSyncDatabaseTest {
         request.setFileProgress(new BookFileProgress(fileId, page, null, percent, null, null));
         readingProgressService.updateReadProgress(request);
         signIn(userId, false);
+    }
+
+    /** Reads some pages, up to a place, and stops. */
+    void readOnTo(String place) {
+        readPage(userId, bookFileId, cfi(PLACE), percent(PLACE));
+        readPage(userId, bookFileId, cfi(place), percent(place));
+        runPlanned(MoonReadingListener.AFTER_LAST_PAGE);
+    }
+
+    void setTitle(String title) {
+        transactionTemplate.executeWithoutResult(_ -> em.find(BookMetadataEntity.class, bookId).setTitle(title));
+    }
+
+    /** With Moon+, from the catalog. */
+    void download() {
+        download(MOON_USER_AGENT);
+    }
+
+    void download(String userAgent) {
+        eventPublisher.publishEvent(new OpdsDownloadEvent(userId, bookFileId, userAgent));
     }
 
     /** Lets reading plan a sync, for {@link #runPlanned}. */

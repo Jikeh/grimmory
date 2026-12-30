@@ -326,7 +326,7 @@ here, or a few seconds after you close the reader. From then on it is linked and
 - If something goes wrong after it was linked, such as no spare file being left, the history says so, the page says
   *Moon+ file missing*, and it is tried again when you read on, press **Sync now** or download it with Moon+.
 - **Its highlights** go along only with *Create highlight files* on, see [below](#highlight-files-that-grimmory-makes).
-- **To undo it**, delete the book's `.po` in Google Drive. Grimmory doesn't make it again, unless the phone uploaded highlights
+- **To undo it**, delete the book's `.po` in Google Drive, and its `.an` if Grimmory made one. Grimmory doesn't make the `.po` again, unless the phone uploaded highlights
   of the book, its progress was never synced before you deleted the file, or its file in Grimmory was replaced since.
 
 ## Spare files
@@ -452,18 +452,20 @@ new here. That happens
 **Experimental.** With *Create highlight files* on, the first highlight that can be sent makes Moon+'s highlight file, and you needn't highlight on the phone first.
 
 - **The phone needs the same file as Grimmory.** Moon+ compares the size of its copy of the book with the one in the highlight file, and when they are more than
-  100,000 bytes apart it ignores the highlights without a word. Grimmory can't see that: its history says that they were sent. A book from
-  [Grimmory's catalog](#books-from-grimmorys-catalog-opds) is the same file, unless it was changed here after the download, for example when Grimmory wrote another cover into it. Then download it
-  from there again, before you open it: Grimmory corrects the size in its file. Or make a highlight or bookmark in the book on the phone and close it: Moon+ uploads its own highlight file then, and with the next sync yours go into that one.
+  100,000 bytes apart it ignores the highlights without a word. Grimmory can't see that: its history says that they were sent. With a book from
+  [Grimmory's catalog](#books-from-grimmorys-catalog-opds) that fits by itself: Grimmory remembers how large the file was when Moon+ downloaded it, also when it writes another cover into it later.
+  It can only go wrong with a book that you copied to the phone, or downloaded with an older version of Grimmory, and that was changed here since. Then download it
+  from the catalog again. Or make a highlight or bookmark in the book on the phone and close it: Moon+ uploads its own highlight file then, and with the next sync yours
+  go into that one.
 - **A book that Moon+ doesn't know yet** is started and linked about 2 minutes after you made or changed a highlight in it, under the same name and by the same rules
   as when you [read on in it](#books-you-start-here), but without a position. That takes *Start books in Moon+* as well, and reading on, **Sync now**, or downloading it. When reading on starts a book, the
-  highlights that it has already go along. Opening a book never starts it, nor does **Sync all**.
+  highlights that it has already go along. Opening a book never starts it, nor does deleting a highlight, or **Sync all**.
 - **Download it under another name**, as after a change of its title, and Grimmory makes a second file under that one, which uses up another spare file. When it turns out that
   the phone has the book under the name that its file has here, Grimmory makes one there. The first file is left over in Google Drive.
 - **A file with only deleted highlights**, which is what Moon+ leaves when you delete the last one on the phone, is made usable again. That takes no spare file.
-- **A highlight file that was deleted in Google Drive isn't made again**, as the phone can have highlights that a new one wouldn't have, unless the book was linked anew
-  since: under another name, or because its file in Grimmory was replaced. New highlights wait until you highlight something in the book on the phone. So deleting it is
-  also how to undo it, before the phone has opened the book.
+- **A highlight file that was deleted in Google Drive isn't made again**, as the phone can have highlights that a new one wouldn't have. Nor is one made when the
+  book's position file was deleted there after it was synced. Both only as long as the book isn't linked anew: under another name, or because its file in Grimmory was
+  replaced. New highlights wait until you highlight something in the book on the phone. So deleting it is also how to undo it, before the phone has opened the book.
 - **Without a spare file** the history says so, and it is tried again with the next sync of the book.
 
 ### Deleted highlights
@@ -685,7 +687,7 @@ The runs were on Moon+ 11.0 on a Galaxy S25, unless it says otherwise: those of 
   step both have to be at the same passage, give or take the line at the top of the screen.
 - `just api test-moon-phone-highlights` plays the highlight scenarios: someone highlights on the phone, and finds the same passage
   highlighted in Grimmory, or highlights in Grimmory, and finds it on the phone. They passed on 2026-12-28, and those with deletions on 2026-12-30. The two in which Grimmory makes the highlight file
-  haven't run on a phone yet, see 4j and 4k.
+  are 4j and 4k below.
 - `just api test-moon-phone-places` goes to random places in copies of many books, and highlights there: whether Moon+ has the text that Grimmory says it
   has. See [section 8](#8-random-places-in-many-books).
 
@@ -756,7 +758,7 @@ After 2f the phone may show Moon+'s shelf first: stopped with a book open, it do
 
 ### 4. Notes
 
-The phone did the same in 4f, on 2026-12-27, and in 4g to 4i, on 2026-12-30: those are among the scenarios of `just api test-moon-phone-highlights`. The others aren't checked yet.
+The phone did the same in 4f, on 2026-12-27, and in 4g to 4k, on 2026-12-30: those are among the scenarios of `just api test-moon-phone-highlights`. The others aren't checked yet.
 
 | # | Do | The emulator says | Source |
 |---|---|---|---|
@@ -769,8 +771,8 @@ The phone did the same in 4f, on 2026-12-27, and in 4g to 4i, on 2026-12-30: tho
 | 4g | Write a `*DELETED*` record in the place of one of the phone's highlights, as Grimmory does when it is deleted here. Open, change another highlight, close. | the highlight is gone, also from the `.an` | `BookDb.importNotesFromText` |
 | 4h | Delete a highlight and close. Open the book again, change another highlight, close. | the `.an` has neither the highlight nor its `*DELETED*` record | `ActivityTxt.initExtras`, `BookDb.deletedNotesToText` |
 | 4i | Delete a highlight that is in the `.an`, and stop the app before closing the book. Open. | the highlight is back | `A.hasNewNoteForUpload`, `BookDb.importNotesFromText` |
-| 4j | **Experimental, not checked yet.** With *Create highlight files* on, highlight in Grimmory in a book that the phone never had open, so that Grimmory makes its `.an` from a [spare file](#spare-files). The phone needs the same file: its size may be 100,000 bytes off at most. Open. By `highlightsAreInABookThatThePhoneNeverHadOpen` of `test-moon-phone-highlights`, which takes a copy of the book (`tools/moon-device/README.md`). | the highlight is there | same |
-| 4k | **Experimental, not checked yet.** The same in a book that the phone knows, and has no highlights in. By `highlightsNeedNoFileOfMoonsWhenGrimmoryMayMakeIt`. | the highlight is there | same |
+| 4j | **Experimental.** With *Create highlight files* on, highlight in Grimmory in a book that the phone never had open, so that Grimmory makes its `.an` from a [spare file](#spare-files). The phone needs the same file: its size may be 100,000 bytes off at most. Open. By `highlightsAreInABookThatThePhoneNeverHadOpen` of `test-moon-phone-highlights`, which takes a copy of the book (`tools/moon-device/README.md`). On the phone the highlight was there with its note; the test itself stopped at a later step, which was changed since. | the highlight is there | same |
+| 4k | **Experimental.** The same in a book that the phone knows, and has no highlights in. The phone was checked with a file that only had deleted ones. By `highlightsNeedNoFileOfMoonsWhenGrimmoryMayMakeIt`. | the highlight is there | same |
 
 ### 5. Display
 

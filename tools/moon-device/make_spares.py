@@ -1,6 +1,6 @@
 """Make spare files for Moon+ to upload: `just device make-spares <folder> [count]`.
 
-Grimmory turns one into the position file of each book that is started there. Why Moon+ has to upload them, and what to do with
+Grimmory turns one into the position file of each book that is started there, and one into each highlight file that it makes. Why Moon+ has to upload them, and what to do with
 them: docs/moon-sync/switches-guide.md, "Spare files". GoogleDriveMoonStore finds them by the names used here.
 """
 

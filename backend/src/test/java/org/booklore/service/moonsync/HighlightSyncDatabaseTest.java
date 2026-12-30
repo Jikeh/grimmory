@@ -35,7 +35,10 @@ import java.util.Arrays;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Optional;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.BiFunction;
+import java.util.function.Supplier;
 import java.util.stream.Collectors;
 import java.util.zip.DeflaterOutputStream;
 
@@ -172,14 +175,33 @@ abstract class HighlightSyncDatabaseTest extends MoonSyncDatabaseTest {
 
     /** @param times how often, before Grimmory writes to Moon+'s folder */
     void beforeWriting(int times, Runnable step) {
-        MoonStore changing = mock(MoonStore.class, delegatesTo(store));
         AtomicInteger writes = new AtomicInteger();
-        doAnswer(call -> {
+        whenWriting((_, write) -> {
             if (writes.getAndIncrement() < times) {
                 step.run();
             }
+            return write.get();
+        });
+    }
+
+    /** @param step once, after Grimmory wrote a file and before it hears of that */
+    void afterWriting(String name, Runnable step) {
+        AtomicBoolean isDone = new AtomicBoolean();
+        whenWriting((written, write) -> {
+            Optional<MoonFile> result = write.get();
+            if (written.equals(name) && !isDone.getAndSet(true)) {
+                step.run();
+            }
+            return result;
+        });
+    }
+
+    /** @param how given the name of the file and what writes it */
+    private void whenWriting(BiFunction<String, Supplier<Optional<MoonFile>>, Optional<MoonFile>> how) {
+        MoonStore changing = mock(MoonStore.class, delegatesTo(store));
+        doAnswer(call -> {
             Optional<MoonFile> lastSeen = call.getArgument(2);
-            return store.writeIfUnchanged(call.getArgument(0), call.getArgument(1), lastSeen);
+            return how.apply(call.getArgument(0), () -> store.writeIfUnchanged(call.getArgument(0), call.getArgument(1), lastSeen));
         }).when(changing).writeIfUnchanged(any(), any(), any());
         factory().store = changing;
     }

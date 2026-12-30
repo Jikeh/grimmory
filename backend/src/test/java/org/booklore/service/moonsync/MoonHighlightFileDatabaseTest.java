@@ -6,7 +6,6 @@ import org.booklore.model.dto.moonsync.MoonLinkState;
 import org.booklore.model.dto.moonsync.MoonSyncFailure;
 import org.booklore.model.dto.moonsync.MoonSyncHistoryEntry;
 import org.booklore.model.dto.moonsync.MoonSyncWarning;
-import org.booklore.model.entity.BookMetadataEntity;
 import org.booklore.model.entity.MoonSyncHistoryEntity;
 import org.booklore.model.enums.MoonSyncDirection;
 import org.booklore.model.enums.MoonSyncKind;
@@ -14,12 +13,11 @@ import org.booklore.model.enums.MoonSyncResult;
 import org.booklore.model.enums.MoonWarningKind;
 import org.booklore.model.websocket.Topic;
 import org.booklore.repository.MoonBookMatchRepository;
-import org.booklore.service.event.OpdsDownloadEvent;
+import org.booklore.service.event.BookFileReplacedEvent;
 import org.booklore.service.moonsync.position.format.MoonAnnotationFile;
 import org.booklore.service.moonsync.position.format.MoonAnnotationHeader;
 import org.booklore.service.moonsync.position.format.MoonAnnotationRecord;
 import org.booklore.service.moonsync.store.MoonFile;
-import org.booklore.service.moonsync.store.MoonStore;
 import org.booklore.service.moonsync.store.MoonStoreException;
 import org.booklore.service.moonsync.store.MoonStoreException.Problem;
 import org.booklore.test.DatabaseTest;
@@ -35,17 +33,11 @@ import java.nio.file.FileSystems;
 import java.nio.file.Files;
 import java.time.Duration;
 import java.util.List;
-import java.util.Optional;
 import java.util.Random;
-import java.util.concurrent.atomic.AtomicBoolean;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.tuple;
-import static org.mockito.AdditionalAnswers.delegatesTo;
-import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.Mockito.doAnswer;
-import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 
 /** Grimmory makes Moon+'s highlight file for a book that has none, from a spare file. */
@@ -54,7 +46,8 @@ class MoonHighlightFileDatabaseTest extends HighlightSyncDatabaseTest {
 
     /** The name of a download from Grimmory's catalog. The book has no author. */
     private static final String STARTED = "Ulysses -.epub";
-    private static final String MOON = "OPDS/Stanza iPhone/Aldiko/Moon+ Reader(Android)";
+
+    private static final String BLOODY = "the bloody";
 
     @Autowired
     private MoonBookMatchRepository matchRepository;
@@ -220,6 +213,30 @@ class MoonHighlightFileDatabaseTest extends HighlightSyncDatabaseTest {
         assertThat(store.find(NOTES)).isEmpty();
     }
 
+    /** That is how to undo starting a book. */
+    @Test
+    void noneIsMadeWhenThePositionWasDeleted() {
+        startBooks(true);
+        readOnTo(LATER);
+        store.remove(STARTED + ".po");
+        highlightHere(cfiOf(NAVY), NAVY, "#FACC15", null, NOW);
+
+        runPlanned(MoonReadingListener.AFTER_LAST_HIGHLIGHT);
+
+        assertThat(store.list()).isEmpty();
+        assertThat(warnings()).extracting(MoonSyncWarning::kind).containsExactly(MoonWarningKind.HIGHLIGHTS_WAITING);
+    }
+
+    /** As when the library isn't mounted. */
+    @Test
+    void aBookWithoutHighlightsNeedsNoFileHere() throws IOException {
+        linkWithoutNotes();
+        Files.delete(file);
+
+        assertThat(sync()).isEmpty();
+        assertThat(warnings()).isEmpty();
+    }
+
     @Test
     void aFileThatMoonMakesMeanwhileIsUsed() {
         linkWithoutNotes();
@@ -283,6 +300,27 @@ class MoonHighlightFileDatabaseTest extends HighlightSyncDatabaseTest {
         annotationService.deleteAnnotation(id);
         runPlanned(MoonReadingListener.AFTER_LAST_HIGHLIGHT);
         assertNothingDone();
+    }
+
+    /** Those that are left were never sent, as from before this was turned on. */
+    @Test
+    void deletingOneOfSeveralStartsNothing() {
+        settings.getHighlights().setCreateMoonFiles(false);
+        saveSettings();
+        long id = highlightHere(cfiOf(NAVY), NAVY, "#FACC15", null, NOW);
+        highlightHere(cfiOf(CITIZEN), CITIZEN, "#FACC15", null, NOW);
+        runPlanned(MoonReadingListener.AFTER_LAST_HIGHLIGHT);
+        settings.getHighlights().setCreateMoonFiles(true);
+        saveSettings();
+
+        annotationService.deleteAnnotation(id);
+        runPlanned(MoonReadingListener.AFTER_LAST_HIGHLIGHT);
+        assertNothingDone();
+
+        highlightHere(cfiOf(NAVY), NAVY, "#FACC15", null, SOON);
+        annotationService.deleteAnnotation(annotations().getFirst().getId());
+        runPlanned(MoonReadingListener.AFTER_LAST_HIGHLIGHT);
+        assertThat(linkedTo()).as("one was made, too").containsExactly(STARTED);
     }
 
     /** Moon+ shows the highlights when the book is first opened there, and asks whether to go to the place. */
@@ -373,7 +411,7 @@ class MoonHighlightFileDatabaseTest extends HighlightSyncDatabaseTest {
         runPlanned(MoonReadingListener.AFTER_LAST_HIGHLIGHT);
         setTitle("Odysseus");
 
-        download();
+        downloadAndSync();
 
         assertThat(linkedTo()).containsExactly("Odysseus -.epub");
         assertThat(startedNotes("Odysseus -.epub").highlights()).extracting(MoonAnnotationRecord::text).containsExactly(NAVY);
@@ -454,6 +492,23 @@ class MoonHighlightFileDatabaseTest extends HighlightSyncDatabaseTest {
         assertThat(linkedTo()).containsExactly(bookFileName());
     }
 
+    /** Reading on looks at the position first. */
+    @Test
+    void aLostAnswerDoesNotStartTheBookEither() {
+        startBooks(false);
+        highlightHere(cfiOf(CITIZEN), CITIZEN, "#FACC15", null, NOW);
+        runPlanned(MoonReadingListener.AFTER_LAST_HIGHLIGHT);
+        afterWriting(STARTED + ".an", () -> {
+            throw new MoonStoreException(Problem.UNREACHABLE, "The test asked for it");
+        });
+        highlightHere(cfiOf(NAVY), NAVY, "#FACC15", null, SOON);
+        runPlanned(MoonReadingListener.AFTER_LAST_HIGHLIGHT);
+
+        readOnTo(LATER);
+
+        assertThat(store.find(STARTED + ".po")).isEmpty();
+    }
+
     /** As after Grimmory wrote another cover into it. Until the download, the phone can have the old one. */
     @Test
     void aDownloadBringsTheSizeUpToDate() throws IOException {
@@ -463,15 +518,15 @@ class MoonHighlightFileDatabaseTest extends HighlightSyncDatabaseTest {
         enlargeBook();
         highlightHere(cfiOf(CITIZEN), CITIZEN, "#FACC15", null, SOON);
         runPlanned(MoonReadingListener.AFTER_LAST_HIGHLIGHT);
-        assertThat(startedNotes(STARTED).header()).map(MoonAnnotationHeader::totalLength).contains(String.valueOf(before));
+        assertThat(sizeIn(STARTED)).isEqualTo(before);
 
-        download();
+        downloadAndSync();
 
-        assertThat(startedNotes(STARTED).header()).map(MoonAnnotationHeader::totalLength).contains(String.valueOf(Files.size(file)));
+        assertThat(sizeIn(STARTED)).isEqualTo(Files.size(file));
         assertThat(startedNotes(STARTED).highlights()).extracting(MoonAnnotationRecord::text).containsExactly(NAVY, CITIZEN);
         assertThat(store.spareFiles).isEqualTo(99);
         MoonFile corrected = store.find(STARTED + ".an").orElseThrow();
-        download();
+        downloadAndSync();
         assertThat(sync()).isEmpty();
         assertThat(store.find(STARTED + ".an")).contains(corrected);
     }
@@ -485,10 +540,10 @@ class MoonHighlightFileDatabaseTest extends HighlightSyncDatabaseTest {
         assertThat(store.find(STARTED + ".po")).isEmpty();
         enlargeBook();
 
-        download();
+        downloadAndSync();
 
         assertThat(store.find(STARTED + ".po")).isPresent();
-        assertThat(startedNotes(STARTED).header()).map(MoonAnnotationHeader::totalLength).contains(String.valueOf(Files.size(file)));
+        assertThat(sizeIn(STARTED)).isEqualTo(Files.size(file));
     }
 
     /** It is on the phone already, so nothing has to be imported. */
@@ -500,9 +555,80 @@ class MoonHighlightFileDatabaseTest extends HighlightSyncDatabaseTest {
         MoonFile before = store.find(STARTED + ".an").orElseThrow();
         enlargeBook();
 
-        download();
+        downloadAndSync();
 
         assertThat(store.find(STARTED + ".an")).contains(before);
+    }
+
+    /** Also when it was changed here after the download: the phone has it as it was. */
+    @Test
+    void aNewFileHasTheSizeThatTheBookHadWhenItWasDownloaded() throws IOException {
+        long downloaded = Files.size(file);
+        download();
+        enlargeBook();
+
+        highlightHere(cfiOf(NAVY), NAVY, "#FACC15", null, NOW);
+        runPlanned(MoonReadingListener.AFTER_LAST_HIGHLIGHT);
+
+        assertThat(sizeIn(STARTED)).isEqualTo(downloaded);
+    }
+
+    @Test
+    void theSizeIsBroughtUpToDateLaterWhenTheDownloadCouldNotDoThat() throws IOException {
+        highlightHere(cfiOf(NAVY), NAVY, "#FACC15", null, NOW);
+        runPlanned(MoonReadingListener.AFTER_LAST_HIGHLIGHT);
+        enlargeBook();
+        factory().failure = Problem.UNREACHABLE;
+        downloadAndSync();
+        factory().failure = null;
+        assertThat(sizeIn(STARTED)).isNotEqualTo(Files.size(file));
+
+        sync();
+
+        assertThat(sizeIn(STARTED)).isEqualTo(Files.size(file));
+        assertThat(warnings()).isEmpty();
+    }
+
+    /** As when someone copied the file to the phone after all. */
+    @Test
+    void theSizeThatMoonSaysLaterCounts() throws IOException {
+        highlightHere(cfiOf(NAVY), NAVY, "#FACC15", null, NOW);
+        runPlanned(MoonReadingListener.AFTER_LAST_HIGHLIGHT);
+        enlargeBook();
+        downloadAndSync();
+        moonHas(STARTED, TOMORROW, startedNotes(STARTED).highlights().getFirst());
+        long said = sizeIn(STARTED);
+        assertThat(said).isNotEqualTo(Files.size(file));
+
+        highlightHere(cfiOf(CITIZEN), CITIZEN, "#FACC15", null, TOMORROW);
+        runPlanned(MoonReadingListener.AFTER_LAST_HIGHLIGHT);
+
+        assertThat(startedNotes(STARTED).highlights()).hasSize(2);
+        assertThat(sizeIn(STARTED)).isEqualTo(said);
+    }
+
+    /** Then the book is linked anew, and to the same file. */
+    @Test
+    void aFileIsStillGrimmorysAfterTheBookWasReplaced() throws IOException {
+        settings.getHighlights().setDeleteInGrimmory(true);
+        saveSettings();
+        highlightHere(cfiOf(NAVY), NAVY, "#FACC15", null, NOW);
+        runPlanned(MoonReadingListener.AFTER_LAST_HIGHLIGHT);
+        eventPublisher.publishEvent(new BookFileReplacedEvent(bookFileId, "another book"));
+        assertThat(matchRepository.findAll()).isEmpty();
+        enlargeBook();
+        download();
+
+        highlightHere(cfiOf(CITIZEN), CITIZEN, "#FACC15", null, SOON);
+        runPlanned(MoonReadingListener.AFTER_LAST_HIGHLIGHT);
+        assertThat(linkedTo()).containsExactly(STARTED);
+        assertThat(sizeIn(STARTED)).isEqualTo(Files.size(file));
+
+        // The phone never got them.
+        moonHas(STARTED, TOMORROW, highlight(BLOODY));
+        sync();
+        assertThat(annotations()).hasSize(3);
+        assertThat(startedNotes(STARTED).highlights()).extracting(MoonAnnotationRecord::text).containsExactlyInAnyOrder(BLOODY, NAVY, CITIZEN);
     }
 
     /** Only highlights may be sent there, so it wasn't a position that failed. */
@@ -513,7 +639,7 @@ class MoonHighlightFileDatabaseTest extends HighlightSyncDatabaseTest {
         setTitle("Odysseus");
         factory().failure = Problem.UNREACHABLE;
 
-        download();
+        downloadAndSync();
 
         verify(messaging).convertAndSendToUser(eq("pulling"), eq(Topic.MOON_SYNC_FAILED.getPath()), eq(new MoonSyncFailure("Odysseus -.epub",
                 MoonSyncKind.HIGHLIGHTS, MoonSyncDirection.TO_MOON, MoonSyncResult.FAILED, Problem.UNREACHABLE, "Odysseus -.epub")));
@@ -538,12 +664,8 @@ class MoonHighlightFileDatabaseTest extends HighlightSyncDatabaseTest {
         link();
     }
 
-    private void setTitle(String title) {
-        transactionTemplate.executeWithoutResult(_ -> em.find(BookMetadataEntity.class, bookId).setTitle(title));
-    }
-
-    private void download() {
-        eventPublisher.publishEvent(new OpdsDownloadEvent(userId, bookFileId, MOON));
+    private void downloadAndSync() {
+        download();
         runPlanned(Duration.ZERO);
     }
 
@@ -564,21 +686,6 @@ class MoonHighlightFileDatabaseTest extends HighlightSyncDatabaseTest {
         }
     }
 
-    /** @param step once, after Grimmory wrote a file and before it hears of that */
-    private void afterWriting(String name, Runnable step) {
-        MoonStore answering = mock(MoonStore.class, delegatesTo(store));
-        AtomicBoolean isDone = new AtomicBoolean();
-        doAnswer(call -> {
-            Optional<MoonFile> lastSeen = call.getArgument(2);
-            Optional<MoonFile> written = store.writeIfUnchanged(call.getArgument(0), call.getArgument(1), lastSeen);
-            if (call.getArgument(0).equals(name) && !isDone.getAndSet(true)) {
-                step.run();
-            }
-            return written;
-        }).when(answering).writeIfUnchanged(any(), any(), any());
-        factory().store = answering;
-    }
-
     private void startBooks(boolean on) {
         settings.getProgress().setEnabled(true);
         settings.getProgress().getExactToMoon().setEpub(true);
@@ -586,14 +693,12 @@ class MoonHighlightFileDatabaseTest extends HighlightSyncDatabaseTest {
         saveSettings();
     }
 
-    private void readOnTo(String place) {
-        readPage(userId, bookFileId, cfi(PLACE), percent(PLACE));
-        readPage(userId, bookFileId, cfi(place), percent(place));
-        runPlanned(MoonReadingListener.AFTER_LAST_PAGE);
-    }
-
     private MoonAnnotationFile startedNotes(String moonFileName) {
         return MoonAnnotationFile.parse(store.read(moonFileName + ".an").orElseThrow());
+    }
+
+    private long sizeIn(String moonFileName) {
+        return Long.parseLong(startedNotes(moonFileName).header().orElseThrow().totalLength());
     }
 
     private List<String> linkedTo() {

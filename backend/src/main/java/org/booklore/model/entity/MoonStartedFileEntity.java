@@ -48,6 +48,10 @@ public class MoonStartedFileEntity {
     @Column(name = "notes_md5", length = 32)
     private String notesMd5;
 
+    /** Of the one that Grimmory set out to write over that. It is there, too, if only Google's answer was lost. */
+    @Column(name = "next_notes_md5", length = 32)
+    private String nextNotesMd5;
+
     @Override
     public final boolean equals(Object o) {
         if (this == o) return true;

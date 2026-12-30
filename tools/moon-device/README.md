@@ -70,7 +70,7 @@ a commercial book). `just device push-test-books '<folder>'` copies them to
 
 ## Spare files
 
-`just device make-spares <folder> [count]` makes the files that Moon+ has to upload before Grimmory can start books in it. It
+`just device make-spares <folder> [count]` makes the files that Moon+ has to upload before Grimmory can start books in it, or make highlight files. It
 doesn't touch the phone. The rest of the steps: "Spare files" in `docs/moon-sync/switches-guide.md`.
 
 ## Commands

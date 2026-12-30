@@ -22,7 +22,6 @@ import org.booklore.service.moonsync.position.epub.MoonChapterAssembly;
 import org.booklore.service.moonsync.position.epub.MoonChapterText;
 import org.booklore.service.moonsync.position.epub.MoonRenderMode;
 import org.booklore.service.moonsync.position.epub.MoonRendered;
-import org.booklore.service.moonsync.position.format.MoonAnnotationFile;
 import org.booklore.service.moonsync.position.format.MoonAnnotationRecord;
 import org.booklore.service.moonsync.store.MoonFile;
 import org.booklore.service.moonsync.store.MoonStoreException.Problem;

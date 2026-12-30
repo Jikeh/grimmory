@@ -287,10 +287,7 @@ abstract class MoonHighlightScenariosDatabaseTest extends MoonSyncDatabaseTest {
         highlightHere(passage, "a note from Grimmory");
         assertThat(sentChanges()).isEqualTo(sent(1, 0));
 
-        onPhone(() -> phone.changeColor(passage));
-        assertThat(noteInMoon(passage)).isEqualTo("a note from Grimmory");
-        assertThat(pullChanges()).isEqualTo(changed(1));
-        highlightOn(passage);
+        assertThatThePhoneGot(passage, first());
     }
 
     /** The phone has it from Grimmory's catalog, or gets it from there later: the highlight file is there under that name. */
@@ -307,10 +304,7 @@ abstract class MoonHighlightScenariosDatabaseTest extends MoonSyncDatabaseTest {
         runPlanned(MoonReadingListener.AFTER_LAST_HIGHLIGHT);
         assertThat(moonsNotes()).hasSize(1);
 
-        onPhone(() -> phone.changeColor(passage));
-        assertThat(noteInMoon(passage)).isEqualTo("a note from Grimmory");
-        assertThat(pullChanges()).isEqualTo(changed(1));
-        highlightOn(passage);
+        assertThatThePhoneGot(passage, second());
     }
 
     /** Moon+'s record of the deleted one would delete the new one, too. */
@@ -496,6 +490,20 @@ abstract class MoonHighlightScenariosDatabaseTest extends MoonSyncDatabaseTest {
     void sendToMoon() {
         settings.getHighlights().setToMoon(true);
         saveSettings();
+    }
+
+    /**
+     * What Moon+ uploads after another highlight was made there is all that it has.
+     *
+     * @param passage highlighted in Grimmory, with the note "a note from Grimmory"
+     */
+    private void assertThatThePhoneGot(MoonPassage passage, MoonPassage other) {
+        onPhone(() -> highlight(other, ""));
+        assertThat(noteInMoon(passage)).isEqualTo("a note from Grimmory");
+        assertThat(noteInMoon(other)).isEmpty();
+        assertThat(pullChanges().added()).isEqualTo(1);
+        assertThat(highlightOn(passage).getNote()).isEqualTo("a note from Grimmory");
+        highlightOn(other);
     }
 
     void makeFilesInMoon() {

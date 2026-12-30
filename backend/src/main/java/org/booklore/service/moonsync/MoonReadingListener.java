@@ -42,11 +42,15 @@ class MoonReadingListener {
     private record Planned(boolean sessionEnded, Map<Long, BookReadEvent> firstRead, ScheduledFuture<?> sync) {
     }
 
+    /** @param isOnlyDeletion whether highlights were deleted since the last sync, and none was made or changed */
+    private record PlannedHighlights(boolean isOnlyDeletion, ScheduledFuture<?> sync) {
+    }
+
     private final MoonSyncService moonSync;
     private final TaskScheduler scheduler;
     private final Map<Reading, Planned> planned = new ConcurrentHashMap<>();
     /** Apart from {@link #planned}: a highlight says nothing about where someone reads, and mustn't put off the sync of that. */
-    private final Map<Reading, ScheduledFuture<?>> plannedHighlights = new ConcurrentHashMap<>();
+    private final Map<Reading, PlannedHighlights> plannedHighlights = new ConcurrentHashMap<>();
 
     MoonReadingListener(MoonSyncService moonSync, @Qualifier("taskScheduler") TaskScheduler scheduler) {
         this.moonSync = moonSync;
@@ -62,12 +66,13 @@ class MoonReadingListener {
     void onSessionEnded(ReadingSessionEndedEvent event) {
         Reading reading = new Reading(event.userId(), event.bookId());
         plan(reading, null);
-        plannedHighlights.computeIfPresent(reading, (_, before) -> planHighlights(reading, before, AFTER_SESSION));
+        plannedHighlights.computeIfPresent(reading, (_, before) -> planHighlights(reading, before, before.isOnlyDeletion(), AFTER_SESSION));
     }
 
     @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT, fallbackExecution = true)
     void onHighlightChanged(HighlightChangedEvent event) {
-        plannedHighlights.compute(new Reading(event.userId(), event.bookId()), (reading, before) -> planHighlights(reading, before, AFTER_LAST_HIGHLIGHT));
+        plannedHighlights.compute(new Reading(event.userId(), event.bookId()),
+                (reading, before) -> planHighlights(reading, before, event.isDeletion() && (before == null || before.isOnlyDeletion()), AFTER_LAST_HIGHLIGHT));
     }
 
     /** At once, as whoever downloads a book is about to open it, but without keeping the download waiting. */
@@ -82,20 +87,21 @@ class MoonReadingListener {
         }, Instant.now());
     }
 
-    private ScheduledFuture<?> planHighlights(Reading reading, @Nullable ScheduledFuture<?> before, Duration after) {
+    private PlannedHighlights planHighlights(Reading reading, @Nullable PlannedHighlights before, boolean isOnlyDeletion, Duration after) {
         if (before != null) {
-            before.cancel(false);
+            before.sync().cancel(false);
         }
-        return scheduler.schedule(() -> syncHighlights(reading), Instant.now().plus(after));
+        return new PlannedHighlights(isOnlyDeletion, scheduler.schedule(() -> syncHighlights(reading), Instant.now().plus(after)));
     }
 
     private void syncHighlights(Reading reading) {
         // First, so that a highlight changed from here on plans another one.
-        if (plannedHighlights.remove(reading) == null) {
+        PlannedHighlights due = plannedHighlights.remove(reading);
+        if (due == null) {
             return;
         }
         try {
-            moonSync.syncAfterHighlighting(reading.userId(), reading.bookId());
+            moonSync.syncAfterHighlighting(reading.userId(), reading.bookId(), due.isOnlyDeletion());
         } catch (RuntimeException e) {
             log.error("Moon+ sync: syncing the highlights of book {} after a change failed", reading.bookId(), e);
         }

@@ -10,7 +10,6 @@ import org.booklore.model.entity.UserBookFileProgressEntity;
 import org.booklore.model.enums.BookFileType;
 import org.booklore.model.enums.MoonSyncDirection;
 import org.booklore.model.enums.MoonSyncResult;
-import org.booklore.service.event.OpdsDownloadEvent;
 import org.booklore.service.moonsync.emulator.MoonBook;
 import org.booklore.service.moonsync.emulator.MoonPage;
 import org.booklore.service.moonsync.emulator.MoonReader;
@@ -560,10 +559,6 @@ abstract class MoonScenariosDatabaseTest extends MoonSyncDatabaseTest {
         settings.getProgress().setStartInMoon(true);
         saveSettings();
         return downloaded;
-    }
-
-    void download() {
-        eventPublisher.publishEvent(new OpdsDownloadEvent(userId, bookFileId, "OPDS/Stanza iPhone/Aldiko/Moon+ Reader(Android)"));
     }
 
     /** What a file is called on the phone, when that isn't its name in Grimmory. */

@@ -63,6 +63,8 @@ class MoonHighlightDatabaseTest extends HighlightSyncDatabaseTest {
     @Autowired
     private MoonStartedFiles startedFiles;
     @Autowired
+    private MoonDownloads downloads;
+    @Autowired
     private MoonWarningService warningService;
     @Autowired
     private BookFileDetachmentService detachmentService;
@@ -728,7 +730,7 @@ class MoonHighlightDatabaseTest extends HighlightSyncDatabaseTest {
             return known;
         }).when(changing).findByMatchId(any());
         MoonLinkedFile link = linkService.filesToSync(bookId, settings).getFirst();
-        return new MoonHighlightService(storeFactory, folderListing, matchRepository, changing, deletedHighlights, phoneHighlights, startedFiles, annotationService,
+        return new MoonHighlightService(storeFactory, folderListing, matchRepository, changing, deletedHighlights, phoneHighlights, startedFiles, downloads, stateRepository, annotationService,
                 history, warningService, transactionTemplate).sync(link, settings);
     }
 
