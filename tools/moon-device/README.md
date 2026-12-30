@@ -139,11 +139,11 @@ The backend's Moon+ tests can use the phone instead of their emulated Moon+. The
 commands on: it listens on this computer only, for as long as the tests run, and wants a token that it makes for them. They
 read and write Moon+'s Drive folder themselves, with the key of `.env`, but only the `.po` and `.an` files of the books in
 `test_books.txt` (or the list in `MOON_TEST_BOOKS`), and of those they only write the `.po`,
-and in the highlight scenarios the `.an` of `TEST - Pride Prejudice.epub`, or of the copy that you name (`TestBooksStore`). The key needs **Editor** rights on the folder for that.
+and in the highlight scenarios and the checks of notes the `.an` of `TEST - Pride Prejudice.epub`, or of the copy that you name (`TestBooksStore`). The key needs **Editor** rights on the folder for that.
 
 ```
 export MOON_PHONE_BOOKS=<folder with the test books>
-just api test-moon-phone-checks                    # does Moon+ ask as the emulator does? about 15 minutes
+just api test-moon-phone-checks                    # does Moon+ ask, and take and lose notes, as the emulator does? about 40 minutes
 just api test-moon-phone-highlights                # highlighting on the phone and in a test Grimmory, and what the other one gets of it, about 80 minutes; 'aHighlight*Delet*' for those with deletions, about 45
 just api test-moon-phone                           # reading by turns on the phone and in a test Grimmory, about 30 minutes
 just api test-moon-phone '' theReaderAsksAndJumps      # one of them

@@ -58,6 +58,11 @@ scenario name:
 test:
     uv run python -m unittest -v test_safety test_compare_versions test_make_spares
 
+# The same in Docker.
+test-docker:
+    MSYS_NO_PATHCONV=1 docker run --rm -v "$(pwd -W 2>/dev/null || pwd):/driver:ro" -w /driver -e UV_PROJECT_ENVIRONMENT=/tmp/venv -e PYTHONDONTWRITEBYTECODE=1 \
+      ghcr.io/astral-sh/uv:0.13.8-python3.13-trixie uv run --frozen python -m unittest -v test_safety test_compare_versions test_make_spares
+
 # Copy the allowlisted test books from a local folder to the phone's test folder, e.g. `just device push-test-books 'C:/Users/Eddy/Downloads/moon-an-samples'`.
 push-test-books source:
     MSYS_NO_PATHCONV=1 "{{ adb }}" shell mkdir -p "/storage/emulated/0/Books/MoonReader/TEST"

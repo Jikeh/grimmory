@@ -45,8 +45,8 @@ test-database-class test_class database='mariadb' version='':
 test-docker filter='':
     docker compose -f ../dev.docker-compose.yml run --rm --no-deps -T backend sh -c 'cd /backend && ./gradlew test --no-daemon --build-cache {{ if filter == "" { "" } else { "--tests \"" + filter + "\"" } }}'
 
-# Run the Moon+ sync position conversion library tests in Docker. Books that can't be committed are mounted read-only when found: MOON_LOCAL_BOOKS (the device test books, any file names), MOON_READER_CAPTURES (books with the reader's CFIs, see tools/reader-cfi), MOON_LIBMOBI_EPUBS (what libmobi makes of those that are MOBI books, see LibmobiFilesTest) and MOON_READSYNC_FIXTURES (readsync's tests/fixtures/grimmory, default: the readsync checkout next to this repo). Tests needing an absent book are reported as skipped.
-test-moon-position:
+# Run the Moon+ sync position conversion library tests in Docker, or with a filter others, '*' for all unit tests. Books that can't be committed are mounted read-only when found: MOON_LOCAL_BOOKS (the device test books, any file names), MOON_READER_CAPTURES (books with the reader's CFIs, see tools/reader-cfi), MOON_LIBMOBI_EPUBS (what libmobi makes of those that are MOBI books, see LibmobiFilesTest) and MOON_READSYNC_FIXTURES (readsync's tests/fixtures/grimmory, default: the readsync checkout next to this repo). Tests needing an absent book are reported as skipped.
+test-moon-position filter='org.booklore.service.moonsync.position.*':
     abs() { (cd "$1" && (pwd -W 2>/dev/null || pwd)); }; args=(); \
     fixtures="${MOON_READSYNC_FIXTURES:-{{ source_directory() }}/../../readsync/tests/fixtures/grimmory}"; \
     if [[ -d "$fixtures" ]]; then args+=(-v "$(abs "$fixtures"):/moon-readsync-fixtures:ro" -e MOON_READSYNC_FIXTURES=/moon-readsync-fixtures); fi; \
@@ -54,7 +54,7 @@ test-moon-position:
     if [[ -n "${MOON_READER_CAPTURES:-}" ]]; then args+=(-v "$(abs "$MOON_READER_CAPTURES"):/moon-reader-captures:ro" -e MOON_READER_CAPTURES=/moon-reader-captures); fi; \
     if [[ -n "${MOON_LIBMOBI_EPUBS:-}" ]]; then args+=(-v "$(abs "$MOON_LIBMOBI_EPUBS"):/moon-libmobi-epubs:ro" -e MOON_LIBMOBI_EPUBS=/moon-libmobi-epubs); fi; \
     MSYS_NO_PATHCONV=1 docker compose -f ../dev.docker-compose.yml run --rm --no-deps -T ${args[@]+"${args[@]}"} backend \
-      sh -c 'cd /backend && ./gradlew test --no-daemon --build-cache --rerun --tests "org.booklore.service.moonsync.position.*"'
+      sh -c 'cd /backend && ./gradlew test --no-daemon --build-cache --rerun --tests "{{ filter }}"'
 
 # Run the Moon+ emulator's tests in Docker, one per rule of Moon+'s cloud sync it imitates.
 test-moon-emulator: (test-docker 'org.booklore.service.moonsync.emulator.*')
@@ -89,7 +89,7 @@ test-moon-drive-sandbox:
     MSYS_NO_PATHCONV=1 docker compose -f ../dev.docker-compose.yml run --rm --no-deps -T -v "$key:/run/moon-sandbox-key.json:ro" -e MOON_SANDBOX_KEY_FILE=/run/moon-sandbox-key.json -e MOON_SANDBOX_FOLDER_ID backend \
       sh -c 'cd /backend && ./gradlew test --no-daemon --build-cache --rerun --tests "org.booklore.service.moonsync.store.drive.GoogleDriveSandboxTest"'
 
-# As test-moon-scenarios, but with the emulated Moon+'s folder on Google Drive: the sandbox folder of test-moon-drive-sandbox, with the same two variables. About 15 minutes.
+# As test-moon-scenarios, but with the emulated Moon+'s folder on Google Drive: the sandbox folder of test-moon-drive-sandbox, with the same two variables. Without those that start a book. About 20 minutes.
 test-moon-scenarios-drive-sandbox:
     : "${MOON_SANDBOX_KEY_FILE:?set it to the path of the service account key file}" "${MOON_SANDBOX_FOLDER_ID:?set it to the ID of the sandbox folder}"; \
     [[ -f "$MOON_SANDBOX_KEY_FILE" ]] || { echo "No file at MOON_SANDBOX_KEY_FILE" >&2; exit 1; }; \
@@ -101,8 +101,8 @@ test-moon-scenarios-drive-sandbox:
 # As test-moon-scenarios, but with Moon+ itself on the phone of tools/moon-device (read its PLAYBOOK.md first) and its own Drive folder, where only the test books are touched. Needs MOON_PHONE_BOOKS, a folder with the test books. `books` are names of EPUBs, MOBI books and PDFs from test_books.txt, separated by |, or '' for Ulysses; `scenario` narrows it down, e.g. `just api test-moon-phone '' theReaderAsksAndJumps`. About half an hour a book, in which nobody can use the phone.
 test-moon-phone books='' scenario='*': (_with-phone 'databaseTest' 'org.booklore.service.moonsync.PhoneMoonScenariosDatabaseTest.' + scenario books)
 
-# Check on the phone that Moon+ asks about a position as the emulator does (docs/moon-sync/switches-guide.md, "Checks on a real phone"). Needs the same as test-moon-phone. About a quarter of an hour.
-test-moon-phone-checks check='*': (_with-phone 'test' 'org.booklore.service.moonsync.PhoneMoonFidelityTest.' + check '')
+# Check on the phone that Moon+ asks about a position, and takes and loses notes, as the emulator does (docs/moon-sync/switches-guide.md, "Checks on a real phone"). Writes the highlight file of TEST - Pride Prejudice.epub. Needs the same as test-moon-phone. About 40 minutes.
+test-moon-phone-checks check='*': (_with-phone 'test' 'org.booklore.service.moonsync.PhoneMoon*FidelityTest.' + check '')
 
 # Highlight on the phone and in a Grimmory of its own, and check that the other side gets the same passages, notes and colors, also after changes. Writes the highlight file of the one test book it uses. Needs the same as test-moon-phone; `scenario` narrows it down. About 80 minutes; 'aHighlight*Delet*' are those with deletions, about 45. `book` is a copy of Pride and Prejudice under another name, for 'highlightsAreInABookThatThePhoneNeverHadOpen'; it comes last here, unlike the books of test-moon-phone.
 test-moon-phone-highlights scenario='*' book='': (_with-phone 'databaseTest' 'org.booklore.service.moonsync.PhoneMoonHighlightScenariosDatabaseTest.' + scenario book)

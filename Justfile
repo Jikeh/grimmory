@@ -40,6 +40,10 @@ test: api::test ui::test
 # Run the backend database tests via Testcontainers.
 test-database database='mariadb' version='': (api::test-database database version)
 
+# Run every automated layer of the Moon+ sync tests in Docker, or only those named, and sum up (tools/moon-regression/README.md). Needs MOON_LOCAL_BOOKS, the folder with the test books. About an hour.
+moon-regression *layers:
+    bash tools/moon-regression/run.sh {{ layers }}
+
 # Build both application components without publishing a container image.
 build: api::build ui::build
 

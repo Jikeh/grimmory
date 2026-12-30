@@ -36,6 +36,11 @@ What every Moon+ setting does, how books are linked and how to connect: `docs/mo
 current when a switch changes. Database tests: `just api test-moon-database`. Against Google Drive itself, in a folder
 made for it and never Moon+'s own: `just api test-moon-drive-sandbox`.
 
+### Everything at once
+
+`just moon-regression` runs every automated layer of the Moon+ sync tests in Docker and sums up (`tools/moon-regression/README.md`). Stopping readsync
+for good: `docs/moon-sync/retiring-readsync.md`.
+
 ### Differential harness against readsync
 
 readsync was not reliable itself, so it is no benchmark: what counts is Moon+ on the phone, its decompiled code, and Grimmory's

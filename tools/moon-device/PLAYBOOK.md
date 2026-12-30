@@ -31,7 +31,7 @@ section (`.scratch/moon-sync/spec.md`).
   calls `require_test_book` / `require_reader` first and is listed in `BOOK_COMMANDS` and in
   `test_safety.py`'s `ARGS`. The driver never writes to Drive; the backend's tests write
   the `.po` files of test books (README, "The backend's scenarios on the phone"), which needs the user's OK. The highlight
-  scenarios also write the `.an` of `TEST - Pride Prejudice.epub`: the user allowed that file on 2026-12-28, and no other
+  scenarios and the checks of notes (`PhoneMoonNoteFidelityTest`) also write the `.an` of `TEST - Pride Prejudice.epub`: the user allowed that file on 2026-12-28, and no other
   without asking. `test-moon-phone-highlights` takes the name of a copy of that book as well, and then writes the `.an` of the copy: ask the user for that copy first.
 - **Screen timeout: 10 minutes while you work, 30 seconds after.** The user asked for this on 2026-12-26, for every session: the
   phone locks after 30 seconds, and only the user can unlock it. First `adb shell settings put system screen_off_timeout 600000`,

@@ -20,6 +20,8 @@ added books, is lost then. Without the backup, a later official version can leav
 the same number (V151 to V161) as one of these, without saying so. The same can happen when this fork takes over such an
 official version: look at what it says about these numbers before updating.
 
+**If readsync syncs your Moon+ now,** only one of the two may write: see [Retiring readsync](retiring-readsync.md).
+
 ## Set up the connection
 
 1. **Make a service account.** In the [Google Cloud console](https://console.cloud.google.com/), choose or create a
@@ -879,4 +881,5 @@ before that when the folder holds any file but its own.
    its own, so Google lets it change your files but not add new ones to your folder.
 3. Set `MOON_SANDBOX_KEY_FILE` (path of the key file) and `MOON_SANDBOX_FOLDER_ID`, and run the command.
 
-`just api test-moon-scenarios-drive-sandbox` plays the scenarios of the emulated Moon+ in the same folder, in about 15 minutes.
+`just api test-moon-scenarios-drive-sandbox` plays the scenarios of the emulated Moon+ in the same folder, in about 20 minutes,
+but for those that start a book, as that takes a spare file. The scenarios on the phone cover these.

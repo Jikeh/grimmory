@@ -1,0 +1,66 @@
+# Retiring readsync
+
+For the admin who has used readsync to sync Moon+ and now lets Grimmory do it. Two programs that write the
+same positions and highlights undo each other's work, so only one of them may run. What Grimmory's switches do is in the
+[switches guide](switches-guide.md).
+
+## Ready to stop it?
+
+- [ ] `just moon-regression` passed, `sandbox` included (`tools/moon-regression/README.md`).
+- [ ] The tests with Moon+ on the phone passed (`tools/moon-device/README.md`), and "Checks on a real phone" in the guide says so.
+- [ ] **Test connection** in Grimmory works, and says that the folder is shared as Editor.
+- [ ] **Linked books** has the books that readsync synced. It matched by title and author, too, and Grimmory only
+      [by the name of the file](switches-guide.md#which-books-are-linked).
+- [ ] The switches are on for what readsync did: *Sync progress*, *Exact position in Grimmory* and *in Moon+*, *Grimmory to Moon+*, and the two for deleting.
+- [ ] Some days of reading on both sides, or a **dry run**, showed nothing wrong in the sync history.
+
+**What changes:** highlights made in Moon+ come to Grimmory as well, with notes. There are no Telegram messages: Grimmory has [warnings](switches-guide.md#warnings)
+instead. Files ending in `.prc` aren't synced, as Grimmory doesn't know them. Nothing is taken over from readsync's database: the first sync recognizes the
+highlights that are on both sides already.
+
+## Stop it
+
+1. **Settle what waits there.** Approve or restore what is on its page */delete-candidates*. Grimmory doesn't know of it.
+2. **Back up Grimmory's database.**
+3. **Stop the container and remove it**, in the folder with readsync's `docker-compose.yml`:
+
+   ```
+   docker compose down
+   ```
+
+   Only stopped, it is one click away from running again. Its settings and its database stay in the folder.
+   `SCHEDULER_ENABLED=false` isn't enough: **Sync now** on its page still writes.
+4. **Look for others:** `docker ps -a` lists none named readsync, on the server and on any computer where it was tried.
+5. **Turn off Dry run** in Grimmory, if it was on, and press **Sync all**.
+
+## Make sure that only Grimmory writes
+
+readsync can't write without its two keys. Take both away, so that it can't when someone starts it again:
+
+- [ ] **Google.** Find out which service account each one uses: Grimmory's is shown by **Test connection**, readsync's is the `client_email` in its key file.
+  - Two accounts: remove readsync's from the sharing of Moon+'s folder in Google Drive.
+  - The same one: leave the sharing alone. Give Grimmory a key of its own (guide, "Set up the connection", 1 and 3), see that **Test connection** works,
+    and then delete readsync's key in the Google Cloud console.
+- [ ] **Grimmory.** If readsync signed in with a user of its own, delete that one. If it was yours, change the password.
+- [ ] **The phone tests of this repository** may use readsync's key: look at `MOON_DRIVE_SA_JSON` in `tools/moon-device/.env`, and name the new one there.
+
+Then check, after a few days of reading on both sides:
+
+- [ ] In Google Drive, the details of some books' `.po` and `.an` files, under *Activity*, only name you, which is Moon+, and Grimmory's service account.
+- [ ] Each change by the service account has an entry in the book's **sync history** in Grimmory from the same minute. The device number in a `.po` file
+      doesn't show it: readsync wrote the phone's.
+- [ ] No position or highlight came back that was changed or deleted before.
+
+## Clean up
+
+After a few weeks without trouble:
+
+- [ ] Delete readsync's folder on the server, with `state/`, `secrets/` and `.env`, and its image.
+- [ ] If its Telegram bot is for nothing else, delete it with BotFather. The token can be in `docker-compose.yml` in plain text.
+- [ ] Keep the source code next to this repository as long as `just harness run` is wanted: it builds readsync from there.
+
+## Going back
+
+Turn off *Enable Moon+ sync* in Grimmory first, then start readsync again. If you took its keys away, it needs new ones. What Grimmory has sent to Moon+ stays, and
+readsync reads it. Its database is from the day it was stopped, so it can take a highlight that was deleted since for one that someone deleted just now: turn off
+`auto_approve_delete_candidates` in its `config.yaml` before you start it, and look at */delete-candidates* before you approve any.
