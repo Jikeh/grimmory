@@ -73,10 +73,7 @@ public class MoonBookMatchEntity {
     @Column(name = "highlights_md5", length = 32)
     private String highlightsMd5;
 
-    /**
-     * The ID of the book that the linked file was in then, and that has the highlights. Before that, of the one that it was in when Grimmory set out to write them,
-     * or 0 when it was in several.
-     */
+    /** The ID of the book that the linked file was in then, and that has the highlights. */
     @Column(name = "highlights_book_id")
     private Long highlightsBookId;
 

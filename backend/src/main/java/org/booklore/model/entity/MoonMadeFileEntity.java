@@ -36,6 +36,13 @@ public class MoonMadeFileEntity {
     @Column(name = "book_file_id", nullable = false)
     private Long bookFileId;
 
+    /**
+     * The ID of the book that its highlights were sent from. The book file can be in another one since. 0 when it was in several, and null for a position from before
+     * this was written down.
+     */
+    @Column(name = "book_id")
+    private Long bookId;
+
     /** Of the file itself: {@link MoonBookMatchEntity#getMoonFileName} with {@code .po} or {@code .an}. */
     @Column(name = "moon_file_name", nullable = false, length = 503)
     private String moonFileName;

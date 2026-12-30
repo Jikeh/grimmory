@@ -49,15 +49,6 @@ public interface MoonBookMatchRepository extends JpaRepository<MoonBookMatchEnti
     void setHighlightsSeen(@Param("id") Long id, @Param("moonFileName") String moonFileName, @Param("md5") String md5, @Param("bookId") Long bookId,
                            @Param("deletionsSeen") boolean deletionsSeen);
 
-    /** As {@link #setHighlightsSeen}, when Grimmory is about to write highlights of a book. 0 when it had written some of another one that weren't seen since. */
-    @Transactional
-    @Modifying
-    @Query("""
-            UPDATE MoonBookMatchEntity m SET m.highlightsBookId = CASE WHEN m.highlightsBookId IS NULL THEN :bookId ELSE 0 END
-            WHERE m.id = :id AND m.moonFileName = :moonFileName AND (m.highlightsBookId IS NULL OR m.highlightsBookId <> :bookId)
-            """)
-    void setHighlightsWrittenFrom(@Param("id") Long id, @Param("moonFileName") String moonFileName, @Param("bookId") Long bookId);
-
     /** As {@link #setHighlightsSeen}. */
     @Modifying
     @Query("UPDATE MoonBookMatchEntity m SET m.highlightsPlaces = :places WHERE m.id = :id AND m.moonFileName = :moonFileName")

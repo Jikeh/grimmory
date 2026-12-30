@@ -44,6 +44,7 @@ import java.nio.file.FileSystem;
 import java.nio.file.FileSystems;
 import java.nio.file.Files;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.List;
 import java.util.Random;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -268,8 +269,7 @@ class MoonHighlightFileDatabaseTest extends HighlightSyncDatabaseTest {
         startBooks(true);
         readOnTo(LATER);
         store.remove(STARTED + ".po");
-        highlightHere(cfiOf(NAVY), NAVY, "#FACC15", null, NOW);
-        runPlanned(MoonReadingListener.AFTER_LAST_HIGHLIGHT);
+        highlightAndSync(NAVY, NOW);
         assertThat(store.list()).isEmpty();
 
         moonIsAt(STARTED, PLACE, 33.8, SOON);
@@ -337,8 +337,7 @@ class MoonHighlightFileDatabaseTest extends HighlightSyncDatabaseTest {
 
     @Test
     void aHighlightStartsABookThatMoonDoesNotKnow() {
-        highlightHere(cfiOf(NAVY), NAVY, "#FACC15", null, NOW);
-        runPlanned(MoonReadingListener.AFTER_LAST_HIGHLIGHT);
+        highlightAndSync(NAVY, NOW);
 
         assertThat(store.list()).extracting(MoonFile::name).containsExactly(STARTED + ".an");
         assertThat(startedNotes(STARTED).highlights()).extracting(MoonAnnotationRecord::text).containsExactly(NAVY);
@@ -354,8 +353,7 @@ class MoonHighlightFileDatabaseTest extends HighlightSyncDatabaseTest {
             default -> settings.getRunning().setDryRun(true);
         }
         saveSettings();
-        highlightHere(cfiOf(NAVY), NAVY, "#FACC15", null, NOW);
-        runPlanned(MoonReadingListener.AFTER_LAST_HIGHLIGHT);
+        highlightAndSync(NAVY, NOW);
 
         assertNothingDone();
     }
@@ -377,8 +375,7 @@ class MoonHighlightFileDatabaseTest extends HighlightSyncDatabaseTest {
         settings.getHighlights().setCreateMoonFiles(false);
         saveSettings();
         long id = highlightHere(cfiOf(NAVY), NAVY, "#FACC15", null, NOW);
-        highlightHere(cfiOf(CITIZEN), CITIZEN, "#FACC15", null, NOW);
-        runPlanned(MoonReadingListener.AFTER_LAST_HIGHLIGHT);
+        highlightAndSync(CITIZEN, NOW);
         settings.getHighlights().setCreateMoonFiles(true);
         saveSettings();
 
@@ -407,8 +404,7 @@ class MoonHighlightFileDatabaseTest extends HighlightSyncDatabaseTest {
     @Test
     void aBookStartedByAHighlightGetsItsPositionOnceItIsReadOn() {
         startBooks(true);
-        highlightHere(cfiOf(NAVY), NAVY, "#FACC15", null, NOW);
-        runPlanned(MoonReadingListener.AFTER_LAST_HIGHLIGHT);
+        highlightAndSync(NAVY, NOW);
         assertThat(store.find(STARTED + ".po")).isEmpty();
 
         readOnTo(LATER);
@@ -420,8 +416,7 @@ class MoonHighlightFileDatabaseTest extends HighlightSyncDatabaseTest {
     @Test
     void itGetsNoPositionWhileBooksAreNotStarted() {
         startBooks(false);
-        highlightHere(cfiOf(NAVY), NAVY, "#FACC15", null, NOW);
-        runPlanned(MoonReadingListener.AFTER_LAST_HIGHLIGHT);
+        highlightAndSync(NAVY, NOW);
 
         readOnTo(LATER);
         sync();
@@ -445,8 +440,7 @@ class MoonHighlightFileDatabaseTest extends HighlightSyncDatabaseTest {
 
     @Test
     void onceMoonHasWrittenToItTheNameIsKnown() {
-        highlightHere(cfiOf(NAVY), NAVY, "#FACC15", null, NOW);
-        runPlanned(MoonReadingListener.AFTER_LAST_HIGHLIGHT);
+        highlightAndSync(NAVY, NOW);
         moonHas(STARTED, SOON, startedNotes(STARTED).highlights().getFirst(), highlight(CITIZEN));
         folderListing.forget();
         pull();
@@ -460,10 +454,8 @@ class MoonHighlightFileDatabaseTest extends HighlightSyncDatabaseTest {
 
     @Test
     void aFileOfGrimmorysIsStillNotMoonsAfterAnotherHighlight() {
-        highlightHere(cfiOf(NAVY), NAVY, "#FACC15", null, NOW);
-        runPlanned(MoonReadingListener.AFTER_LAST_HIGHLIGHT);
-        highlightHere(cfiOf(CITIZEN), CITIZEN, "#FACC15", null, SOON);
-        runPlanned(MoonReadingListener.AFTER_LAST_HIGHLIGHT);
+        highlightAndSync(NAVY, NOW);
+        highlightAndSync(CITIZEN, SOON);
         assertThat(startedNotes(STARTED).highlights()).hasSize(2);
         moonIsAt(bookFileName(), START, 0, TOMORROW);
 
@@ -476,8 +468,7 @@ class MoonHighlightFileDatabaseTest extends HighlightSyncDatabaseTest {
     /** The title was changed in between, so the phone gets another name than expected. */
     @Test
     void aDownloadUnderAnotherNameGetsTheHighlightsToo() {
-        highlightHere(cfiOf(NAVY), NAVY, "#FACC15", null, NOW);
-        runPlanned(MoonReadingListener.AFTER_LAST_HIGHLIGHT);
+        highlightAndSync(NAVY, NOW);
         setTitle("Odysseus");
 
         downloadAndSync();
@@ -499,8 +490,7 @@ class MoonHighlightFileDatabaseTest extends HighlightSyncDatabaseTest {
         factory().failure = null;
         assertThat(linkedTo()).containsExactly(STARTED);
 
-        highlightHere(cfiOf(CITIZEN), CITIZEN, "#FACC15", null, SOON);
-        runPlanned(MoonReadingListener.AFTER_LAST_HIGHLIGHT);
+        highlightAndSync(CITIZEN, SOON);
 
         assertThat(linkedTo()).containsExactly("Odysseus -.epub");
         assertThat(store.find("Odysseus -.epub.po")).isPresent();
@@ -518,8 +508,7 @@ class MoonHighlightFileDatabaseTest extends HighlightSyncDatabaseTest {
         assertThat(linkedTo()).containsExactly(STARTED);
         startBooks(false);
         highlightHere(cfiOf(NAVY), NAVY, "#FACC15", null, NOW);
-        long other = highlightHere(cfiOf(CITIZEN), CITIZEN, "#FACC15", null, NOW);
-        runPlanned(MoonReadingListener.AFTER_LAST_HIGHLIGHT);
+        long other = highlightAndSync(CITIZEN, NOW);
         setTitle("Odysseus");
         downloadAndSync();
         assertThat(linkedTo()).containsExactly(STARTED);
@@ -590,8 +579,7 @@ class MoonHighlightFileDatabaseTest extends HighlightSyncDatabaseTest {
     @Test
     void aBookThatWasStartedAndIsRenamedKeepsItsFile() {
         startBooks(true);
-        highlightHere(cfiOf(NAVY), NAVY, "#FACC15", null, NOW);
-        runPlanned(MoonReadingListener.AFTER_LAST_HIGHLIGHT);
+        highlightAndSync(NAVY, NOW);
         setTitle("Odysseus");
 
         readOnTo(LATER);
@@ -618,8 +606,7 @@ class MoonHighlightFileDatabaseTest extends HighlightSyncDatabaseTest {
     /** It can have opened the book before Grimmory's place was there, whichever file shows that first. */
     @Test
     void whenMoonWritesTheHighlightsFirstThePlaceIsUnknownToo() {
-        highlightHere(cfiOf(NAVY), NAVY, "#FACC15", null, NOW);
-        runPlanned(MoonReadingListener.AFTER_LAST_HIGHLIGHT);
+        highlightAndSync(NAVY, NOW);
         eventPublisher.publishEvent(new BookFileReplacedEvent(bookFileId, "another book"));
         folderListing.forget();
         link();
@@ -754,8 +741,7 @@ class MoonHighlightFileDatabaseTest extends HighlightSyncDatabaseTest {
             runPlanned(MoonReadingListener.AFTER_LAST_HIGHLIGHT);
         }
         loseTheAnswer(STARTED + ".an");
-        highlightHere(cfiOf(NAVY), NAVY, "#FACC15", null, SOON);
-        runPlanned(MoonReadingListener.AFTER_LAST_HIGHLIGHT);
+        highlightAndSync(NAVY, SOON);
         assertThat(historyRepository.findAll()).extracting(MoonSyncHistoryEntity::getResult).contains(MoonSyncResult.FAILED);
         factory().store = store;
         folderListing.forget();
@@ -830,11 +816,9 @@ class MoonHighlightFileDatabaseTest extends HighlightSyncDatabaseTest {
     @Test
     void aLostAnswerDoesNotStartTheBookEither() {
         startBooks(false);
-        highlightHere(cfiOf(CITIZEN), CITIZEN, "#FACC15", null, NOW);
-        runPlanned(MoonReadingListener.AFTER_LAST_HIGHLIGHT);
+        highlightAndSync(CITIZEN, NOW);
         loseTheAnswer(STARTED + ".an");
-        highlightHere(cfiOf(NAVY), NAVY, "#FACC15", null, SOON);
-        runPlanned(MoonReadingListener.AFTER_LAST_HIGHLIGHT);
+        highlightAndSync(NAVY, SOON);
 
         readOnTo(LATER);
 
@@ -844,12 +828,10 @@ class MoonHighlightFileDatabaseTest extends HighlightSyncDatabaseTest {
     /** As after Grimmory wrote another cover into it. Until the download, the phone can have the old one. */
     @Test
     void aDownloadBringsTheSizeUpToDate() throws IOException {
-        highlightHere(cfiOf(NAVY), NAVY, "#FACC15", null, NOW);
-        runPlanned(MoonReadingListener.AFTER_LAST_HIGHLIGHT);
+        highlightAndSync(NAVY, NOW);
         long before = Files.size(file);
         enlargeBook();
-        highlightHere(cfiOf(CITIZEN), CITIZEN, "#FACC15", null, SOON);
-        runPlanned(MoonReadingListener.AFTER_LAST_HIGHLIGHT);
+        highlightAndSync(CITIZEN, SOON);
         assertThat(sizeIn(STARTED)).isEqualTo(before);
 
         downloadAndSync();
@@ -867,8 +849,7 @@ class MoonHighlightFileDatabaseTest extends HighlightSyncDatabaseTest {
     void aDownloadThatBringsThePositionBringsTheSizeToo() throws IOException {
         startBooks(true);
         readPage(userId, bookFileId, cfi(PLACE), percent(PLACE));
-        highlightHere(cfiOf(NAVY), NAVY, "#FACC15", null, NOW);
-        runPlanned(MoonReadingListener.AFTER_LAST_HIGHLIGHT);
+        highlightAndSync(NAVY, NOW);
         assertThat(store.find(STARTED + ".po")).isEmpty();
         enlargeBook();
 
@@ -899,16 +880,14 @@ class MoonHighlightFileDatabaseTest extends HighlightSyncDatabaseTest {
         download();
         enlargeBook();
 
-        highlightHere(cfiOf(NAVY), NAVY, "#FACC15", null, NOW);
-        runPlanned(MoonReadingListener.AFTER_LAST_HIGHLIGHT);
+        highlightAndSync(NAVY, NOW);
 
         assertThat(sizeIn(STARTED)).isEqualTo(downloaded);
     }
 
     @Test
     void theSizeIsBroughtUpToDateLaterWhenTheDownloadCouldNotDoThat() throws IOException {
-        highlightHere(cfiOf(NAVY), NAVY, "#FACC15", null, NOW);
-        runPlanned(MoonReadingListener.AFTER_LAST_HIGHLIGHT);
+        highlightAndSync(NAVY, NOW);
         enlargeBook();
         factory().failure = Problem.UNREACHABLE;
         downloadAndSync();
@@ -924,16 +903,14 @@ class MoonHighlightFileDatabaseTest extends HighlightSyncDatabaseTest {
     /** As when someone copied the file to the phone after all. */
     @Test
     void theSizeThatMoonSaysLaterCounts() throws IOException {
-        highlightHere(cfiOf(NAVY), NAVY, "#FACC15", null, NOW);
-        runPlanned(MoonReadingListener.AFTER_LAST_HIGHLIGHT);
+        highlightAndSync(NAVY, NOW);
         enlargeBook();
         downloadAndSync();
         moonHas(STARTED, TOMORROW, startedNotes(STARTED).highlights().getFirst());
         long said = sizeIn(STARTED);
         assertThat(said).isNotEqualTo(Files.size(file));
 
-        highlightHere(cfiOf(CITIZEN), CITIZEN, "#FACC15", null, TOMORROW);
-        runPlanned(MoonReadingListener.AFTER_LAST_HIGHLIGHT);
+        highlightAndSync(CITIZEN, TOMORROW);
 
         assertThat(startedNotes(STARTED).highlights()).hasSize(2);
         assertThat(sizeIn(STARTED)).isEqualTo(said);
@@ -952,15 +929,13 @@ class MoonHighlightFileDatabaseTest extends HighlightSyncDatabaseTest {
         }
         folderListing.forget();
         link();
-        highlightHere(cfiOf(NAVY), NAVY, "#FACC15", null, NOW);
-        runPlanned(MoonReadingListener.AFTER_LAST_HIGHLIGHT);
+        highlightAndSync(NAVY, NOW);
         eventPublisher.publishEvent(new BookFileReplacedEvent(bookFileId, "another book"));
         assertThat(matchRepository.findAll()).isEmpty();
         enlargeBook();
         download();
 
-        highlightHere(cfiOf(CITIZEN), CITIZEN, "#FACC15", null, SOON);
-        runPlanned(MoonReadingListener.AFTER_LAST_HIGHLIGHT);
+        highlightAndSync(CITIZEN, SOON);
         assertThat(linkedTo()).containsExactly(STARTED);
         assertThat(sizeIn(STARTED)).isEqualTo(Files.size(file));
         assertThat(known()).hasSize(2).as("says nothing about how the phone counts characters").allMatch(MoonHighlightEntity::isMadeHere);
@@ -990,14 +965,12 @@ class MoonHighlightFileDatabaseTest extends HighlightSyncDatabaseTest {
     @Test
     void aDeletedHighlightDoesNotComeBackFromGrimmorysOwnFile() {
         long id = highlightHere(cfiOf(NAVY), NAVY, "#FACC15", null, NOW);
-        highlightHere(cfiOf(CITIZEN), CITIZEN, "#FACC15", null, NOW);
-        runPlanned(MoonReadingListener.AFTER_LAST_HIGHLIGHT);
+        highlightAndSync(CITIZEN, NOW);
         annotationService.deleteAnnotation(id);
         runPlanned(MoonReadingListener.AFTER_LAST_HIGHLIGHT);
         eventPublisher.publishEvent(new BookFileReplacedEvent(bookFileId, "another book"));
 
-        highlightHere(cfiOf(BLOODY), BLOODY, "#FACC15", null, SOON);
-        runPlanned(MoonReadingListener.AFTER_LAST_HIGHLIGHT);
+        highlightAndSync(BLOODY, SOON);
 
         assertThat(linkedTo()).containsExactly(STARTED);
         assertThat(annotations()).extracting(AnnotationEntity::getText).containsExactly(CITIZEN, BLOODY);
@@ -1073,6 +1046,31 @@ class MoonHighlightFileDatabaseTest extends HighlightSyncDatabaseTest {
         assertThat(annotationsOf(newBook)).extracting(AnnotationEntity::getText).containsExactly(NAVY);
     }
 
+    /** It was linked anew in the meantime, so only the file itself still says which book its highlights are of. */
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void theyComeAlongToABookThatIsLinkedAnewToo(boolean isBroughtHere) {
+        settings.getHighlights().setToGrimmory(isBroughtHere);
+        settings.getHighlights().setDeleteInMoon(true);
+        saveSettings();
+        addAnotherFile(BookFileType.MOBI);
+        highlightAndSync(NAVY, NOW);
+        signIn(userId, true);
+        long newBook = detachmentService.detachBookFile(bookId, bookFileId, false).newBook().getId();
+        eventPublisher.publishEvent(new BookFileReplacedEvent(bookFileId, "another book"));
+        folderListing.forget();
+        link();
+        assertThat(controller.getBookLinks(newBook)).extracting(MoonBookLink::moonFileName).containsExactly(STARTED);
+
+        for (String text : List.of(CITIZEN, BLOODY)) {
+            annotationService.createAnnotation(CreateAnnotationRequest.builder().bookId(newBook).cfi(cfiOf(text)).text(text).color("#FACC15").build());
+            controller.syncBook(newBook);
+        }
+
+        assertThat(startedNotes(STARTED).highlights()).extracting(MoonAnnotationRecord::text).containsExactlyInAnyOrder(NAVY, CITIZEN, BLOODY);
+        assertThat(annotationsOf(newBook)).hasSize(isBroughtHere ? 3 : 2);
+    }
+
     /** Nobody deleted that highlight itself, and the phone keeps it. */
     @Test
     void oneOfAnotherBookIsNotTakenForDeletedOnceTheFileIsBack() {
@@ -1125,8 +1123,7 @@ class MoonHighlightFileDatabaseTest extends HighlightSyncDatabaseTest {
         moonIsAt(STARTED, PLACE, 33.8, NOW);
         link();
         sync();
-        highlightHere(cfiOf(NAVY), NAVY, "#FACC15", null, NOW);
-        runPlanned(MoonReadingListener.AFTER_LAST_HIGHLIGHT);
+        highlightAndSync(NAVY, NOW);
         assertThat(startedNotes(STARTED).highlights()).hasSize(1);
         store.remove(STARTED + ".po");
 
@@ -1146,8 +1143,7 @@ class MoonHighlightFileDatabaseTest extends HighlightSyncDatabaseTest {
         link();
         enlargeBook();
 
-        highlightHere(cfiOf(NAVY), NAVY, "#FACC15", null, NOW);
-        runPlanned(MoonReadingListener.AFTER_LAST_HIGHLIGHT);
+        highlightAndSync(NAVY, NOW);
 
         assertThat(sizeIn(name)).isEqualTo(downloaded);
     }
@@ -1170,8 +1166,7 @@ class MoonHighlightFileDatabaseTest extends HighlightSyncDatabaseTest {
         link();
         sync();
 
-        highlightHere(cfiOf(CITIZEN), CITIZEN, "#FACC15", null, TOMORROW);
-        runPlanned(MoonReadingListener.AFTER_LAST_HIGHLIGHT);
+        highlightAndSync(CITIZEN, TOMORROW);
 
         assertThat(startedNotes(STARTED).highlights()).extracting(MoonAnnotationRecord::text).containsExactly(CITIZEN);
         assertThat(sizeIn(STARTED)).isEqualTo(expected);
@@ -1180,8 +1175,7 @@ class MoonHighlightFileDatabaseTest extends HighlightSyncDatabaseTest {
     /** As when there are no spare files left. The file is there, so none is needed. */
     @Test
     void theSizeIsAlsoBroughtUpToDateOnceThisIsTurnedOff() throws IOException {
-        highlightHere(cfiOf(NAVY), NAVY, "#FACC15", null, NOW);
-        runPlanned(MoonReadingListener.AFTER_LAST_HIGHLIGHT);
+        highlightAndSync(NAVY, NOW);
         settings.getHighlights().setCreateMoonFiles(false);
         saveSettings();
         enlargeBook();
@@ -1203,8 +1197,7 @@ class MoonHighlightFileDatabaseTest extends HighlightSyncDatabaseTest {
         long said = sizeIn(STARTED);
         // Another one than when it was downloaded.
         transactionTemplate.executeWithoutResult(_ -> em.createQuery("UPDATE MoonDownloadEntity d SET d.fileSize = 5 WHERE d.fileSize IS NOT NULL").executeUpdate());
-        highlightHere(cfiOf(NAVY), NAVY, "#FACC15", null, TOMORROW);
-        runPlanned(MoonReadingListener.AFTER_LAST_HIGHLIGHT);
+        highlightAndSync(NAVY, TOMORROW);
         settings.getHighlights().setCreateMoonFiles(true);
         saveSettings();
 
@@ -1254,8 +1247,7 @@ class MoonHighlightFileDatabaseTest extends HighlightSyncDatabaseTest {
     /** Only highlights may be sent there, so it wasn't a position that failed. */
     @Test
     void aFailureAfterADownloadIsAboutTheHighlights() {
-        highlightHere(cfiOf(NAVY), NAVY, "#FACC15", null, NOW);
-        runPlanned(MoonReadingListener.AFTER_LAST_HIGHLIGHT);
+        highlightAndSync(NAVY, NOW);
         setTitle("Odysseus");
         factory().failure = Problem.UNREACHABLE;
 
@@ -1277,6 +1269,12 @@ class MoonHighlightFileDatabaseTest extends HighlightSyncDatabaseTest {
     }
 
     // ---- Steps ----
+
+    private long highlightAndSync(String text, Instant at) {
+        long id = highlightHere(cfiOf(text), text, "#FACC15", null, at);
+        runPlanned(MoonReadingListener.AFTER_LAST_HIGHLIGHT);
+        return id;
+    }
 
     private void downloadAndSync() {
         download();

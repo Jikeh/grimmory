@@ -70,7 +70,7 @@ final class MoonHighlightPlan {
             /** It doesn't. */
             GRIMMORY,
             /** And everything in it was sent from this book: what isn't here any more was deleted here, also when nobody noted that. */
-            ONLY_GRIMMORY
+            GRIMMORY_FROM_THIS_BOOK
         }
 
         /** For a book that Moon+ has no highlight file of. */
@@ -87,7 +87,7 @@ final class MoonHighlightPlan {
         }
 
         boolean showsDeletions() {
-            return writer == Writer.ONLY_GRIMMORY;
+            return writer == Writer.GRIMMORY_FROM_THIS_BOOK;
         }
     }
 
@@ -105,7 +105,7 @@ final class MoonHighlightPlan {
                 @Nullable CreateAnnotationRequest toMake, @Nullable MoonHighlightContent toChange) {
     }
 
-    /** One that Grimmory had sent, and that was deleted here before it knew that. */
+    /** One that Grimmory had sent, and that was deleted here without anyone noting it. */
     record Unnoted(MoonHighlightKey key, CreateAnnotationRequest highlight) {
     }
 
@@ -226,7 +226,8 @@ final class MoonHighlightPlan {
     }
 
     /**
-     * Those that were deleted here without anyone noting it, as Google's answer to sending them got lost. They are to count as deleted in another plan.
+     * Those that were deleted here without anyone noting it: Google's answer to sending them had got lost, Moon+ sync was off, or the book was linked anew since. They
+     * are to count as deleted in another plan.
      */
     List<Unnoted> deletedUnnoted() {
         return deletedUnnoted;

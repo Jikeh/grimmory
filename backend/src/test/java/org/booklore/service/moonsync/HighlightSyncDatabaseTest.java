@@ -21,8 +21,8 @@ import org.booklore.service.moonsync.position.format.MoonAnnotationHeader;
 import org.booklore.service.moonsync.position.format.MoonAnnotationRecord;
 import org.booklore.service.moonsync.store.MoonFile;
 import org.booklore.service.moonsync.store.MoonStore;
-import org.booklore.service.moonsync.store.MoonStoreException.Problem;
 import org.booklore.service.moonsync.store.MoonStoreException;
+import org.booklore.service.moonsync.store.MoonStoreException.Problem;
 import org.junit.jupiter.api.BeforeEach;
 import org.springframework.beans.factory.annotation.Autowired;
 

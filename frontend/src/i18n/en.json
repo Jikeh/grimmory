@@ -5038,7 +5038,7 @@
         "FOLDER_UNAVAILABLE": "Moon+ sync doesn't work right now.",
         "SYNC_ALL_FAILED": "Syncing all books with Moon+ failed. The server's log has the details.",
         "POSITION_SKIPPED": "Moon+'s position wasn't taken over. The book's page asks which one to keep.",
-        "HIGHLIGHTS_WAITING": "Highlights are waiting to be sent to Moon+, which has no highlight file for this book yet. Make one highlight or bookmark in it on the phone and close the book there.",
+        "HIGHLIGHTS_WAITING": "Highlights are waiting to be sent to Moon+, which has no highlight file for this book yet. Make one highlight or bookmark in it on the phone and close the book there. Or turn on Create highlight files in the settings.",
         "HIGHLIGHT_BLOCKED": "A highlight wasn't sent to Moon+, or not deleted there, because a bookmark or another highlight starts at the same character. The sync history says which one. Delete one of the two in Moon+.",
         "PUSH_SKIPPED": {
           "UNRESOLVABLE": "Grimmory's position wasn't sent to Moon+: its exact place there isn't known. Turn a page in Grimmory's reader and sync again. With a PDF, Moon+ can also be on a page that Grimmory's file doesn't have.",
@@ -5163,7 +5163,7 @@
             "AMBIGUOUS": "several highlights here or in Moon+ could be the same one.",
             "OCCUPIED": "a bookmark or another highlight starts at the same character in Moon+, which can't keep both."
           },
-          "NO_MOON_FILE": "Highlights waiting to be sent to Moon+: {{count}}. It has no highlight file for this book yet. Make one highlight or bookmark in it on the phone and close the book there.",
+          "NO_MOON_FILE": "Highlights waiting to be sent to Moon+: {{count}}. It has no highlight file for this book yet. Make one highlight or bookmark in it on the phone and close the book there. Or turn on Create highlight files in the settings.",
           "FAILED": "Couldn't send Grimmory's highlights to Moon+.",
           "FAILED_IN_GRIMMORY": "Couldn't send Grimmory's highlights to Moon+. The server's log has the details."
         }

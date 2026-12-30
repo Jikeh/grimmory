@@ -35,25 +35,33 @@ public interface MoonMadeFileRepository extends JpaRepository<MoonMadeFileEntity
     @Transactional
     @Modifying
     @Query("""
-            INSERT INTO MoonMadeFileEntity (userId, bookFileId, moonFileName, md5, knownInMoon) VALUES (:userId, :bookFileId, :moonFileName, :md5, :isKnown)
-            ON CONFLICT (userId, moonFileName) DO UPDATE SET bookFileId = :bookFileId, md5 = :md5, nextMd5 = NULL
+            INSERT INTO MoonMadeFileEntity (userId, bookFileId, bookId, moonFileName, md5, knownInMoon) VALUES (:userId, :bookFileId, :bookId, :moonFileName, :md5, :isKnown)
+            ON CONFLICT (userId, moonFileName) DO UPDATE SET bookFileId = :bookFileId, bookId = :bookId, md5 = :md5, nextMd5 = NULL
             """)
-    void saveMade(@Param("userId") Long userId, @Param("bookFileId") Long bookFileId, @Param("moonFileName") String moonFileName, @Param("md5") String md5,
-                  @Param("isKnown") boolean isKnown);
+    void saveMade(@Param("userId") Long userId, @Param("bookFileId") Long bookFileId, @Param("bookId") Long bookId, @Param("moonFileName") String moonFileName,
+                  @Param("md5") String md5, @Param("isKnown") boolean isKnown);
 
     /**
      * Grimmory is about to write over a file. Nothing changes when that isn't its own.
      *
+     * @param bookId that it writes highlights of
      * @param before of the file as it is
      * @param md5    of what it writes
      */
     @Transactional
     @Modifying
     @Query("""
-            UPDATE MoonMadeFileEntity f SET f.md5 = :before, f.nextMd5 = :md5
+            UPDATE MoonMadeFileEntity f SET f.md5 = :before, f.nextMd5 = :md5, f.bookId = CASE WHEN f.bookId = :bookId THEN f.bookId ELSE 0 END
             WHERE f.userId = :userId AND f.moonFileName = :moonFileName AND (f.md5 = :before OR f.nextMd5 = :before)
             """)
-    void setNext(@Param("userId") Long userId, @Param("moonFileName") String moonFileName, @Param("before") String before, @Param("md5") String md5);
+    void setNext(@Param("userId") Long userId, @Param("bookId") Long bookId, @Param("moonFileName") String moonFileName, @Param("before") String before,
+                 @Param("md5") String md5);
+
+    /** All highlights in the file are in that book now, or were deleted there. */
+    @Transactional
+    @Modifying
+    @Query("UPDATE MoonMadeFileEntity f SET f.bookId = :bookId WHERE f.userId = :userId AND f.moonFileName = :moonFileName")
+    void setBook(@Param("userId") Long userId, @Param("moonFileName") String moonFileName, @Param("bookId") Long bookId);
 
     /** @return how many there were: one or none */
     @Transactional
