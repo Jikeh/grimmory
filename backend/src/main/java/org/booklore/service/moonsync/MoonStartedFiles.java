@@ -3,6 +3,7 @@ package org.booklore.service.moonsync;
 import lombok.RequiredArgsConstructor;
 import org.booklore.model.entity.MoonStartedFileEntity;
 import org.booklore.repository.MoonStartedFileRepository;
+import org.booklore.service.moonsync.matching.MoonBookFile;
 import org.booklore.service.moonsync.store.MoonFile;
 import org.booklore.service.moonsync.store.MoonStore;
 import org.jspecify.annotations.Nullable;
@@ -25,8 +26,8 @@ class MoonStartedFiles {
     private final MoonStartedFileRepository repository;
 
     /**
-     * The book file that one of Moon+'s files was made for, as long as it is still as Grimmory made it, or wrote it since, and Moon+ has written no other one of
-     * the name; null for any other.
+     * The book file that one of Moon+'s files was made for, as long as it is still as Grimmory made it, or wrote it since, and Moon+ has written no position
+     * under the name; null for any other. Says it of each file by itself: {@link MoonBookFile} compares a book's two.
      */
     Function<MoonFile, @Nullable Long> madeFor(long userId) {
         Map<String, MoonStartedFileEntity> started = repository.findOfBooksThatAreThere(userId).stream()

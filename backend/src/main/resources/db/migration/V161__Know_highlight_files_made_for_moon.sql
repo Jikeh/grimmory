@@ -9,8 +9,12 @@ ALTER TABLE moon_started_file
     ADD COLUMN IF NOT EXISTS known_in_moon BOOLEAN NOT NULL DEFAULT FALSE;
 
 -- Moon+ only takes highlights that are for a file of about the size of its own. file_size is how many bytes the book file had when Moon+ downloaded it: null for
--- downloads from before this, when it couldn't be read, and once Moon+ has uploaded highlights itself, which say the size. downloaded_at is when that was: null
--- only for downloads from before this.
+-- downloads from before this, and when it couldn't be read. downloaded_at is when that was: null only for downloads from before this.
 ALTER TABLE moon_download
     ADD COLUMN IF NOT EXISTS file_size BIGINT NULL,
     ADD COLUMN IF NOT EXISTS downloaded_at DATETIME(3) NULL;
+
+-- The size that Moon+ gave itself in the last highlight file of its own that said one, and when it uploaded that. Of this and the download, the later one counts.
+ALTER TABLE moon_book_match
+    ADD COLUMN IF NOT EXISTS phone_size BIGINT NULL,
+    ADD COLUMN IF NOT EXISTS phone_size_at DATETIME(3) NULL;

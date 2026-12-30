@@ -6,9 +6,7 @@ import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
-import org.springframework.transaction.annotation.Transactional;
 
-import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 
@@ -22,10 +20,4 @@ public interface MoonDownloadRepository extends JpaRepository<MoonDownloadEntity
     void deleteOthers(@Param("userId") Long userId, @Param("moonFileName") String moonFileName, @Param("bookFileId") Long bookFileId);
 
     Optional<MoonDownloadEntity> findByUserIdAndBookFileId(Long userId, Long bookFileId);
-
-    /** @param before only of a download before that */
-    @Transactional
-    @Modifying
-    @Query("UPDATE MoonDownloadEntity d SET d.fileSize = NULL WHERE d.userId = :userId AND d.bookFileId = :bookFileId AND d.downloadedAt < :before")
-    void forgetSize(@Param("userId") Long userId, @Param("bookFileId") Long bookFileId, @Param("before") Instant before);
 }

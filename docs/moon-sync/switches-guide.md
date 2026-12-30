@@ -454,12 +454,13 @@ new here. That happens
 
 - **The phone needs the same file as Grimmory.** Moon+ compares the size of its copy of the book with the one in the highlight file, and when they are more than
   100,000 bytes apart it ignores the highlights without a word. Grimmory can't see that: its history says that they were sent. With a book from
-  [Grimmory's catalog](#books-from-grimmorys-catalog-opds) that fits by itself: Grimmory remembers how large the file was when Moon+ downloaded it, also when it writes another cover into it later.
+  [Grimmory's catalog](#books-from-grimmorys-catalog-opds) that fits by itself: Grimmory remembers how large the file was when Moon+ downloaded it, also when it writes another cover into it later. Moon+ also says the size with highlights of its own.
   It can only go wrong with a book that you copied to the phone, or downloaded with an older version of Grimmory, and that was changed here since. Then download it
   from the catalog again. Or make a highlight or bookmark in the book on the phone and close it: Moon+ uploads its own highlight file then, and with the next sync yours
   go into that one.
 - **A book that Moon+ doesn't know yet** is started and linked about 2 minutes after you made or changed a highlight in it, under the same name and by the same rules
-  as when you [read on in it](#books-you-start-here), but without a position. That takes *Start books in Moon+* as well, and reading on, **Sync now**, **Sync all**, the background sync, or downloading it. When reading on starts a book, the
+  as when you [read on in it](#books-you-start-here), but without a position. That takes *Start books in Moon+* as well, and reading on, or whatever else syncs the
+  book's progress after that, such as **Sync now**, **Sync all** or downloading it. When reading on starts a book, the
   highlights that it has already go along. Opening a book never starts it, nor does deleting a highlight, or **Sync all**.
 - **Download it under another name**, as after a change of its title, and Grimmory makes a second file under that one, which uses up another spare file. When it turns out that
   the phone has the book under the name that its file has here, Grimmory makes one there. The first file is left over in Google Drive.
@@ -597,12 +598,14 @@ Google Drive.
   writes into it. A book whose file is missing keeps its link, unseen, until books are linked the next time: if the file
   is back before that, it is linked as it was. Deleting a book in Grimmory removes its link at once.
 - A link rests, and nothing is synced, while Moon+'s file is missing or the linked user can't open the book. In some
-  cases Grimmory makes the file when you read on here, see [Books you start here](#books-you-start-here).
+  cases Grimmory makes the file when you read on or highlight here, see [Books you start here](#books-you-start-here) and
+  [Highlight files that Grimmory makes](#highlight-files-that-grimmory-makes).
 
 Books are linked by themselves:
 
 - when you open a book's page, or the book in Grimmory's reader. The reader doesn't wait for it. If Moon+ has the book by now, it is linked and synced
-  right away. **A book isn't started in Moon+ by opening it**: that takes reading on in it, see [Books you start here](#books-you-start-here).
+  right away. **A book isn't started in Moon+ by opening it**: that takes reading on in it, see [Books you start here](#books-you-start-here),
+  or, with *Create highlight files* on, [highlighting in it](#highlight-files-that-grimmory-makes).
 - about 2 minutes after you last highlighted in it here, or read in it with *exact position in Moon+* on for its format, or a few seconds after you closed
   the reader, if you read for at least half a minute.
 - all at once when sync is turned on, when the connection changes, and by **Sync all** and the background sync.
@@ -610,6 +613,7 @@ Books are linked by themselves:
 So a book that you opened and closed on the phone is linked the next time that you open it here. This looks only for books that have anything to
 sync, by the switches, and that the linked user can open. A dry run links books, too. If Google Drive can't be reached, a [warning](#warnings) says so, and it is
 tried again the next time. A highlight in a book that Moon+ doesn't have waits without a warning: the page says *Not linked*.
+With [*Create highlight files*](#highlight-files-that-grimmory-makes) on, it starts the book there instead.
 
 The book's page shows its link and the name of Moon+'s file. To link a book that wasn't, give its file in Grimmory exactly the name it has on
 the phone, then open its page, or press **Sync all**. Press it also after fixing a connection that didn't work when sync was turned on, and

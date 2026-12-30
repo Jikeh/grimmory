@@ -298,7 +298,8 @@ public class MoonSyncService {
     /**
      * Syncs the highlights of a book in which someone made, changed or deleted one, without anyone being logged in, if they are sent to Moon+. Does
      * nothing unless that was the linked user. Links the book when Moon+ has it by now, also when they aren't sent. One that Moon+ doesn't know yet is
-     * started there if it has highlights, and their file may be made.
+     * started there if it has highlights, and their file may be made. One that was started under a name that the phone doesn't have is started anew then, with its
+     * place.
      *
      * @param isOnlyDeletion whether all that was done was to delete some, which starts nothing
      */
@@ -308,11 +309,18 @@ public class MoonSyncService {
             return;
         }
         linkService.linkIfFound(bookId, settings);
+        Set<Long> startedAnew = new HashSet<>();
         if (!isOnlyDeletion) {
-            Stream.concat(linkService.filesToStart(bookId, settings).stream(), linkService.filesToStartAnew(bookId, settings).stream())
-                    .filter(file -> highlightService.isToBeStarted(file, settings)).forEach(file -> linkToStart(file, settings, MoonSyncKind.HIGHLIGHTS));
+            linkService.filesToStart(bookId, settings).stream().filter(file -> highlightService.isToBeStarted(file, settings))
+                    .forEach(file -> linkToStart(file, settings, MoonSyncKind.HIGHLIGHTS));
+            List<MoonLinkedFile> toStartAnew = linkService.filesToStartAnew(bookId, settings).stream().filter(file -> highlightService.isToBeStarted(file, settings)).toList();
+            // With the place, which was under the old name.
+            List<MoonSyncHistoryEntry> entries = startAnew(bookId, toStartAnew, settings);
+            usernameOf(userId).ifPresent(username -> tellOfFailure(username, entries));
+            toStartAnew.forEach(file -> startedAnew.add(file.bookFileId()));
         }
-        linkService.filesToSync(bookId, settings).stream().filter(link -> MoonHighlightService.isSent(link.holdsHighlights(), settings)).forEach(link -> {
+        linkService.filesToSync(bookId, settings).stream().filter(link -> MoonHighlightService.isSent(link.holdsHighlights(), settings))
+                .filter(link -> !startedAnew.contains(link.bookFileId())).forEach(link -> {
             List<MoonSyncHistoryEntry> entries = highlightService.sync(link, settings);
             if (!isToldWithProgress(entries, link, settings)) {
                 usernameOf(userId).ifPresent(username -> tellOfFailure(username, entries));

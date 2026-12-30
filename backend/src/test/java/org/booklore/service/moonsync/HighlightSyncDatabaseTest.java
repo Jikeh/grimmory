@@ -3,6 +3,7 @@ package org.booklore.service.moonsync;
 import org.booklore.model.dto.Annotation;
 import org.booklore.model.dto.CreateAnnotationRequest;
 import org.booklore.model.dto.UpdateAnnotationRequest;
+import org.booklore.model.dto.moonsync.MoonHighlightChanges;
 import org.booklore.model.dto.moonsync.MoonSyncHistoryEntry;
 import org.booklore.model.dto.moonsync.MoonSyncWarning;
 import org.booklore.model.entity.AnnotationEntity;
@@ -144,8 +145,17 @@ abstract class HighlightSyncDatabaseTest extends MoonSyncDatabaseTest {
 
     /** What Moon+ uploads once it has no live note of the book any more: no header, and only these. */
     void moonHasOnlyDeleted(Instant at, MoonAnnotationRecord... highlights) {
+        moonHasOnlyDeleted(bookFileName(), at, highlights);
+    }
+
+    void moonHasOnlyDeleted(String moonFileName, Instant at, MoonAnnotationRecord... highlights) {
         drive.advance(Duration.between(drive.instant(), at));
-        store.write(NOTES, zipped(Arrays.stream(highlights).map(one -> "#\n" + lines(deleted(one))).collect(Collectors.joining())));
+        store.write(moonFileName + ".an", zipped(Arrays.stream(highlights).map(one -> "#\n" + lines(deleted(one))).collect(Collectors.joining())));
+    }
+
+    /** Of highlights sent to Moon+. */
+    static MoonHighlightChanges sent(int added, int changed) {
+        return new MoonHighlightChanges(added, changed, 0, 0, 0, 0, 0, List.of());
     }
 
     MoonAnnotationFile notes() {

@@ -1007,10 +1007,6 @@ class MoonHighlightSendingDatabaseTest extends HighlightSyncDatabaseTest {
 
     // ---- Steps ----
 
-    private static MoonHighlightChanges sent(int added, int changed) {
-        return new MoonHighlightChanges(added, changed, 0, 0, 0, 0, 0, List.of());
-    }
-
     /** Moon+ has another highlight, and got one of Grimmory's, too, but the phone hasn't seen it yet. */
     private void sent(String text, Instant at) {
         moonHas(NOW, highlight(CITIZEN));

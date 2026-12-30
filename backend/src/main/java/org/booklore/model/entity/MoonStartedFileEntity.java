@@ -14,8 +14,8 @@ import org.hibernate.Hibernate;
 import java.util.Objects;
 
 /**
- * The position file, the highlight file or both that Grimmory made to start a book in Moon+. Apart from the book's link, which can go to another of Moon+'s files, or be
- * made anew: what Grimmory left in the folder is still its own then.
+ * The position file, the highlight file or both that Grimmory made in Moon+'s folder for a book. Apart from the book's link, which can go to another of
+ * Moon+'s files, or be made anew: what Grimmory left in the folder is still its own then.
  */
 @Entity
 @Table(name = "moon_started_file")

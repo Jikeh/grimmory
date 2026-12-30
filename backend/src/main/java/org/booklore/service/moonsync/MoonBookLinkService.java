@@ -319,7 +319,7 @@ public class MoonBookLinkService {
         try {
             linkNewBooks(settings);
             if (unmatched.containsValue(MoonMatches.Reason.BUSY)) {
-                // It can be one of those, by a name with a number. The next page read tries again.
+                // It can be one of those, by a name with a number. The next page read or highlight tries again.
                 return;
             }
             String name = file.moonFileName();
@@ -423,6 +423,8 @@ public class MoonBookLinkService {
             match.setHighlightsSentHash(null);
             match.setHighlightsWrittenMd5(null);
             match.setHighlightsWritingMd5(null);
+            match.setPhoneSize(null);
+            match.setPhoneSizeAt(null);
             match.setContentHash(BookFileContentTracker.hashOnDisk(bookFile).orElse(null));
             matchRepository.saveAndFlush(match);
         });

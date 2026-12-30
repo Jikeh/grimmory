@@ -57,7 +57,7 @@ class MoonDownloads {
         try {
             Optional<MoonDownloadedEvent> downloaded = transactionTemplate.execute(_ -> bookFileRepository.findById(event.bookFileId())
                     .flatMap(file -> nameNow(file).map(name -> {
-                        remember(event, name, sizeOf(file));
+                        remember(event, name, sizeNow(file));
                         return new MoonDownloadedEvent(event.userId(), file.getBook().getId(), event.bookFileId());
                     })));
             downloaded.ifPresent(eventPublisher::publishEvent);
@@ -80,7 +80,7 @@ class MoonDownloads {
         repository.save(download);
     }
 
-    private static @Nullable Long sizeOf(BookFileEntity file) {
+    private static @Nullable Long sizeNow(BookFileEntity file) {
         try {
             return Files.size(file.getFullFilePath());
         } catch (IOException e) {
@@ -90,20 +90,15 @@ class MoonDownloads {
     }
 
     /**
-     * How large the phone's copy of a linked file is, in bytes. That needn't be the size that it has here: Grimmory can have written another cover into it since.
+     * The size that a linked file had when Moon+ downloaded it.
      *
-     * @return empty when it isn't known: Moon+ didn't download it under the name that it is linked to, or before Grimmory wrote that down, the file couldn't be
-     * read then, or Moon+ has said the size itself since
+     * @return empty when it isn't known: Moon+ didn't download it under the name that it is linked to, or before Grimmory wrote that down, or the file couldn't
+     * be read then
      */
-    Optional<Long> sizeOnPhone(MoonLinkedFile link) {
+    Optional<SizeOnPhone> sizeOf(MoonLinkedFile link) {
         return repository.findByUserIdAndBookFileId(link.userId(), link.bookFileId())
                 .filter(download -> download.getMoonFileName().equals(MoonDownloadName.withoutRandomNumber(link.moonFileName())))
-                .map(MoonDownloadEntity::getFileSize);
-    }
-
-    /** Moon+ uploaded a highlight file of its own, which says how large its copy of the book is. That counts, unless it downloaded the book after that. */
-    void forgetSize(MoonLinkedFile link, Instant uploadedAt) {
-        repository.forgetSize(link.userId(), link.bookFileId(), uploadedAt);
+                .filter(download -> download.getFileSize() != null).map(download -> new SizeOnPhone(download.getFileSize(), download.getDownloadedAt()));
     }
 
     /** The names, {@link MoonDownloadName#withoutRandomNumber}, of what a user's Moon+ has downloaded, by book file. */

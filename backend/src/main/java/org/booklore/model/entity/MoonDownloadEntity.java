@@ -37,7 +37,7 @@ public class MoonDownloadEntity {
     @Column(name = "moon_file_name", nullable = false, length = 500)
     private String moonFileName;
 
-    /** In bytes, at that time. Null when it isn't known, or once Moon+ has said itself how large its copy is. */
+    /** In bytes, at that time. Null when it isn't known. */
     @Column(name = "file_size")
     private Long fileSize;
 

@@ -100,6 +100,14 @@ public class MoonBookMatchEntity {
     @Column(name = "highlights_writing_md5", length = 32)
     private String highlightsWritingMd5;
 
+    /** How large the phone's copy of the book is, in bytes, by the last highlight file of Moon+'s own that said so. Null before that. */
+    @Column(name = "phone_size")
+    private Long phoneSize;
+
+    /** When Moon+ uploaded that file. */
+    @Column(name = "phone_size_at")
+    private Instant phoneSizeAt;
+
     /** Grimmory's position when the file was last opened there without anyone reading on. While it is still there, that isn't news. */
     @Column(name = "opened_position", length = 1000)
     private String openedPosition;

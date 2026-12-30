@@ -9,6 +9,7 @@ import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 
@@ -76,6 +77,12 @@ public interface MoonBookMatchRepository extends JpaRepository<MoonBookMatchEnti
             WHERE m.id = :id AND m.moonFileName = :moonFileName
             """)
     void setHighlightsWriting(@Param("id") Long id, @Param("moonFileName") String moonFileName, @Param("there") String there, @Param("md5") String md5);
+
+    /** As {@link #setHighlightsSeen}. */
+    @Transactional
+    @Modifying
+    @Query("UPDATE MoonBookMatchEntity m SET m.phoneSize = :size, m.phoneSizeAt = :at WHERE m.id = :id AND m.moonFileName = :moonFileName")
+    void setPhoneSize(@Param("id") Long id, @Param("moonFileName") String moonFileName, @Param("size") long size, @Param("at") Instant at);
 
     /** @return how many were made for something else than this content */
     @Modifying
