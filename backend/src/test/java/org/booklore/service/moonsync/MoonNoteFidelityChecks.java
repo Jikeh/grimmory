@@ -41,7 +41,7 @@ abstract class MoonNoteFidelityChecks {
 
     private boolean bookmarked;
     /** The book's other notes, while its file doesn't have them. */
-    private @Nullable List<MoonAnnotationRecord> others;
+    private @Nullable List<MoonAnnotationRecord> savedOthers;
 
     abstract MoonStore folder();
 
@@ -54,7 +54,7 @@ abstract class MoonNoteFidelityChecks {
     @AfterEach
     void tidyUp() {
         phone().forceStop();
-        List<MoonAnnotationRecord> kept = others != null ? others : others();
+        List<MoonAnnotationRecord> kept = savedOthers != null ? savedOthers : others();
         List<MoonAnnotationRecord> gone = Stream.concat(records().stream().filter(MoonNoteFidelityChecks::isOurs),
                 (bookmarked ? Stream.of(FIRST, SECOND, PAGE) : Stream.of(FIRST, SECOND)).map(this::record)).map(MoonAnnotationRecord::asDeleted).toList();
         write(epub().sizeBytes(), Stream.concat(kept.stream(), gone.stream()).toList());
@@ -137,7 +137,7 @@ abstract class MoonNoteFidelityChecks {
         haveBoth();
         MoonAnnotationFile onlyDeleted = file(epub().sizeBytes(), List.of(record(FIRST).asDeleted()));
         String text = onlyDeleted.toText();
-        others = others();
+        savedOthers = others();
         folder().write(notesName(), EmulatedMoonReader.compress(text.substring(text.indexOf('#'))));
         onPhone(() -> phone().changeColor(SECOND));
         assertThat(live(FIRST)).hasSize(1);

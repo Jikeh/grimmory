@@ -39,7 +39,8 @@ the first sync recognizes the highlights that are on both sides already.
 
    Only stopped, it is one click away from running again. Its settings and its database stay in the folder.
    `SCHEDULER_ENABLED=false` isn't enough: **Sync now** on its page still writes.
-3. **Look for others:** `docker ps -a` lists none named readsync, on the server and on any computer where it was tried.
+3. **Look for others:** `docker ps -a` lists none named readsync, on the server and on any computer where it was tried, and none runs there without Docker
+   (`python -m readsync`).
 4. **Back up Grimmory's database.**
 5. **Turn off Dry run** in Grimmory, if it was on, and press **Sync all**.
 

@@ -69,8 +69,8 @@ database() {
 
 scenarios() {
   MOON_SCENARIO_BOOKS="$local_books" just api test-moon-scenarios || return 1
-  # The recipe names the books that the scenarios can't be played with.
-  ! grep '^Not used: ' "$out/scenarios.log"
+  # The recipe names the books that the scenarios can't be played with. Without -q, grep refuses a file that it writes into itself, as here.
+  ! grep -q '^Not used: ' "$out/scenarios.log"
 }
 
 random() {
@@ -110,7 +110,7 @@ fi
 mkdir -p "$out"
 # Two runs would take each other's books and results away.
 mkdir "$out/running" 2>/dev/null || { echo "It is running already. If not, delete tools/moon-regression/out/running." >&2; exit 1; }
-trap 'rmdir "$out/running"' EXIT
+trap 'rm -rf "$out/running"' EXIT
 collect_books || { echo "Not all test books are in MOON_LOCAL_BOOKS, or not the same files" >&2; exit 1; }
 
 revision="$(git rev-parse --short HEAD)$([[ -z "$(git status --porcelain)" ]] || echo ', with changes'), $(date '+%Y-%m-%d %H:%M')"
@@ -119,6 +119,7 @@ rm -f "$out"/*.result
 # Writes how it went into a file, as the lanes are processes of their own.
 run_layer() {
   local layer=$1 start=$SECONDS state=passed
+  [[ ! -e "$out/running/stop" ]] || return
   if [[ "$layer" == sandbox ]] && ! sandbox_is_set; then
     echo "NOT RUN  sandbox: MOON_SANDBOX_KEY_FILE and MOON_SANDBOX_FOLDER_ID aren't both set" > "$out/sandbox.result"
     return
@@ -131,17 +132,19 @@ is_wanted() { [[ " ${layers[*]} " == *" $1 "* ]]; }
 
 project_of() { echo "moon-regression-${1%% *}"; }
 
-# With Ctrl-C, the lanes have to end, too, and their containers, which would go on writing into the volumes.
+# With Ctrl-C, the lanes have to end, too, and those of their containers that would go on writing into the Gradle volumes. Others end by themselves.
 stop_all() {
-  trap - INT TERM
+  trap '' INT TERM
+  touch "$out/running/stop" # or a lane whose container was stopped would start its next layer
   local lane containers=""
   for lane in "${lanes[@]}"; do
     containers+=" $(docker ps -q --filter "label=com.docker.compose.project=$(project_of "$lane")" | tr '\n' ' ')"
   done
   # shellcheck disable=SC2086 # one word each
   [[ -z "${containers// }" ]] || docker stop $containers > /dev/null
-  rmdir "$out/running"
-  kill 0
+  kill -TERM 0
+  wait
+  exit 130
 }
 trap stop_all INT TERM
 echo "Logs: tools/moon-regression/out/<layer>.log"
