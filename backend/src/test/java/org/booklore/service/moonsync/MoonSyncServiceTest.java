@@ -201,6 +201,11 @@ class MoonSyncServiceTest {
                     now.getProgress().setEnabled(true);
                     now.getRunning().setSweepEnabled(true);
                 }, now -> now.getProgress().getExactToMoon().setEpub(true)),
+                change("Start books in Moon+ while the background sync is on", now -> {
+                    now.getProgress().setEnabled(true);
+                    now.getProgress().getExactToMoon().setEpub(true);
+                    now.getRunning().setSweepEnabled(true);
+                }, now -> now.getProgress().setStartInMoon(true)),
                 // Its sync goes both ways, too, and can find what was only sent in a dry run until now.
                 change("Moon+ to Grimmory", now -> now.getHighlights().setToMoon(true), now -> now.getHighlights().setToGrimmory(true)));
     }
@@ -230,6 +235,11 @@ class MoonSyncServiceTest {
                     now.getHighlights().setToMoon(true);
                     now.getRunning().setSweepEnabled(true);
                 }, now -> now.getProgress().getExactToMoon().setEpub(false)),
+                change("Start books in Moon+ with no format sent", now -> {
+                    now.getProgress().setEnabled(true);
+                    now.getHighlights().setToMoon(true);
+                    now.getRunning().setSweepEnabled(true);
+                }, now -> now.getProgress().setStartInMoon(true)),
                 change("a format, which waits for the next sync of a book", now -> now.getProgress().setEnabled(true), now -> now.getProgress().getExactToMoon().setEpub(true)),
                 change("Grimmory to Moon+ off", now -> {
                     now.getHighlights().setToGrimmory(true);

@@ -520,6 +520,29 @@ class MoonSyncAllDatabaseTest extends MoonSyncDatabaseTest {
         assertThat(progressRepository.findByUserIdAndBookFileId(userId, otherFileId)).isEmpty();
     }
 
+    /** Settings are read from a cache, which has them before it is certain that they are stored. */
+    @Test
+    void aDryRunGoesOnUnlessItIsReadAsTurnedOffAlsoWhenStoringThatFails() {
+        moonIsAt(PLACE, 33.8, NOW);
+        moonIsAt(OTHER, LATER, 34.3, NOW);
+        link();
+        settings.getRunning().setDryRun(true);
+        saveSettings();
+
+        assertThat(syncAllWhile(moon -> moon.find(any()), () -> failToStore(() -> {}))).extracting(MoonSyncAllRun::dryRun, MoonSyncAllRun::done).containsExactly(true, 2);
+        assertThat(syncAllWhile(moon -> moon.find(any()), () -> failToStore(() -> {
+            settings.getRunning().setDryRun(false);
+            saveSettings();
+        }))).extracting(MoonSyncAllRun::dryRun, MoonSyncAllRun::done).containsExactly(true, 1);
+    }
+
+    private void failToStore(Runnable first) {
+        assertThatThrownBy(() -> syncAll.stopAndStore(() -> {
+            first.run();
+            throw new IllegalStateException("The test asked for it");
+        })).isInstanceOf(IllegalStateException.class);
+    }
+
     /** Reviewed: it went on with what was only to be tried in a dry run. */
     @Test
     void aRunEndsAlsoWhenDryRunWasOnlyOnInBetween() {

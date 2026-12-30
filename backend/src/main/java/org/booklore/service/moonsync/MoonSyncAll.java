@@ -82,8 +82,12 @@ class MoonSyncAll {
      * it would send what nobody has confirmed. No book is begun in between.
      */
     synchronized void stopAndStore(Runnable store) {
-        store.run();
-        stopping = true;
+        try {
+            store.run();
+        } finally {
+            // Not whether it worked: what couldn't be stored in the end can be what is read from now on.
+            stopping |= !currentSettings().getRunning().isDryRun();
+        }
     }
 
     @Scheduled(initialDelay = 1, fixedDelay = 1, timeUnit = TimeUnit.MINUTES)

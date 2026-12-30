@@ -24,6 +24,7 @@ import org.booklore.model.dto.moonsync.MoonSyncWarnings;
 import org.booklore.model.dto.settings.AppSettingKey;
 import org.booklore.model.dto.settings.MoonSyncSettings;
 import org.booklore.model.entity.BookLoreUserEntity;
+import org.booklore.model.enums.BookFileType;
 import org.booklore.model.enums.MoonSyncDirection;
 import org.booklore.model.enums.MoonSyncKind;
 import org.booklore.model.enums.MoonSyncResult;
@@ -127,11 +128,16 @@ public class MoonSyncService {
         return settings();
     }
 
-    /** Whether the background sync is turned on, or a format is sent from now on that it, or a sync of all books that is under way, comes across. */
+    /**
+     * Whether the background sync is turned on, or it, or a sync of all books that is under way, comes across something that is sent from now on: a format, or
+     * the first position of a linked book.
+     */
     private boolean sendsMoreUnasked(MoonSyncSettings before, MoonSyncSettings settings) {
         boolean sweeps = settings.getRunning().isSweepEnabled();
-        return sweeps && !before.getRunning().isSweepEnabled()
-                || (sweeps || syncAll.last().running()) && !MoonSyncPart.sentFormats(before).containsAll(MoonSyncPart.sentFormats(settings));
+        Set<BookFileType> formats = MoonSyncPart.sentFormats(settings);
+        boolean sendsMore = !MoonSyncPart.sentFormats(before).containsAll(formats)
+                || !formats.isEmpty() && settings.getProgress().isStartInMoon() && !before.getProgress().isStartInMoon();
+        return sweeps && !before.getRunning().isSweepEnabled() || (sweeps || syncAll.last().running()) && sendsMore;
     }
 
     /** Links Moon+'s new books and syncs every linked one, in the background. Not while that is going on already, or sync is off. */

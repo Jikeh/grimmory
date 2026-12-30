@@ -98,7 +98,7 @@ another connection while one of those two is on. It also asks about the other sw
 on, or progress is sent: each such sync goes both ways, so *Moon+ to Grimmory* can send, too, what was only sent in a dry run before.
 
 Turning on *Exact position in Moon+* for a format waits for the next sync of each book. It asks about that, too, while *Background sync* is on, or all books
-are being synced. For that and for *Background sync* itself, the dry run comes with the next background sync, or when you press **Sync all**.
+are being synced. The same goes for *Start books in Moon+*, as a linked book can lack its position file. For these and for *Background sync* itself, the dry run comes with the next background sync, or when you press **Sync all**.
 
 It doesn't ask when nothing is sent to Moon+, when a switch is turned off, or in a dry run. Nor does it ask when you turn **Dry run** off: that starts no sync, and ends one of all books that is still going on, but
 the next sync of each book is for real, also that of the background sync if it is on. **Sync all** doesn't ask either. The line next to it says of the last run whether it was a dry run. It only calls it one if
