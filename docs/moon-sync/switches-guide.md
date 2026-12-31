@@ -744,8 +744,8 @@ The runs were on Moon+ 11.0 on a Galaxy S25, unless it says otherwise: those of 
 - `just api test-moon-phone` plays the progress scenarios with the phone: someone reads by turns there and in Grimmory, and after each
   step both have to be at the same passage, give or take the line at the top of the screen.
 - `just api test-moon-phone-highlights` plays the highlight scenarios: someone highlights on the phone, and finds the same passage
-  highlighted in Grimmory, or highlights in Grimmory, and finds it on the phone. All of them passed on 2026-12-30, with an EPUB. With a MOBI and an AZW3 they
-  only ran with the emulator so far; that Moon+ writes the same highlight files for these books, and at which places, is from its own files. The two in which Grimmory makes the highlight file
+  highlighted in Grimmory, or highlights in Grimmory, and finds it on the phone. All of them passed on 2026-12-30 with an EPUB, and on 2026-12-31 with a MOBI and an
+  AZW3, but for 4j, which wasn't tried with these. The two in which Grimmory makes the highlight file
   are 4j and 4k below.
 - `just api test-moon-phone-places` goes to random places in copies of many books, and highlights there: whether Moon+ has the text that Grimmory says it
   has. See [section 8](#8-random-places-in-many-books).
@@ -844,7 +844,7 @@ After 2f the phone may show Moon+'s shelf first: stopped with a book open, it do
 ### 6. MOBI books
 
 6a and 6b aren't the emulator's rules, but what [mobi-decoding.md](mobi-decoding.md) says of Moon+.
-6c and 6d are the scenarios that `just api test-moon-phone` plays with an EPUB, played with these books: give it their names.
+6c and 6d are the scenarios that `just api test-moon-phone` plays with an EPUB, played with these books: give it their names. 6e is the same with `test-moon-phone-highlights`.
 
 | # | Do | Expected | On the phone | Source |
 |---|---|---|---|---|
@@ -852,6 +852,7 @@ After 2f the phone may show Moon+'s shelf first: stopped with a book open, it do
 | 6b | Alice AZW: highlight the first words after the cover in chapter 0, close, and read the offset in the `.an`. | 1, as the cover isn't in the text that libmobi gives | same, 2026-12-30, by hand | [device: alice-azw `Z0`] |
 | 6c | MOBI6 (`TEST - Alices Adventures in Wonderland MOBI.mobi`): read by turns on the phone and in Grimmory. | after each step both are at the same passage, give or take a line; `4@0#1943` is the first word of the page | same, 2026-12-27 | the scenarios, with the emulator |
 | 6d | AZW3 (`TEST - Alices Adventures in Wonderland AZW.azw`): the same. Its MOBI6 half has the same text, so this doesn't show which half Moon+ reads, see 6a. | the same | same, 2026-12-27 | same |
+| 6e | Both of these books: highlight on the phone and in Grimmory, with notes and colors, change and delete them on either side. | the same passages on both sides, as in an EPUB | same, 2026-12-31 | the scenarios, with the emulator |
 
 ### 7. PDFs
 
