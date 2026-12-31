@@ -10,6 +10,7 @@ import org.booklore.model.entity.MoonDownloadEntity;
 import org.booklore.repository.BookFileRepository;
 import org.booklore.repository.MoonDownloadRepository;
 import org.booklore.service.event.OpdsDownloadEvent;
+import org.booklore.service.moonsync.matching.MoonDownload;
 import org.booklore.service.moonsync.matching.MoonDownloadName;
 import org.jspecify.annotations.Nullable;
 import org.springframework.context.ApplicationEventPublisher;
@@ -104,28 +105,18 @@ class MoonDownloads {
                 .filter(download -> download.getFileSize() != null).map(download -> new SizeOnPhone(download.getFileSize(), download.getDownloadedAt()));
     }
 
-    /**
-     * The last download of a file.
-     *
-     * @param moonFileName {@link MoonDownloadName#withoutRandomNumber}
-     * @param isRecent     whether it was a short time ago, so that the phone has it by now, whatever Moon+ has read in an older copy. Later, one that Moon+ hasn't
-     *                     uploaded anything for can have been cancelled, or be gone from the phone
-     */
-    record Download(String moonFileName, boolean isRecent) {
-
-        private static Download of(MoonDownloadEntity download) {
-            return new Download(download.getMoonFileName(), download.getDownloadedAt().isAfter(Instant.now().minus(RECENT)));
-        }
-    }
-
     /** What a user's Moon+ has downloaded, by book file. */
-    Map<Long, Download> ofUser(long userId) {
-        return repository.findByUserId(userId).stream().collect(Collectors.toMap(MoonDownloadEntity::getBookFileId, Download::of));
+    Map<Long, MoonDownload> ofUser(long userId) {
+        return repository.findByUserId(userId).stream().collect(Collectors.toMap(MoonDownloadEntity::getBookFileId, MoonDownloads::toDownload));
     }
 
     /** {@link #ofUser} for one file; empty when it wasn't downloaded. */
-    Optional<Download> of(long userId, long bookFileId) {
-        return repository.findByUserIdAndBookFileId(userId, bookFileId).map(Download::of);
+    Optional<MoonDownload> of(long userId, long bookFileId) {
+        return repository.findByUserIdAndBookFileId(userId, bookFileId).map(MoonDownloads::toDownload);
+    }
+
+    private static MoonDownload toDownload(MoonDownloadEntity download) {
+        return new MoonDownload(download.getMoonFileName(), download.getDownloadedAt(), download.getDownloadedAt().isAfter(Instant.now().minus(RECENT)));
     }
 
     /** Whether a name on the phone is that of the last download of a file. */
@@ -148,7 +139,7 @@ class MoonDownloads {
     }
 
     /** What Moon+ would call a file if it downloaded it now, by {@link MoonDownloadName#of}. */
-    static Optional<String> nameNow(BookFileEntity file) {
+    private static Optional<String> nameNow(BookFileEntity file) {
         BookMetadataEntity metadata = file.getBook().getMetadata();
         if (metadata == null) {
             return Optional.empty();

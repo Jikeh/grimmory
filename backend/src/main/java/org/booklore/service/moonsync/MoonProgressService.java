@@ -168,7 +168,7 @@ class MoonProgressService {
 
     /**
      * {@link #sync}, unless the file was only opened in Grimmory's reader: that saves a place too, at the time of opening, which
-     * on a first sync would win over what was read in Moon+ before.
+     * on a first sync would win over what was read in Moon+ before, if that is near.
      *
      * @param firstRead the first place saved in the file since the last such sync
      */
@@ -1316,6 +1316,7 @@ class MoonProgressService {
                 });
                 return;
             }
+            boolean isFirst = state == null;
             MoonSyncStateEntity known = newState(file, moon.position(), result == MoonSyncResult.APPLIED ? incoming : grimmory);
             // A book that can't be read just now may be later.
             known.setPositionUnresolvable(moon.place() == null && book != null);
@@ -1323,7 +1324,8 @@ class MoonProgressService {
             known.setOverwriteMoon(result == MoonSyncResult.GRIMMORY_NEWER || result == MoonSyncResult.KEPT);
             known.setSkippedPlace(result.isLeftAlone() ? moon.key() : null);
             replaceState(known);
-            if (result == MoonSyncResult.APART && !dryRun) {
+            // Moon+ opens a book at its start that it doesn't know, so that is its place in a first sync, too.
+            if (!dryRun && (result == MoonSyncResult.APART || result == MoonSyncResult.BACKWARDS && isFirst && isApart(moon, grimmory))) {
                 // Until someone has chosen, wherever Moon+ goes from there.
                 matchRepository.setPlaceUnknown(link.matchId(), link.moonFileName(), true);
             }

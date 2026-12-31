@@ -16,6 +16,7 @@ import org.booklore.service.moonsync.MoonBookLinkService.Linking;
 import org.booklore.service.moonsync.MoonBookLinkService.OtherName;
 import org.booklore.service.moonsync.MoonBookLinkService.RenamedNotes;
 import org.booklore.service.moonsync.MoonBookLinkService.RenamedPosition;
+import org.booklore.service.moonsync.matching.MoonDownload;
 import org.booklore.service.moonsync.store.MoonFile;
 import org.booklore.service.moonsync.store.MoonFolderListing;
 import org.booklore.service.moonsync.store.MoonStore;
@@ -232,7 +233,7 @@ class MoonRenaming {
 
         /** Whether the phone has the book under its old name, too, and may no longer have the download, or never had. The link goes there once Moon+ uploads something for it. */
         private boolean isOldCopyInUse() {
-            return downloads.of(link.userId(), link.bookFileId()).filter(MoonDownloads.Download::isRecent).isEmpty() && !isHalfRenamed()
+            return downloads.of(link.userId(), link.bookFileId()).filter(MoonDownload::isRecent).isEmpty() && !isHalfRenamed()
                     && (isMoons(MoonFile.positionName(link.moonFileName())) || isMoons(MoonFile.notesName(link.moonFileName())));
         }
 

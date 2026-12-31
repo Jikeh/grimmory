@@ -226,7 +226,7 @@ public final class MoonBookMatcher {
 
     /** Not one from long ago that only Grimmory has made a file for: it can have been cancelled, or be gone from the phone. */
     private static boolean isOnPhoneAsDownload(MoonBookFile book, GrimmoryBookFile file) {
-        return isDownloadedAs(book.name(), file) && (file.justDownloaded() || !book.madeHere());
+        return isDownloadedAs(book.name(), file) && (file.download().isRecent() || !book.madeHere());
     }
 
     private static boolean isDownloadedAs(String moonFileName, GrimmoryBookFile file) {
@@ -262,8 +262,8 @@ public final class MoonBookMatcher {
     }
 
     /**
-     * A match whose Moon+ file is gone is open to any other file, and so is one whose file was made here, unless Moon+ has downloaded the book under that name. It stays
-     * as it is until one matches.
+     * A match whose Moon+ file is gone is open to any other file, and so is one whose file was made here, unless Moon+ has downloaded the book under that name, and
+     * nobody has read in another copy since. It stays as it is until one matches.
      */
     private boolean isBetterThanKnown(MoonBookFile book, MoonNameMatch by, GrimmoryBookFile file) {
         MoonBookFile before = fileOfMatch(file.bookFileId());
@@ -276,7 +276,7 @@ public final class MoonBookMatcher {
             return isDownload;
         }
         if (before.madeHere()) {
-            return true;
+            return !isDownloadedAs(before.name(), file) || file.download().isBeforeReading(book);
         }
         int comparison = by.compareTo(known.get(file.bookFileId()).by());
         return comparison < 0 || comparison == 0 && by != MoonNameMatch.EXACT && NEWEST_FIRST.compare(book, before) < 0;

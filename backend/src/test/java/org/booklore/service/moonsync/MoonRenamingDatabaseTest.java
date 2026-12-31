@@ -228,6 +228,33 @@ class MoonRenamingDatabaseTest extends HighlightSyncDatabaseTest {
         assertThat(linkedTo()).containsExactly(DOWNLOADED);
     }
 
+    /** One of its files keeps its name when that isn't sent, but says nothing of what was read since. */
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void aDownloadStaysLinkedUntilTheOlderCopyIsRead(boolean positionsAreSent) {
+        settings.getProgress().getExactToMoon().setEpub(positionsAreSent);
+        settings.getHighlights().setToMoon(!positionsAreSent);
+        saveSettings();
+        Instant longBefore = NOW.minus(Duration.ofDays(3));
+        grimmoryIsAt(cfi(PLACE), percent(PLACE), longBefore);
+        moonIsAt(FURTHEST, 60, longBefore);
+        moonHas(longBefore, highlight(NAVY));
+        link();
+        assertThat(pull()).extracting(MoonSyncHistoryEntry::result).contains(MoonSyncResult.APART);
+        downloadAndSync();
+        assertThat(linkedTo()).containsExactly(DOWNLOADED);
+        List<String> files = names();
+        downloadWasDaysAgo();
+
+        syncAll();
+        syncAll();
+
+        assertThat(linkedTo()).containsExactly(DOWNLOADED);
+        assertThat(names()).isEqualTo(files);
+        assertThat(store.spareFiles).isEqualTo(100);
+        assertThat(controller.getBookChoices(bookId).skipped()).hasSize(1);
+    }
+
     /** The phone can only have the older copy, whatever was downloaded once. Until the download is opened after all. */
     @Test
     void aBookStartedForADownloadFromLongAgoGoesToTheCopyThatIsRead() {
@@ -612,6 +639,31 @@ class MoonRenamingDatabaseTest extends HighlightSyncDatabaseTest {
         assertThat(position(DOWNLOADED).serialize()).contains("*" + FURTHEST + ":");
         assertThat(progress().getPositionData()).isEqualTo(cfi(PLACE));
         assertThat(controller.getBookChoices(bookId).skipped()).hasSize(1);
+        assertThat(only().getText()).isEqualTo(NAVY);
+    }
+
+    @Test
+    void whenOnlyThePositionCouldBeRenamedTheHighlightFileFollows() {
+        settings.getProgress().setStartInMoon(true);
+        settings.getHighlights().setCreateMoonFiles(true);
+        saveSettings();
+        synced(PLACE);
+        moonHas(NOW, highlight(NAVY));
+        pull();
+        whenFirstRenaming(".an", _ -> {
+            throw new MoonStoreException(Problem.UNREACHABLE, "The test asked for it");
+        });
+        downloadAndSync();
+        assertThat(names()).containsExactlyInAnyOrder(DOWNLOADED + ".po", OLD + ".an");
+        factory().store = store;
+        folderListing.forget();
+        downloadWasDaysAgo();
+
+        syncAll();
+
+        assertThat(linkedTo()).containsExactly(DOWNLOADED);
+        assertThat(names()).containsExactlyInAnyOrder(DOWNLOADED + ".po", DOWNLOADED + ".an");
+        assertThat(store.spareFiles).isEqualTo(100);
         assertThat(only().getText()).isEqualTo(NAVY);
     }
 

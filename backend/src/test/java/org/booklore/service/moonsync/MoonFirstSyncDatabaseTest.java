@@ -85,6 +85,22 @@ class MoonFirstSyncDatabaseTest extends MoonSyncDatabaseTest {
         assertThat(progress().getPositionData()).isEqualTo(cfi(LATER));
     }
 
+    /** The phone opened it at the start, as it didn't know Grimmory's place. */
+    @ParameterizedTest
+    @CsvSource({FAR_BACK + ", 6", "18@0#0, 60"})
+    void itIsStillAskedWhenMoonReadsOnFromTheStart(String place, double percent) {
+        grimmoryIsAt(cfi(LATER), percent(LATER), NOW);
+        moonIsAt(START, 0, SOON);
+        link();
+        assertThat(pullOne().result()).isEqualTo(MoonSyncResult.BACKWARDS);
+
+        moonIsAt(place, percent, TOMORROW);
+        assertThat(pull()).extracting(MoonSyncHistoryEntry::result).doesNotContain(MoonSyncResult.APPLIED);
+
+        assertThat(progress().getPositionData()).isEqualTo(cfi(LATER));
+        assertThat(controller.getBookChoices(bookId).skipped()).hasSize(1);
+    }
+
     @Test
     void theReaderAsks() {
         apart();

@@ -166,9 +166,14 @@ put the title back. Moon+ saves it in `eBooks/MoonReader`, where `open` finds it
 book under that name in `MOON_PHONE_BOOKS`.
 
 `aBookThatIsDownloadedAfterItWasReadHereGoesOnThere` and `aDownloadGoesOnWhereAnOlderCopyOnThePhoneWasRead` need the book twice on the phone and in the list: as `TEST - Name.epub`,
-which stands for the download, and as `TEST - Name (1922).epub`, the older copy, which is what the file is called in the test's Grimmory. Neither may have a `.po`. Name the first one:
-`just api test-moon-phone 'TEST - Name.epub' '*Download*'`. The older copy's `.po` gets the name of the other one. Delete that before you play the next one, and wait 10 minutes. The first
-uses up one spare file, the second none.
+which stands for the download, and as `TEST - Name (1922).epub`, the older copy, which is what the file is called in the test's Grimmory. Neither may have a `.po`. Name the first one, and play one at a time, as each leaves a `.po` that has the others skipped:
+
+```sh
+just api test-moon-phone 'TEST - Name.epub' aBookThatIsDownloadedAfterItWasReadHereGoesOnThere   # uses up one spare file
+just api test-moon-phone 'TEST - Name.epub' aDownloadGoesOnWhereAnOlderCopyOnThePhoneWasRead     # none
+```
+
+Delete `TEST - Name.epub.po` in Google Drive in between, and wait 10 minutes.
 
 `highlightsAreInABookThatThePhoneNeverHadOpen` needs a copy, too: Grimmory makes the highlight file of a book that the phone never had open. Here it has to be one of
 `TEST - Pride Prejudice.epub` or of an Alice, byte for byte, as the driver only knows the places of sentences in those; any other is refused.

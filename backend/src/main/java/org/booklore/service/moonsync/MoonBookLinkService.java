@@ -32,6 +32,7 @@ import org.booklore.service.file.BookFileContentTracker;
 import org.booklore.service.moonsync.matching.GrimmoryBookFile;
 import org.booklore.service.moonsync.matching.MoonBookFile;
 import org.booklore.service.moonsync.matching.MoonBookMatcher;
+import org.booklore.service.moonsync.matching.MoonDownload;
 import org.booklore.service.moonsync.matching.MoonDownloadName;
 import org.booklore.service.moonsync.matching.MoonMatch;
 import org.booklore.service.moonsync.matching.MoonMatches;
@@ -533,7 +534,7 @@ public class MoonBookLinkService {
         Map<Boolean, List<MoonBookMatchEntity>> byDeleted = matchRepository.findByUserIdOrderByMoonFileName(userId).stream()
                 .collect(Collectors.partitioningBy(match -> Boolean.TRUE.equals(match.getBookFile().getBook().getDeleted())));
         List<MoonMatch> known = byDeleted.get(false).stream().map(MoonBookLinkService::toMatch).toList();
-        Map<Long, MoonDownloads.Download> downloaded = downloads.ofUser(userId);
+        Map<Long, MoonDownload> downloaded = downloads.ofUser(userId);
         List<GrimmoryBookFile> matchable = new ArrayList<>();
         for (BookEntity book : bookRepository.findAllWithMetadata()) {
             boolean accessible = bookAccessService.isAccessible(user.get(), book);
@@ -541,7 +542,7 @@ public class MoonBookLinkService {
         }
         // Not to be linked, but volume 2 isn't a copy of volume 1 because its file is missing just now.
         bookFileRepository.findAllOfDeletedBooks().stream().filter(file -> SYNCABLE.contains(file.getBookType()))
-                .forEach(file -> matchable.add(new GrimmoryBookFile(file.getId(), file.getBook().getId(), false, false, file.getFileName(), Set.of(), null, false)));
+                .forEach(file -> matchable.add(new GrimmoryBookFile(file.getId(), file.getBook().getId(), false, false, file.getFileName(), Set.of(), null)));
 
         MoonMatches matches = MoonBookMatcher.match(moonBooks, matchable, known);
         matches.unmatched().forEach((name, reason) -> log.debug("Moon+ sync: '{}' stays without a match: {}", name, reason));
@@ -787,7 +788,7 @@ public class MoonBookLinkService {
     }
 
     private Optional<String> nameOnPhone(long userId, BookFileEntity file) {
-        Optional<String> downloaded = downloads.of(userId, file.getId()).map(MoonDownloads.Download::moonFileName);
+        Optional<String> downloaded = downloads.of(userId, file.getId()).map(MoonDownload::moonFileName);
         return downloaded.isPresent() ? downloaded.filter(MoonDownloadName::isWhole) : Optional.of(file.getFileName());
     }
 
@@ -821,7 +822,7 @@ public class MoonBookLinkService {
         return MoonProgressService.isSent(file.getBookType(), settings) || MoonHighlightService.isSent(holdsHighlights(file), settings);
     }
 
-    /** What a file is linked to by now. */
+    /** Whether a file is linked to a name by now. */
     boolean isLinkedTo(MoonLinkedFile file, String name) {
         return name.equals(linkedTo(file));
     }
@@ -891,13 +892,11 @@ public class MoonBookLinkService {
                 .toList();
     }
 
-    private static GrimmoryBookFile toMatchable(BookFileEntity file, boolean accessible, Optional<MoonDownloads.Download> download) {
+    private static GrimmoryBookFile toMatchable(BookFileEntity file, boolean accessible, Optional<MoonDownload> download) {
         BookEntity book = file.getBook();
         BookFileEntity primary = book.getPrimaryBookFile();
-        Optional<String> downloadedAs = download.map(MoonDownloads.Download::moonFileName);
         return new GrimmoryBookFile(file.getId(), book.getId(), primary != null && file.getId().equals(primary.getId()), accessible,
-                file.getFileName(), MoonDownloads.names(file, downloadedAs), downloadedAs.orElse(null),
-                download.filter(MoonDownloads.Download::isRecent).isPresent());
+                file.getFileName(), MoonDownloads.names(file, download.map(MoonDownload::moonFileName)), download.orElse(null));
     }
 
     private static MoonMatch toMatch(MoonBookMatchEntity match) {

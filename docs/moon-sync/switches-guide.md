@@ -221,7 +221,7 @@ again.
 - **Never back to the start of the book on its own.** When Moon+ is in the first 1% of a book and Grimmory more than 5% further,
   also in another file of the book that was read before that,
   Moon+ may have been reset or installed again, so its position is left alone. If you are reading the book again, it is
-  taken over once you are past that first 1%. In a PDF the first page counts as the start, too, however few pages there are.
+  taken over once you are past that first 1%, but not without a question if that was the first sync of the book. In a PDF the first page counts as the start, too, however few pages there are.
 - **What was left alone is asked about** when you open the book in the reader, and said on its page, at the top, until it is settled, for 90 days: *Moon+'s position wasn't taken
   over*. **Use Moon+'s position** takes it over after all, **Keep Grimmory's** keeps Grimmory's and sends it to Moon+ (with *exact
   position in Moon+* on): that of the linked file, when the page shows the place of another file of the book, and nothing when
@@ -693,8 +693,9 @@ knows that rule, so there is nothing to rename.
 - **Two editions with the same title and authors** get the same name, and so do titles that only differ in what is left out. If Moon+ downloaded one of them since
   Grimmory remembers that, it is that one. Otherwise Grimmory can't tell which one the phone has, so neither is linked. Give one of them
   another title, or the phone's file exactly the name of Grimmory's, and press **Sync all**: opening the book looks again only after 10 minutes.
-- **The last download counts.** When you download another edition with the same name, Moon+ writes over the first one, and Grimmory links the new one. If you had started the
-  first one here, and never opened it on the phone, that only happens once you opened and closed the new one there and open it here. Until then, Moon+
+- **The last download counts.** When you download another edition with the same name, Moon+ writes over the first one, and Grimmory links the new one. If it was linked before, by an older copy on the
+  phone, that happens right after the download, and it gets its own place. If it wasn't, and you had started the
+  first one here, and never opened it on the phone, it only happens once you opened and closed the new one there and open it here. Until then, Moon+
   can offer the first one's place in the new one: answer *Cancel*.
 - **A file with exactly the name always wins**, when the book is linked. A link that is there stays, also when such a file is added later. When one edition is called `Dune - Frank Herbert.epub` here, it is linked also when the one that Moon+
   downloaded, and gave that name, was `Dune - Frank Herbert (1992).epub`. It gets the other one's place then. Rename the first one here, or give one of
