@@ -37,8 +37,8 @@ public class MoonMadeFileEntity {
     private Long bookFileId;
 
     /**
-     * The ID of the book that its highlights were sent from, or came to since. The book file can be in another one by now. Null when it was in several. It only says
-     * something about highlight files.
+     * The ID of the book that its highlights were sent from, or came to since. The book file can be in another one by now. Null when it was in several, and for a file that is
+     * {@link #fromMoon}. It only says something about highlight files.
      */
     @Column(name = "book_id")
     private Long bookId;

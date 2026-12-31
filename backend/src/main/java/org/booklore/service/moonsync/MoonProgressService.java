@@ -1150,7 +1150,10 @@ class MoonProgressService {
             return state == null || isUnaware && !state.isInStep();
         }
 
-        /** Whether Moon+ may have opened the book without knowing Grimmory's place, and hasn't got it since: {@link MoonBookMatchEntity#isPlaceUnknown}. */
+        /**
+         * Whether Moon+ may have opened the book without knowing Grimmory's place, and hasn't got it since, or nobody has answered yet which place of a first sync to keep:
+         * {@link MoonBookMatchEntity#isPlaceUnknown}.
+         */
         private boolean isUnaware() {
             return matchRepository.findById(link.matchId()).filter(MoonBookMatchEntity::isPlaceUnknown).isPresent();
         }

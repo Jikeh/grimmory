@@ -60,7 +60,7 @@ For EPUB, MOBI, AZW3 and PDF; a file ending in `.azw` is an AZW3 here. What sync
 [How progress is synced](#how-progress-is-synced), and what is different in a PDF under [PDFs](#pdfs).
 
 **MOBI, AZW3 and PDF were added later.** With *Sync progress* on, linked books in these formats are synced from the version on that has
-them, by the same rules as any first sync. With their two switches off, that takes over Moon+'s percentage, and sends nothing. To see
+them, by the same rules as any first sync. With their two switches off, that sends nothing, and takes over Moon+'s percentage, or asks when you had read the book on both sides and the two are more than 1% apart. To see
 first what it would do, turn on **Dry run** before you update.
 
 | Switch | Default | What it does | How to check it on a phone |
@@ -334,7 +334,7 @@ here, or a few seconds after you close the reader. From then on it is linked and
   in an older copy isn't lost. If you had downloaded it before you read here, it is started under that name.
 - **From then on the download counts**, and no longer an older copy on the phone. When you read on in that one, Moon+ makes a new file for it, which **Linked books** has under *In Moon+ but not linked*.
 - **A download that you never open only counts for a day.** You can have cancelled it, or not kept it. After that the book goes to the older copy as soon as you have read on in that one, and back to the
-  download once you open it. If you had opened the download, and want to go on with the older copy, delete the download's `.po` and `.an` in Google Drive, read on in the older copy, and press **Sync all**.
+  download once you open it. If you had opened the download, and want to go on with the older copy, wait until a day after the download. Then delete the download's `.po` and `.an` in Google Drive, read on in the older copy, and press **Sync all**. Any earlier, the older copy's file gets the name of the download again.
 - **Don't open the older copy within 10 minutes of the download.** Moon+ still knows its file then and writes that copy's place into it, as its own, so it doesn't ask when you open the
   download. If that then takes your place here to its start, the book's page has *Undo*.
 - If you open the download within a second or two, Moon+ can be
