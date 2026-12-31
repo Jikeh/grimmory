@@ -381,7 +381,7 @@ class MoonHighlightService {
                 try {
                     book = link.readBook(phoneHighlights.among(records, moon.md5(), link));
                 } catch (MobiContentException e) {
-                    if (e.mayPass()) {
+                    if (e.mayBeTemporary()) {
                         throw e;
                     }
                     log.warn("Moon+ sync: can't decode book file {}, so its highlights have no places: {}", link.bookFileId(), e.toString());

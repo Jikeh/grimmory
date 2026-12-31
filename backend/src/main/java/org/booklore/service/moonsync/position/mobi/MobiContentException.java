@@ -19,7 +19,7 @@ public class MobiContentException extends RuntimeException {
     }
 
     /** Whether the file couldn't be read, as when it is missing. That can be only just now, unlike when it isn't a book that can be decoded. */
-    public boolean mayPass() {
+    public boolean mayBeTemporary() {
         return getCause() instanceof IOException || getCause() instanceof UncheckedIOException;
     }
 }

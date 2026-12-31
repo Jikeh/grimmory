@@ -137,7 +137,7 @@ abstract class HighlightSyncDatabaseTest extends MoonSyncDatabaseTest {
     }
 
     MoonAnnotationRecord bookmark(String name) {
-        return new MoonAnnotationRecord("2", "Ulysses.epub", "/a", "/a", chapterNumber(), 0, 0, 0, BLUE, NOW.toEpochMilli(), name, "", "", "0", "0", "0");
+        return new MoonAnnotationRecord("2", bookFileName(), "/a", "/a", chapterNumber(), 0, 0, 0, BLUE, NOW.toEpochMilli(), name, "", "", "0", "0", "0");
     }
 
     /** Moon+ has the book, but no highlight file of it. */

@@ -13,7 +13,7 @@ import java.io.IOException;
 import java.nio.file.Files;
 
 /**
- * With Moon+ itself: {@code just api test-moon-phone-checks}. In the one book where the driver knows the places of two sentences, and whose
+ * With Moon+ itself: {@code just api test-moon-phone-checks}. In Pride and Prejudice, where the driver knows the places of two sentences, and whose
  * highlight file may be written ({@link RealPhone#withHighlightsOf}).
  */
 @EnabledIfEnvironmentVariable(named = RealPhone.DRIVER, matches = ".+")

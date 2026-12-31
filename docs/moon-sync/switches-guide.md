@@ -80,6 +80,8 @@ For EPUB, MOBI and AZW3, not for PDF. See [How highlights are synced](#how-highl
 next sync, from the version on that has them, by the same rules as any first sync. **Sync all** or the background sync does that for all of them. To see first what it would do,
 turn on **Dry run** before you update. In a book whose primary file is a MOBI or AZW3, that file's highlights are synced from then on, and no longer those of an EPUB next to it, also
 if only the EPUB is on the phone.
+With *Create highlight files* on, Grimmory also makes the file for those books of them that have highlights here and none in Moon+'s folder, and uses up a spare file for each. If you have highlights or
+bookmarks in such a book on the phone that Moon+ never uploaded, [add a bookmark there first](#highlight-files-that-grimmory-makes), or turn the switch off before you update.
 
 | Switch | Default | What it does | How to check it on a phone |
 |---|---|---|---|

@@ -60,7 +60,7 @@ next to pictures where a chapter ends, is in `RandomMarkupTest`: add a kind of e
 `tools/reader-cfi/` (read its `README.md`) runs the reader's own code in headless Chromium and writes down the CFIs it
 makes in EPUB and MOBI books; `ReaderCaptureTest` and `MobiReaderCaptureTest` check the Java CFI code against them.
 After changing the default styles or layout of the reader (`style.service.ts`, `reader-state.service.ts`), change them in `pages.mjs`, too.
-After changing `frontend/src/assets/foliate`, rerun `just reader-cfi fixtures` and `just harness run`, whose reference for
+After changing `frontend/src/assets/foliate`, rerun `just reader-cfi fixtures`, compare `just reader-cfi selections` (its README), and rerun `just harness run`, whose reference for
 MOBI books is the reader's `mobi.js`.
 
 ### The user's running Grimmory instance

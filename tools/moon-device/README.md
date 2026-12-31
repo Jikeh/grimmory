@@ -139,7 +139,7 @@ The backend's Moon+ tests can use the phone instead of their emulated Moon+. The
 commands on: it listens on this computer only, for as long as the tests run, and wants a token that it makes for them. They
 read and write Moon+'s Drive folder themselves, with the key of `.env`, but only the `.po` and `.an` files of the books in
 `test_books.txt` (or the list in `MOON_TEST_BOOKS`), and of those they only write the `.po`,
-and in the highlight scenarios and the checks of notes the `.an` of `TEST - Pride Prejudice.epub`, or of the book that you name (`TestBooksStore`): one of the two Alices, or a copy. The key needs **Editor** rights on the folder for that.
+and in the highlight scenarios and the checks of notes the `.an` of `TEST - Pride Prejudice.epub`, or in the scenarios that of the book that you name (`TestBooksStore`): one of the two Alices, or a copy. The key needs **Editor** rights on the folder for that.
 
 ```
 export MOON_PHONE_BOOKS=<folder with the test books>

@@ -25,7 +25,7 @@ async function select({ name, texts }) {
       continue;
     }
     const nodes = [];
-    const walker = doc.createTreeWalker(doc.body, NodeFilter.SHOW_TEXT);
+    const walker = doc.createTreeWalker(doc.body, NodeFilter.SHOW_TEXT | NodeFilter.SHOW_CDATA_SECTION);
     while (walker.nextNode()) {
       nodes.push(walker.currentNode);
     }
