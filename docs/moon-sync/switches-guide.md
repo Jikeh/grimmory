@@ -495,8 +495,8 @@ new here. That happens
 - **The phone needs the same file as Grimmory.** Moon+ compares the size of its copy of the book with the one in the highlight file, and when they are more than
   100,000 bytes apart it ignores the highlights without a word. Grimmory can't see that: its history says that they were sent. With a book from
   [Grimmory's catalog](#books-from-grimmorys-catalog-opds) that fits by itself: Grimmory remembers how large the file was when Moon+ downloaded it, also when it writes another cover into it later. Moon+ also says the size with highlights of its own.
-  An AZW3 has to be [copied to the phone](#books-from-grimmorys-catalog-opds): take the file that Grimmory has. It can only go wrong with a book that you copied to the phone, or downloaded with an older version of Grimmory, and that was changed here since. Then download it
-  from the catalog again. Or make a highlight or bookmark in the book on the phone and close it: Moon+ uploads its own highlight file then, and with the next sync yours
+  It can only go wrong with a book that you copied to the phone, as you have to with an AZW3, or downloaded with an older version of Grimmory, and that was changed here since. Then download it
+  from the catalog again, or copy the AZW3 again. Or make a highlight or bookmark in the book on the phone and close it: Moon+ uploads its own highlight file then, and with the next sync yours
   go into that one.
 - **If a book has highlights or bookmarks on the phone that Moon+ never uploaded**, as those from before it synced with Google Drive, add a bookmark there first and
   close the book: Moon+ then uploads its own file with all of them. Grimmory can't see them otherwise, and one of yours that starts at the same character as one of
@@ -738,7 +738,7 @@ The sync tests run against an emulated Moon+ (`EmulatedMoonReader` in the backen
 Moon+ 10.8 (11.0 is the same) and from device runs; `EmulatedMoonReaderTest` names the source of each. This list holds what the
 emulator says and what a phone did, the device ID first. *Not checked* means that only Moon+'s code says so.
 
-The runs were on Moon+ 11.0 on a Galaxy S25, unless it says otherwise: those of 2026-12-23 by hand, those of 2026-12-26 to 2026-12-30 by the tests.
+The runs were on Moon+ 11.0 on a Galaxy S25, unless it says otherwise: those of 2026-12-23 by hand, those of 2026-12-26 to 2026-12-31 by the tests.
 
 - `just api test-moon-phone-checks` repeats the checks marked **[test]**. The same tests run with the emulator in every build.
 - `just api test-moon-phone` plays the progress scenarios with the phone: someone reads by turns there and in Grimmory, and after each
