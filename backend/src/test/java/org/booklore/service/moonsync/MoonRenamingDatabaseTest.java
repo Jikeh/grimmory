@@ -26,6 +26,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.beans.factory.annotation.Autowired;
 
 import java.io.IOException;
 import java.nio.file.Files;
@@ -59,6 +60,9 @@ class MoonRenamingDatabaseTest extends HighlightSyncDatabaseTest {
     private static final String FURTHEST = "18@0#0";
     private static final String BLOODY = "the bloody";
     private static final String PHONE = "1738611943423";
+
+    @Autowired
+    MoonRenaming renaming;
 
     @BeforeEach
     void syncEverything() {
@@ -645,6 +649,49 @@ class MoonRenamingDatabaseTest extends HighlightSyncDatabaseTest {
         assertThat(linkedTo()).containsExactly(DOWNLOADED);
         assertThat(annotations()).isEmpty();
         assertThat(notesOf(DOWNLOADED).records()).as("the phone has this book under that name now").isEmpty();
+    }
+
+    /** Nobody has read in this one yet: it only has a highlight. */
+    @Test
+    void thePlaceInAnotherBookThatHadTheNameDoesNotComeAlong() {
+        long other = transactionTemplate.execute(_ -> persistTwin("Other.epub", "Ulysses"));
+        eventPublisher.publishEvent(new OpdsDownloadEvent(userId, fileOf(other), MOON_USER_AGENT));
+        moonHas(OLD, NOW, highlight(NAVY));
+        link();
+        pull();
+        moonIsAt(DOWNLOADED, FURTHEST, 60, SOON);
+        madeBefore(DOWNLOADED + ".po", other);
+
+        downloadAndSync();
+        sync();
+
+        assertThat(linkedTo()).containsExactly(DOWNLOADED);
+        assertThat(position(DOWNLOADED).serialize()).as("the phone has this book under that name now").contains("*" + START + ":");
+        assertThat(progressRepository.findByUserIdAndBookFileId(userId, bookFileId).stream()).allSatisfy(progress -> assertThat(progress.getProgressPercent()).isZero());
+        assertThat(only().getText()).isEqualTo(NAVY);
+    }
+
+    /** What Grimmory makes for the older copy then is the very same highlight file that the download has. */
+    @Test
+    void theLinkDoesNotGoBackToADownloadForItsHighlightFile() {
+        settings.getProgress().setStartInMoon(true);
+        settings.getHighlights().setCreateMoonFiles(true);
+        saveSettings();
+        readOnTo(LATER);
+        highlightHere(cfiOf(NAVY), NAVY, "#FACC15", null, NOW);
+        runPlanned(MoonReadingListener.AFTER_LAST_HIGHLIGHT);
+        downloadAndSync();
+        assertThat(names()).containsExactlyInAnyOrder(DOWNLOADED + ".po", DOWNLOADED + ".an");
+        downloadWasDaysAgo();
+        moonIsAt(OLD, FURTHEST, 60, TOMORROW);
+
+        for (int run = 0; run < 4; run++) {
+            renaming.forgetFailures(bookFileId);
+            syncAll();
+            assertThat(linkedTo()).containsExactly(OLD);
+        }
+
+        assertThat(entriesAboutTheLink()).as("only of the download").hasSize(1);
     }
 
     /** Whoever wrote the file: it is the same that the next sync finds under its new name. */

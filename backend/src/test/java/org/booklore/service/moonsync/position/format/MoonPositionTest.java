@@ -225,4 +225,11 @@ class MoonPositionTest {
             assertThatThrownBy(() -> MoonPosition.parse(null)).isInstanceOf(MoonFormatException.class);
         }
     }
+
+    /** As Moon+ writes the start of a book. */
+    @Test
+    void atStartOnlyKeepsTheDevice() {
+        assertThat(MoonPosition.parse("1738611943423*16@0#39:32.6%|120").atStart().serialize()).isEqualTo("1738611943423*0@0#0:0.0%");
+        assertThat(MoonPosition.parse("1738611943423*42:12.3%").atStart().serialize()).isEqualTo("1738611943423*0:0.0%");
+    }
 }

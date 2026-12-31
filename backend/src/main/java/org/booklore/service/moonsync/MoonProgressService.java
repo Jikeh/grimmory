@@ -428,7 +428,7 @@ class MoonProgressService {
 
     /**
      * Gives the position file the name that the phone has the book by now. It holds the same place, but by the device that Grimmory's are from: Moon+ doesn't ask about
-     * one of its own.
+     * one of its own. When there is no place yet to put there, one that Grimmory made for another book goes: the phone has this book under the name now.
      *
      * @return the file under that name, also when it was renamed before and the answer got lost; empty when there is none, or it changed meanwhile, or none may be written
      */
@@ -440,6 +440,11 @@ class MoonProgressService {
         MoonFile there = store.find(MoonFile.positionName(newName)).orElse(null);
         // Moon+ can have written another place since it was settled.
         if (before == null ? there == null : !isSettled(link, before)) {
+            return Optional.empty();
+        }
+        if (before == null && madeFiles.isMadeForAnother(link.named(newName), there) && !stateRepository.existsById(link.matchId())) {
+            store.read(there.name()).filter(there::has).map(content -> MoonPosition.parse(new String(content, StandardCharsets.UTF_8)))
+                    .ifPresent(position -> madeFiles.replace(link.named(newName), store, there, position.atStart().serialize().getBytes(StandardCharsets.UTF_8)));
             return Optional.empty();
         }
         Optional<String> place = before != null ? store.read(before.name()).filter(before::has).map(content -> new String(content, StandardCharsets.UTF_8))

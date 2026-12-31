@@ -225,7 +225,7 @@ again.
 - **What was left alone is asked about** when you open the book in the reader, and said on its page, at the top, until it is settled, for 90 days: *Moon+'s position wasn't taken
   over*. **Use Moon+'s position** takes it over after all, **Keep Grimmory's** keeps Grimmory's and sends it to Moon+ (with *exact
   position in Moon+* on): that of the linked file, when the page shows the place of another file of the book, and nothing when
-  the linked one wasn't read here. Reading on in either settles it, too. Until
+  the linked one wasn't read here. Reading on here settles it, too, and in Moon+ unless it was the first sync of the book: then you are asked again. Until
   then nothing is sent to Moon+ for that book, not by **Sync now** either. The same is shown for an old position that was ignored,
   see below. In a dry run the book's page only says it in the line next to **Sync now**.
 - **A sync from Moon+ can be undone**, the last one of each file, for 90 days: **Undo: back to …** on the book's page brings
@@ -516,7 +516,7 @@ new here. That happens
 - **When Moon+ downloads the book from the catalog**, its highlight file gets the name of the download together with the position file, see [Books you start here](#books-you-start-here), also one that Moon+
   made for an older copy. The bookmarks in it go along. Highlights that the new copy hasn't shown Grimmory yet don't count as deleted when they are missing there. If that can't be done right after the download, the next sync of the
   book does it, and no file is made under the old name until then. With *Grimmory to Moon+* off, Moon+'s highlight file keeps its name.
-  When another book's file has the name of the download, the highlights go on waiting: give one of the two another title, and
+  When another book's file has exactly the name of the download, the highlights go on waiting: rename that file, or give this book another title, and
   download it again. If the title and authors come to more than 100 characters, Grimmory can't know the new name, and the highlights still go to the first one, until you highlight something in the
   book on the phone or read on there.
 - **With *Only when Moon+ downloads the book* on**, highlights in a book that Moon+ doesn't know wait for the download, without a warning. Only with *Start books in Moon+* on.
@@ -698,8 +698,8 @@ knows that rule, so there is nothing to rename.
   first one here, and never opened it on the phone, it only happens once you opened and closed the new one there and open it here. Until then, Moon+
   can offer the first one's place in the new one: answer *Cancel*.
 - **A file with exactly the name always wins**, when the book is linked. A link that is there stays, also when such a file is added later. When one edition is called `Dune - Frank Herbert.epub` here, it is linked also when the one that Moon+
-  downloaded, and gave that name, was `Dune - Frank Herbert (1992).epub`. It gets the other one's place then. Rename the first one here, or give one of
-  them another title, before you download it.
+  downloaded, and gave that name, was `Dune - Frank Herbert (1992).epub`. It gets the other one's place then. Rename the first one here, or give the other
+  one another title, before you download it.
 - **AZW3 files can't be used this way:** Moon+ takes them for DjVu files, by the type that the catalog gives them. Copy them to the phone, or download another format.
 - In the phone's browser, a download should keep the name that it has here. That is by Grimmory's code, and wasn't tried.
 
@@ -812,6 +812,8 @@ that was sent (2026-12-27), in landscape up to 118 (2026-12-26). Grimmory allows
 | 2j | Start a book here that the phone downloaded from Grimmory's catalog and never opened. Open. | asks; OK goes there | same, 2026-12-28, by `aBookThatThePhoneDownloaded…` of `test-moon-phone`, with a file that Moon+ had downloaded by hand | `NetBookInfo.getDownloadTo` |
 | 2k | Download *TEST - Pinocchio's Café & Friends* by Carlo Collodi and J. R. Tolkien from Grimmory's catalog. | `TEST - Pinocchios CaféFriends - Carlo CollodiJ. R. Tolkien.epub` | same, 2026-12-28, by hand | `T.deleteSpecialChar`, `OpdsEntries` |
 | 2l | Start a book here that is on the phone, was open there before, and has no `.po` in the folder. Open. | asks; OK goes there | same, 2026-12-31, by `aBookStartedHere…` of `test-moon-phone`, with *Pinocchio*: from the colophon, 0.2%, to chapter 28, 58.3%. That a place far into the book makes no difference is only known from the code, which looks at neither the time nor whether the book was open before | `Sync.notifyNewCloudPosition`, `ActivityTxt.showHintForCloudPositionSync` |
+| 2m | Read here in a book that is on the phone under its file's name, then have Moon+ download it from the catalog, so that Grimmory renames the `.po`. Open the download. | asks; OK goes there | *Not checked* | `Gdrive` looks for files by their name, `Sync.notifyNewCloudPosition` |
+| 2n | Right after 2m, and within 10 minutes of having it open, open and close the older copy. | not modelled; by the code, writes its place into the renamed file | *Not checked* | `Gdrive.getGdriveFile` remembers the file's ID |
 
 After 2f the phone may show Moon+'s shelf first: stopped with a book open, it doesn't open that book by itself the next time.
 

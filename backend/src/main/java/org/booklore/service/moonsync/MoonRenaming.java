@@ -237,10 +237,17 @@ class MoonRenaming {
                     && (isMoons(MoonFile.positionName(link.moonFileName())) || isMoons(MoonFile.notesName(link.moonFileName())));
         }
 
-        /** Whether one of the two files has the new name already, so that the other one is to follow. One that was made for the download is there next to the older copy's. */
+        /**
+         * Whether one of the two files has the new name already, and no longer the old one, so that the other one is to follow. One that was made for the download is there
+         * next to the older copy's.
+         */
         private boolean isHalfRenamed() {
-            return store.find(MoonFile.positionName(named.moonFileName())).isPresent() && store.find(MoonFile.positionName(link.moonFileName())).isEmpty()
-                    || store.find(MoonFile.notesName(named.moonFileName())).filter(notes -> highlightService.isLastWritten(link, notes)).isPresent();
+            return isRenamed(MoonFile::positionName) || isRenamed(MoonFile::notesName)
+                    && store.find(MoonFile.notesName(named.moonFileName())).filter(notes -> highlightService.isLastWritten(link, notes)).isPresent();
+        }
+
+        private boolean isRenamed(UnaryOperator<String> fileName) {
+            return store.find(fileName.apply(named.moonFileName())).isPresent() && store.find(fileName.apply(link.moonFileName())).isEmpty();
         }
 
         /** Whether there is a file that Moon+ wrote to last. */

@@ -75,7 +75,7 @@ describe('MoonHistoryComponent', () => {
       'Took over Moon+\'s position, 33.8%. Its exact place wasn\'t found in Grimmory\'s file, so only the percentage was used.',
       'Kept Grimmory\'s position, 60%. Moon+ went back to the start of the book, 0.4%, as after a reset.',
       'Kept Grimmory\'s position, 78%. Moon+\'s is behind it, at 66.9%.',
-      'Kept Grimmory\'s position, 20%, until you choose. Moon+ was at 66.9%, and neither side knew the other\'s place.',
+      'Kept Grimmory\'s position, 20%, until you choose or read on here. Moon+ was at 66.9%, and neither side knew the other\'s place.',
       'Moon+ also has Dune_12.epub. It isn\'t synced with this book.',
       'Moon+ downloaded the book, so its files in Moon+\'s folder now go by that name, Dune_12.epub.',
       'Couldn\'t read Moon+\'s position. The server can\'t reach Google Drive. Check its internet connection.',

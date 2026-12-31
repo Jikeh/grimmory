@@ -5077,7 +5077,7 @@
       "skipped": "Moon+'s position wasn't taken over",
       "reason": {
         "BACKWARDS": "Moon+ is back at the start of the book, {{moon}}, while Grimmory is at {{grimmory}}. That also happens when Moon+ was reset or installed again, so Grimmory stayed where it is.",
-        "APART": "Moon+ is at {{moon}} and Grimmory at {{grimmory}}. Neither knew the other's place when you read on there, so both stay where they are until you choose.",
+        "APART": "Moon+ is at {{moon}} and Grimmory at {{grimmory}}. Neither knew the other's place when you read on there, so both stay where they are until you choose, or read on here.",
         "FAR_BACK": "Moon+ is at {{moon}}, behind Grimmory at {{grimmory}}, and may have opened the book without knowing that place. So Grimmory stayed where it is.",
         "STALE": "Moon+ is at {{moon}}, where it was once before, while Grimmory is at {{grimmory}}. Moon+ sometimes uploads an old position again, so Grimmory stayed where it is."
       },
@@ -5134,7 +5134,7 @@
         "ALREADY_THERE": "Moon+ and Grimmory are at the same place, {{moon}}.",
         "GRIMMORY_NEWER": "Kept Grimmory's position, {{grimmory}}. It is newer than Moon+'s, {{moon}}.",
         "BACKWARDS": "Kept Grimmory's position, {{grimmory}}. Moon+ went back to the start of the book, {{moon}}, as after a reset.",
-        "APART": "Kept Grimmory's position, {{grimmory}}, until you choose. Moon+ was at {{moon}}, and neither side knew the other's place.",
+        "APART": "Kept Grimmory's position, {{grimmory}}, until you choose or read on here. Moon+ was at {{moon}}, and neither side knew the other's place.",
         "FAR_BACK": "Kept Grimmory's position, {{grimmory}}. Moon+'s is behind it, at {{moon}}.",
         "STALE": "Ignored an old position that Moon+ uploaded again, {{moon}}.",
         "KEPT": "You kept Grimmory's position, {{grimmory}}, instead of Moon+'s, {{moon}}.",
