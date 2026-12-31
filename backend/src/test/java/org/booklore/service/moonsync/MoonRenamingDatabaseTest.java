@@ -28,6 +28,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -207,6 +208,59 @@ class MoonRenamingDatabaseTest extends HighlightSyncDatabaseTest {
 
         assertThat(linkedTo()).containsExactly(DOWNLOADED);
         assertThat(names()).containsExactly(DOWNLOADED + ".po");
+    }
+
+    /** It was cancelled, or isn't on the phone any more, or was made with a version of Grimmory that renamed nothing. Whoever opens it all the same is asked then. */
+    @Test
+    void aDownloadFromLongAgoTakesNothingAwayFromACopyThatMoonWroteTo() {
+        synced(PLACE);
+        download();
+        downloadWasDaysAgo();
+
+        sync();
+        syncAll();
+
+        assertThat(linkedTo()).containsExactly(OLD);
+        assertThat(names()).containsExactly(OLD + ".po");
+
+        moonIsAt(DOWNLOADED, FURTHEST, 60, SOON);
+        assertThat(pullOne().result()).isEqualTo(MoonSyncResult.APART);
+        assertThat(linkedTo()).containsExactly(DOWNLOADED);
+    }
+
+    /** Nothing says that the phone has another copy of it. */
+    @Test
+    void aBookThatOnlyGrimmoryWroteToGetsTheNameOfAnyDownload() {
+        settings.getProgress().setStartInMoon(true);
+        saveSettings();
+        readOnTo(LATER);
+        assertThat(names()).containsExactly(OLD + ".po");
+        download();
+        downloadWasDaysAgo();
+
+        sync();
+
+        assertThat(linkedTo()).containsExactly(DOWNLOADED);
+        assertThat(names()).containsExactly(DOWNLOADED + ".po");
+    }
+
+    /** For someone who didn't keep the download, and reads on in the older copy. */
+    @Test
+    void theOlderCopyIsSyncedAgainOnceTheFilesOfTheDownloadAreDeleted() {
+        synced(PLACE);
+        downloadAndSync();
+        downloadWasDaysAgo();
+        moonIsAt(OLD, EVEN_LATER, 35.7, SOON);
+        store.remove(DOWNLOADED + ".po");
+        folderListing.forget();
+
+        syncAll();
+        moonIsAt(OLD, FURTHEST, 60, LATER_ON);
+        syncAll();
+
+        assertThat(linkedTo()).containsExactly(OLD);
+        assertThat(names()).containsExactly(OLD + ".po");
+        assertThat(controller.getBookHistory(bookId, null).entries()).extracting(MoonSyncHistoryEntry::moonFileName).contains(OLD);
     }
 
     @Test
@@ -535,6 +589,11 @@ class MoonRenamingDatabaseTest extends HighlightSyncDatabaseTest {
             case "reading" -> readOnTo(LATER);
             default -> throw new IllegalArgumentException(how);
         }
+    }
+
+    private void downloadWasDaysAgo() {
+        transactionTemplate.executeWithoutResult(_ -> em.createQuery("UPDATE MoonDownloadEntity d SET d.downloadedAt = :at").setParameter("at", Instant.now().minus(Duration.ofDays(2)))
+                .executeUpdate());
     }
 
     private long fileOf(long book) {

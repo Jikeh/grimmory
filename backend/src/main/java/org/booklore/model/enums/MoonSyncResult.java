@@ -14,7 +14,8 @@ public enum MoonSyncResult {
      * book without knowing Grimmory's place.
      */
     BACKWARDS,
-    /** Left alone: this copy of the book on the phone is synced for the first time, and the two are well apart. Neither side knew the other's place, so it is for someone to say which one counts. */
+    /** Left alone: Moon+ and Grimmory are well apart, and neither knew the other's place when someone read on there, so it is for them to say which one counts. Until they do, any
+     * other place of Moon+'s is, too. */
     APART,
     /**
      * Left alone: Moon+ was there before and has moved on since, so it uploaded an old position. To Moon+: Grimmory is back

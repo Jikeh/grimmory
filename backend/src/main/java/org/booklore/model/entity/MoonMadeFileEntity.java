@@ -14,7 +14,7 @@ import org.hibernate.Hibernate;
 import java.util.Objects;
 
 /**
- * A position or highlight file that Grimmory made in Moon+'s folder, until Moon+ writes to it. Apart from the book's link, which can go to another of Moon+'s
+ * A position or highlight file that Grimmory made in Moon+'s folder, or gave its name there, until Moon+ writes to it. Apart from the book's link, which can go to another of Moon+'s
  * files, or be made anew: what Grimmory left in the folder is still its own then.
  */
 @Entity

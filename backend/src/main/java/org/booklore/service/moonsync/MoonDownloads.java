@@ -18,6 +18,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionTemplate;
 
 import java.io.UncheckedIOException;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
@@ -38,6 +39,8 @@ class MoonDownloads {
 
     /** 10.8 and 11.0 call themselves {@code OPDS/Stanza iPhone/Aldiko/Moon+ Reader(Android)} ({@code N.USER_AGENT}). */
     private static final String USER_AGENT = "Moon+ Reader";
+    /** Long enough for a sync that couldn't be done right after the download. */
+    private static final Duration RECENT = Duration.ofDays(1);
 
     private final MoonDownloadRepository repository;
     private final BookFileRepository bookFileRepository;
@@ -111,9 +114,22 @@ class MoonDownloads {
         return repository.findByUserIdAndBookFileId(userId, bookFileId).map(MoonDownloadEntity::getMoonFileName);
     }
 
+    /** Whether a name on the phone is that of the last download of a file. */
+    boolean isLast(long userId, long bookFileId, String moonFileName) {
+        return of(userId, bookFileId).filter(MoonDownloadName.withoutRandomNumber(moonFileName)::equals).isPresent();
+    }
+
+    /**
+     * Whether a file was downloaded a short time ago, so that the phone has it by now, whatever Moon+ has read in an older copy. Later, one that Moon+ hasn't uploaded
+     * anything for can have been cancelled, or be gone from the phone.
+     */
+    boolean isRecent(long userId, long bookFileId) {
+        return repository.findByUserIdAndBookFileId(userId, bookFileId).filter(download -> download.getDownloadedAt().isAfter(Instant.now().minus(RECENT))).isPresent();
+    }
+
     /** Whether nothing may be made for a link in Moon+'s folder yet, as books are only started once they are downloaded, and this one wasn't, or under another name. */
     boolean isAwaited(long userId, long bookFileId, String moonFileName, MoonSyncSettings settings) {
-        return startsOnDownloadOnly(settings) && of(userId, bookFileId).filter(moonFileName::equals).isEmpty();
+        return startsOnDownloadOnly(settings) && !isLast(userId, bookFileId, moonFileName);
     }
 
     static boolean startsOnDownloadOnly(MoonSyncSettings settings) {

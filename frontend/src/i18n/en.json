@@ -4921,7 +4921,7 @@
         },
         "startOnDownloadOnly": {
           "label": "Only when Moon+ downloads the book",
-          "description": "Needs Start books in Moon+. Make nothing in Moon+'s folder for a book that you read on or highlight in here until Moon+ downloads it from Grimmory's catalog (OPDS), so that no spare file is used for a book that you never open on the phone. A copy that is on the phone already then opens at its own place, and the book's page here asks which one to keep. Off, the file is made right away. Books that Moon+ has files of are synced either way."
+          "description": "Needs Start books in Moon+. Make nothing in Moon+'s folder for a book that you read on or highlight in here until Moon+ downloads it from Grimmory's catalog (OPDS), so that no spare file is used for a book that you never open on the phone. A copy that is on the phone already then opens at its own place, and the book's page here asks which one to keep. An AZW3, which can't be downloaded from there, and a book whose title and authors come to more than 100 characters are only linked once you have opened and closed them on the phone. Off, the file is made right away. Books that Moon+ has files of are synced either way."
         },
         "format": {
           "epub": "EPUB",
@@ -5015,7 +5015,7 @@
         "LINKED": "Linked",
         "NOT_LINKED": "Not linked",
         "MOON_FILE_MISSING": "Moon+ file missing",
-        "WAITING_FOR_DOWNLOAD": "Waits for Moon+ to download it",
+        "WAITING_FOR_DOWNLOAD": "Not in Moon+ yet",
         "NO_ACCESS": "No access for the linked user",
         "FOLDER_UNAVAILABLE": "Drive unavailable"
       },
@@ -5077,7 +5077,7 @@
       "skipped": "Moon+'s position wasn't taken over",
       "reason": {
         "BACKWARDS": "Moon+ is back at the start of the book, {{moon}}, while Grimmory is at {{grimmory}}. That also happens when Moon+ was reset or installed again, so Grimmory stayed where it is.",
-        "APART": "Moon+ is at {{moon}} and Grimmory at {{grimmory}}. This copy of the book on the phone is synced for the first time, and neither knew the other's place, so both stayed where they are.",
+        "APART": "Moon+ is at {{moon}} and Grimmory at {{grimmory}}. Neither knew the other's place when you read on there, so both stay where they are until you choose.",
         "FAR_BACK": "Moon+ is at {{moon}}, behind Grimmory at {{grimmory}}, and may have opened the book without knowing that place. So Grimmory stayed where it is.",
         "STALE": "Moon+ is at {{moon}}, where it was once before, while Grimmory is at {{grimmory}}. Moon+ sometimes uploads an old position again, so Grimmory stayed where it is."
       },
@@ -5107,7 +5107,7 @@
       "saved": "Saved {{ago}}",
       "skipped": {
         "BACKWARDS": "Moon+ is back at the start of the book. That also happens when it was reset or installed again.",
-        "APART": "This copy of the book on the phone is synced for the first time, and neither side knew the other's place.",
+        "APART": "Neither side knew the other's place when you read on there.",
         "FAR_BACK": "Moon+ is behind, and may have opened the book without knowing Grimmory's place.",
         "STALE": "Moon+ was there once before. It sometimes uploads an old position again."
       },
@@ -5134,7 +5134,7 @@
         "ALREADY_THERE": "Moon+ and Grimmory are at the same place, {{moon}}.",
         "GRIMMORY_NEWER": "Kept Grimmory's position, {{grimmory}}. It is newer than Moon+'s, {{moon}}.",
         "BACKWARDS": "Kept Grimmory's position, {{grimmory}}. Moon+ went back to the start of the book, {{moon}}, as after a reset.",
-        "APART": "Kept Grimmory's position, {{grimmory}}, until you choose. Moon+ was at {{moon}} when both were first compared.",
+        "APART": "Kept Grimmory's position, {{grimmory}}, until you choose. Moon+ was at {{moon}}, and neither side knew the other's place.",
         "FAR_BACK": "Kept Grimmory's position, {{grimmory}}. Moon+'s is behind it, at {{moon}}.",
         "STALE": "Ignored an old position that Moon+ uploaded again, {{moon}}.",
         "KEPT": "You kept Grimmory's position, {{grimmory}}, instead of Moon+'s, {{moon}}.",

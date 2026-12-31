@@ -20,7 +20,7 @@ import java.util.function.Function;
 import java.util.stream.Collectors;
 
 /**
- * The position and highlight files that Grimmory made in Moon+'s folder. As long as Moon+ has written neither for a book, the phone may have it under
+ * The position and highlight files that Grimmory made in Moon+'s folder, or gave the name of a download, whoever made them. As long as Moon+ has written neither for a book, the phone may have it under
  * another name, and never read them.
  */
 @Service

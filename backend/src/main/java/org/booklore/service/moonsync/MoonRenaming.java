@@ -46,6 +46,7 @@ import java.util.stream.Stream;
 class MoonRenaming {
 
     private final MoonStoreFactory storeFactory;
+    private final MoonDownloads downloads;
     private final MoonBookLinkService linkService;
     private final MoonProgressService progressService;
     private final MoonHighlightService highlightService;
@@ -162,7 +163,7 @@ class MoonRenaming {
             if (isTaken || !hasFiles && !hasFiles(named)) {
                 return isTaken || other.mayBeWithoutFile() ? linkAnew(before) : End.IN_VAIN;
             }
-            if (!other.isDownload()) {
+            if (!other.isDownload() || isOldCopyInUse()) {
                 return End.IN_VAIN;
             }
             if (before == null || !hasAnythingToRename()) {
@@ -223,6 +224,15 @@ class MoonRenaming {
 
         private boolean hasFiles(MoonLinkedFile file) {
             return store.find(MoonFile.positionName(file.moonFileName())).isPresent() || store.find(MoonFile.notesName(file.moonFileName())).isPresent();
+        }
+
+        /**
+         * Whether the phone has the book under its old name, too, and may no longer have the download, or never had. The link goes there once Moon+ uploads something for it.
+         * Not when one of the two files has the new name already: then the other one is to follow.
+         */
+        private boolean isOldCopyInUse() {
+            return !downloads.isRecent(link.userId(), link.bookFileId()) && !hasFiles(named)
+                    && (isMoons(MoonFile.positionName(link.moonFileName())) || isMoons(MoonFile.notesName(link.moonFileName())));
         }
 
         /** Whether there is a file that Moon+ wrote to last. */

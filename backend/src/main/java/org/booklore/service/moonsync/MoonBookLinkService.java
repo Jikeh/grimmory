@@ -213,7 +213,7 @@ public class MoonBookLinkService {
      * would be lost: nothing looks at the older copy after that. Not about any other match, which the phone has instead of the one before.
      */
     private boolean hasNews(long userId, MoonMatch found, MoonSyncSettings settings) {
-        if (downloads.of(userId, found.bookFileId()).filter(MoonDownloadName.withoutRandomNumber(found.moonFileName())::equals).isEmpty()) {
+        if (!downloads.isLast(userId, found.bookFileId(), found.moonFileName())) {
             return false;
         }
         Map<String, MoonFile> files = folderListing.recent(connection(settings.getConnection())).stream().collect(Collectors.toMap(MoonFile::name, Function.identity(), (a, _) -> a));
