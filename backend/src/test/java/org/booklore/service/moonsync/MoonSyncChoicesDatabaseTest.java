@@ -450,6 +450,7 @@ class MoonSyncChoicesDatabaseTest extends MoonSyncDatabaseTest {
 
     @Test
     void goesBackToBeforeTheLastSync() {
+        bothWereAtTheSamePlace();
         String page = page(LATER, EVEN_LATER);
         grimmoryIsAt(page, percent(EVEN_LATER), YESTERDAY);
         moonIsAt(FAR_BACK, 6, NOW);
@@ -473,6 +474,7 @@ class MoonSyncChoicesDatabaseTest extends MoonSyncDatabaseTest {
 
     @Test
     void undoingTellsMoon() {
+        bothWereAtTheSamePlace();
         grimmoryIsAt(cfi(LATER), percent(LATER), YESTERDAY);
         moonIsAt(FAR_BACK, 6, NOW);
         link();
@@ -486,6 +488,7 @@ class MoonSyncChoicesDatabaseTest extends MoonSyncDatabaseTest {
 
     @Test
     void undoingWorksWithoutDriveAndMoonIsToldLater() {
+        bothWereAtTheSamePlace();
         grimmoryIsAt(cfi(LATER), percent(LATER), YESTERDAY);
         moonIsAt(FAR_BACK, 6, NOW);
         link();
@@ -503,6 +506,7 @@ class MoonSyncChoicesDatabaseTest extends MoonSyncDatabaseTest {
     /** Nobody has looked at that yet, so it isn't written over, and an undo doesn't look for news either. */
     @Test
     void undoingLeavesAloneWhatMoonWroteSince() {
+        bothWereAtTheSamePlace();
         grimmoryIsAt(cfi(LATER), percent(LATER), YESTERDAY);
         moonIsAt(FAR_BACK, 6, NOW);
         link();
@@ -517,6 +521,7 @@ class MoonSyncChoicesDatabaseTest extends MoonSyncDatabaseTest {
 
     @Test
     void readingOnInMoonAfterAnUndoCountsAgain() {
+        bothWereAtTheSamePlace();
         grimmoryIsAt(cfi(LATER), percent(LATER), YESTERDAY);
         moonIsAt(FAR_BACK, 6, NOW);
         link();
@@ -546,6 +551,7 @@ class MoonSyncChoicesDatabaseTest extends MoonSyncDatabaseTest {
 
     @Test
     void undoingTheEndOfTheBookMakesItUnfinished() {
+        bothWereAtTheSamePlace();
         grimmoryIsAt(cfi(PLACE), percent(PLACE), YESTERDAY);
         moonIsAt(EVEN_LATER, 100, NOW);
         link();
@@ -621,6 +627,7 @@ class MoonSyncChoicesDatabaseTest extends MoonSyncDatabaseTest {
 
     @Test
     void undoingBringsBackAnotherFileThatWasReadLast() {
+        bothWereAtTheSamePlace();
         long azw3 = addAnotherFile(BookFileType.AZW3);
         String there = "epubcfi(/6/8!/4/2)";
         grimmoryIsAt(cfi(FAR_BACK), percent(FAR_BACK), YESTERDAY.minusSeconds(60));
@@ -753,6 +760,7 @@ class MoonSyncChoicesDatabaseTest extends MoonSyncDatabaseTest {
 
     @Test
     void addingTheExactPlaceIsNothingToUndo() {
+        bothWereAtTheSamePlace();
         settings.getProgress().getExactToGrimmory().setEpub(false);
         saveSettings();
         grimmoryIsAt(cfi(LATER), percent(LATER), YESTERDAY);

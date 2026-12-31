@@ -479,6 +479,31 @@ class MoonBookMatcherTest {
         assertThat(matches.undone()).isEmpty();
     }
 
+    /** The phone's last copy of the book is the one that is read, whatever an older one is called. */
+    @ParameterizedTest
+    @CsvSource({"true", "false"})
+    void whatMoonDownloadedLastComesBeforeTheExactName(boolean isOldCopyLinked) {
+        GrimmoryBookFile downloaded = downloaded(file(1, "Dune (1965).epub", "Dune - Frank Herbert.epub"));
+        List<MoonMatch> known = isOldCopyLinked ? List.of(new MoonMatch("Dune (1965).epub", 1, MoonNameMatch.EXACT)) : List.of();
+
+        MoonMatches matches = MoonBookMatcher.match(List.of(moon("Dune (1965).epub", TUESDAY), moon("Dune - Frank Herbert.epub", MONDAY)), List.of(downloaded), known);
+
+        assertThat(matches.found()).containsExactly(new MoonMatch("Dune - Frank Herbert.epub", 1, MoonNameMatch.DOWNLOAD));
+        assertThat(matches.otherCopies()).containsExactly(Map.entry("Dune (1965).epub", 1L));
+    }
+
+    /** Also while only Grimmory has written its file: the phone has the download. */
+    @ParameterizedTest
+    @CsvSource({"true", "false"})
+    void aMatchOfTheLastDownloadStaysWhenAnOlderCopyIsRead(boolean isMadeHere) {
+        String download = "Dune - Frank Herbert.epub";
+        MoonMatches matches = MoonBookMatcher.match(List.of(isMadeHere ? madeHere(download, MONDAY) : moon(download, MONDAY), moon("Dune (1965).epub", TUESDAY)),
+                List.of(downloaded(file(1, "Dune (1965).epub", download))), List.of(new MoonMatch(download, 1, MoonNameMatch.DOWNLOAD)));
+
+        assertThat(matches.found()).isEmpty();
+        assertThat(matches.unmatched()).containsExactly(Map.entry("Dune (1965).epub", Reason.OTHER_COPY));
+    }
+
     /** Title and authors can be edited after the download. */
     @Test
     void aMatchOfADownloadStaysWhenItWouldHaveAnotherNameNow() {
@@ -676,6 +701,12 @@ class MoonBookMatcherTest {
 
     private static GrimmoryBookFile file(long id, String fileName) {
         return new GrimmoryBookFile(id, id, true, true, fileName, Set.of(), null);
+    }
+
+    /** Known to be on the phone under the one name that a download has. */
+    private static GrimmoryBookFile downloaded(GrimmoryBookFile file) {
+        return new GrimmoryBookFile(file.bookFileId(), file.bookId(), file.primary(), file.accessible(), file.fileName(), file.downloadNames(),
+                file.downloadNames().iterator().next());
     }
 
     private static GrimmoryBookFile hidden(GrimmoryBookFile file) {

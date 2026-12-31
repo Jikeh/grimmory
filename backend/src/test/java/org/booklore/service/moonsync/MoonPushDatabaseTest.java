@@ -3,7 +3,6 @@ package org.booklore.service.moonsync;
 import org.booklore.model.dto.moonsync.MoonSyncHistoryEntry;
 import org.booklore.model.dto.request.ReadingSessionRequest;
 import org.booklore.model.dto.settings.MoonSyncSettings.DeviceId;
-import org.booklore.model.entity.MoonSyncHistoryEntity;
 import org.booklore.model.enums.BookFileType;
 import org.booklore.model.enums.MoonSyncDirection;
 import org.booklore.model.enums.MoonSyncNote;
@@ -27,7 +26,6 @@ import org.booklore.service.moonsync.store.MoonStore;
 import org.booklore.service.moonsync.store.MoonStoreException;
 import org.booklore.service.moonsync.store.MoonStoreException.Problem;
 import org.booklore.test.DatabaseTest;
-import org.assertj.core.data.Offset;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -270,7 +268,7 @@ class MoonPushDatabaseTest extends MoonSyncDatabaseTest {
     @Test
     void whatGrimmoryKeptBecauseItIsNewerGoesToMoon() {
         grimmoryIsAt(cfi(PLACE), percent(PLACE), NOW);
-        moonIsAt(FAR_BACK, 6, YESTERDAY);
+        moonIsAt(START, 0, YESTERDAY);
         link();
 
         assertThat(sync()).extracting(MoonSyncHistoryEntry::direction, MoonSyncHistoryEntry::result).containsExactly(
@@ -283,12 +281,12 @@ class MoonPushDatabaseTest extends MoonSyncDatabaseTest {
         settings.getProgress().getExactToMoon().setEpub(false);
         saveSettings();
         grimmoryIsAt(cfi(PLACE), percent(PLACE), NOW);
-        moonIsAt(FAR_BACK, 6, YESTERDAY);
+        moonIsAt(START, 0, YESTERDAY);
         link();
 
         assertThat(syncOne().result()).isEqualTo(MoonSyncResult.GRIMMORY_NEWER);
         assertThat(sync()).isEmpty();
-        assertThat(placeSent()).isEqualTo(FAR_BACK);
+        assertThat(placeSent()).isEqualTo(START);
 
         settings.getProgress().getExactToMoon().setEpub(true);
         saveSettings();
@@ -363,6 +361,7 @@ class MoonPushDatabaseTest extends MoonSyncDatabaseTest {
     /** It saves the place it was opened at over the one that came from Moon+. */
     @Test
     void aReaderOpenedBeforeThePullDoesNotSendThePhoneBack() {
+        bothWereAtTheSamePlace();
         grimmoryIsAt(page(CHAPTER_START, PLACE), percent(PLACE), YESTERDAY);
         moonIsAt(EVEN_LATER, 35.7, NOW);
         link();
@@ -381,6 +380,7 @@ class MoonPushDatabaseTest extends MoonSyncDatabaseTest {
     /** The reader opens a file where another one of the book is, if that was read last. */
     @Test
     void aReaderOpenedAtThePlaceOfAnotherFileBeforeThePullDoesNotSendThePhoneBack() {
+        bothWereAtTheSamePlace();
         grimmoryIsAt(cfi(FAR_BACK), percent(FAR_BACK), YESTERDAY);
         grimmoryIsAt(addAnotherFile(BookFileType.AZW3), "epubcfi(/6/8!/4/2)", percent("15@0#20000"), YESTERDAY.plusSeconds(60));
         moonIsAt(EVEN_LATER, 35.7, NOW);
@@ -395,6 +395,7 @@ class MoonPushDatabaseTest extends MoonSyncDatabaseTest {
 
     @Test
     void turningBackAPageInAReaderOpenedBeforeThePullIsSent() {
+        bothWereAtTheSamePlace();
         grimmoryIsAt(page(PLACE, "15@0#28000"), percent("15@0#28000"), YESTERDAY);
         moonIsAt(EVEN_LATER, 35.7, NOW);
         link();
@@ -407,6 +408,7 @@ class MoonPushDatabaseTest extends MoonSyncDatabaseTest {
 
     @Test
     void aReaderOpenedBeforeSeveralPullsDoesNotSendThePhoneBackEither() {
+        bothWereAtTheSamePlace();
         String old = page(CHAPTER_START, PLACE);
         grimmoryIsAt(old, percent(PLACE), YESTERDAY);
         moonIsAt(LATER, 33.9, NOW);
@@ -440,6 +442,7 @@ class MoonPushDatabaseTest extends MoonSyncDatabaseTest {
 
     @Test
     void aReaderOpenedBeforeThePullDoesNotWinOverWhatWasReadInMoonSince() {
+        bothWereAtTheSamePlace();
         grimmoryIsAt(page(CHAPTER_START, PLACE), percent(PLACE), YESTERDAY);
         moonIsAt(LATER, 33.9, NOW);
         link();
@@ -486,6 +489,7 @@ class MoonPushDatabaseTest extends MoonSyncDatabaseTest {
     /** The phone goes back a bit; Grimmory's old page is further back than that, so nothing is lost by taking it over. */
     @Test
     void aReaderOpenedBeforeThePullDoesNotKeepAPositionAheadOfItsPage() {
+        bothWereAtTheSamePlace();
         grimmoryIsAt(cfi(FAR_BACK), percent(FAR_BACK), YESTERDAY);
         moonIsAt("20@0#0", 60, NOW);
         link();
@@ -508,6 +512,7 @@ class MoonPushDatabaseTest extends MoonSyncDatabaseTest {
 
     @Test
     void afterAResetWhatIsReadInMoonComes() {
+        bothWereAtTheSamePlace();
         grimmoryIsAt(cfi(FAR_BACK), percent(FAR_BACK), YESTERDAY);
         synced(PLACE);
         signIn(userId, true);
@@ -722,16 +727,16 @@ class MoonPushDatabaseTest extends MoonSyncDatabaseTest {
         settings.getRunning().setDryRun(true);
         saveSettings();
         grimmoryIsAt(cfi(PLACE), percent(PLACE), NOW);
-        moonIsAt(FAR_BACK, 6, YESTERDAY);
+        moonIsAt(START, 0, YESTERDAY);
         link();
 
         for (int i = 0; i < 2; i++) {
             assertThat(sync()).extracting(MoonSyncHistoryEntry::direction, MoonSyncHistoryEntry::result, MoonSyncHistoryEntry::moonPlace, MoonSyncHistoryEntry::dryRun)
-                    .containsExactly(tuple(MoonSyncDirection.TO_GRIMMORY, MoonSyncResult.GRIMMORY_NEWER, FAR_BACK, true),
+                    .containsExactly(tuple(MoonSyncDirection.TO_GRIMMORY, MoonSyncResult.GRIMMORY_NEWER, START, true),
                             tuple(MoonSyncDirection.TO_MOON, MoonSyncResult.APPLIED, PLACE, true));
         }
         assertThat(moonSync.historyOf(bookId, null).entries()).as("the same results, once").hasSize(2);
-        assertThat(placeSent()).isEqualTo(FAR_BACK);
+        assertThat(placeSent()).isEqualTo(START);
         assertThat(stateRepository.findAll()).isEmpty();
         assertThat(appSettingsRepository.findByName(MoonDeviceId.NAME)).isNull();
 
@@ -803,7 +808,9 @@ class MoonPushDatabaseTest extends MoonSyncDatabaseTest {
 
         readPage(userId, page(PLACE, LATER), percent(LATER));
         runPlanned(MoonReadingListener.AFTER_LAST_PAGE);
-        assertThat(placeSent()).as("a page turned").isEqualTo(PLACE);
+        assertThat(controller.getBookChoices(bookId).skipped()).as("a page turned, so it is asked about").extracting(MoonSyncHistoryEntry::result)
+                .containsExactly(MoonSyncResult.APART);
+        assertThat(placeSent()).isEqualTo(EVEN_LATER);
     }
 
     /** The reader only saves which file it shows. */
@@ -835,7 +842,7 @@ class MoonPushDatabaseTest extends MoonSyncDatabaseTest {
     @ValueSource(strings = {"p[174]/text().35", "p[174]", "p[174].0"})
     void aPlaceFromKoreaderInABookWithOneFileWinsOnTheFirstSyncIfItIsNewer(String paragraph) throws IOException {
         inOneFile();
-        moonIsAt("0@0#100", 5.8, YESTERDAY);
+        moonIsAt(START, 0, YESTERDAY);
         link();
         inKoreader("/body/DocFragment[1]/body/div/" + paragraph, 0.6f);
 
@@ -846,7 +853,7 @@ class MoonPushDatabaseTest extends MoonSyncDatabaseTest {
     @Test
     void aLargePictureInABookWithOneFileWinsOnTheFirstSyncIfItIsNewer() throws IOException {
         inOneFile();
-        moonIsAt("0@0#100", 5.8, YESTERDAY);
+        moonIsAt(START, 0, YESTERDAY);
         link();
         grimmoryIsAt("epubcfi(/6/2!/4)", 60, NOW);
 
@@ -922,7 +929,7 @@ class MoonPushDatabaseTest extends MoonSyncDatabaseTest {
 
     @Test
     void onlyOpeningAFileForTheFirstTimeAfterReadingAnotherSendsNothing() {
-        moonIsAt(FAR_BACK, 6, YESTERDAY);
+        moonIsAt(START, 0, YESTERDAY);
         link();
         long other = addAnotherFile(BookFileType.MOBI);
         // Leads nowhere in this file.
@@ -930,7 +937,7 @@ class MoonPushDatabaseTest extends MoonSyncDatabaseTest {
         runPlanned(MoonReadingListener.AFTER_LAST_PAGE);
         readPage(userId, page(CHAPTER_START, "15@0#2000"), percent("15@0#2000"));
         runPlanned(MoonReadingListener.AFTER_LAST_PAGE);
-        assertThat(placeSent()).isEqualTo(FAR_BACK);
+        assertThat(placeSent()).isEqualTo(START);
 
         read(userId, PLACE);
         runPlanned(MoonReadingListener.AFTER_LAST_PAGE);
@@ -967,7 +974,7 @@ class MoonPushDatabaseTest extends MoonSyncDatabaseTest {
 
     @Test
     void whatIsReadAfterOpeningABookForTheFirstTimeIsSent() {
-        moonIsAt(FAR_BACK, 6, YESTERDAY);
+        moonIsAt(START, 0, YESTERDAY);
         link();
         readPage(userId, FIRST_PAGE, 0.04f);
         read(userId, PLACE);
@@ -1074,6 +1081,11 @@ class MoonPushDatabaseTest extends MoonSyncDatabaseTest {
             meanwhile.run();
             meanwhile = () -> { };
             return store.writeIfUnchanged(name, content, lastSeen);
+        }
+
+        @Override
+        public Optional<MoonFile> renameIfUnchanged(MoonFile lastSeen, String name, byte[] content) {
+            return store.renameIfUnchanged(lastSeen, name, content);
         }
 
         @Override

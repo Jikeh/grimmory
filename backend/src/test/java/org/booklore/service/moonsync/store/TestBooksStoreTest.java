@@ -51,6 +51,17 @@ class TestBooksStoreTest {
     }
 
     @Test
+    void onlyRenamesATestBooksPositionToAnotherTestBooks() {
+        TestBooksStore both = new TestBooksStore(folder, Set.of("TEST - Book.epub", "TEST - Other.epub"));
+        MoonFile position = folder.find("TEST - Book.epub.po").orElseThrow();
+
+        assertThatThrownBy(() -> both.renameIfUnchanged(position, "Mine too.epub.po", CONTENT)).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> both.renameIfUnchanged(folder.write("Mine.epub.po", CONTENT), "TEST - Other.epub.po", CONTENT))
+                .isInstanceOf(IllegalArgumentException.class);
+        assertThat(both.renameIfUnchanged(position, "TEST - Other.epub.po", CONTENT)).isPresent();
+    }
+
+    @Test
     void writesTheHighlightsOfOneTestBookThatWasNamed() {
         TestBooksStore withHighlights = new TestBooksStore(folder, Set.of("TEST - Book.epub", "TEST - Other.epub")).withHighlightsOf("TEST - Book.epub");
 

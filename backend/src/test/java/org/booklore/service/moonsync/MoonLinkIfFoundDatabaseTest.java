@@ -52,7 +52,7 @@ class MoonLinkIfFoundDatabaseTest extends MoonSyncDatabaseTest {
     private static final String DOWNLOADED = "Ulysses -.epub";
     /** The same after {@link #rename}. */
     private static final String RENAMED = "Odysseus -.epub";
-    /** What the file is called here, and on a phone that it was copied to by hand. */
+    /** What the file is called here, on a phone that it was copied to by hand, and so what it is started under. */
     private static final String OWN = "Ulysses.epub";
 
     @Autowired
@@ -230,21 +230,19 @@ class MoonLinkIfFoundDatabaseTest extends MoonSyncDatabaseTest {
     @ValueSource(strings = {"KOReader/2026.01", ""})
     void whatAnotherAppDownloadedSaysNothing(String userAgent) {
         download(userAgent.isEmpty() ? null : userAgent);
-        rename();
 
         readOnTo(LATER);
 
-        assertThat(store.list()).extracting(MoonFile::name).containsExactly(RENAMED + ".po");
+        assertThat(store.list()).extracting(MoonFile::name).containsExactly(OWN + ".po");
     }
 
     @Test
     void whatSomeoneElseDownloadedSaysNothing() {
         eventPublisher.publishEvent(new OpdsDownloadEvent(otherUserId, bookFileId, MOON_USER_AGENT));
-        rename();
 
         readOnTo(LATER);
 
-        assertThat(store.list()).extracting(MoonFile::name).containsExactly(RENAMED + ".po");
+        assertThat(store.list()).extracting(MoonFile::name).containsExactly(OWN + ".po");
     }
 
     /** The phone has the name of the title at that time. */
@@ -300,6 +298,7 @@ class MoonLinkIfFoundDatabaseTest extends MoonSyncDatabaseTest {
     @Test
     void downloadingAStartedBookTakesNoSecondSpareFile() {
         readOnTo(LATER);
+        assertThat(linkedTo()).containsExactly(OWN);
 
         download();
         runPlanned(Duration.ZERO);
@@ -310,10 +309,12 @@ class MoonLinkIfFoundDatabaseTest extends MoonSyncDatabaseTest {
         assertThat(store.spareFiles).isEqualTo(99);
     }
 
-    /** Then the phone has another name for it than Grimmory expected. */
+    /** The phone has the last one, under its own name. */
     @Test
-    void downloadingAStartedBookThatWasRenamedStartsItAnewUnderTheNameThatThePhoneHas() {
+    void downloadingItAgainUnderAnotherTitleTakesNoneEither() {
         readOnTo(LATER);
+        download();
+        runPlanned(Duration.ZERO);
         assertThat(linkedTo()).containsExactly(DOWNLOADED);
 
         rename();
@@ -322,11 +323,11 @@ class MoonLinkIfFoundDatabaseTest extends MoonSyncDatabaseTest {
 
         assertThat(linkedTo()).containsExactly(RENAMED);
         assertThat(placeInMoon(RENAMED)).isEqualTo(LATER);
-        assertThat(store.spareFiles).as("one for each name").isEqualTo(98);
+        assertThat(store.spareFiles).isEqualTo(99);
         link();
         assertThat(linkedTo()).as("it doesn't go back").containsExactly(RENAMED);
         signIn(userId, true);
-        assertThat(controller.getLinks().unlinked()).containsExactly(new UnlinkedMoonBook(DOWNLOADED, MoonMatches.Reason.LEFT_OVER));
+        assertThat(controller.getLinks().unlinked()).as("nothing is left over").isEmpty();
     }
 
     /** Moon+ was faster than Grimmory: it opened the book at its start, and uploaded that over the place on closing. */
@@ -372,7 +373,7 @@ class MoonLinkIfFoundDatabaseTest extends MoonSyncDatabaseTest {
     void aBookThatCouldNotBeStartedIsStartedWhenItIsDownloaded() {
         store.spareFiles = 0;
         readOnTo(LATER);
-        assertThat(linkedTo()).containsExactly(DOWNLOADED);
+        assertThat(linkedTo()).containsExactly(OWN);
         store.spareFiles = 1;
 
         download();
@@ -397,21 +398,16 @@ class MoonLinkIfFoundDatabaseTest extends MoonSyncDatabaseTest {
         assertThat(progress().getPositionData()).isEqualTo(read);
     }
 
-    /** Of the same title as another, or with a long one, its place can't wait on the phone. It isn't lost for that. */
-    @ParameterizedTest
-    @ValueSource(booleans = {true, false})
-    void aBookWhoseNameCouldNotBeKnownKeepsItsPlaceWhenThePhoneOpensIt(boolean longTitle) {
-        String title = longTitle ? "x".repeat(150) : "Ulysses";
-        String onPhone = longTitle ? "x".repeat(100) + "42.epub" : DOWNLOADED;
-        setTitle(title);
-        if (!longTitle) {
-            transactionTemplate.executeWithoutResult(_ -> persistTwin("Other.epub", title));
-        }
+    /** Moon+ adds a random number to its name, so the place can't wait under that. It isn't lost for that. */
+    @Test
+    void aBookWithALongTitleKeepsItsPlaceWhenThePhoneOpensTheDownload() {
+        String onPhone = "x".repeat(100) + "42.epub";
+        setTitle("x".repeat(150));
         readOnTo(EVEN_LATER);
         String read = progress().getPositionData();
-        assertThat(store.list()).isEmpty();
         download();
         runPlanned(Duration.ZERO);
+        assertThat(linkedTo()).containsExactly(OWN);
         moonIsAt(onPhone, FAR_BACK, 6, TOMORROW);
 
         assertThat(pullOne().result()).isEqualTo(MoonSyncResult.BACKWARDS);
@@ -420,19 +416,32 @@ class MoonLinkIfFoundDatabaseTest extends MoonSyncDatabaseTest {
         assertThat(progress().getPositionData()).isEqualTo(read);
     }
 
+    /** The title says nothing about which one the phone has then, but the download does. */
+    @Test
+    void aBookWithTheTitleOfAnotherGetsTheNameOfItsDownloadToo() {
+        transactionTemplate.executeWithoutResult(_ -> persistTwin("Other.epub", "Ulysses"));
+        readOnTo(EVEN_LATER);
+
+        download();
+        runPlanned(Duration.ZERO);
+
+        assertThat(linkedTo()).containsExactly(DOWNLOADED);
+        assertThat(placeInMoon(DOWNLOADED)).isEqualTo(EVEN_LATER);
+    }
+
     /** Nothing was made under the first one, and nothing has to be. */
     @Test
     void aBookThatCouldNotBeStartedAndIsRenamedIsStartedUnderItsNewName() {
         store.spareFiles = 0;
         readOnTo(LATER);
-        assertThat(linkedTo()).containsExactly(DOWNLOADED);
-        rename();
+        assertThat(linkedTo()).containsExactly(OWN);
+        nameHere("Odysseus.epub", "Ulysses", "Homer");
         store.spareFiles = 1;
 
         readOnTo(EVEN_LATER);
 
-        assertThat(store.list()).extracting(MoonFile::name).containsExactly(RENAMED + ".po");
-        assertThat(linkedTo()).containsExactly(RENAMED);
+        assertThat(store.list()).extracting(MoonFile::name).containsExactly("Odysseus.epub.po");
+        assertThat(linkedTo()).containsExactly("Odysseus.epub");
     }
 
     /** Then the place goes to the right name with the next reading, without a file under the other. */
@@ -456,7 +465,7 @@ class MoonLinkIfFoundDatabaseTest extends MoonSyncDatabaseTest {
         readOnTo(LATER);
         rename();
         download();
-        assertThat(linkedTo()).containsExactly(DOWNLOADED);
+        assertThat(linkedTo()).containsExactly(OWN);
 
         readPage(userId, bookFileId, cfi(LATER), percent(LATER));
         runPlanned(MoonReadingListener.AFTER_LAST_PAGE);
@@ -478,21 +487,7 @@ class MoonLinkIfFoundDatabaseTest extends MoonSyncDatabaseTest {
 
         link();
 
-        assertThat(controller.getBookLinks(again)).extracting(MoonBookLink::moonFileName).containsExactly(DOWNLOADED);
-    }
-
-    @Test
-    void downloadingABookThatThePhoneHasReadLeavesItsLink() {
-        readOnTo(LATER);
-        moonIsAt(DOWNLOADED, EVEN_LATER, 35.7, SOON);
-        pullOne();
-
-        rename();
-        download();
-        runPlanned(Duration.ZERO);
-
-        assertThat(linkedTo()).containsExactly(DOWNLOADED);
-        assertThat(store.list()).hasSize(1);
+        assertThat(controller.getBookLinks(again)).extracting(MoonBookLink::moonFileName).containsExactly(OWN);
     }
 
     /** The phone had another edition under that name, and has this one now: Grimmory's place is to be there when it is opened. */
@@ -500,12 +495,12 @@ class MoonLinkIfFoundDatabaseTest extends MoonSyncDatabaseTest {
     void aDownloadUnderANameOfMoonsOwnBringsThePlaceThere() {
         readOnTo(LATER);
         rename();
-        moonIsAt("Odysseus -.epub", START, 0, NOW);
+        moonIsAt(RENAMED, START, 0, NOW);
         download();
         runPlanned(Duration.ZERO);
 
-        assertThat(linkedTo()).containsExactly("Odysseus -.epub");
-        assertThat(new String(store.read("Odysseus -.epub.po").orElseThrow(), UTF_8)).contains("*" + LATER + ":");
+        assertThat(linkedTo()).containsExactly(RENAMED);
+        assertThat(new String(store.read(RENAMED + ".po").orElseThrow(), UTF_8)).contains("*" + LATER + ":");
     }
 
     /** Grimmory can't tell whether it was read or only opened. */
@@ -530,49 +525,48 @@ class MoonLinkIfFoundDatabaseTest extends MoonSyncDatabaseTest {
         download();
         runPlanned(Duration.ZERO);
 
-        assertThat(linkedTo()).containsExactly(DOWNLOADED);
+        assertThat(linkedTo()).containsExactly(OWN);
         assertThat(store.list()).hasSize(1);
     }
 
     // ---- Started under a name that the phone doesn't have ----
 
-    /** It opens at the start there, as Moon+ finds nothing under its name. */
-    @ParameterizedTest
-    @ValueSource(booleans = {true, false})
-    void aStartedBookGoesToMoonsOwnFileAndItsPlaceIsNotLost(boolean copiedByHand) {
-        String onPhone = copiedByHand ? OWN : RENAMED;
+    /** Grimmory wasn't told of the download. The book opens at the start there, as Moon+ finds nothing under its name. */
+    @Test
+    void aStartedBookGoesToMoonsOwnFileAndItsPlaceIsNotLost() {
         readOnTo(LATER);
-        assertThat(linkedTo()).containsExactly(DOWNLOADED);
-        if (!copiedByHand) {
-            // Without Grimmory having been told of the download.
-            rename();
-        }
+        assertThat(linkedTo()).containsExactly(OWN);
         String read = progress().getPositionData();
-        moonIsAt(onPhone, START, 0, TOMORROW);
+        moonIsAt(DOWNLOADED, START, 0, TOMORROW);
 
         assertThat(pull()).extracting(MoonSyncHistoryEntry::direction, MoonSyncHistoryEntry::result)
                 .containsExactly(tuple(MoonSyncDirection.TO_GRIMMORY, MoonSyncResult.GRIMMORY_NEWER));
-        assertThat(linkedTo()).containsExactly(onPhone);
+        assertThat(linkedTo()).containsExactly(DOWNLOADED);
         assertThat(progress().getPositionData()).isEqualTo(read);
 
         assertThat(sync()).extracting(MoonSyncHistoryEntry::direction, MoonSyncHistoryEntry::result)
                 .containsExactly(tuple(MoonSyncDirection.TO_MOON, MoonSyncResult.APPLIED));
-        assertThat(placeInMoon(onPhone)).isEqualTo(LATER);
+        assertThat(placeInMoon(DOWNLOADED)).isEqualTo(LATER);
         link();
-        assertThat(linkedTo()).as("it doesn't go back").containsExactly(onPhone);
+        assertThat(linkedTo()).as("it doesn't go back").containsExactly(DOWNLOADED);
         signIn(userId, true);
-        assertThat(controller.getLinks().unlinked()).containsExactly(new UnlinkedMoonBook(DOWNLOADED, MoonMatches.Reason.LEFT_OVER));
+        assertThat(controller.getLinks().unlinked()).containsExactly(new UnlinkedMoonBook(OWN, MoonMatches.Reason.LEFT_OVER));
     }
 
+    /** Further on than here, and newer. Each side has a place that the other didn't know. */
     @Test
-    void whatWasReadOnThePhoneUnderTheOtherNameSinceWins() {
+    void whatWasReadOnThePhoneUnderTheOtherNameSinceIsAskedAbout() {
         readOnTo(LATER);
-        moonIsAt(OWN, EVEN_LATER, 35.7, TOMORROW);
+        String read = progress().getPositionData();
+        moonIsAt(DOWNLOADED, EVEN_LATER, 35.7, TOMORROW);
 
-        assertThat(pullOne().result()).isEqualTo(MoonSyncResult.APPLIED);
+        MoonSyncHistoryEntry asked = pullOne();
 
+        assertThat(asked.result()).isEqualTo(MoonSyncResult.APART);
+        assertThat(progress().getPositionData()).isEqualTo(read);
+        controller.useMoon(bookId, asked.id());
         assertThat(progress().getPositionData()).isEqualTo(cfi(EVEN_LATER));
-        assertThat(placeInMoon(OWN)).isEqualTo(EVEN_LATER);
+        assertThat(placeInMoon(DOWNLOADED)).isEqualTo(EVEN_LATER);
     }
 
     /** Someone leafed on a bit there, without having been asked about their place. */
@@ -581,7 +575,7 @@ class MoonLinkIfFoundDatabaseTest extends MoonSyncDatabaseTest {
     void aPlaceBehindOnThePhoneIsAskedAboutWhenItCouldNotKnowTheOther(String behind, double percent) {
         readOnTo(EVEN_LATER);
         String read = progress().getPositionData();
-        moonIsAt(OWN, behind, percent, TOMORROW);
+        moonIsAt(DOWNLOADED, behind, percent, TOMORROW);
 
         assertThat(pullOne().result()).isEqualTo(MoonSyncResult.BACKWARDS);
 
@@ -594,17 +588,17 @@ class MoonLinkIfFoundDatabaseTest extends MoonSyncDatabaseTest {
     void aBookThatCouldNotBeStartedGoesToMoonsOwnFileAndNothingIsMade() {
         store.spareFiles = 0;
         readOnTo(LATER);
-        assertThat(linkedTo()).containsExactly(DOWNLOADED);
+        assertThat(linkedTo()).containsExactly(OWN);
         assertThat(store.list()).isEmpty();
         store.spareFiles = 1;
-        moonIsAt(OWN, START, 0, YESTERDAY);
+        moonIsAt(DOWNLOADED, START, 0, YESTERDAY);
 
         readOnTo(EVEN_LATER);
 
-        assertThat(linkedTo()).containsExactly(OWN);
-        assertThat(store.list()).extracting(MoonFile::name).containsExactly(OWN + ".po");
+        assertThat(linkedTo()).containsExactly(DOWNLOADED);
+        assertThat(store.list()).extracting(MoonFile::name).containsExactly(DOWNLOADED + ".po");
         assertThat(store.spareFiles).isEqualTo(1);
-        assertThat(placeInMoon(OWN)).isEqualTo(EVEN_LATER);
+        assertThat(placeInMoon(DOWNLOADED)).isEqualTo(EVEN_LATER);
     }
 
     /** Its page only looked, so the phone still doesn't know, and someone read a bit there from the start. */
@@ -612,18 +606,18 @@ class MoonLinkIfFoundDatabaseTest extends MoonSyncDatabaseTest {
     void thePlaceIsKeptUntilThePhoneKnowsItAlsoWhenTheOtherWasLookedAtBefore() {
         readOnTo(EVEN_LATER);
         String read = progress().getPositionData();
-        moonIsAt(OWN, START, 0, SOON);
+        moonIsAt(DOWNLOADED, START, 0, SOON);
         assertThat(pullOne().result()).isEqualTo(MoonSyncResult.GRIMMORY_NEWER);
 
-        moonIsAt(OWN, FAR_BACK, 6, LATER_ON);
+        moonIsAt(DOWNLOADED, FAR_BACK, 6, LATER_ON);
         assertThat(pullOne().result()).isEqualTo(MoonSyncResult.BACKWARDS);
-        moonIsAt(OWN, "6@0#0", 8, TOMORROW);
+        moonIsAt(DOWNLOADED, "6@0#0", 8, TOMORROW);
         assertThat(pullOne().result()).as("and nobody has answered").isEqualTo(MoonSyncResult.BACKWARDS);
         assertThat(progress().getPositionData()).isEqualTo(read);
 
         controller.keepGrimmory(bookId, controller.getBookChoices(bookId).skipped().getFirst().id());
-        assertThat(placeInMoon(OWN)).isEqualTo(EVEN_LATER);
-        moonIsAt(OWN, LATER, 34.3, TOMORROW.plusSeconds(60));
+        assertThat(placeInMoon(DOWNLOADED)).isEqualTo(EVEN_LATER);
+        moonIsAt(DOWNLOADED, LATER, 34.3, TOMORROW.plusSeconds(60));
         assertThat(pullOne().result()).as("once it knows, going back there counts").isEqualTo(MoonSyncResult.APPLIED);
     }
 
@@ -633,12 +627,12 @@ class MoonLinkIfFoundDatabaseTest extends MoonSyncDatabaseTest {
     void thePlaceIsKeptAlsoWhenThePhoneUploadsItsOwnAgain(String place, double percent, MoonSyncResult result) {
         readOnTo(EVEN_LATER);
         String read = progress().getPositionData();
-        moonIsAt(OWN, place, percent, LATER_ON);
+        moonIsAt(DOWNLOADED, place, percent, LATER_ON);
         assertThat(pullOne().result()).isEqualTo(result);
-        moonIsAt(OWN, place, percent, TOMORROW);
+        moonIsAt(DOWNLOADED, place, percent, TOMORROW);
         assertThat(pull()).isEmpty();
 
-        moonIsAt(OWN, "6@0#0", 8, TOMORROW.plusSeconds(60));
+        moonIsAt(DOWNLOADED, "6@0#0", 8, TOMORROW.plusSeconds(60));
 
         assertThat(pullOne().result()).isEqualTo(MoonSyncResult.BACKWARDS);
         assertThat(progress().getPositionData()).isEqualTo(read);
@@ -648,14 +642,14 @@ class MoonLinkIfFoundDatabaseTest extends MoonSyncDatabaseTest {
     @Test
     void onceThePhoneKnowsThePlaceTheUsualRulesHoldAgain() {
         readOnTo(EVEN_LATER);
-        moonIsAt(OWN, START, 0, SOON);
+        moonIsAt(DOWNLOADED, START, 0, SOON);
         pullOne();
         sync();
-        assertThat(placeInMoon(OWN)).isEqualTo(EVEN_LATER);
+        assertThat(placeInMoon(DOWNLOADED)).isEqualTo(EVEN_LATER);
 
-        moonIsAt(OWN, START, 0.5, LATER_ON);
+        moonIsAt(DOWNLOADED, START, 0.5, LATER_ON);
         assertThat(pullOne().result()).as("it may have been reset").isEqualTo(MoonSyncResult.BACKWARDS);
-        moonIsAt(OWN, FAR_BACK, 6, TOMORROW);
+        moonIsAt(DOWNLOADED, FAR_BACK, 6, TOMORROW);
         assertThat(pullOne().result()).as("someone reads it again").isEqualTo(MoonSyncResult.APPLIED);
     }
 
@@ -681,7 +675,7 @@ class MoonLinkIfFoundDatabaseTest extends MoonSyncDatabaseTest {
     /** Then the name was right, and the other file is a second one. */
     @Test
     void onceThePhoneHasReadTheStartedFileItStaysLinked() {
-        startUnderItsOwnName();
+        readOnTo(LATER);
         // Whatever the clocks say: nobody read on here since.
         moonIsAt(EVEN_LATER, 35.7, YESTERDAY);
         assertThat(pullOne().result()).isEqualTo(MoonSyncResult.APPLIED);
@@ -697,18 +691,18 @@ class MoonLinkIfFoundDatabaseTest extends MoonSyncDatabaseTest {
     void aStartedFileIsStillNotMoonsAfterGrimmoryWroteToItAgain() {
         readOnTo(LATER);
         readOnTo(EVEN_LATER);
-        assertThat(placeInMoon(DOWNLOADED)).isEqualTo(EVEN_LATER);
-        moonIsAt(OWN, START, 0, TOMORROW);
+        assertThat(placeInMoon(OWN)).isEqualTo(EVEN_LATER);
+        moonIsAt(DOWNLOADED, START, 0, TOMORROW);
 
         pull();
 
-        assertThat(linkedTo()).containsExactly(OWN);
+        assertThat(linkedTo()).containsExactly(DOWNLOADED);
     }
 
     /** V159 finds out about files made before it, and keeps how links were made. V161 names the files themselves. */
     @Test
     void theUpgradeKnowsWhichFilesWereMadeHere() throws IOException {
-        startUnderItsOwnName();
+        readOnTo(LATER);
         factory().failure = Problem.UNREACHABLE;
         assertThat(pullOne().result()).as("says nothing about Moon+'s file").isEqualTo(MoonSyncResult.FAILED);
         factory().failure = null;
@@ -748,14 +742,6 @@ class MoonLinkIfFoundDatabaseTest extends MoonSyncDatabaseTest {
 
     private void rename() {
         setTitle("Odysseus");
-    }
-
-    /** As any book was before Grimmory went by the catalog, and one without a title still is. */
-    private void startUnderItsOwnName() {
-        setTitle(null);
-        readOnTo(LATER);
-        setTitle("Ulysses");
-        assertThat(linkedTo()).containsExactly(OWN);
     }
 
     private String placeInMoon(String moonFileName) {

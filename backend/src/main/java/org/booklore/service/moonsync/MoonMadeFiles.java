@@ -112,7 +112,11 @@ class MoonMadeFiles {
      * Moon+'s.
      */
     private Optional<MoonFile> make(MoonLinkedFile link, MoonStore store, String name, Optional<MoonFile> before, byte[] content, boolean isKnown) {
-        String md5 = DigestUtils.md5DigestAsHex(content);
+        remember(link, name, DigestUtils.md5DigestAsHex(content), isKnown);
+        return store.writeIfUnchanged(name, content, before);
+    }
+
+    private void remember(MoonLinkedFile link, String name, String md5, boolean isKnown) {
         // Google's answer can have got lost the last time.
         if (repository.setMade(link.userId(), link.bookFileId(), link.bookId(), name, md5) == 0) {
             MoonMadeFileEntity made = new MoonMadeFileEntity();
@@ -124,7 +128,6 @@ class MoonMadeFiles {
             made.setKnownInMoon(isKnown);
             repository.save(made);
         }
-        return store.writeIfUnchanged(name, content, before);
     }
 
     /**
@@ -135,6 +138,27 @@ class MoonMadeFiles {
     Optional<MoonFile> replace(MoonLinkedFile link, MoonStore store, MoonFile before, byte[] content) {
         repository.setNext(link.userId(), link.bookId(), before.name(), before.md5(), DigestUtils.md5DigestAsHex(content));
         return store.writeIfUnchanged(before.name(), content, Optional.of(before));
+    }
+
+    /**
+     * Gives a file the name that the phone has the book by now. It is Grimmory's own then, whoever wrote to it before: the copy of that name hasn't read it yet.
+     * Remembered before it is done, as in {@link #make}.
+     *
+     * @param link    under its old name
+     * @param newName of the book's file on the phone
+     * @param content for that copy
+     * @return empty when Moon+ has changed the file, or made one of that name
+     */
+    Optional<MoonFile> rename(MoonLinkedFile link, MoonStore store, MoonFile before, String newName, byte[] content) {
+        String name = MoonFile.isPosition(before.name()) ? MoonFile.positionName(newName) : MoonFile.notesName(newName);
+        boolean isOfBook = MoonFile.isPosition(name) || areNotesOfBook(link, before);
+        remember(link, name, DigestUtils.md5DigestAsHex(content), false);
+        if (!isOfBook) {
+            repository.setBook(link.userId(), name, null);
+        }
+        Optional<MoonFile> renamed = store.renameIfUnchanged(before, name, content);
+        renamed.ifPresent(_ -> repository.deleteByName(link.userId(), before.name()));
+        return renamed;
     }
 
     /**

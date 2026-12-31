@@ -177,19 +177,42 @@ public final class GoogleDriveMoonStore implements MoonStore {
             }
             SpareFile taken = spare.orElseThrow(() -> new MoonStoreException(Problem.NO_SPARE_FILES,
                     "No spare file is left in the folder '" + SPARES + "' to make '" + name + "' from"));
-            String boundary = "grimmory-" + UUID.randomUUID();
-            Map<String, String> parameters = Map.of("uploadType", "multipart", "fields", FILE_FIELDS,
-                    "addParents", folderId, "removeParents", taken.folderId());
-            return drive.patch(UPLOAD_URL + "/" + taken.id(), parameters, "multipart/related; boundary=" + boundary,
-                            multipart(boundary, name, content), missing)
-                    .map(json -> parse(json).orElseThrow().file())
-                    .or(() -> ownWrite(name, taken.id(), content));
+            return nameAndFill(taken.id(), name, content, Map.of("addParents", folderId, "removeParents", taken.folderId()), missing);
         } catch (DriveNotFoundException _) {
             // The spare file was deleted since the look.
             return Optional.empty();
         } finally {
             TAKING_A_SPARE.unlock();
         }
+    }
+
+    @Override
+    public Optional<MoonFile> renameIfUnchanged(MoonFile lastSeen, String name, byte[] content) {
+        Optional<DriveFile> current = lookUp(lastSeen.name());
+        if (!current.map(DriveFile::file).equals(Optional.of(lastSeen)) || lookUp(name).isPresent()) {
+            return Optional.empty();
+        }
+        try {
+            return nameAndFill(current.get().id(), name, content, Map.of(), () -> lookUp(lastSeen.name()).equals(current) && lookUp(name).isEmpty());
+        } catch (DriveNotFoundException _) {
+            // Deleted since the look.
+            return Optional.empty();
+        }
+    }
+
+    /**
+     * Gives a file its name and content in a single request.
+     *
+     * @param move the parameters that move it to another folder; empty when it stays
+     */
+    private Optional<MoonFile> nameAndFill(String id, String name, byte[] content, Map<String, String> move, BooleanSupplier sendAgain) {
+        String boundary = "grimmory-" + UUID.randomUUID();
+        Map<String, String> parameters = new HashMap<>(move);
+        parameters.put("uploadType", "multipart");
+        parameters.put("fields", FILE_FIELDS);
+        return drive.patch(UPLOAD_URL + "/" + id, parameters, "multipart/related; boundary=" + boundary, multipart(boundary, name, content), sendAgain)
+                .map(json -> parse(json).orElseThrow().file())
+                .or(() -> ownWrite(name, id, content));
     }
 
     @Override

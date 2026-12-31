@@ -134,6 +134,7 @@ class MoonPullDatabaseTest extends MoonSyncDatabaseTest {
 
     @Test
     void openingTheBookAfterGrimmoryWonIsNotReadingOn() {
+        bothWereAtTheSamePlace();
         grimmoryIsAt(cfi(PLACE), percent(PLACE), NOW);
         moonIsAt(CHAPTER_START, 32.6, YESTERDAY);
         link();
@@ -185,22 +186,9 @@ class MoonPullDatabaseTest extends MoonSyncDatabaseTest {
     // ---- The first sync ----
 
     @Test
-    void theFirstSyncGoesByTheTimesAlone() {
-        grimmoryIsAt(cfi(PLACE), percent(PLACE), NOW);
-        moonIsAt(FAR_BACK, 6, YESTERDAY);
-        link();
-        assertThat(pullOne().result()).isEqualTo(MoonSyncResult.GRIMMORY_NEWER);
-
-        forgetState();
-        moonIsAt(FAR_BACK, 6, TOMORROW);
-        assertThat(pullOne().result()).isEqualTo(MoonSyncResult.APPLIED);
-        assertThat(progress().getPositionData()).isEqualTo(cfi(FAR_BACK));
-    }
-
-    @Test
     void grimmoryWinsATie() {
         moonIsAt(PLACE, 33.8, NOW);
-        grimmoryIsAt(cfi(FAR_BACK), percent(FAR_BACK), store.find("Ulysses.epub.po").orElseThrow().modifiedAt());
+        grimmoryIsAt(cfi(LATER), percent(LATER), store.find("Ulysses.epub.po").orElseThrow().modifiedAt());
         link();
 
         assertThat(pullOne().result()).isEqualTo(MoonSyncResult.GRIMMORY_NEWER);
@@ -261,6 +249,7 @@ class MoonPullDatabaseTest extends MoonSyncDatabaseTest {
 
     @Test
     void goesBackToTheStartFromNearIt() {
+        bothWereAtTheSamePlace();
         grimmoryIsAt(cfi(FAR_BACK), 4, YESTERDAY);
         moonIsAt(NOWHERE, 0, NOW);
         link();
@@ -518,6 +507,7 @@ class MoonPullDatabaseTest extends MoonSyncDatabaseTest {
     /** The reader opens an EPUB where the book says, also when the book was heard last. */
     @Test
     void theReaderOpensMoonsPositionAlsoWhenAnotherFormatWasReadLast() {
+        bothWereAtTheSamePlace();
         grimmoryIsAt(cfi(FAR_BACK), percent(FAR_BACK), NOW.minus(Duration.ofDays(2)));
         grimmoryIsAt(addAnotherFile(BookFileType.AUDIOBOOK), "1000", 80, NOW);
         moonIsAt(PLACE, 33.8, YESTERDAY);
@@ -710,7 +700,7 @@ class MoonPullDatabaseTest extends MoonSyncDatabaseTest {
         assertThat(linkService.filesToSync(bookId, settings)).as("not linked").isEmpty();
 
         moonIsAt(FAR_BACK, 6, TOMORROW);
-        assertThat(pullOne().result()).as("a first sync again, without the guard against going back").isEqualTo(MoonSyncResult.APPLIED);
+        assertThat(pullOne().result()).as("a first sync again").isEqualTo(MoonSyncResult.APART);
     }
 
     @Test

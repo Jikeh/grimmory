@@ -18,10 +18,12 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Duration;
 import java.time.Instant;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.concurrent.TimeUnit;
+import java.util.stream.Stream;
 
 /** What Moon+ sync did, per book file, for 90 days. */
 @Slf4j
@@ -31,6 +33,7 @@ public class MoonSyncHistory {
 
     static final Duration KEEP = Duration.ofDays(90);
     private static final int PAGE_SIZE = 50;
+    private static final List<MoonSyncResult> LEFT_ALONE = Arrays.stream(MoonSyncResult.values()).filter(MoonSyncResult::isLeftAlone).toList();
 
     private final MoonSyncHistoryRepository repository;
     private final BookFileRepository bookFileRepository;
@@ -93,19 +96,20 @@ public class MoonSyncHistory {
     /** The last time that a place of Moon+'s was left alone. */
     @Transactional(readOnly = true)
     public Optional<MoonSyncHistoryEntity> lastSkipped(MoonLinkedFile link, String moonPlace) {
-        return progressFromMoon(link, MoonSyncResult.BACKWARDS, MoonSyncResult.STALE).stream()
+        return progressFromMoon(link, LEFT_ALONE).stream()
                 .filter(entry -> moonPlace.equals(entry.getMoonPlace())).findFirst();
     }
 
     /** Whether nothing was taken over, undone or kept since a place of Moon+'s was left alone. */
     @Transactional(readOnly = true)
     public boolean wasLastLeftAlone(MoonLinkedFile link) {
-        return progressFromMoon(link, MoonSyncResult.BACKWARDS, MoonSyncResult.STALE, MoonSyncResult.APPLIED, MoonSyncResult.UNDONE, MoonSyncResult.KEPT)
+        List<MoonSyncResult> results = Stream.concat(LEFT_ALONE.stream(), Stream.of(MoonSyncResult.APPLIED, MoonSyncResult.UNDONE, MoonSyncResult.KEPT)).toList();
+        return progressFromMoon(link, results)
                 .stream().findFirst().filter(entry -> entry.getResult().isLeftAlone()).isPresent();
     }
 
-    private List<MoonSyncHistoryEntity> progressFromMoon(MoonLinkedFile link, MoonSyncResult... results) {
-        return repository.findProgressFromMoon(link.userId(), link.bookFileId(), link.matchedAt(), List.of(results));
+    private List<MoonSyncHistoryEntity> progressFromMoon(MoonLinkedFile link, List<MoonSyncResult> results) {
+        return repository.findProgressFromMoon(link.userId(), link.bookFileId(), link.matchedAt(), results);
     }
 
     MoonSyncHistoryEntry toDto(MoonSyncHistoryEntity entry) {
@@ -115,7 +119,7 @@ public class MoonSyncHistory {
     /** The last position taken over from Moon+; empty if that was undone. Earlier ones aren't offered then. */
     @Transactional(readOnly = true)
     public Optional<MoonSyncHistoryEntity> lastTakenOver(MoonLinkedFile link) {
-        return progressFromMoon(link, MoonSyncResult.APPLIED, MoonSyncResult.UNDONE).stream()
+        return progressFromMoon(link, List.of(MoonSyncResult.APPLIED, MoonSyncResult.UNDONE)).stream()
                 .filter(entry -> !onlyAddedCfi(entry)).findFirst().filter(entry -> entry.getResult() == MoonSyncResult.APPLIED);
     }
 

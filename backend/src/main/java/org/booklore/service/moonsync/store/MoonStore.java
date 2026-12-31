@@ -38,6 +38,15 @@ public interface MoonStore {
      */
     Optional<MoonFile> writeIfUnchanged(String name, byte[] content, Optional<MoonFile> lastSeen);
 
+    /**
+     * Gives a file another name and content in one step, so that Moon+ never finds it half done. Takes no spare file, and Moon+ goes on seeing it.
+     *
+     * @param lastSeen the file when it was last listed, found or written
+     * @param name     the new one
+     * @return the file as it is now, or empty when it had changed, or there was a file of the new name, and nothing was done
+     */
+    Optional<MoonFile> renameIfUnchanged(MoonFile lastSeen, String name, byte[] content);
+
     /** How many files can still be made. */
     int spareFiles();
 }

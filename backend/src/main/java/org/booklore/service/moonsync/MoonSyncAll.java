@@ -24,6 +24,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import java.util.function.UnaryOperator;
+import java.util.stream.Stream;
 
 /**
  * Links Moon+'s new books and syncs every linked one, in the background: when an admin asks for it, when sync is turned on, and
@@ -38,6 +39,7 @@ class MoonSyncAll {
     private final MoonBookLinkService linkService;
     private final MoonProgressService progressService;
     private final MoonHighlightService highlightService;
+    private final MoonRenaming renaming;
     private final MoonWarningService warnings;
 
     private final ExecutorService inOrder = Executors.newSingleThreadExecutor(Thread.ofVirtual().name("moon-sync-all").factory());
@@ -167,9 +169,10 @@ class MoonSyncAll {
             List<MoonSyncHistoryEntry> entries = List.of();
             boolean failed;
             try {
-                linkService.linkToNameOnPhone(bookId, _ -> true, settings);
+                List<MoonSyncHistoryEntry> renamed = renaming.toNamesOnPhone(bookId, _ -> true, settings, link -> syncUnasked(link, settings)).entries();
+                // If the folder can't be used, these say so as well.
                 entries = linkService.filesToSync(bookId, settings).stream().flatMap(link -> syncUnasked(link, settings).stream()).toList();
-                failed = entries.stream().anyMatch(entry -> entry.result().isFailure());
+                failed = Stream.concat(renamed.stream(), entries.stream()).anyMatch(entry -> entry.result().isFailure());
             } catch (RuntimeException e) {
                 log.warn("Moon+ sync: syncing book {} with all others failed: {}", bookId, e.toString());
                 unexpected = unexpected == null ? e : unexpected;

@@ -23,6 +23,8 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.Parameter;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import java.io.IOException;
 import java.nio.file.Files;
@@ -69,6 +71,9 @@ abstract class MoonScenariosDatabaseTest extends MoonSyncDatabaseTest {
     abstract void timePasses();
 
     abstract Instant now();
+
+    /** Whether the phone has a copy of the book under this name, or gets it when it is opened. */
+    abstract boolean isOnPhone(String moonFileName);
 
     /** How far from the place that was meant a page can start on the phone, in characters. */
     abstract int tolerance();
@@ -168,10 +173,6 @@ abstract class MoonScenariosDatabaseTest extends MoonSyncDatabaseTest {
     /** Grimmory makes the file that Moon+ would have made, and Moon+ asks about it the first time that it opens the book. */
     @Test
     void aBookStartedHereGoesOnOnAPhoneThatNeverHadItOpen() {
-        if (SyncedBooks.typeOf(file) != BookFileType.AZW3) {
-            // It is started under the name that the phone gives a download. An AZW3 can only be copied there, and keeps its name.
-            nameOnPhone(nameLikeADownload());
-        }
         assumeThat(folder.find(positionName())).as("Moon+'s file of %s", book).isEmpty();
         settings.getProgress().setStartInMoon(true);
         saveSettings();
@@ -215,6 +216,56 @@ abstract class MoonScenariosDatabaseTest extends MoonSyncDatabaseTest {
         timePasses();
         phone.open(onPhone);
         assertThat(phone.isPromptShown()).as("Moon+ asks whether to go to %s", placeInMoon()).isTrue();
+        phone.answerPrompt(PromptAnswer.OK);
+        phone.close();
+        assertSamePassage();
+        assertThat(sync()).isEmpty();
+    }
+
+    /** Read here first, and then fetched from the catalog: the place gets the name that the phone gives it. */
+    @Test
+    void aBookThatIsDownloadedAfterItWasReadHereGoesOnThere() {
+        String downloaded = nameLikeADownload();
+        assumeOlderNameIsFree();
+        readHere(book.at(20));
+        readHere(book.at(60));
+        stopReadingHere();
+        assertThat(folder.list()).extracting(MoonFile::name).contains(MoonFile.positionName(fileNameHere())).doesNotContain(MoonFile.positionName(downloaded));
+
+        download();
+        runPlanned(Duration.ZERO);
+        assertThat(folder.list()).extracting(MoonFile::name).contains(MoonFile.positionName(downloaded)).doesNotContain(MoonFile.positionName(fileNameHere()));
+        nameOnPhone(downloaded);
+        timePasses();
+        phone.open(onPhone);
+
+        assertThat(phone.isPromptShown()).isTrue();
+        phone.answerPrompt(PromptAnswer.OK);
+        phone.close();
+        assertSamePassage();
+        assertThat(sync()).isEmpty();
+    }
+
+    /** The phone has the book from before, read there to some place, and now it gets a second copy from the catalog. */
+    @Test
+    void aDownloadGoesOnWhereAnOlderCopyOnThePhoneWasRead() {
+        String downloaded = nameLikeADownload();
+        assumeOlderNameIsFree();
+        nameOnPhone(fileNameHere());
+        readOnPhone(book.at(20));
+        link();
+        assertTakenOver(pull());
+        readOnPhone(book.at(60));
+
+        download();
+        runPlanned(Duration.ZERO);
+        assertThat(folder.list()).extracting(MoonFile::name).contains(MoonFile.positionName(downloaded)).doesNotContain(MoonFile.positionName(fileNameHere()));
+        nameOnPhone(downloaded);
+        assertSamePassage();
+        timePasses();
+        phone.open(onPhone);
+
+        assertThat(phone.isPromptShown()).as("although the place was read on this phone").isTrue();
         phone.answerPrompt(PromptAnswer.OK);
         phone.close();
         assertSamePassage();
@@ -400,26 +451,51 @@ abstract class MoonScenariosDatabaseTest extends MoonSyncDatabaseTest {
 
     // ---- The first sync ----
 
-    @Test
-    void theFirstSyncTakesThePhonesPlaceWhenItWasReadLast() {
-        readHere(book.at(20));
-        readOnPhone(book.at(70));
-        link();
+    /** Each side has a place that the other doesn't know, whichever was read last. */
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void theFirstSyncAsksAndThePhonesPlaceCanBeUsed(boolean isPhoneNewer) {
+        readBefore(isPhoneNewer);
 
-        assertTakenOver(sync());
+        MoonSyncHistoryEntry asked = askedInTheFirstSync();
+
+        assertThat(controller.useMoon(bookId, asked.id())).extracting(MoonSyncHistoryEntry::result).containsExactly(MoonSyncResult.APPLIED);
         assertSamePassage();
     }
 
-    @Test
-    void theFirstSyncSendsGrimmorysPlaceWhenItWasReadLast() {
-        readOnPhone(book.at(70));
-        readHere(book.at(20));
-        link();
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void theFirstSyncAsksAndGrimmorysPlaceCanBeKept(boolean isPhoneNewer) {
+        readBefore(isPhoneNewer);
 
-        assertThat(sync()).extracting(MoonSyncHistoryEntry::direction, MoonSyncHistoryEntry::result).containsExactly(
-                tuple(MoonSyncDirection.TO_GRIMMORY, MoonSyncResult.GRIMMORY_NEWER), tuple(MoonSyncDirection.TO_MOON, MoonSyncResult.APPLIED));
+        MoonSyncHistoryEntry asked = askedInTheFirstSync();
+        timePasses();
+
+        assertThat(controller.keepGrimmory(bookId, asked.id())).extracting(MoonSyncHistoryEntry::direction, MoonSyncHistoryEntry::result).containsExactly(
+                tuple(MoonSyncDirection.TO_GRIMMORY, MoonSyncResult.KEPT), tuple(MoonSyncDirection.TO_MOON, MoonSyncResult.APPLIED));
         assertSamePassage();
         assertThePhoneFollows();
+    }
+
+    private void readBefore(boolean isPhoneNewer) {
+        if (isPhoneNewer) {
+            readHere(book.at(20));
+            readOnPhone(book.at(70));
+        } else {
+            readOnPhone(book.at(70));
+            readHere(book.at(20));
+        }
+        link();
+    }
+
+    private MoonSyncHistoryEntry askedInTheFirstSync() {
+        String here = progress().getPositionData();
+        String there = placeInMoon();
+        List<MoonSyncHistoryEntry> entries = sync();
+        assertThat(entries).extracting(MoonSyncHistoryEntry::result).containsExactly(MoonSyncResult.APART);
+        assertThat(progress().getPositionData()).isEqualTo(here);
+        assertThat(placeInMoon()).isEqualTo(there);
+        return entries.getFirst();
     }
 
     // ---- Steps ----
@@ -559,6 +635,12 @@ abstract class MoonScenariosDatabaseTest extends MoonSyncDatabaseTest {
         settings.getProgress().setStartInMoon(true);
         saveSettings();
         return downloaded;
+    }
+
+    /** For {@link #fileNameHere}, which an older copy on the phone has. */
+    private void assumeOlderNameIsFree() {
+        assumeThat(isOnPhone(fileNameHere())).as("The phone has a copy of %s as %s", book, fileNameHere()).isTrue();
+        assumeThat(folder.find(MoonFile.positionName(fileNameHere()))).as("Moon+'s file of that copy").isEmpty();
     }
 
     /** What a file is called on the phone, when that isn't its name in Grimmory. */

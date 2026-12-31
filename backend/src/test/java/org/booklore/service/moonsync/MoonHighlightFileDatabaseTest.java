@@ -66,8 +66,10 @@ import static org.mockito.Mockito.verify;
 @DatabaseTest
 class MoonHighlightFileDatabaseTest extends HighlightSyncDatabaseTest {
 
+    /** What its file is called here, and so what it is started under. */
+    private static final String STARTED = "Ulysses.epub";
     /** The name of a download from Grimmory's catalog. The book has no author. */
-    private static final String STARTED = "Ulysses -.epub";
+    private static final String DOWNLOADED = "Ulysses -.epub";
 
     private static final String BLOODY = "the bloody";
 
@@ -75,6 +77,8 @@ class MoonHighlightFileDatabaseTest extends HighlightSyncDatabaseTest {
     private MoonBookMatchRepository matchRepository;
     @Autowired
     private MoonHighlightService highlightService;
+    @Autowired
+    private MoonRenaming renaming;
     @Autowired
     private PhoneHighlights phoneHighlights;
     @Autowired
@@ -432,18 +436,18 @@ class MoonHighlightFileDatabaseTest extends HighlightSyncDatabaseTest {
 
     // ---- The name on the phone ----
 
-    /** As one that was copied there: Moon+'s own file shows the name. */
+    /** As when Grimmory wasn't told of a download: Moon+'s own file shows the name. */
     @Test
     void theLinkGoesToTheNameThatThePhoneTurnsOutToHave() {
         startBooks(true);
         highlightHere(cfiOf(NAVY), NAVY, "#FACC15", null, NOW);
         readOnTo(LATER);
-        moonIsAt(bookFileName(), START, 0, TOMORROW);
+        moonIsAt(DOWNLOADED, START, 0, TOMORROW);
 
         pull();
 
-        assertThat(linkedTo()).containsExactly(bookFileName());
-        assertThat(notes().highlights()).extracting(MoonAnnotationRecord::text).containsExactly(NAVY);
+        assertThat(linkedTo()).containsExactly(DOWNLOADED);
+        assertThat(startedNotes(DOWNLOADED).highlights()).extracting(MoonAnnotationRecord::text).containsExactly(NAVY);
     }
 
     @Test
@@ -453,7 +457,7 @@ class MoonHighlightFileDatabaseTest extends HighlightSyncDatabaseTest {
         folderListing.forget();
         pull();
         assertThat(annotations()).hasSize(2);
-        moonIsAt(bookFileName(), START, 0, TOMORROW);
+        moonIsAt(DOWNLOADED, START, 0, TOMORROW);
 
         pull();
 
@@ -470,13 +474,11 @@ class MoonHighlightFileDatabaseTest extends HighlightSyncDatabaseTest {
         assertThat(startedNotes(STARTED).highlights()).hasSize(1);
         moonHas(STARTED, TOMORROW, highlight(NAVY), highlight(CITIZEN));
         sync();
-        setTitle("Another title");
-        int spareFiles = store.spareFiles;
+        moonIsAt(DOWNLOADED, START, 0, TOMORROW);
 
-        downloadAndSync();
+        pull();
 
         assertThat(linkedTo()).containsExactly(STARTED);
-        assertThat(store.spareFiles).isEqualTo(spareFiles);
     }
 
     /** It has written a highlight file under it, if only with deleted ones. */
@@ -489,12 +491,11 @@ class MoonHighlightFileDatabaseTest extends HighlightSyncDatabaseTest {
         startBooks(true);
         readOnTo(LATER);
         assertThat(store.find(bookFileName() + ".po")).isPresent();
-        int spareFiles = store.spareFiles;
+        moonIsAt(DOWNLOADED, START, 0, TOMORROW);
 
-        downloadAndSync();
+        pull();
 
         assertThat(linkedTo()).containsExactly(bookFileName());
-        assertThat(store.spareFiles).isEqualTo(spareFiles);
     }
 
     @Test
@@ -502,15 +503,14 @@ class MoonHighlightFileDatabaseTest extends HighlightSyncDatabaseTest {
         highlightAndSync(NAVY, NOW);
         highlightAndSync(CITIZEN, SOON);
         assertThat(startedNotes(STARTED).highlights()).hasSize(2);
-        moonIsAt(bookFileName(), START, 0, TOMORROW);
+        moonIsAt(DOWNLOADED, START, 0, TOMORROW);
 
         pull();
 
-        assertThat(linkedTo()).containsExactly(bookFileName());
-        assertThat(notes().highlights()).hasSize(2);
+        assertThat(linkedTo()).containsExactly(DOWNLOADED);
+        assertThat(startedNotes(DOWNLOADED).highlights()).hasSize(2);
     }
 
-    /** The title was changed in between, so the phone gets another name than expected. */
     @Test
     void aDownloadUnderAnotherNameGetsTheHighlightsToo() {
         highlightAndSync(NAVY, NOW);
@@ -520,7 +520,7 @@ class MoonHighlightFileDatabaseTest extends HighlightSyncDatabaseTest {
 
         assertThat(linkedTo()).containsExactly("Odysseus -.epub");
         assertThat(startedNotes("Odysseus -.epub").highlights()).extracting(MoonAnnotationRecord::text).containsExactly(NAVY);
-        assertThat(store.spareFiles).isEqualTo(98);
+        assertThat(store.spareFiles).isEqualTo(99);
     }
 
     /** Then the download couldn't bring the place and the highlights to the new name, and the next highlight does. */
@@ -544,7 +544,7 @@ class MoonHighlightFileDatabaseTest extends HighlightSyncDatabaseTest {
 
     /** No spare file is used for a name that the phone doesn't have. */
     @ParameterizedTest
-    @ValueSource(strings = {"sync all", "its page", "Sync now", "the reader", "deleting one"})
+    @ValueSource(strings = {"sync all", "its page", "Sync now", "deleting one"})
     void turningItOnMakesTheFileUnderTheNameOfTheDownload(String how) {
         settings.getHighlights().setCreateMoonFiles(false);
         saveSettings();
@@ -555,7 +555,10 @@ class MoonHighlightFileDatabaseTest extends HighlightSyncDatabaseTest {
         highlightHere(cfiOf(NAVY), NAVY, "#FACC15", null, NOW);
         long other = highlightAndSync(CITIZEN, NOW);
         setTitle("Odysseus");
+        factory().failure = Problem.UNREACHABLE;
         downloadAndSync();
+        factory().failure = null;
+        folderListing.forget();
         assertThat(linkedTo()).containsExactly(STARTED);
 
         settings.getHighlights().setCreateMoonFiles(true);
@@ -572,13 +575,28 @@ class MoonHighlightFileDatabaseTest extends HighlightSyncDatabaseTest {
                     annotationService.deleteAnnotation(other);
                     runPlanned(MoonReadingListener.AFTER_LAST_HIGHLIGHT);
                 }
-                default -> controller.syncHighlights(bookId, bookFileId);
+                default -> throw new IllegalArgumentException(how);
             }
         }
 
         assertThat(linkedTo()).containsExactly("Odysseus -.epub");
         assertThat(store.find(STARTED + ".an")).isEmpty();
         assertThat(startedNotes("Odysseus -.epub").highlights()).hasSize(how.equals("deleting one") ? 1 : 2);
+    }
+
+    /** It is still to ask about Moon+'s position, so nothing is renamed yet. */
+    @Test
+    void openingTheReaderMakesNoneUnderTheOldName() {
+        startBooks(true);
+        readOnTo(LATER);
+        highlightHere(cfiOf(NAVY), NAVY, "#FACC15", null, NOW);
+        download();
+
+        controller.syncHighlights(bookId, bookFileId);
+        assertThat(store.list()).extracting(MoonFile::name).containsExactly(STARTED + ".po");
+
+        pull();
+        assertThat(store.list()).extracting(MoonFile::name).containsExactlyInAnyOrder(DOWNLOADED + ".po", DOWNLOADED + ".an");
     }
 
     /** Only the highlight file waits, as it would get the name that the phone doesn't have. */
@@ -591,7 +609,10 @@ class MoonHighlightFileDatabaseTest extends HighlightSyncDatabaseTest {
         startBooks(false);
         highlightHere(cfiOf(NAVY), NAVY, "#FACC15", null, NOW);
         setTitle("Odysseus");
+        factory().failure = Problem.UNREACHABLE;
         downloadAndSync();
+        factory().failure = null;
+        folderListing.forget();
         settings.getHighlights().setCreateMoonFiles(true);
         saveSettings();
         MoonStore failing = mock(MoonStore.class, delegatesTo(store));
@@ -602,7 +623,7 @@ class MoonHighlightFileDatabaseTest extends HighlightSyncDatabaseTest {
         controller.syncAll();
         awaitSyncAll();
 
-        assertThat(controller.getSyncAll()).matches(run -> run.done() == 1 && run.failed() == 0 && run.problem() == null);
+        assertThat(controller.getSyncAll()).matches(run -> run.done() == 1 && run.failed() == 1 && run.problem() == null);
         assertThat(store.find(STARTED + ".an")).isEmpty();
 
         factory().store = store;
@@ -614,10 +635,10 @@ class MoonHighlightFileDatabaseTest extends HighlightSyncDatabaseTest {
         assertThat(warnings()).isEmpty();
     }
 
-    /** Moon+ knows the book by the name of its file here, and the download is a second copy. */
+    /** Positions aren't sent, so the older copy's stays where it is. */
     @ParameterizedTest
     @ValueSource(booleans = {false, true})
-    void aDownloadOfABookThatMoonKnowsByAnotherNameDoesNotStopItsHighlights(boolean isHighlightedBefore) {
+    void theHighlightsOfADownloadGoThereAlsoWhenMoonKnowsAnOlderCopy(boolean isHighlightedBefore) {
         linkWithoutNotes();
         if (isHighlightedBefore) {
             highlightHere(cfiOf(NAVY), NAVY, "#FACC15", null, NOW);
@@ -628,20 +649,10 @@ class MoonHighlightFileDatabaseTest extends HighlightSyncDatabaseTest {
             runPlanned(MoonReadingListener.AFTER_LAST_HIGHLIGHT);
         }
 
-        assertThat(linkedTo()).containsExactly(bookFileName());
-        assertThat(notes().highlights()).extracting(MoonAnnotationRecord::text).containsExactly(NAVY);
-    }
-
-    /** That Moon+ knows it by another name is known from the last look at the folder. */
-    @Test
-    void aBookThatMoonKnowsByAnotherNameIsNotLookedForWithEverySync() {
-        linkWithoutNotes();
-        highlightHere(cfiOf(NAVY), NAVY, "#FACC15", null, NOW);
-        downloadAndSync();
-        sync();
-        assertThat(timesListedBy(() -> linkService.linkToNameOnPhone(bookId, _ -> true, settings))).isZero();
-
-        assertThat(linkedTo()).containsExactly(bookFileName());
+        assertThat(linkedTo()).containsExactly(DOWNLOADED);
+        assertThat(store.list()).extracting(MoonFile::name).containsExactlyInAnyOrder(bookFileName() + ".po", DOWNLOADED + ".an");
+        assertThat(startedNotes(DOWNLOADED).highlights()).extracting(MoonAnnotationRecord::text).containsExactly(NAVY);
+        assertThat(store.spareFiles).isEqualTo(99);
     }
 
     /** Another book here has the very name that this one was downloaded under. */
@@ -661,7 +672,7 @@ class MoonHighlightFileDatabaseTest extends HighlightSyncDatabaseTest {
         assertThat(store.list()).extracting(MoonFile::name).noneMatch(name -> name.endsWith(".an"));
         assertThat(warnings()).extracting(MoonSyncWarning::kind).containsExactly(MoonWarningKind.HIGHLIGHTS_WAITING);
 
-        assertThat(timesListedBy(() -> linkService.linkToNameOnPhone(bookId, _ -> true, settings))).isZero();
+        assertThat(timesListedBy(() -> renaming.toNamesOnPhone(bookId, _ -> true, settings, _ -> List.of()))).isZero();
     }
 
     /** The same while nothing in Moon+'s folder shows that. */
@@ -676,9 +687,9 @@ class MoonHighlightFileDatabaseTest extends HighlightSyncDatabaseTest {
         downloadAndSync();
         assertThat(linkedTo()).containsExactly(STARTED);
 
-        linkService.linkToNameOnPhone(bookId, _ -> true, settings);
+        renaming.toNamesOnPhone(bookId, _ -> true, settings, _ -> List.of());
 
-        assertThat(timesListedBy(() -> linkService.linkToNameOnPhone(bookId, _ -> true, settings))).isZero();
+        assertThat(timesListedBy(() -> renaming.toNamesOnPhone(bookId, _ -> true, settings, _ -> List.of()))).isZero();
         assertThat(store.list()).extracting(MoonFile::name).containsExactly(STARTED + ".po");
     }
 
@@ -691,16 +702,16 @@ class MoonHighlightFileDatabaseTest extends HighlightSyncDatabaseTest {
         highlightHere(cfiOf(NAVY), NAVY, "#FACC15", null, NOW);
         startOrGoOn(isRead, LATER);
         assertThat(linkedTo()).containsExactly(STARTED);
-        setTitle("Odysseus");
+        nameHere("Odysseus.epub", "Ulysses", "Homer");
         store.spareFiles = 2;
 
         highlightHere(cfiOf(CITIZEN), CITIZEN, "#FACC15", null, SOON);
         startOrGoOn(isRead, EVEN_LATER);
 
-        assertThat(linkedTo()).containsExactly("Odysseus -.epub");
+        assertThat(linkedTo()).containsExactly("Odysseus.epub");
         assertThat(store.list()).extracting(MoonFile::name)
-                .containsExactlyInAnyOrder(isRead ? new String[]{"Odysseus -.epub.po", "Odysseus -.epub.an"} : new String[]{"Odysseus -.epub.an"});
-        assertThat(startedNotes("Odysseus -.epub").highlights()).hasSize(2);
+                .containsExactlyInAnyOrder(isRead ? new String[]{"Odysseus.epub.po", "Odysseus.epub.an"} : new String[]{"Odysseus.epub.an"});
+        assertThat(startedNotes("Odysseus.epub").highlights()).hasSize(2);
     }
 
     /** A file was made under that name, and nobody knows yet that the phone will have another one. */
@@ -708,7 +719,7 @@ class MoonHighlightFileDatabaseTest extends HighlightSyncDatabaseTest {
     void aBookThatWasStartedAndIsRenamedKeepsItsFile() {
         startBooks(true);
         highlightAndSync(NAVY, NOW);
-        setTitle("Odysseus");
+        nameHere("Odysseus.epub", "Ulysses", "Homer");
 
         readOnTo(LATER);
 
@@ -726,11 +737,11 @@ class MoonHighlightFileDatabaseTest extends HighlightSyncDatabaseTest {
         afterWriting(STARTED + ".po", () -> highlightService.sync(linkService.filesToSync(bookId, settings).getFirst(), settings));
         readOnTo(LATER);
         assertThat(startedNotes(STARTED).highlights()).hasSize(1);
-        moonIsAt(bookFileName(), START, 0, TOMORROW);
+        moonIsAt(DOWNLOADED, START, 0, TOMORROW);
 
         pull();
 
-        assertThat(linkedTo()).as("the phone doesn't have the other name").containsExactly(bookFileName());
+        assertThat(linkedTo()).as("the phone doesn't have the other name").containsExactly(DOWNLOADED);
     }
 
     /** The same when there is a position already, and Google may not even say that it has the new one. */
@@ -749,11 +760,11 @@ class MoonHighlightFileDatabaseTest extends HighlightSyncDatabaseTest {
         readOnTo(EVEN_LATER);
         factory().store = store;
         assertThat(startedNotes(STARTED).highlights()).hasSize(1);
-        moonIsAt(bookFileName(), START, 0, TOMORROW);
+        moonIsAt(DOWNLOADED, START, 0, TOMORROW);
 
         pull();
 
-        assertThat(linkedTo()).as("the phone doesn't have the other name").containsExactly(bookFileName());
+        assertThat(linkedTo()).as("the phone doesn't have the other name").containsExactly(DOWNLOADED);
     }
 
     /** It can have opened the book before Grimmory's place was there, whichever file shows that first. */
@@ -890,13 +901,13 @@ class MoonHighlightFileDatabaseTest extends HighlightSyncDatabaseTest {
 
         downloadAndSync();
 
-        assertThat(sizeIn(STARTED)).isEqualTo(Files.size(file));
-        assertThat(startedNotes(STARTED).highlights()).extracting(MoonAnnotationRecord::text).containsExactly(NAVY, CITIZEN);
+        assertThat(sizeIn(DOWNLOADED)).isEqualTo(Files.size(file));
+        assertThat(startedNotes(DOWNLOADED).highlights()).extracting(MoonAnnotationRecord::text).containsExactly(NAVY, CITIZEN);
         assertThat(store.spareFiles).isEqualTo(99);
-        MoonFile corrected = store.find(STARTED + ".an").orElseThrow();
+        MoonFile corrected = store.find(DOWNLOADED + ".an").orElseThrow();
         downloadAndSync();
         assertThat(sync()).isEmpty();
-        assertThat(store.find(STARTED + ".an")).contains(corrected);
+        assertThat(store.find(DOWNLOADED + ".an")).contains(corrected);
     }
 
     @Test
@@ -909,22 +920,22 @@ class MoonHighlightFileDatabaseTest extends HighlightSyncDatabaseTest {
 
         downloadAndSync();
 
-        assertThat(store.find(STARTED + ".po")).isPresent();
-        assertThat(sizeIn(STARTED)).isEqualTo(Files.size(file));
+        assertThat(store.find(DOWNLOADED + ".po")).isPresent();
+        assertThat(sizeIn(DOWNLOADED)).isEqualTo(Files.size(file));
     }
 
     /** It is on the phone already, so nothing has to be imported. */
     @Test
     void aDownloadLeavesAFileOfMoonsOwnAlone() throws IOException {
-        moonHas(STARTED, NOW, highlight(NAVY));
+        moonHas(DOWNLOADED, NOW, highlight(NAVY));
         link();
         pull();
-        MoonFile before = store.find(STARTED + ".an").orElseThrow();
+        MoonFile before = store.find(DOWNLOADED + ".an").orElseThrow();
         enlargeBook();
 
         downloadAndSync();
 
-        assertThat(store.find(STARTED + ".an")).contains(before);
+        assertThat(store.find(DOWNLOADED + ".an")).contains(before);
     }
 
     /** Also when it was changed here after the download: the phone has it as it was. */
@@ -936,7 +947,7 @@ class MoonHighlightFileDatabaseTest extends HighlightSyncDatabaseTest {
 
         highlightAndSync(NAVY, NOW);
 
-        assertThat(sizeIn(STARTED)).isEqualTo(downloaded);
+        assertThat(sizeIn(DOWNLOADED)).isEqualTo(downloaded);
     }
 
     @Test
@@ -950,7 +961,7 @@ class MoonHighlightFileDatabaseTest extends HighlightSyncDatabaseTest {
 
         sync();
 
-        assertThat(sizeIn(STARTED)).isEqualTo(Files.size(file));
+        assertThat(sizeIn(DOWNLOADED)).isEqualTo(Files.size(file));
         assertThat(warnings()).isEmpty();
     }
 
@@ -960,14 +971,14 @@ class MoonHighlightFileDatabaseTest extends HighlightSyncDatabaseTest {
         highlightAndSync(NAVY, NOW);
         enlargeBook();
         downloadAndSync();
-        moonHas(STARTED, TOMORROW, startedNotes(STARTED).highlights().getFirst());
-        long said = sizeIn(STARTED);
+        moonHas(DOWNLOADED, TOMORROW, startedNotes(DOWNLOADED).highlights().getFirst());
+        long said = sizeIn(DOWNLOADED);
         assertThat(said).isNotEqualTo(Files.size(file));
 
         highlightAndSync(CITIZEN, TOMORROW);
 
-        assertThat(startedNotes(STARTED).highlights()).hasSize(2);
-        assertThat(sizeIn(STARTED)).isEqualTo(said);
+        assertThat(startedNotes(DOWNLOADED).highlights()).hasSize(2);
+        assertThat(sizeIn(DOWNLOADED)).isEqualTo(said);
     }
 
     /** Moon+ adds a random number to it. */
@@ -993,21 +1004,21 @@ class MoonHighlightFileDatabaseTest extends HighlightSyncDatabaseTest {
         long expected = Files.size(file);
         download();
         if (hasSaidIt) {
-            moonHas(STARTED, LATER_ON, highlight(NAVY));
-            expected = sizeIn(STARTED);
+            moonHas(DOWNLOADED, LATER_ON, highlight(NAVY));
+            expected = sizeIn(DOWNLOADED);
             link();
             sync();
         }
         enlargeBook();
-        moonHasOnlyDeleted(STARTED, TOMORROW, highlight(NAVY));
+        moonHasOnlyDeleted(DOWNLOADED, TOMORROW, highlight(NAVY));
         folderListing.forget();
         link();
         sync();
 
         highlightAndSync(CITIZEN, TOMORROW);
 
-        assertThat(startedNotes(STARTED).highlights()).extracting(MoonAnnotationRecord::text).containsExactly(CITIZEN);
-        assertThat(sizeIn(STARTED)).isEqualTo(expected);
+        assertThat(startedNotes(DOWNLOADED).highlights()).extracting(MoonAnnotationRecord::text).containsExactly(CITIZEN);
+        assertThat(sizeIn(DOWNLOADED)).isEqualTo(expected);
     }
 
     /** As when there are no spare files left. The file is there, so none is needed. */
@@ -1021,7 +1032,7 @@ class MoonHighlightFileDatabaseTest extends HighlightSyncDatabaseTest {
 
         sync();
 
-        assertThat(sizeIn(STARTED)).isEqualTo(Files.size(file));
+        assertThat(sizeIn(DOWNLOADED)).isEqualTo(Files.size(file));
     }
 
     /** Also when that was while no files were made. */
@@ -1030,9 +1041,9 @@ class MoonHighlightFileDatabaseTest extends HighlightSyncDatabaseTest {
         settings.getHighlights().setCreateMoonFiles(false);
         saveSettings();
         download();
-        moonHas(STARTED, TOMORROW, highlight(CITIZEN));
+        moonHas(DOWNLOADED, TOMORROW, highlight(CITIZEN));
         link();
-        long said = sizeIn(STARTED);
+        long said = sizeIn(DOWNLOADED);
         // Another one than when it was downloaded.
         transactionTemplate.executeWithoutResult(_ -> em.createQuery("UPDATE MoonDownloadEntity d SET d.fileSize = 5 WHERE d.fileSize IS NOT NULL").executeUpdate());
         highlightAndSync(NAVY, TOMORROW);
@@ -1041,8 +1052,8 @@ class MoonHighlightFileDatabaseTest extends HighlightSyncDatabaseTest {
 
         sync();
 
-        assertThat(startedNotes(STARTED).highlights()).hasSize(2);
-        assertThat(sizeIn(STARTED)).isEqualTo(said);
+        assertThat(startedNotes(DOWNLOADED).highlights()).hasSize(2);
+        assertThat(sizeIn(DOWNLOADED)).isEqualTo(said);
     }
 
     /** It left that in Moon+'s file when it wrote to it, but didn't write it down. */
@@ -1077,9 +1088,10 @@ class MoonHighlightFileDatabaseTest extends HighlightSyncDatabaseTest {
     void aFileIsStillGrimmorysAfterTheBookWasReplaced(String inMoon) throws IOException {
         settings.getHighlights().setDeleteInGrimmory(true);
         saveSettings();
+        download();
         switch (inMoon) {
-            case "a position" -> moonIsAt(STARTED, PLACE, 33.8, NOW);
-            case "deleted highlights" -> moonHasOnlyDeleted(STARTED, NOW, highlight("British navy"));
+            case "a position" -> moonIsAt(DOWNLOADED, PLACE, 33.8, NOW);
+            case "deleted highlights" -> moonHasOnlyDeleted(DOWNLOADED, NOW, highlight("British navy"));
             default -> assertThat(store.list()).isEmpty();
         }
         folderListing.forget();
@@ -1091,15 +1103,15 @@ class MoonHighlightFileDatabaseTest extends HighlightSyncDatabaseTest {
         download();
 
         highlightAndSync(CITIZEN, SOON);
-        assertThat(linkedTo()).containsExactly(STARTED);
-        assertThat(sizeIn(STARTED)).isEqualTo(Files.size(file));
+        assertThat(linkedTo()).containsExactly(DOWNLOADED);
+        assertThat(sizeIn(DOWNLOADED)).isEqualTo(Files.size(file));
         assertThat(known()).hasSize(2).as("says nothing about how the phone counts characters").allMatch(MoonHighlightEntity::isMadeHere);
 
         // The phone never got them.
-        moonHas(STARTED, TOMORROW, highlight(BLOODY));
+        moonHas(DOWNLOADED, TOMORROW, highlight(BLOODY));
         sync();
         assertThat(annotations()).hasSize(3);
-        assertThat(startedNotes(STARTED).highlights()).extracting(MoonAnnotationRecord::text).containsExactlyInAnyOrder(BLOODY, NAVY, CITIZEN);
+        assertThat(startedNotes(DOWNLOADED).highlights()).extracting(MoonAnnotationRecord::text).containsExactlyInAnyOrder(BLOODY, NAVY, CITIZEN);
     }
 
     /** Positions go by it, too, and can be synced before the highlights are known again. */
@@ -1347,7 +1359,7 @@ class MoonHighlightFileDatabaseTest extends HighlightSyncDatabaseTest {
 
         downloadAndSync();
 
-        verify(messaging).convertAndSendToUser(eq("pulling"), eq(Topic.MOON_SYNC_FAILED.getPath()), eq(new MoonSyncFailure("Odysseus -.epub",
+        verify(messaging).convertAndSendToUser(eq("pulling"), eq(Topic.MOON_SYNC_FAILED.getPath()), eq(new MoonSyncFailure("Odysseus",
                 MoonSyncKind.HIGHLIGHTS, MoonSyncDirection.TO_MOON, MoonSyncResult.FAILED, Problem.UNREACHABLE, "Odysseus -.epub")));
     }
 

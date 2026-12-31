@@ -128,6 +128,18 @@
               [checked]="settings.progress.startInMoon"
               (checkedChange)="set('progress', {startInMoon: $event})" />
           </div>
+          <div class="setting">
+            <div>
+              <label class="setting-label" for="moon-start-on-download">{{ t('settings.progress.startOnDownloadOnly.label') }}</label>
+              <p class="setting-description" id="moon-start-on-download-description">{{ t('settings.progress.startOnDownloadOnly.description') }}</p>
+            </div>
+            <app-switch
+              inputId="moon-start-on-download"
+              ariaDescribedBy="moon-start-on-download-description"
+              [disabled]="!settings.progress.startInMoon"
+              [checked]="settings.progress.startOnDownloadOnly"
+              (checkedChange)="set('progress', {startOnDownloadOnly: $event})" />
+          </div>
           <app-field class="short-field" [label]="t('settings.deviceId.label')" [hint]="t('settings.deviceId.description')">
             <app-select
               [options]="deviceIdOptions()"

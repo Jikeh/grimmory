@@ -20,6 +20,8 @@ export interface MoonSyncSettings {
     readonly exactToGrimmory: MoonFormats;
     readonly exactToMoon: MoonFormats;
     readonly startInMoon: boolean;
+    /** Only does something with `startInMoon`. */
+    readonly startOnDownloadOnly: boolean;
     readonly deviceId: MoonDeviceId;
   };
   readonly highlights: {
@@ -81,7 +83,7 @@ export interface MoonConnectionTestResult {
   readonly problem: MoonStoreProblem | null;
 }
 
-export type MoonLinkState = 'LINKED' | 'NOT_LINKED' | 'MOON_FILE_MISSING' | 'NO_ACCESS' | 'FOLDER_UNAVAILABLE';
+export type MoonLinkState = 'LINKED' | 'NOT_LINKED' | 'MOON_FILE_MISSING' | 'WAITING_FOR_DOWNLOAD' | 'NO_ACCESS' | 'FOLDER_UNAVAILABLE';
 export type MoonUnmatchedReason = 'NO_CANDIDATE' | 'AMBIGUOUS' | 'OTHER_COPY' | 'LEFT_OVER' | 'NO_ACCESS' | 'BUSY';
 
 export interface MoonBookLink {
@@ -102,6 +104,7 @@ export type MoonSyncResult =
   | 'GRIMMORY_NEWER'
   | 'MOON_NEWER'
   | 'BACKWARDS'
+  | 'APART'
   | 'STALE'
   | 'KEPT'
   | 'UNDONE'
@@ -239,7 +242,7 @@ export interface MoonReaderPlace extends ReaderPlace {
   /** When Moon+ saved it. */
   readonly readAt: string;
   /** Why a sync leaves it alone, if it does. */
-  readonly skipped: 'BACKWARDS' | 'STALE' | null;
+  readonly skipped: 'BACKWARDS' | 'APART' | 'STALE' | null;
   /** Of the place that the reader opens without it. */
   readonly grimmoryPercent: number;
   /** Whether Grimmory's position replaces it when that is chosen. */

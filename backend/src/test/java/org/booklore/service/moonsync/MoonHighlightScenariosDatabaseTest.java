@@ -33,6 +33,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 
+import java.time.Duration;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -305,6 +306,10 @@ abstract class MoonHighlightScenariosDatabaseTest extends MoonSyncDatabaseTest {
         onPhone = RealPhone.onPhone(downloaded, Files.size(book()));
         makeFilesInMoon();
         planSyncs();
+        if (isDownload) {
+            download();
+            runPlanned(Duration.ZERO);
+        }
         MoonPassage passage = withoutBlankEnd(first());
         highlightHere(passage, "a note from Grimmory");
         runPlanned(MoonReadingListener.AFTER_LAST_HIGHLIGHT);

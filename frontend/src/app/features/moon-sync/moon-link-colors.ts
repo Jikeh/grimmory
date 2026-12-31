@@ -5,6 +5,7 @@ export const MOON_LINK_COLORS: Record<MoonLinkState, TagColor> = {
   LINKED: 'green',
   NOT_LINKED: 'neutral',
   MOON_FILE_MISSING: 'amber',
+  WAITING_FOR_DOWNLOAD: 'neutral',
   NO_ACCESS: 'amber',
   FOLDER_UNAVAILABLE: 'amber',
 };

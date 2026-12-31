@@ -49,6 +49,8 @@ public class MoonSyncSettings {
         private Formats exactToMoon = new Formats();
         /** Make the position file of a book that is read in Grimmory first, for the formats of {@link #exactToMoon}. */
         private boolean startInMoon;
+        /** Only once Moon+ has downloaded the book, so that no file is made for one that the phone never gets. Only does something with {@link #startInMoon}. */
+        private boolean startOnDownloadOnly;
         @JsonSetter(nulls = Nulls.SKIP)
         private DeviceId deviceId = DeviceId.GRIMMORY;
     }

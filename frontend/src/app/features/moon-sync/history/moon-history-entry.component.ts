@@ -46,6 +46,9 @@ export class MoonHistoryEntryComponent {
 
   protected readonly textKey = computed(() => {
     const {kind, direction, result, dryRun, problem} = this.entry();
+    if (kind === 'LINK' && result === 'APPLIED') {
+      return 'toMoon.RENAMED';
+    }
     const texts = direction === 'TO_MOON' ? 'toMoon.' : 'result.';
     if (result === 'APPLIED' || result === 'KEPT' || result === 'UNDONE') {
       return texts + (dryRun ? 'WOULD_BE_' : '') + result;

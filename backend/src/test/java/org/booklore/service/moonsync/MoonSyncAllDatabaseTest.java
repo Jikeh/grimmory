@@ -265,7 +265,8 @@ class MoonSyncAllDatabaseTest extends MoonSyncDatabaseTest {
 
         moonIsAt(EVEN_LATER, 35.7, TOMORROW);
         syncAll();
-        assertThat(progress().getPositionData()).as("read on the phone since").isEqualTo(cfi(EVEN_LATER));
+        assertThat(controller.getBookChoices(bookId).skipped()).as("read on the phone since").extracting(MoonSyncHistoryEntry::result).containsExactly(MoonSyncResult.APART);
+        assertThat(progress().getPositionData()).isEqualTo(cfi(PLACE));
     }
 
     @Test
@@ -388,7 +389,6 @@ class MoonSyncAllDatabaseTest extends MoonSyncDatabaseTest {
     /** Reviewed: it only got one when it wasn't opened again before. */
     @Test
     void aBookThatGotNoFileForLackOfASpareOneGetsItAlsoWhenItWasOpenedSince() {
-        String startedAs = "Ulysses -.epub"; // as a download from the catalog
         settings.getProgress().setStartInMoon(true);
         saveSettings();
         store.spareFiles = 0;
@@ -402,7 +402,7 @@ class MoonSyncAllDatabaseTest extends MoonSyncDatabaseTest {
         store.spareFiles = 1;
         syncAll();
 
-        assertThat(placeInMoon(startedAs + ".po")).isEqualTo(LATER);
+        assertThat(placeInMoon()).isEqualTo(LATER);
         assertThat(warnings()).isEqualTo(MoonSyncWarnings.NONE);
     }
 
@@ -709,7 +709,7 @@ class MoonSyncAllDatabaseTest extends MoonSyncDatabaseTest {
         runPlanned(MoonReadingListener.AFTER_LAST_PAGE);
 
         assertThat(toldThatItFailed("pulling")).isEqualTo(
-                new MoonSyncFailure("Ulysses -.epub", MoonSyncKind.PROGRESS, MoonSyncDirection.TO_MOON, MoonSyncResult.FAILED, Problem.UNREACHABLE, "Ulysses -.epub"));
+                new MoonSyncFailure("Ulysses.epub", MoonSyncKind.PROGRESS, MoonSyncDirection.TO_MOON, MoonSyncResult.FAILED, Problem.UNREACHABLE, "Ulysses.epub"));
         assertThat(warnings().general()).extracting(MoonSyncWarning::problem).containsExactly(Problem.UNREACHABLE);
     }
 

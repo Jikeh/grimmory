@@ -43,6 +43,9 @@ public sealed interface MoonPosition permits MoonPosition.Epub, MoonPosition.Pdf
     /** A copy with only the percent replaced, rounded as readsync does; every position field Moon+ wrote is kept. */
     MoonPosition withPercent(double percent);
 
+    /** A copy that says that it is from another device. */
+    MoonPosition withDeviceId(String deviceId);
+
     static Epub epub(String deviceId, int chapter, int split, long offset, double percent, @Nullable String webViewScrollOffset) {
         return new Epub(deviceId, chapter, split, offset, truncatedPercent(percent), webViewScrollOffset);
     }
@@ -122,6 +125,11 @@ public sealed interface MoonPosition permits MoonPosition.Epub, MoonPosition.Pdf
         public Epub withPercent(double percent) {
             return new Epub(deviceId, chapter, split, offset, roundedPercent(percent), webViewScrollOffset);
         }
+
+        @Override
+        public Epub withDeviceId(String deviceId) {
+            return new Epub(deviceId, chapter, split, offset, percentText, webViewScrollOffset);
+        }
     }
 
     /** A PDF position: the page number. */
@@ -142,6 +150,11 @@ public sealed interface MoonPosition permits MoonPosition.Epub, MoonPosition.Pdf
         @Override
         public Pdf withPercent(double percent) {
             return new Pdf(deviceId, page, roundedPercent(percent), webViewScrollOffset);
+        }
+
+        @Override
+        public Pdf withDeviceId(String deviceId) {
+            return new Pdf(deviceId, page, percentText, webViewScrollOffset);
         }
     }
 }

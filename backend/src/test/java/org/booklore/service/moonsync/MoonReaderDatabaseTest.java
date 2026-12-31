@@ -284,6 +284,7 @@ class MoonReaderDatabaseTest extends MoonSyncDatabaseTest {
     /** The reader opens every file of a book where the one read last was, so it knew that place before the page's sync. */
     @Test
     void stayAtThePlaceOfAnotherFileSendsNothingAfterThePageTookThisOneOver() {
+        bothWereAtTheSamePlace();
         grimmoryIsAt(cfi(FAR_BACK), percent(FAR_BACK), YESTERDAY);
         grimmoryIsAt(addAnotherFile(BookFileType.AZW3), "epubcfi(/6/8!/4/2)", 80, YESTERDAY.plusSeconds(60));
         moonIsAt(PLACE, 33.8, NOW);
@@ -305,6 +306,7 @@ class MoonReaderDatabaseTest extends MoonSyncDatabaseTest {
     /** As above, but Moon+'s place is older than that of the other file, which the page keeps showing then. */
     @Test
     void stayAtThePlaceOfAnotherFileReadSinceSendsNothingEither() {
+        bothWereAtTheSamePlace();
         grimmoryIsAt(cfi(FAR_BACK), percent(FAR_BACK), YESTERDAY);
         moonIsAt(PLACE, 33.8, NOW);
         grimmoryIsAt(addAnotherFile(BookFileType.AZW3), "epubcfi(/6/8!/4/2)", 80, SOON);
@@ -322,6 +324,7 @@ class MoonReaderDatabaseTest extends MoonSyncDatabaseTest {
     /** The book has the percentage of the audiobook then, but the reader opens where the e-book was read. */
     @Test
     void anAudiobookReadLastDoesNotCountAsTheReadersPlace() {
+        bothWereAtTheSamePlace();
         grimmoryIsAt(cfi(PLACE), percent(PLACE), YESTERDAY);
         grimmoryIsAt(addAnotherFile(BookFileType.AUDIOBOOK), "3600", 60, YESTERDAY.plusSeconds(60));
         moonIsAt(EVEN_LATER, 35.7, NOW);

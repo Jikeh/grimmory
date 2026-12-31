@@ -14,6 +14,8 @@ public enum MoonSyncResult {
      * book without knowing Grimmory's place.
      */
     BACKWARDS,
+    /** Left alone: the book is synced for the first time, and the two are well apart. Neither side knew the other's place, so it is for someone to say which one counts. */
+    APART,
     /**
      * Left alone: Moon+ was there before and has moved on since, so it uploaded an old position. To Moon+: Grimmory is back
      * where it was before it took over Moon+'s position, so its reader was opened before that and saved its old place.
@@ -38,7 +40,7 @@ public enum MoonSyncResult {
 
     /** Whether a position of Moon+'s was left alone that someone may have wanted. */
     public boolean isLeftAlone() {
-        return this == BACKWARDS || this == STALE;
+        return this == BACKWARDS || this == APART || this == STALE;
     }
 
     /** Whether something is wrong, and it wasn't decided against. */

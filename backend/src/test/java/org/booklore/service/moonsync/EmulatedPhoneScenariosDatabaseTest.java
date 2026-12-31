@@ -51,6 +51,11 @@ abstract class EmulatedPhoneScenariosDatabaseTest extends MoonScenariosDatabaseT
         return drive.instant();
     }
 
+    @Override
+    boolean isOnPhone(String moonFileName) {
+        return true;
+    }
+
     /** The emulator goes to the character. */
     @Override
     int tolerance() {
@@ -68,38 +73,15 @@ abstract class EmulatedPhoneScenariosDatabaseTest extends MoonScenariosDatabaseT
         assertThatThePhoneAsks(mode, true);
     }
 
-    /** Read here first, and then fetched from the catalog: the place is there already, under the name that the phone gives it. */
+    /** Grimmory wasn't told of the download, as when the other app that fetched it isn't Moon+: Moon+ can't ask the first time, and does the second time. */
     @Test
-    void aBookThatIsDownloadedAfterItWasReadHereGoesOnThere() {
+    void aBookThatThePhoneHasUnderTheOtherNameGoesOnThereOnceItWasOpened() {
         String downloaded = nameLikeADownload();
         readHere(book.at(20));
         readHere(book.at(60));
         stopReadingHere();
-        MoonFile started = folder.find(MoonFile.positionName(downloaded)).orElseThrow();
-
-        download();
-        runPlanned(Duration.ZERO);
-        assertThat(folder.find(MoonFile.positionName(downloaded))).as("nothing had to be made anew").contains(started);
-        nameOnPhone(downloaded);
-        timePasses();
-        phone.open(onPhone);
-
-        assertThat(phone.isPromptShown()).isTrue();
-        phone.answerPrompt(PromptAnswer.OK);
-        phone.close();
-        assertSamePassage();
-        assertThat(sync()).isEmpty();
-    }
-
-    /** As one that was copied to the phone with the name that its file has here: Moon+ can't ask the first time, and does the second time. */
-    @Test
-    void aBookThatThePhoneHasUnderTheOtherNameGoesOnThereOnceItWasOpened() {
-        nameLikeADownload();
-        readHere(book.at(20));
-        readHere(book.at(60));
-        stopReadingHere();
         String read = progress().getPositionData();
-        nameOnPhone(fileNameHere());
+        nameOnPhone(downloaded);
         timePasses();
         phone.open(onPhone);
         assertThat(phone.isPromptShown()).isFalse();

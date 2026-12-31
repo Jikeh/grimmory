@@ -69,6 +69,11 @@ class GoogleDriveMoonStoreTest extends MoonStoreContract {
         return store(keyFile(), FakeDrive.FOLDER);
     }
 
+    @Override
+    protected void moonWrites(String name, String content) {
+        drive.add(name, clock.instant(), content);
+    }
+
     private GoogleDriveMoonStore store(String keyFile, String folderId) {
         return new GoogleDriveMoonStore(new DriveClient(drive, objectMapper, clock, waits::add, requestTimeout, keyFile), folderId);
     }
@@ -241,6 +246,59 @@ class GoogleDriveMoonStoreTest extends MoonStoreContract {
         });
 
         assertThat(store.writeIfUnchanged(PO, bytes("new"), Optional.empty())).isEmpty();
+        assertThat(store.list()).isEmpty();
+    }
+
+    // --- a file that gets another name
+
+    /** Moon+ goes on seeing it then, and no spare file is needed. */
+    @Test
+    void aRenamedFileKeepsItsId() {
+        FakeDrive.File file = drive.add("Old.epub.po", START, "old");
+        Optional<MoonFile> seen = store.find("Old.epub.po");
+        drive.requests.clear();
+
+        assertThat(store.renameIfUnchanged(seen.orElseThrow(), PO, bytes("new"))).isEqualTo(store.find(PO)).isPresent();
+
+        assertThat(drive.inFolder()).containsExactly(file);
+        assertThat(drive.requestsTo("/upload/")).as("in a single request").containsExactly("PATCH /upload/drive/v3/files/" + file.id);
+        assertThat(content(PO)).isEqualTo("new");
+        assertThat(store.spareFiles()).isEqualTo(1);
+    }
+
+    @Test
+    void moonsNewFileOfTheNameWhileWaitingToRenameAgainIsKept() {
+        drive.add("Old.epub.po", START, "old");
+        Optional<MoonFile> seen = store.find("Old.epub.po");
+        drive.failures.addAll(List.of(FakeDrive.none(), FakeDrive.none())); // the looks before
+        drive.failures.add(FakeDrive.errorWhile(503, () -> drive.add(PO, clock.instant(), "by Moon+")));
+
+        assertThat(store.renameIfUnchanged(seen.orElseThrow(), PO, bytes("new"))).isEmpty();
+        assertThat(content(PO)).isEqualTo("by Moon+");
+        assertThat(content("Old.epub.po")).isEqualTo("old");
+    }
+
+    @Test
+    void aRenamedFileIsKnownWhenTheAnswerWasLost() {
+        FakeDrive.File file = drive.add("Old.epub.po", START, "old");
+        Optional<MoonFile> seen = store.find("Old.epub.po");
+        drive.failures.addAll(List.of(FakeDrive.none(), FakeDrive.none(), FakeDrive.answerLost()));
+
+        assertThat(store.renameIfUnchanged(seen.orElseThrow(), PO, bytes("new"))).isEqualTo(store.find(PO)).isPresent();
+        assertThat(drive.inFolder()).containsExactly(file);
+    }
+
+    @Test
+    void aFileDeletedRightBeforeItIsRenamedStaysDeleted() {
+        drive.add("Old.epub.po", START, "old");
+        Optional<MoonFile> seen = store.find("Old.epub.po");
+        drive.failures.addAll(List.of(FakeDrive.none(), FakeDrive.none()));
+        drive.failures.add((next, request) -> {
+            drive.files.clear();
+            return next.apply(request);
+        });
+
+        assertThat(store.renameIfUnchanged(seen.orElseThrow(), PO, bytes("new"))).isEmpty();
         assertThat(store.list()).isEmpty();
     }
 

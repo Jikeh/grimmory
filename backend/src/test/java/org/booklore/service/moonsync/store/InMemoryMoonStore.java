@@ -68,6 +68,18 @@ public final class InMemoryMoonStore implements MoonStore {
     }
 
     @Override
+    public Optional<MoonFile> renameIfUnchanged(MoonFile lastSeen, String name, byte[] content) {
+        if (readOnly) {
+            throw new MoonStoreException(Problem.READ_ONLY, "The test asked for it");
+        }
+        if (!find(lastSeen.name()).equals(Optional.of(lastSeen)) || find(name).isPresent()) {
+            return Optional.empty();
+        }
+        entries.remove(lastSeen.name());
+        return Optional.of(write(name, content));
+    }
+
+    @Override
     public int spareFiles() {
         return spareFiles;
     }

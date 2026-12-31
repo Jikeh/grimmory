@@ -100,6 +100,44 @@ public abstract class MoonStoreContract {
         assertThat(content("Book.epub.po")).isEqualTo("first");
     }
 
+    @Test
+    void aFileGetsAnotherNameAndContentAtOnce() {
+        MoonFile seen = store.write("Old.epub.po", bytes("old"));
+        clock.advance(Duration.ofMinutes(1));
+
+        Optional<MoonFile> renamed = store.renameIfUnchanged(seen, "New.epub.po", bytes("abc"));
+
+        assertThat(renamed).contains(new MoonFile("New.epub.po", START.plusSeconds(60), "900150983cd24fb0d6963f7d28e17f72"));
+        assertThat(store.list()).containsExactly(renamed.orElseThrow());
+        assertThat(content("New.epub.po")).isEqualTo("abc");
+    }
+
+    @Test
+    void aFileThatMoonChangedInTheMeantimeKeepsItsName() {
+        MoonFile seen = store.write("Old.epub.po", bytes("old"));
+        clock.advance(Duration.ofMinutes(1));
+        store.write("Old.epub.po", bytes("from Moon+"));
+
+        assertThat(store.renameIfUnchanged(seen, "New.epub.po", bytes("new"))).isEmpty();
+        assertThat(store.list()).extracting(MoonFile::name).containsExactly("Old.epub.po");
+        assertThat(content("Old.epub.po")).isEqualTo("from Moon+");
+    }
+
+    @Test
+    void aNameThatIsTakenStaysWithItsFile() {
+        MoonFile seen = store.write("Old.epub.po", bytes("old"));
+        moonWrites("New.epub.po", "from Moon+");
+
+        assertThat(store.renameIfUnchanged(seen, "New.epub.po", bytes("new"))).isEmpty();
+        assertThat(content("Old.epub.po")).isEqualTo("old");
+        assertThat(content("New.epub.po")).isEqualTo("from Moon+");
+    }
+
+    /** Takes no spare file. */
+    protected void moonWrites(String name, String content) {
+        store.write(name, bytes(content));
+    }
+
     protected String content(String name) {
         return new String(store.read(name).orElseThrow(), UTF_8);
     }

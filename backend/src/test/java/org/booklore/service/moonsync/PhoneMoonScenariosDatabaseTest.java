@@ -59,6 +59,11 @@ class PhoneMoonScenariosDatabaseTest extends MoonScenariosDatabaseTest {
     }
 
     @Override
+    boolean isOnPhone(String moonFileName) {
+        return real.testBooks().contains(moonFileName);
+    }
+
+    @Override
     int tolerance() {
         return ONE_LINE;
     }

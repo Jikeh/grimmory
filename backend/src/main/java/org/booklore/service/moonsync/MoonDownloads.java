@@ -2,6 +2,7 @@ package org.booklore.service.moonsync;
 
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.booklore.model.dto.settings.MoonSyncSettings;
 import org.booklore.model.entity.AuthorEntity;
 import org.booklore.model.entity.BookFileEntity;
 import org.booklore.model.entity.BookMetadataEntity;
@@ -108,6 +109,15 @@ class MoonDownloads {
     /** {@link #ofUser} for one file; empty when it wasn't downloaded. */
     Optional<String> of(long userId, long bookFileId) {
         return repository.findByUserIdAndBookFileId(userId, bookFileId).map(MoonDownloadEntity::getMoonFileName);
+    }
+
+    /** Whether nothing may be made for a link in Moon+'s folder yet, as books are only started once they are downloaded, and this one wasn't, or under another name. */
+    boolean isAwaited(long userId, long bookFileId, String moonFileName, MoonSyncSettings settings) {
+        return startsOnDownloadOnly(settings) && of(userId, bookFileId).filter(moonFileName::equals).isEmpty();
+    }
+
+    static boolean startsOnDownloadOnly(MoonSyncSettings settings) {
+        return settings.getProgress().isStartInMoon() && settings.getProgress().isStartOnDownloadOnly();
     }
 
     /** The names that a file can have on the phone as a download: by its title and authors now, and when it was downloaded. */

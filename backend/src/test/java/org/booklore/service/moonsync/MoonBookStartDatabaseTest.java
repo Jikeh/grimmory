@@ -4,8 +4,6 @@ import org.assertj.core.groups.Tuple;
 import org.booklore.model.dto.moonsync.MoonBookLink;
 import org.booklore.model.dto.moonsync.MoonLinkState;
 import org.booklore.model.dto.moonsync.MoonSyncHistoryEntry;
-import org.booklore.model.entity.AuthorEntity;
-import org.booklore.model.entity.BookMetadataEntity;
 import org.booklore.model.enums.MoonSyncDirection;
 import org.booklore.model.enums.MoonSyncResult;
 import org.booklore.repository.MoonBookMatchRepository;
@@ -16,7 +14,6 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 
-import java.util.ArrayList;
 import java.util.List;
 
 import static java.nio.charset.StandardCharsets.UTF_8;
@@ -27,8 +24,8 @@ import static org.assertj.core.api.Assertions.tuple;
 @DatabaseTest
 class MoonBookStartDatabaseTest extends MoonSyncDatabaseTest {
 
-    /** The name of a download from Grimmory's catalog. The book has no author. */
-    private static final String STARTED = "Ulysses -.epub";
+    /** What its file is called here, and so on a phone that it was copied to. */
+    private static final String STARTED = "Ulysses.epub";
 
     @Autowired
     private MoonBookMatchRepository matchRepository;
@@ -54,40 +51,26 @@ class MoonBookStartDatabaseTest extends MoonSyncDatabaseTest {
                 .containsExactly(tuple(MoonLinkState.LINKED, STARTED));
     }
 
-    /** As the phone calls it when it downloads it from the catalog, so that it finds the place. */
+    /** As a copy on the phone is called, whatever its title and authors make of it in the catalog. */
     @Test
-    void itIsStartedUnderTheNameOfItsTitleAndAuthors() {
-        transactionTemplate.executeWithoutResult(_ -> {
-            AuthorEntity author = AuthorEntity.builder().name("James Joyce").build();
-            em.persist(author);
-            em.find(BookMetadataEntity.class, bookId).setAuthors(new ArrayList<>(List.of(author)));
-        });
+    void itIsStartedUnderTheNameOfItsFile() {
+        nameHere("Ulysses (1922).epub", "Ulysses", "James Joyce");
         read(PLACE);
         read(LATER);
         stopReading();
 
-        assertThat(store.list()).extracting(MoonFile::name).containsExactly("Ulysses - James Joyce.epub.po");
+        assertThat(store.list()).extracting(MoonFile::name).containsExactly("Ulysses (1922).epub.po");
     }
 
+    /** Moon+ would add a random number to it in a download. */
     @Test
-    void withoutATitleItIsStartedUnderItsOwnName() {
-        setTitle(null);
-        read(PLACE);
-        read(LATER);
-        stopReading();
-
-        assertThat(store.list()).extracting(MoonFile::name).containsExactly("Ulysses.epub.po");
-    }
-
-    /** Moon+ adds a random number to it. */
-    @Test
-    void nothingIsStartedUnderANameThatIsTooLongToKnow() {
+    void aBookWithATitleThatIsTooLongForADownloadIsStartedToo() {
         setTitle("x".repeat(150));
         read(PLACE);
         read(LATER);
         stopReading();
 
-        assertNothingDone();
+        assertThat(placeInMoon()).isEqualTo(LATER);
     }
 
     @Test
@@ -212,7 +195,7 @@ class MoonBookStartDatabaseTest extends MoonSyncDatabaseTest {
     /** Books are only linked when sync is turned on, so this one could have been opened on the phone since. */
     @Test
     void aBookThatThePhoneHasByNowIsLinkedToItsFile() {
-        moonIsAt(STARTED, EVEN_LATER, 35.7, YESTERDAY);
+        moonIsAt(STARTED, START, 0, YESTERDAY);
         read(PLACE);
         read(LATER);
         stopReading();
@@ -224,21 +207,23 @@ class MoonBookStartDatabaseTest extends MoonSyncDatabaseTest {
                 tuple(MoonSyncDirection.TO_MOON, MoonSyncResult.APPLIED, null));
     }
 
+    /** Neither side knew the other's place. */
     @Test
-    void whatWasReadOnThePhoneMeanwhileWins() {
+    void whatWasReadOnThePhoneMeanwhileIsAskedAbout() {
         read(PLACE);
         read(LATER);
         moonIsAt(STARTED, EVEN_LATER, 35.7, TOMORROW);
         stopReading();
 
-        assertThat(progress().getPositionData()).isEqualTo(cfi(EVEN_LATER));
+        assertThat(controller.getBookChoices(bookId).skipped()).extracting(MoonSyncHistoryEntry::result).containsExactly(MoonSyncResult.APART);
+        assertThat(progress().getPositionData()).isEqualTo(cfi(LATER));
         assertThat(placeInMoon()).isEqualTo(EVEN_LATER);
         assertThat(store.spareFiles).isEqualTo(100);
     }
 
     @Test
     void aCopyWithANumberOnThePhoneIsTheBook() {
-        moonIsAt("Ulysses_2.epub", EVEN_LATER, 35.7, YESTERDAY);
+        moonIsAt("Ulysses_2.epub", START, 0, YESTERDAY);
         read(PLACE);
         read(LATER);
         stopReading();
@@ -249,8 +234,8 @@ class MoonBookStartDatabaseTest extends MoonSyncDatabaseTest {
 
     /** The phone's file of that name could be the other one's. */
     @Test
-    void nothingIsStartedWhenTwoBooksWouldHaveThatName() {
-        transactionTemplate.executeWithoutResult(_ -> persistTwin("Ulysses (1922).epub", "Ulysses"));
+    void nothingIsStartedWhenAnotherBooksFileHasThatName() {
+        transactionTemplate.executeWithoutResult(_ -> persistTwin(bookFileName(), "Ulysses, again"));
         read(PLACE);
         read(LATER);
         stopReading();
@@ -258,10 +243,10 @@ class MoonBookStartDatabaseTest extends MoonSyncDatabaseTest {
         assertNothingDone();
     }
 
-    /** What the files are called here doesn't matter in the catalog. */
+    /** That only matters in the catalog. */
     @Test
-    void anotherBookWithAFileOfTheSameNameIsNoObstacle() {
-        transactionTemplate.executeWithoutResult(_ -> persistTwin(bookFileName(), "Ulysses, again"));
+    void anotherBookWithTheSameTitleIsNoObstacle() {
+        transactionTemplate.executeWithoutResult(_ -> persistTwin("Ulysses (1922).epub", "Ulysses"));
         read(PLACE);
         read(LATER);
         stopReading();

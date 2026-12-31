@@ -27,6 +27,7 @@ import org.booklore.repository.UserBookFileProgressRepository;
 import org.booklore.repository.UserBookProgressRepository;
 import org.booklore.service.event.BookReadEvent;
 import org.booklore.service.moonsync.BookPlaces.InMoon;
+import org.booklore.service.moonsync.MoonBookLinkService.RenamedPosition;
 import org.booklore.service.moonsync.BookPlaces.InReader;
 import org.booklore.service.moonsync.MoonWarningService.Cause;
 import org.booklore.service.moonsync.position.epub.EpubCfi;
@@ -97,6 +98,7 @@ class MoonProgressService {
     private final ReadingProgressService readingProgressService;
     private final MoonSyncHistory history;
     private final MoonDeviceId deviceId;
+    private final MoonDownloads downloads;
     private final MoonWarningService warnings;
     private final MoonMadeFiles madeFiles;
     private final TransactionTemplate transactionTemplate;
@@ -398,6 +400,59 @@ class MoonProgressService {
             log.error("Moon+ sync: syncing the position of '{}' {} failed", link.moonFileName(), direction, e);
             history.add(link.bookFileId(), entry(link, settings, direction, MoonSyncResult.FAILED).build()).ifPresent(entries::add);
         }
+    }
+
+    // ---- Under another name ----
+
+    /** Does something while no sync of a file's position runs. */
+    <T> T withoutSync(MoonLinkedFile link, Supplier<T> action) {
+        ReentrantLock lock = locks.get(link.bookFileId());
+        lock.lock();
+        try {
+            return action.get();
+        } finally {
+            lock.unlock();
+        }
+    }
+
+    /**
+     * Whether it was decided about what the position file has, if there is one that may be renamed. That moves its time, so what is news in it would count as read just now.
+     */
+    boolean isSettled(MoonLinkedFile link, MoonStore store, MoonSyncSettings settings) {
+        return !isSent(link.type(), settings) || store.find(MoonFile.positionName(link.moonFileName()))
+                .filter(file -> stateRepository.findById(link.matchId()).filter(state -> state.getMoonMd5().equals(file.md5())).isEmpty()).isEmpty();
+    }
+
+    /**
+     * Gives the position file the name that the phone has the book by now. It holds the same place, but by Grimmory: Moon+ doesn't ask about one of its own.
+     *
+     * @return the file under that name, also when it was renamed before and the answer got lost; empty when there is none, or it changed meanwhile, or none may be written
+     */
+    Optional<RenamedPosition> rename(MoonLinkedFile link, String newName, MoonStore store, MoonSyncSettings settings) {
+        if (!isSent(link.type(), settings)) {
+            return Optional.empty();
+        }
+        MoonFile before = store.find(MoonFile.positionName(link.moonFileName())).orElse(null);
+        MoonFile there = store.find(MoonFile.positionName(newName)).orElse(null);
+        if (before == null && there == null) {
+            return Optional.empty();
+        }
+        Optional<String> place = before != null ? store.read(before.name()).map(content -> new String(content, StandardCharsets.UTF_8))
+                : stateRepository.findById(link.matchId()).map(MoonSyncStateEntity::getMoonPosition);
+        return place.map(MoonPosition::parse).flatMap(position -> {
+            byte[] content = position.withDeviceId(deviceFor(position, store, settings)).serialize().getBytes(StandardCharsets.UTF_8);
+            if (there == null) {
+                return madeFiles.rename(link, store, before, newName, content);
+            }
+            return DigestUtils.md5DigestAsHex(content).equals(there.md5()) ? Optional.of(there) : madeFiles.replace(link.named(newName), store, there, content);
+        }).map(RenamedPosition::new);
+    }
+
+    private String deviceFor(MoonPosition position, MoonStore store, MoonSyncSettings settings) {
+        return switch (settings.getProgress().getDeviceId()) {
+            case GRIMMORY -> deviceId.own();
+            case BORROWED -> deviceId.borrowed(store, position).orElse(position.deviceId());
+        };
     }
 
     /** To look at Grimmory's side while Moon+'s folder can't be reached, or is to be left alone. */
@@ -1021,11 +1076,19 @@ class MoonProgressService {
             if (same.isPresent()) {
                 return same.get();
             }
+            if (isOurs(grimmory)) {
+                return MoonSyncResult.GRIMMORY_NEWER;
+            }
             // Before the check for an old place: Moon+ was at the start of any book once, and an old place can be written over.
             // So was one that couldn't know Grimmory's place, and someone may have leafed on from there.
-            boolean isBehind = isAtStart(moon) && isFurther(grimmory, moon, NEAR) || isUnaware() && isFurther(grimmory, moon, WORTH_ASKING);
+            boolean isUnaware = isUnaware();
+            boolean isFirstAndApart = isFirst(isUnaware) && isApart(moon, grimmory);
+            boolean isBehind = isAtStart(moon) && (isFurther(grimmory, moon, NEAR) || isFirstAndApart) || isUnaware && isFurther(grimmory, moon, WORTH_ASKING);
             if (isBehind && !isGrimmoryNewer(moon, grimmory)) {
                 return MoonSyncResult.BACKWARDS;
+            }
+            if (isFirstAndApart && !isAtStart(moon)) {
+                return MoonSyncResult.APART;
             }
             if (state != null && !isLastPlace(moon.position()) && !finishesFromNearby(moon, grimmory)
                     && wasThereBefore(moon.position())) {
@@ -1065,6 +1128,19 @@ class MoonProgressService {
             return competing && !reached.readAt().isBefore(file.modifiedAt().truncatedTo(ChronoUnit.SECONDS));
         }
 
+        /** Whether a file that nothing is known of has only what Grimmory once wrote there itself, and Grimmory has a place in the book. */
+        private boolean isOurs(GrimmoryPlace grimmory) {
+            return state == null && grimmory.exists() && !places.isAtStart(grimmory) && madeFiles.isAsMade(link, file);
+        }
+
+        /**
+         * Whether each side has come to its place without knowing the other's, and nobody has chosen between them since. Not after Grimmory's went to Moon+: then the
+         * phone has asked, or could have.
+         */
+        private boolean isFirst(boolean isUnaware) {
+            return state == null || isUnaware && !state.isInStep();
+        }
+
         /** Whether Moon+ may have opened the book without knowing Grimmory's place, and hasn't got it since: {@link MoonBookMatchEntity#isPlaceUnknown}. */
         private boolean isUnaware() {
             return matchRepository.findById(link.matchId()).filter(MoonBookMatchEntity::isPlaceUnknown).isPresent();
@@ -1084,6 +1160,12 @@ class MoonProgressService {
             Float inOtherFile = percentInOtherFile(file.modifiedAt());
             return reached.exists() && places.percentBehind(moon, reached) > margin && places.percentBehind(moon, grimmory) > margin
                     || inOtherFile != null && inOtherFile - moon.percent() > margin;
+        }
+
+        /** Whether someone has read the file here, and is well away from Moon+, whichever is further on. */
+        private boolean isApart(MoonPlace moon, GrimmoryPlace grimmory) {
+            GrimmoryPlace reached = reached(grimmory);
+            return reached.exists() && !places.isAtStart(reached) && Math.abs(places.percentBehind(moon, reached)) > WORTH_ASKING;
         }
 
         /**
@@ -1234,8 +1316,12 @@ class MoonProgressService {
             known.setPositionUnresolvable(moon.place() == null && book != null);
             known.setInStep(result == MoonSyncResult.APPLIED || result == MoonSyncResult.ALREADY_THERE);
             known.setOverwriteMoon(result == MoonSyncResult.GRIMMORY_NEWER || result == MoonSyncResult.KEPT);
-            known.setSkippedPlace(result == MoonSyncResult.BACKWARDS ? moon.key() : null);
+            known.setSkippedPlace(result.isLeftAlone() ? moon.key() : null);
             replaceState(known);
+            if (result == MoonSyncResult.APART && !dryRun) {
+                // Until someone has chosen, wherever Moon+ goes from there.
+                matchRepository.setPlaceUnknown(link.matchId(), link.moonFileName(), true);
+            }
             if (known.isInStep()) {
                 markPlaceKnown();
             }
@@ -1295,11 +1381,12 @@ class MoonProgressService {
         }
 
         /**
-         * Whether a book without a position in Moon+'s folder gets one: a book that Moon+ doesn't know yet, if that is on, or one that
+         * Whether a book without a position in Moon+'s folder gets one: a book that Moon+ doesn't know yet, if that is on and needn't wait for its download, or one that
          * the phone has by its notes, unless Grimmory made their file. A position that was synced before was deleted by someone, and only comes back with notes.
          */
         private boolean getsFile() {
-            boolean startedHere = state == null && canStart(link.type(), settings);
+            boolean startedHere = state == null && canStart(link.type(), settings)
+                    && !downloads.isAwaited(link.userId(), link.bookFileId(), link.moonFileName(), settings);
             return startedHere || store().find(MoonFile.notesName(link.moonFileName())).filter(notes -> !madeFiles.isAsMade(link, notes)).isPresent();
         }
 

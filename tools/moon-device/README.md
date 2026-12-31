@@ -156,17 +156,21 @@ Close every book in Moon+ first, also one behind another app; the driver refuses
 Grimmory in these tests is their own, with an empty database; your running one isn't involved. When a test fails, its message
 names the capture of the phone's screen. The phone stays where the last test left it.
 
-`aBookStartedHereGoesOnOnAPhoneThatNeverHadItOpen` is skipped for a book that has a `.po` already, so for those of the list. The test gives the book the title
-and author that make the name of its file on the phone, as if it came from the catalog. To
-play it, copy an EPUB under a new name that starts with `TEST - `, put that name in `test_books.txt`, copy the book to the phone
+`aBookStartedHereGoesOnOnAPhoneThatNeverHadItOpen` is skipped for a book that has a `.po` already, so for most of the list. The phone can have had the book open
+before. To play it with one that it never had open, copy an EPUB under a new name that starts with `TEST - `, put that name in `test_books.txt`, copy the book to the phone
 (`push-test-books`), and name it: `just api test-moon-phone '<file name>' aBookStartedHere*`. It uses up one spare file.
 
-The same goes for `aBookThatThePhoneDownloadedFromTheCatalogGoesOnThere`, the scenario of a book from Grimmory's OPDS catalog. To play it with a real
+It is the same with `aBookThatThePhoneDownloadedFromTheCatalogGoesOnThere`, the scenario of a book from Grimmory's OPDS catalog. To play it with a real
 download: give a book of the TEST library a title that starts with `TEST - ` and that no download had yet, download it in Moon+ without opening it, and
 put the title back. Moon+ saves it in `eBooks/MoonReader`, where `open` finds it, too. Put the name that it has there in `test_books.txt`, and a copy of the
 book under that name in `MOON_PHONE_BOOKS`.
 
-`highlightsAreInABookThatThePhoneNeverHadOpen` needs such a copy, too: Grimmory makes the highlight file of a book that the phone never had open. Here it has to be one of
+`aBookThatIsDownloadedAfterItWasReadHereGoesOnThere` and `aDownloadGoesOnWhereAnOlderCopyOnThePhoneWasRead` need the book twice on the phone and in the list: as `TEST - Name.epub`,
+which stands for the download, and as `TEST - Name (1922).epub`, the older copy, which is what the file is called in the test's Grimmory. Neither may have a `.po`. Name the first one:
+`just api test-moon-phone 'TEST - Name.epub' '*Download*'`. The older copy's `.po` gets the name of the other one. Delete that before you play the next one, and wait 10 minutes. The first
+uses up one spare file, the second none.
+
+`highlightsAreInABookThatThePhoneNeverHadOpen` needs a copy, too: Grimmory makes the highlight file of a book that the phone never had open. Here it has to be one of
 `TEST - Pride Prejudice.epub` or of an Alice, byte for byte, as the driver only knows the places of sentences in those; any other is refused.
 `just api test-moon-phone-highlights highlightsAreInABookThatThePhoneNeverHadOpen '<file name>'` plays it. It uses up one spare file, and writes the `.an` of the copy. With the usual
 book it is skipped.

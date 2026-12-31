@@ -60,6 +60,8 @@ class MoonSyncServiceTest {
     @Mock
     private MoonHighlightService highlightService;
     @Mock
+    private MoonRenaming renaming;
+    @Mock
     private DeletedHighlights deletedHighlights;
     @Mock
     private MoonSyncHistory history;
@@ -88,7 +90,7 @@ class MoonSyncServiceTest {
             return null;
         }).when(syncAll).stopAndStore(any());
         service = new MoonSyncService(appSettingService, appProperties, userRepository, authenticationService, storeFactory, linkService,
-                progressService, highlightService, deletedHighlights, history, warnings, syncAll, inspector, notificationService);
+                progressService, highlightService, renaming, deletedHighlights, history, warnings, syncAll, inspector, notificationService);
     }
 
     @Test
@@ -206,6 +208,13 @@ class MoonSyncServiceTest {
                     now.getProgress().getExactToMoon().setEpub(true);
                     now.getRunning().setSweepEnabled(true);
                 }, now -> now.getProgress().setStartInMoon(true)),
+                change("Only when Moon+ downloads the book off while the background sync is on", now -> {
+                    now.getProgress().setEnabled(true);
+                    now.getProgress().getExactToMoon().setEpub(true);
+                    now.getProgress().setStartInMoon(true);
+                    now.getProgress().setStartOnDownloadOnly(true);
+                    now.getRunning().setSweepEnabled(true);
+                }, now -> now.getProgress().setStartOnDownloadOnly(false)),
                 // Its sync goes both ways, too, and can find what was only sent in a dry run until now.
                 change("Moon+ to Grimmory", now -> now.getHighlights().setToMoon(true), now -> now.getHighlights().setToGrimmory(true)));
     }
@@ -240,6 +249,12 @@ class MoonSyncServiceTest {
                     now.getHighlights().setToMoon(true);
                     now.getRunning().setSweepEnabled(true);
                 }, now -> now.getProgress().setStartInMoon(true)),
+                change("Only when Moon+ downloads the book", now -> {
+                    now.getProgress().setEnabled(true);
+                    now.getProgress().getExactToMoon().setEpub(true);
+                    now.getProgress().setStartInMoon(true);
+                    now.getRunning().setSweepEnabled(true);
+                }, now -> now.getProgress().setStartOnDownloadOnly(true)),
                 change("a format, which waits for the next sync of a book", now -> now.getProgress().setEnabled(true), now -> now.getProgress().getExactToMoon().setEpub(true)),
                 change("Grimmory to Moon+ off", now -> {
                     now.getHighlights().setToGrimmory(true);

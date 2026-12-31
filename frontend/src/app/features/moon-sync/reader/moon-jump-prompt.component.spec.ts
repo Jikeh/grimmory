@@ -73,6 +73,7 @@ describe('MoonJumpPromptComponent', () => {
   it.each([
     ['BACKWARDS', 0.4, 'Moon+ is back at the start of the book.'],
     ['BACKWARDS', 34.2, 'Moon+ is behind, and may have opened the book without knowing'],
+    ['APART', 34.2, 'This book is synced for the first time'],
     ['STALE', 34.2, 'Moon+ was there once before.'],
   ] as const)('says why a position would be left alone: %s at %d%%', (skipped, percent, reason) => {
     show({skipped, percent});

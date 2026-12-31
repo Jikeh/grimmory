@@ -36,6 +36,11 @@ record MoonLinkedFile(long matchId, long userId, long bookId, long bookFileId, B
                 Instant.now(), holdsHighlights);
     }
 
+    /** The same file, by the name that Moon+ has to know it by from now on. */
+    MoonLinkedFile named(String newName) {
+        return new MoonLinkedFile(matchId, userId, bookId, bookFileId, type, path, newName, matchedAt, holdsHighlights);
+    }
+
     /**
      * Reads the book, to find places in it.
      *

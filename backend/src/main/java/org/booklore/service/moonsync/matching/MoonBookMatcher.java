@@ -34,8 +34,10 @@ import java.util.stream.Stream;
  *       would only get the name as a download, the one that Moon+ is known to have downloaded is taken.</li>
  *   <li>A file the linked user can't open is never matched, but it keeps the Moon+ book of its name: volume 2 isn't
  *       volume 1 because it is in another library.</li>
- *   <li>Of several copies of one file, the one with the newer {@code .po} wins.</li>
- *   <li>A match by the exact name stays while its Moon+ file is there, whatever the book file is called later.</li>
+ *   <li>Of several copies of one file, the one that Moon+ downloaded last wins, then the one with the exact name, and then the one with the newer
+ *       {@code .po}.</li>
+ *   <li>A match by the exact name stays while its Moon+ file is there, whatever the book file is called later, unless Moon+ has the file as a download
+ *       since.</li>
  *   <li>A match by the name of a download stays, too, unless Moon+ has downloaded another file under that name since.</li>
  *   <li>A file that Grimmory made, and Moon+ never wrote to, only keeps its match until the phone turns out to have the book under
  *       another name.</li>
@@ -115,7 +117,7 @@ public final class MoonBookMatcher {
         Set<String> matchedNames = known.values().stream().map(MoonMatch::moonFileName).collect(Collectors.toSet());
         moonBooks.values().stream()
                 .filter(book -> !matchedNames.contains(book.name()))
-                .sorted(Comparator.comparing(MoonBookFile::madeHere).thenComparing(book -> bestMatch(book.name())).thenComparing(NEWEST_FIRST))
+                .sorted(Comparator.comparing((MoonBookFile book) -> !isLastDownload(book.name())).thenComparing(MoonBookFile::madeHere).thenComparing(book -> bestMatch(book.name())).thenComparing(NEWEST_FIRST))
                 .forEach(this::decide);
         // The phone's file without the number can be linked to another book file than the one of that name.
         otherCopies.values().removeIf(bookFileId -> !found.containsKey(bookFileId) && fileOfMatch(bookFileId) == null);
@@ -168,7 +170,7 @@ public final class MoonBookMatcher {
         long bookFileId = candidates.getFirst().bookFileId();
         MoonNameMatch by = nameMatch(book.name(), candidates.getFirst());
         // Better names and newer books come first, so whoever has the file from this run already is a better copy than this one.
-        if (found.containsKey(bookFileId) || !isBetterThanKnown(book, by, bookFileId)) {
+        if (found.containsKey(bookFileId) || !isBetterThanKnown(book, by, candidates.getFirst())) {
             addOtherCopy(book.name(), bookFileId);
             return;
         }
@@ -213,6 +215,13 @@ public final class MoonBookMatcher {
         return MoonDownloadName.isWhole(MoonDownloadName.withoutRandomNumber(moonFileName));
     }
 
+    /** Whether Moon+ is known to have downloaded a file under the name, and that isn't exactly the name of another one. */
+    private boolean isLastDownload(String moonFileName) {
+        List<GrimmoryBookFile> named = filesNamed(moonFileName);
+        return named.stream().noneMatch(file -> file.fileName().equals(moonFileName))
+                && named.stream().anyMatch(file -> file.accessible() && isDownloadedAs(moonFileName, file));
+    }
+
     private static boolean isDownloadedAs(String moonFileName, GrimmoryBookFile file) {
         return MoonDownloadName.withoutRandomNumber(moonFileName).equals(file.downloadedAs());
     }
@@ -245,13 +254,24 @@ public final class MoonBookMatcher {
         return match == null ? null : moonBooks.get(match.moonFileName());
     }
 
-    /** A match whose Moon+ file is gone, or was made here, is open to any other file; it stays as it is until one matches. */
-    private boolean isBetterThanKnown(MoonBookFile book, MoonNameMatch by, long bookFileId) {
-        MoonBookFile before = fileOfMatch(bookFileId);
-        if (before == null || before.madeHere()) {
+    /**
+     * A match whose Moon+ file is gone is open to any other file, and so is one whose file was made here, unless Moon+ has downloaded the book under that name. It stays
+     * as it is until one matches.
+     */
+    private boolean isBetterThanKnown(MoonBookFile book, MoonNameMatch by, GrimmoryBookFile file) {
+        MoonBookFile before = fileOfMatch(file.bookFileId());
+        if (before == null) {
             return true;
         }
-        int comparison = by.compareTo(known.get(bookFileId).by());
+        boolean isDownload = isDownloadedAs(book.name(), file);
+        if (isDownload != isDownloadedAs(before.name(), file)) {
+            // The phone's last copy of the book, whatever an older one is called.
+            return isDownload;
+        }
+        if (before.madeHere()) {
+            return true;
+        }
+        int comparison = by.compareTo(known.get(file.bookFileId()).by());
         return comparison < 0 || comparison == 0 && by != MoonNameMatch.EXACT && NEWEST_FIRST.compare(book, before) < 0;
     }
 }

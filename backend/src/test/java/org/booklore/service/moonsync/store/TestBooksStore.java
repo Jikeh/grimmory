@@ -56,6 +56,12 @@ public final class TestBooksStore implements MoonStore {
     }
 
     @Override
+    public Optional<MoonFile> renameIfUnchanged(MoonFile lastSeen, String name, byte[] content) {
+        checkedForWriting(lastSeen.name());
+        return folder.renameIfUnchanged(lastSeen, checkedForWriting(name), content);
+    }
+
+    @Override
     public int spareFiles() {
         return folder.spareFiles();
     }

@@ -63,7 +63,9 @@ describe('MoonHistoryComponent', () => {
       {...ENTRY, id: 8, note: 'PERCENT_ONLY'},
       {...ENTRY, id: 7, result: 'BACKWARDS', grimmoryPercent: 60, incomingPercent: 0.4},
       {...ENTRY, id: 2, result: 'BACKWARDS', grimmoryPercent: 78, incomingPercent: 66.9},
+      {...ENTRY, id: 1, result: 'APART', grimmoryPercent: 20, incomingPercent: 66.9},
       {...ENTRY, id: 6, result: 'OTHER_COPY', kind: 'LINK', incomingPercent: null},
+      {...ENTRY, id: 3, direction: 'TO_MOON', kind: 'LINK', incomingPercent: null},
       {...ENTRY, id: 5, result: 'FAILED', problem: 'UNREACHABLE', incomingPercent: null},
       {...ENTRY, id: 4, result: 'FAILED', incomingPercent: null},
     ]);
@@ -73,7 +75,9 @@ describe('MoonHistoryComponent', () => {
       'Took over Moon+\'s position, 33.8%. Its exact place wasn\'t found in Grimmory\'s file, so only the percentage was used.',
       'Kept Grimmory\'s position, 60%. Moon+ went back to the start of the book, 0.4%, as after a reset.',
       'Kept Grimmory\'s position, 78%. Moon+\'s is behind it, at 66.9%.',
+      'Kept Grimmory\'s position, 20%, until you choose. Moon+ was at 66.9% when both were first compared.',
       'Moon+ also has Dune_12.epub. It isn\'t synced with this book.',
+      'Moon+ downloaded the book, so its files in Moon+\'s folder now go by that name, Dune_12.epub.',
       'Couldn\'t read Moon+\'s position. The server can\'t reach Google Drive. Check its internet connection.',
       'Something went wrong in Grimmory. The server\'s log has the details.',
     ]);

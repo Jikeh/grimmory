@@ -23,6 +23,7 @@ import org.booklore.repository.MoonBookMatchRepository;
 import org.booklore.repository.MoonHighlightRepository;
 import org.booklore.repository.MoonSyncStateRepository;
 import org.booklore.service.book.AnnotationService;
+import org.booklore.service.moonsync.MoonBookLinkService.RenamedNotes;
 import org.booklore.service.moonsync.MoonHighlightPlan.Source.Writer;
 import org.booklore.service.moonsync.MoonHighlightSending.BookOnPhone;
 import org.booklore.service.moonsync.MoonHighlightSending.Ours;
@@ -54,6 +55,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.locks.ReentrantLock;
 import java.util.function.Function;
+import java.util.function.Supplier;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
@@ -155,6 +157,73 @@ class MoonHighlightService {
         }
     }
 
+    // ---- Under another name ----
+
+    /** Does something while no sync of a file's highlights runs. */
+    <T> T withoutSync(MoonLinkedFile link, Supplier<T> action) {
+        ReentrantLock lock = locks.get(link.bookFileId());
+        lock.lock();
+        try {
+            return action.get();
+        } finally {
+            lock.unlock();
+        }
+    }
+
+    /** Whether a file is the last highlight file that Grimmory wrote for a link, or set out to write. */
+    boolean isLastWritten(MoonLinkedFile link, MoonFile file) {
+        return MoonFile.isNotes(file.name()) && matchRepository.findById(link.matchId())
+                .filter(match -> file.md5().equals(match.getHighlightsWrittenMd5()) || file.md5().equals(match.getHighlightsWritingMd5())).isPresent();
+    }
+
+    /**
+     * Gives the highlight file the name that the phone has the book by now.
+     *
+     * @return the file under that name, also when it was renamed before and the answer got lost; empty when there is none, or it changed meanwhile, or none may be written
+     */
+    Optional<RenamedNotes> rename(MoonLinkedFile link, String newName, MoonStore store, MoonSyncSettings settings) {
+        if (!isSent(link.holdsHighlights(), settings)) {
+            return Optional.empty();
+        }
+        MoonFile before = store.find(MoonFile.notesName(link.moonFileName())).orElse(null);
+        MoonFile there = store.find(MoonFile.notesName(newName)).orElse(null);
+        if (before == null) {
+            return Optional.ofNullable(there).map(file -> new RenamedNotes(null, file));
+        }
+        return store.read(before.name()).flatMap(notes -> {
+            byte[] content = forNewCopy(notes, link.named(newName));
+            boolean isMade = madeFiles.isAsMade(link, before);
+            // Also what tells the next attempt that the file is Grimmory's, when the answer to this one gets lost.
+            matchRepository.setHighlightsWriting(link.matchId(), link.moonFileName(), before.md5(), DigestUtils.md5DigestAsHex(content));
+            if (there != null) {
+                return isMade ? madeFiles.replace(link.named(newName), store, there, content) : store.writeIfUnchanged(there.name(), content, Optional.of(there));
+            }
+            return isMade ? madeFiles.rename(link, store, before, newName, content) : store.renameIfUnchanged(before, MoonFile.notesName(newName), content);
+        }).map(file -> new RenamedNotes(before.md5(), file));
+    }
+
+    /**
+     * What a highlight file has to say to a copy of the book that has no notes yet. Moon+ takes it only with about the size of that copy. Without the records of deleted
+     * notes: there is nothing to delete, and one can be at the place of a note that is there. What a record says of the book stays, as Moon+ doesn't read it.
+     *
+     * @return the file as it is when there is nothing in it for that copy
+     */
+    private byte[] forNewCopy(byte[] notes, MoonLinkedFile copy) {
+        try {
+            MoonAnnotationFile file = MoonAnnotationFile.parse(notes);
+            List<MoonAnnotationRecord> live = file.records().stream().filter(record -> !record.isDeleted()).toList();
+            if (file.header().isEmpty() || live.isEmpty()) {
+                return notes;
+            }
+            MoonAnnotationHeader header = file.header().get();
+            String size = String.valueOf(downloads.sizeOf(copy).map(SizeOnPhone::bytes).orElseGet(copy::size));
+            return file.withRecords(live).withHeader(new MoonAnnotationHeader(size, header.indent(), header.trim())).toBytes();
+        } catch (MoonFormatException e) {
+            log.warn("Moon+ sync: the highlight file of '{}' can't be understood, and is renamed as it is: {}", copy.moonFileName(), e.getMessage());
+            return notes;
+        }
+    }
+
     /**
      * Grimmory's highlights in the book, and what is known of those that Moon+ has, too.
      *
@@ -196,13 +265,15 @@ class MoonHighlightService {
      * What Moon+ has of a book's highlights.
      *
      * @param md5         of the highlight file
-     * @param isHeldBack  whether there is none, and none may be made now: someone deleted it, or the position file, or the book is to get another name first
+     * @param isHeldBack  whether there is none, and none may be made now: someone deleted it, or the position file, or the book is to get another name first, or to be
+     *                    downloaded
+     * @param isAwaited   whether that is because Moon+ is to download the book first
      * @param sizeOnPhone by the download, or by Moon+ itself
      */
-    private record MoonSide(String md5, Writer writer, boolean isHeldBack, Optional<SizeOnPhone> sizeOnPhone) {
+    private record MoonSide(String md5, Writer writer, boolean isHeldBack, boolean isAwaited, Optional<SizeOnPhone> sizeOnPhone) {
 
         MoonSide withSize(SizeOnPhone said) {
-            return new MoonSide(md5, writer, isHeldBack, SizeOnPhone.latest(sizeOnPhone, Optional.of(said)));
+            return new MoonSide(md5, writer, isHeldBack, isAwaited, SizeOnPhone.latest(sizeOnPhone, Optional.of(said)));
         }
     }
 
@@ -226,7 +297,7 @@ class MoonHighlightService {
         /** Moon+'s folder answered. */
         private boolean sawFolder;
         /** As the last attempt found it. */
-        private MoonSide moon = new MoonSide(NO_FILE, Writer.NOBODY, false, Optional.empty());
+        private MoonSide moon = new MoonSide(NO_FILE, Writer.NOBODY, false, false, Optional.empty());
         /** Read when it is needed first, and anew for another highlight file. */
         private @Nullable MoonCfiConverter book;
 
@@ -272,7 +343,8 @@ class MoonHighlightService {
             MoonStore store = storeFactory.open(MoonBookLinkService.connection(settings.getConnection()));
             MoonFile file = store.find(MoonFile.notesName(link.moonFileName())).orElse(null);
             sawFolder = true;
-            MoonBookMatchEntity match = matchRepository.findById(link.matchId()).orElse(null);
+            // It can have got another name since this sync was asked for.
+            MoonBookMatchEntity match = matchRepository.findById(link.matchId()).filter(found -> found.getMoonFileName().equals(link.moonFileName())).orElse(null);
             if (match == null) {
                 return true;
             }
@@ -295,7 +367,7 @@ class MoonHighlightService {
                 return true;
             }
             boolean wasUnread = madeFiles.isUnread(link.userId(), link.moonFileName());
-            if (madeFiles.forgetIfMoonWrote(link, file) && wasUnread) {
+            if (moon.writer() == Writer.MOON && madeFiles.forgetIfMoonWrote(link, file) && wasUnread) {
                 // As when it writes the position: it can have opened the book before Grimmory's place was there. When it was known that Moon+ has the book, that
                 // was settled with the position, which can still show it.
                 matchRepository.setPlaceUnknown(link.matchId(), link.moonFileName(), true);
@@ -319,10 +391,17 @@ class MoonHighlightService {
             Optional<SizeOnPhone> sizeOnPhone = SizeOnPhone.latest(downloads.sizeOf(link),
                     Optional.ofNullable(match.getPhoneSize()).map(size -> new SizeOnPhone(size, match.getPhoneSizeAt())));
             if (file == null) {
-                boolean isHeldBack = wantsFile(here) && (wasFileDeleted(store, match, here) || linkService.isToBeLinkedAnew(link, settings));
-                return new MoonSide(NO_FILE, Writer.NOBODY, isHeldBack, sizeOnPhone);
+                boolean isAwaited = wantsFile(here) && isDownloadAwaited(store);
+                boolean isHeldBack = isAwaited || wantsFile(here) && (wasFileDeleted(store, match, here) || linkService.isToBeLinkedAnew(link, settings));
+                return new MoonSide(NO_FILE, Writer.NOBODY, isHeldBack, isAwaited, sizeOnPhone);
             }
-            return new MoonSide(file.md5(), writerOf(file, match), false, sizeOnPhone);
+            return new MoonSide(file.md5(), writerOf(file, match), false, false, sizeOnPhone);
+        }
+
+        /** Not when Moon+ has written the position, as the phone has the book by this name then. */
+        private boolean isDownloadAwaited(MoonStore store) {
+            return downloads.isAwaited(link.userId(), link.bookFileId(), link.moonFileName(), settings)
+                    && store.find(MoonFile.positionName(link.moonFileName())).filter(position -> !madeFiles.isAsMade(link, position)).isEmpty();
         }
 
         private Writer writerOf(MoonFile file, MoonBookMatchEntity match) {
@@ -662,7 +741,8 @@ class MoonHighlightService {
          */
         private void waitForMoon(@Nullable MoonFile file, Here here) {
             direction = MoonSyncDirection.TO_MOON;
-            int waiting = (int) MoonHighlightSending.countWaiting(here.known(), here.annotations());
+            // Someone chose that they wait for the download, so that is nothing to do anything about.
+            int waiting = moon.isAwaited() ? 0 : (int) MoonHighlightSending.countWaiting(here.known(), here.annotations());
             found.put(MoonWarningKind.HIGHLIGHTS_WAITING, waiting > 0 ? Optional.of(new Cause(MoonSyncResult.NO_MOON_FILE, null)) : Optional.empty());
             found.put(MoonWarningKind.HIGHLIGHT_BLOCKED, Optional.empty());
             transactionTemplate.execute(_ -> {

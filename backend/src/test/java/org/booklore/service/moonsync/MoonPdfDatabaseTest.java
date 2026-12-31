@@ -23,7 +23,6 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.time.Duration;
 import java.time.Instant;
-import java.util.List;
 import java.util.Optional;
 
 import static java.nio.charset.StandardCharsets.UTF_8;
@@ -399,8 +398,10 @@ class MoonPdfDatabaseTest extends MoonSyncDatabaseTest {
     @Test
     void undoGoesBackToThePageBefore() {
         sendToMoon();
-        grimmoryIsAt("100", 29.6f, YESTERDAY);
-        synced("22");
+        synced("50");
+        grimmoryIsAt("100", 29.6f, SOON);
+        moonIsAt("22", 6.8, LATER_ON);
+        pullOne();
         assertThat(progress().getPositionData()).isEqualTo("23");
 
         controller.undo(bookId, controller.getBookChoices(bookId).undoable().getFirst().id());

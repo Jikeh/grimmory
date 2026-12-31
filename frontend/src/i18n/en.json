@@ -4917,7 +4917,11 @@
         },
         "startInMoon": {
           "label": "Start books in Moon+",
-          "description": "When you read on here in a book that Moon+ doesn't know yet, make its position file, so that Moon+ asks to go there when you first open it. Only for the formats with Exact position in Moon+ on. Get the book from Grimmory's catalog (OPDS), before or after: Moon+ finds the place by the name that it gives the file then. Copy an AZW3 file to the phone instead, as Moon+ can't use it from there. Each book uses up one spare file for its position. You upload them with Moon+ beforehand; the switches guide says how."
+          "description": "When you read on here in a book that Moon+ doesn't know yet, make its position file, so that Moon+ asks to go there when you open it on the phone. Only for the formats with Exact position in Moon+ on. Moon+ finds the file by the name of its copy of the book. That is the name that the file has here, or, once Moon+ has downloaded the book from Grimmory's catalog (OPDS), the one that Moon+ gave it: the file is renamed then. Each book uses up one spare file for its position. You upload them with Moon+ beforehand; the switches guide says how."
+        },
+        "startOnDownloadOnly": {
+          "label": "Only when Moon+ downloads the book",
+          "description": "Needs Start books in Moon+. Make nothing in Moon+'s folder for a book that you read on or highlight in here until Moon+ downloads it from Grimmory's catalog (OPDS), so that no spare file is used for a book that you never open on the phone. A copy that is on the phone already then opens at its own place, and the book's page here asks which one to keep. Off, the file is made right away. Books that Moon+ has files of are synced either way."
         },
         "format": {
           "epub": "EPUB",
@@ -4997,7 +5001,7 @@
     },
     "links": {
       "title": "Linked books",
-      "description": "A book is linked when you open it here, read on in it or highlight in it and Moon+ has it by then. All are linked when sync is turned on or the connection changes, and by Sync all and the background sync. A link stays until its file is deleted or replaced. One by a download's name, by a name with a number at its end, or to a file that Grimmory made can also give way to another file.",
+      "description": "A book is linked when you open it here, read on in it or highlight in it and Moon+ has it by then. All are linked when sync is turned on or the connection changes, and by Sync all and the background sync. A link stays until its file is deleted or replaced. One by a download's name, by a name with a number at its end, or to a file that Grimmory made can also give way to another file. When Moon+ downloads a linked book from Grimmory's catalog (OPDS), the link goes to that copy.",
       "loading": "Loading linked books…",
       "linking": "Linking Moon+'s books…",
       "loadError": "Couldn't load the linked books.",
@@ -5011,13 +5015,14 @@
         "LINKED": "Linked",
         "NOT_LINKED": "Not linked",
         "MOON_FILE_MISSING": "Moon+ file missing",
+        "WAITING_FOR_DOWNLOAD": "Waits for Moon+ to download it",
         "NO_ACCESS": "No access for the linked user",
         "FOLDER_UNAVAILABLE": "Drive unavailable"
       },
       "reason": {
         "NO_CANDIDATE": "No book file in Grimmory has this name. It has to be exactly the same, or the one that Moon+ gives a download from Grimmory's catalog (OPDS): title - author. Only a number at the end of the phone's name, like _2, is ignored. Only EPUB, MOBI, AZW3 and PDF files are linked.",
         "AMBIGUOUS": "Several books have a file with this name, or would get it when Moon+ downloads them from Grimmory's catalog (OPDS), by title and author and without special characters.",
-        "OTHER_COPY": "Another file on the phone comes first: the one without the number, the one already linked, or the copy read last.",
+        "OTHER_COPY": "Another file on the phone comes first: the one that Moon+ downloaded last, the one without the number, the one already linked, or the copy read last.",
         "LEFT_OVER": "Grimmory made this for a book that you started here, and that isn't linked to it any more, as when the phone has the book under another name. Nothing reads it now: you can delete its position file (.po) and highlight file (.an) in Google Drive.",
         "NO_ACCESS": "The linked user can't open the book with this file name, or its file is missing.",
         "BUSY": "Grimmory was changing its book. To try again, press Sync all.",
@@ -5072,6 +5077,7 @@
       "skipped": "Moon+'s position wasn't taken over",
       "reason": {
         "BACKWARDS": "Moon+ is back at the start of the book, {{moon}}, while Grimmory is at {{grimmory}}. That also happens when Moon+ was reset or installed again, so Grimmory stayed where it is.",
+        "APART": "Moon+ is at {{moon}} and Grimmory at {{grimmory}}. This book is synced for the first time, and neither knew the other's place, so both stayed where they are.",
         "FAR_BACK": "Moon+ is at {{moon}}, behind Grimmory at {{grimmory}}, and may have opened the book without knowing that place. So Grimmory stayed where it is.",
         "STALE": "Moon+ is at {{moon}}, where it was once before, while Grimmory is at {{grimmory}}. Moon+ sometimes uploads an old position again, so Grimmory stayed where it is."
       },
@@ -5101,6 +5107,7 @@
       "saved": "Saved {{ago}}",
       "skipped": {
         "BACKWARDS": "Moon+ is back at the start of the book. That also happens when it was reset or installed again.",
+        "APART": "This book is synced for the first time, and neither side knew the other's place.",
         "FAR_BACK": "Moon+ is behind, and may have opened the book without knowing Grimmory's place.",
         "STALE": "Moon+ was there once before. It sometimes uploads an old position again."
       },
@@ -5127,6 +5134,7 @@
         "ALREADY_THERE": "Moon+ and Grimmory are at the same place, {{moon}}.",
         "GRIMMORY_NEWER": "Kept Grimmory's position, {{grimmory}}. It is newer than Moon+'s, {{moon}}.",
         "BACKWARDS": "Kept Grimmory's position, {{grimmory}}. Moon+ went back to the start of the book, {{moon}}, as after a reset.",
+        "APART": "Kept Grimmory's position, {{grimmory}}, until you choose. Moon+ was at {{moon}} when both were first compared.",
         "FAR_BACK": "Kept Grimmory's position, {{grimmory}}. Moon+'s is behind it, at {{moon}}.",
         "STALE": "Ignored an old position that Moon+ uploaded again, {{moon}}.",
         "KEPT": "You kept Grimmory's position, {{grimmory}}, instead of Moon+'s, {{moon}}.",
@@ -5141,6 +5149,7 @@
       "toMoon": {
         "APPLIED": "Sent Grimmory's position to Moon+, {{grimmory}}.",
         "WOULD_BE_APPLIED": "Would send Grimmory's position to Moon+, {{grimmory}}.",
+        "RENAMED": "Moon+ downloaded the book, so its files in Moon+'s folder now go by that name, {{file}}.",
         "STALE": "Didn't send Grimmory's position, {{grimmory}}: the book is back where it was before Moon+'s position was taken over. Most likely the reader was opened before that. To send it, turn a page.",
         "UNRESOLVABLE": "Didn't send Grimmory's position, {{grimmory}}: its exact place in Moon+ isn't known, and a percentage alone would send the phone back to its old place.",
         "NO_DEVICE_ID": "Didn't send Grimmory's position, {{grimmory}}: Moon+ has written no position yet to borrow a device ID from.",

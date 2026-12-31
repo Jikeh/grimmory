@@ -116,6 +116,8 @@ abstract class MoonSyncDatabaseTest {
     static final String MOON_USER_AGENT = "OPDS/Stanza iPhone/Aldiko/Moon+ Reader(Android)";
     /** Where Moon+ opens a book that it doesn't know. */
     static final String START = "0@0#0";
+    /** Nowhere near the others. */
+    static final String LONG_AGO = "8@0#0";
     /** Chapter 99 doesn't exist. */
     static final String NOWHERE = "99@0#0";
     static final Instant NOW = Instant.now();
@@ -254,6 +256,15 @@ abstract class MoonSyncDatabaseTest {
         assertThat(pullOne().result()).isEqualTo(MoonSyncResult.APPLIED);
     }
 
+    /** Long ago, so what comes next isn't the first sync, in which places that are apart are asked about. */
+    void bothWereAtTheSamePlace() {
+        Instant longAgo = NOW.minus(Duration.ofDays(20));
+        grimmoryIsAt(cfi(LONG_AGO), percent(LONG_AGO), longAgo);
+        moonIsAt(LONG_AGO, percent(LONG_AGO), longAgo);
+        link();
+        assertThat(pullOne().result()).isEqualTo(MoonSyncResult.ALREADY_THERE);
+    }
+
     void moonIsAt(String place, double percent, Instant at) {
         moonIsAt(bookFileName(), place, percent, at);
     }
@@ -390,7 +401,8 @@ abstract class MoonSyncDatabaseTest {
     /** Gives the book the title and author that make {@link #downloadName}, and its file another name. */
     void nameForDownload() {
         String downloaded = downloadName();
-        nameHere("ULYSSES (1922)" + downloaded.substring(downloaded.lastIndexOf('.')), "TEST", downloaded.substring("TEST - ".length(), downloaded.lastIndexOf('.')));
+        int end = downloaded.lastIndexOf('.');
+        nameHere(downloaded.substring(0, end) + " (1922)" + downloaded.substring(end), "TEST", downloaded.substring("TEST - ".length(), end));
     }
 
     /** Grimmory's file and its metadata. */
