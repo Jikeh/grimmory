@@ -5,7 +5,7 @@ import java.util.Objects;
 import java.util.OptionalInt;
 
 /**
- * The three header lines of an EPUB {@code .an} file, as {@code BookDb.exportNotesToText} writes them:
+ * The three header lines of an {@code .an} file that isn't a PDF's, as {@code BookDb.exportNotesToText} writes them:
  * the book file's size in bytes, {@code indent:<bool>} and {@code trim:<bool>}.
  *
  * <p>{@code totalLength} is kept as text: Moon+'s import ({@code BookDb.importNotesFromText}) compares it with

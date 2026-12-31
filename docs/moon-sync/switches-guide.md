@@ -454,7 +454,7 @@ new here. That happens
   as is one that goes over two files of the book, or over a page break in a MOBI, or that has a text or note of more than 5,000 characters.
 - **Not in every MOBI or AZW3.** Some have no exact places here, all of them or a part: protected ones, dictionaries, those with a fixed layout, such as comics, and a few that are damaged or
   made in an odd way ([the list](mobi-decoding.md#known-gaps)). Their highlights are left out both ways, and the history says so.
-  Only when Moon+ has no highlight file for the book, yours are said to wait for one first, although they won't be sent then either.
+  Only when Moon+ has no highlight file for the book, and *Create highlight files* is off, yours are said to wait for one first, although they won't be sent then either.
 - **Bookmarks stay in Moon+**, and opacity does, too, as Grimmory's highlights have none.
 
 ### To Moon+
@@ -495,7 +495,7 @@ new here. That happens
 - **The phone needs the same file as Grimmory.** Moon+ compares the size of its copy of the book with the one in the highlight file, and when they are more than
   100,000 bytes apart it ignores the highlights without a word. Grimmory can't see that: its history says that they were sent. With a book from
   [Grimmory's catalog](#books-from-grimmorys-catalog-opds) that fits by itself: Grimmory remembers how large the file was when Moon+ downloaded it, also when it writes another cover into it later. Moon+ also says the size with highlights of its own.
-  It can only go wrong with a book that you copied to the phone, or downloaded with an older version of Grimmory, and that was changed here since. Then download it
+  An AZW3 has to be [copied to the phone](#books-from-grimmorys-catalog-opds): take the file that Grimmory has. It can only go wrong with a book that you copied to the phone, or downloaded with an older version of Grimmory, and that was changed here since. Then download it
   from the catalog again. Or make a highlight or bookmark in the book on the phone and close it: Moon+ uploads its own highlight file then, and with the next sync yours
   go into that one.
 - **If a book has highlights or bookmarks on the phone that Moon+ never uploaded**, as those from before it synced with Google Drive, add a bookmark there first and

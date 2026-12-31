@@ -22,7 +22,7 @@ import java.util.zip.InflaterInputStream;
 import java.util.zip.ZipException;
 
 /**
- * A Moon+ EPUB {@code .an} file: zlib-compressed UTF-8 text holding a {@link MoonAnnotationHeader} and one
+ * A Moon+ {@code .an} file of a book that isn't a PDF: zlib-compressed UTF-8 text holding a {@link MoonAnnotationHeader} and one
  * {@link MoonAnnotationRecord} per highlight, bookmark or deleted-notes record.
  *
  * <p>Layout, as Moon+ uploads it ({@code Sync.uploadCloudNoteFile}): {@code BookDb.exportNotesToText} (header

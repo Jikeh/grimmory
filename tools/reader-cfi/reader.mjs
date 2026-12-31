@@ -1,4 +1,4 @@
-// What capture.mjs and pages.mjs share: a server with the reader's code and the books, for the headless browser.
+// What capture.mjs, pages.mjs and selections.mjs share: a server with the reader's code and the books, for the headless browser.
 
 import { createReadStream, existsSync, readdirSync } from 'node:fs';
 import { createServer } from 'node:http';

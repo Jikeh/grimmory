@@ -4,7 +4,7 @@ import java.util.List;
 import java.util.Objects;
 
 /**
- * One record of an EPUB {@code .an} file: one row of Moon+'s {@code notes} table.
+ * One record of an {@code .an} file that isn't a PDF's: one row of Moon+'s {@code notes} table.
  *
  * <p>Moon+ writes every row as a {@code #} line followed by its 16 columns, one per line
  * ({@code BookDb.exportNotesToText}, column order as read back by {@code BookDb.importNotesFromText}):
