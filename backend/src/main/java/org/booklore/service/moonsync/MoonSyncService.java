@@ -50,7 +50,6 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.function.BiFunction;
-import java.util.function.BooleanSupplier;
 import java.util.function.Function;
 import java.util.function.Predicate;
 import java.util.regex.Matcher;
@@ -522,12 +521,12 @@ public class MoonSyncService {
      * @param isToBeStarted may need Moon+'s folder, too
      * @return whether it was to be, and nothing went wrong
      */
-    private boolean linkToStart(MoonLinkedFile file, MoonSyncSettings settings, MoonSyncKind kind, BooleanSupplier isToBeStarted) {
+    private boolean linkToStart(MoonLinkedFile file, MoonSyncSettings settings, MoonSyncKind kind, Predicate<MoonLinkedFile> isToBeStarted) {
         try {
-            if (!isToBeStarted.getAsBoolean()) {
+            if (!isToBeStarted.test(file)) {
                 return false;
             }
-            linkService.link(file, settings);
+            linkService.link(file, settings, false);
             return true;
         } catch (MoonStoreException e) {
             log.warn("Moon+ sync: can't start '{}' in Moon+ ({}): {}", file.moonFileName(), e.getProblem(), e.getMessage());
@@ -548,7 +547,7 @@ public class MoonSyncService {
      * @return the IDs of the book files that were to be, and with which nothing went wrong
      */
     private Set<Long> start(long bookId, MoonSyncSettings settings, MoonSyncKind kind, Predicate<MoonLinkedFile> isToBeStarted) {
-        return linkService.filesToStart(bookId, settings).stream().filter(file -> linkToStart(file, settings, kind, () -> isToBeStarted.test(file)))
+        return linkService.filesToStart(bookId, settings).stream().filter(file -> linkToStart(file, settings, kind, isToBeStarted))
                 .map(MoonLinkedFile::bookFileId).collect(Collectors.toSet());
     }
 

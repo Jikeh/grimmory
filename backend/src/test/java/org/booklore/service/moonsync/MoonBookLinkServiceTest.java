@@ -236,7 +236,7 @@ class MoonBookLinkServiceTest {
         lenient().when(bookFileRepository.findAndLockWithoutWaiting(1L)).thenThrow(new CannotAcquireLockException("locked")).thenReturn(Optional.of(bookFile));
         store.write("Dune_230.epub.po", "1".getBytes(UTF_8));
 
-        service.link(MoonLinkedFile.notLinkedYet(USER, bookFile, "Dune.epub", true), settings);
+        service.link(MoonLinkedFile.notLinkedYet(USER, bookFile, "Dune.epub", true), settings, false);
 
         verify(matchRepository, never()).saveAndFlush(any());
     }

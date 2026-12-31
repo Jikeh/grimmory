@@ -424,7 +424,8 @@ class MoonProgressService {
     }
 
     /**
-     * Gives the position file the name that the phone has the book by now. It holds the same place, but by Grimmory: Moon+ doesn't ask about one of its own.
+     * Gives the position file the name that the phone has the book by now. It holds the same place, but by the device that Grimmory's are from: Moon+ doesn't ask about
+     * one of its own.
      *
      * @return the file under that name, also when it was renamed before and the answer got lost; empty when there is none, or it changed meanwhile, or none may be written
      */
@@ -1322,7 +1323,8 @@ class MoonProgressService {
                 // Until someone has chosen, wherever Moon+ goes from there.
                 matchRepository.setPlaceUnknown(link.matchId(), link.moonFileName(), true);
             }
-            if (known.isInStep()) {
+            // Nor will Moon+ ever get to know one that isn't sent. Someone has chosen, and what is read there from now on is news again.
+            if (known.isInStep() || result == MoonSyncResult.KEPT && !isSent(link.type(), settings)) {
                 markPlaceKnown();
             }
         }

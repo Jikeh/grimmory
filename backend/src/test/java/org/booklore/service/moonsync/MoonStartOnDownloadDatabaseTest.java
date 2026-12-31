@@ -11,7 +11,6 @@ import org.booklore.test.DatabaseTest;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
-import java.time.Duration;
 
 import static java.nio.charset.StandardCharsets.UTF_8;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -151,11 +150,6 @@ class MoonStartOnDownloadDatabaseTest extends HighlightSyncDatabaseTest {
         settings.getHighlights().setToMoon(true);
         settings.getHighlights().setCreateMoonFiles(true);
         saveSettings();
-    }
-
-    private void downloadAndSync() {
-        download();
-        runPlanned(Duration.ZERO);
     }
 
     private void assertNothingIsMade() {

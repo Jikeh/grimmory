@@ -117,7 +117,8 @@ public final class MoonBookMatcher {
         Set<String> matchedNames = known.values().stream().map(MoonMatch::moonFileName).collect(Collectors.toSet());
         moonBooks.values().stream()
                 .filter(book -> !matchedNames.contains(book.name()))
-                .sorted(Comparator.comparing((MoonBookFile book) -> !isLastDownload(book.name())).thenComparing(MoonBookFile::madeHere).thenComparing(book -> bestMatch(book.name())).thenComparing(NEWEST_FIRST))
+                .sorted(Comparator.comparing((MoonBookFile book) -> !isLastDownload(book.name())).thenComparing(MoonBookFile::madeHere)
+                        .thenComparing(book -> bestMatch(book.name())).thenComparing(NEWEST_FIRST))
                 .forEach(this::decide);
         // The phone's file without the number can be linked to another book file than the one of that name.
         otherCopies.values().removeIf(bookFileId -> !found.containsKey(bookFileId) && fileOfMatch(bookFileId) == null);
@@ -169,7 +170,7 @@ public final class MoonBookMatcher {
         }
         long bookFileId = candidates.getFirst().bookFileId();
         MoonNameMatch by = nameMatch(book.name(), candidates.getFirst());
-        // Better names and newer books come first, so whoever has the file from this run already is a better copy than this one.
+        // The last download comes first, then better names and newer books, so whoever has the file from this run already is a better copy than this one.
         if (found.containsKey(bookFileId) || !isBetterThanKnown(book, by, candidates.getFirst())) {
             addOtherCopy(book.name(), bookFileId);
             return;

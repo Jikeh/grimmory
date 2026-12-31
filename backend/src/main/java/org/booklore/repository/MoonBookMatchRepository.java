@@ -78,6 +78,23 @@ public interface MoonBookMatchRepository extends JpaRepository<MoonBookMatchEnti
             """)
     void setHighlightsWriting(@Param("id") Long id, @Param("moonFileName") String moonFileName, @Param("there") String there, @Param("md5") String md5);
 
+    /** What Grimmory last set out to write as the highlight file of each linked book, for whatever name. */
+    @Query("""
+            SELECT m.bookFile.id AS bookFileId, m.moonFileName AS moonFileName, m.highlightsWritingMd5 AS md5 FROM MoonBookMatchEntity m
+            WHERE m.userId = :userId AND m.highlightsWritingMd5 IS NOT NULL
+            """)
+    List<HighlightsBeingWritten> findHighlightsBeingWritten(@Param("userId") Long userId);
+
+    interface HighlightsBeingWritten {
+
+        Long getBookFileId();
+
+        /** That the book is linked to. */
+        String getMoonFileName();
+
+        String getMd5();
+    }
+
     /** As {@link #setHighlightsSeen}. */
     @Transactional
     @Modifying

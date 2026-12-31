@@ -129,4 +129,20 @@ public class MoonBookMatchEntity {
     public boolean hasHadHighlightFile() {
         return highlightsPlaces != null || highlightsMd5 != null;
     }
+
+    /** Whether Grimmory wrote a highlight file with this MD5 last, or set out to. */
+    public boolean isHighlightsWrittenAs(String md5) {
+        return md5.equals(highlightsWrittenMd5) || md5.equals(highlightsWritingMd5);
+    }
+
+    /** All that is known of the highlight file: the book gets another one, or none. */
+    public void forgetHighlightFile() {
+        highlightsMd5 = null;
+        highlightsBookId = null;
+        highlightsPlaces = null;
+        highlightsDeletionsSeen = false;
+        highlightsSentHash = null;
+        highlightsWrittenMd5 = null;
+        highlightsWritingMd5 = null;
+    }
 }

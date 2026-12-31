@@ -2,6 +2,7 @@ package org.booklore.service.moonsync;
 
 import lombok.RequiredArgsConstructor;
 import org.booklore.model.entity.MoonMadeFileEntity;
+import org.booklore.repository.MoonBookMatchRepository;
 import org.booklore.repository.MoonMadeFileRepository;
 import org.booklore.service.moonsync.matching.MoonBookFile;
 import org.booklore.service.moonsync.store.MoonFile;
@@ -28,16 +29,21 @@ class MoonMadeFiles {
 
     private final MoonMadeFileRepository repository;
     private final MoonFolderListing folderListing;
+    private final MoonBookMatchRepository matchRepository;
 
     /**
      * The book file that one of Moon+'s files was made for, as long as it is still as Grimmory made it, or wrote it since, and Moon+ isn't known to have written
-     * the book's other one; null for any other. {@link MoonBookFile} compares the two as well.
+     * the book's other one; null for any other. {@link MoonBookFile} compares the two as well. A highlight file that Grimmory was about to rename for a book counts, too:
+     * the link only gets the new name after that.
      */
     Function<MoonFile, @Nullable Long> madeFor(long userId) {
         Map<String, MoonMadeFileEntity> made = repository.findOfBooksThatAreThere(userId).stream()
                 .collect(Collectors.toMap(MoonMadeFileEntity::getMoonFileName, Function.identity()));
-        return file -> Optional.ofNullable(made.get(file.name())).filter(one -> !one.isKnownInMoon() && isAsMade(one, file.md5()))
-                .map(MoonMadeFileEntity::getBookFileId).orElse(null);
+        List<MoonBookMatchRepository.HighlightsBeingWritten> written = matchRepository.findHighlightsBeingWritten(userId);
+        return file -> Optional.ofNullable(made.get(file.name())).filter(one -> !one.isKnownInMoon() && isAsMade(one, file.md5())).map(MoonMadeFileEntity::getBookFileId)
+                .or(() -> written.stream().filter(one -> MoonFile.isNotes(file.name()) && one.getMd5().equals(file.md5())
+                        && !MoonFile.notesName(one.getMoonFileName()).equals(file.name())).map(MoonBookMatchRepository.HighlightsBeingWritten::getBookFileId).findFirst())
+                .orElse(null);
     }
 
     /** Whether one of a linked book's files in Moon+'s folder is as Grimmory made it, or wrote it since. */
@@ -66,6 +72,12 @@ class MoonMadeFiles {
     /** Whether everything in a highlight file that is as Grimmory made it was sent from the book that the linked file is in, or came there. */
     boolean areNotesOfBook(MoonLinkedFile link, MoonFile notes) {
         return find(link, notes.name(), notes.md5()).filter(made -> Objects.equals(made.getBookId(), link.bookId())).isPresent();
+    }
+
+    /** Whether a file is as Grimmory made it for another book file. Not one of a deleted book: that can be back as this one. */
+    boolean isMadeForAnother(MoonLinkedFile link, MoonFile file) {
+        return repository.findOfBooksThatAreThere(link.userId()).stream()
+                .anyMatch(made -> made.getMoonFileName().equals(file.name()) && isAsMade(made, file.md5()) && made.getBookFileId() != link.bookFileId());
     }
 
     /** Everything in a highlight file that Grimmory made came to the book that the linked file is in, unless it was deleted there. */

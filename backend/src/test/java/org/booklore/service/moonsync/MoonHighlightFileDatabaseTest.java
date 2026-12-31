@@ -46,7 +46,6 @@ import java.io.IOException;
 import java.nio.file.FileSystem;
 import java.nio.file.FileSystems;
 import java.nio.file.Files;
-import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.Random;
@@ -1402,11 +1401,6 @@ class MoonHighlightFileDatabaseTest extends HighlightSyncDatabaseTest {
         long id = highlightHere(cfiOf(text), text, "#FACC15", null, at);
         runPlanned(MoonReadingListener.AFTER_LAST_HIGHLIGHT);
         return id;
-    }
-
-    private void downloadAndSync() {
-        download();
-        runPlanned(Duration.ZERO);
     }
 
     /** By more than Moon+ puts up with. */

@@ -3,11 +3,12 @@ package org.booklore.service.moonsync;
 import org.booklore.model.dto.moonsync.MoonBookLink;
 import org.booklore.model.dto.moonsync.MoonLinkOverview.UnlinkedMoonBook;
 import org.booklore.model.dto.moonsync.MoonSyncHistoryEntry;
+import org.booklore.model.entity.MoonHighlightEntity;
+import org.booklore.model.entity.MoonMadeFileEntity;
 import org.booklore.model.enums.MoonSentHighlight;
 import org.booklore.model.enums.MoonSyncDirection;
 import org.booklore.model.enums.MoonSyncKind;
 import org.booklore.model.enums.MoonSyncResult;
-import org.booklore.model.entity.MoonHighlightEntity;
 import org.booklore.service.event.OpdsDownloadEvent;
 import org.booklore.service.moonsync.matching.MoonMatches;
 import org.booklore.service.moonsync.position.format.MoonAnnotationFile;
@@ -28,7 +29,10 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.time.Duration;
 import java.util.List;
+import java.util.Optional;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.function.Function;
+import java.util.function.Supplier;
 
 import static java.nio.charset.StandardCharsets.UTF_8;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -46,6 +50,8 @@ class MoonRenamingDatabaseTest extends HighlightSyncDatabaseTest {
     private static final String OLD = "Ulysses.epub";
     /** Moon+'s name for a download of the book, which has no author. */
     private static final String DOWNLOADED = "Ulysses -.epub";
+    /** In another chapter, and far on. */
+    private static final String FURTHEST = "18@0#0";
     private static final String BLOODY = "the bloody";
     private static final String PHONE = "1738611943423";
 
@@ -168,12 +174,7 @@ class MoonRenamingDatabaseTest extends HighlightSyncDatabaseTest {
         download();
         assertThat(linkedTo()).containsExactly(OLD);
 
-        switch (how) {
-            case "the page" -> pull();
-            case "sync now" -> sync();
-            case "sync all" -> syncAll();
-            default -> readOnTo(LATER);
-        }
+        syncBy(how);
 
         assertThat(linkedTo()).containsExactly(DOWNLOADED);
         assertThat(names()).containsExactly(DOWNLOADED + ".po");
@@ -182,7 +183,7 @@ class MoonRenamingDatabaseTest extends HighlightSyncDatabaseTest {
     @Test
     void whenTheAnswerGetsLostTheNextSyncKnowsTheFile() {
         synced(PLACE);
-        loseTheAnswerToRenaming();
+        loseTheAnswerToRenaming(".po");
         downloadAndSync();
         assertThat(linkedTo()).containsExactly(OLD);
         assertThat(names()).containsExactly(DOWNLOADED + ".po");
@@ -228,6 +229,65 @@ class MoonRenamingDatabaseTest extends HighlightSyncDatabaseTest {
         assertThat(linkedTo()).containsExactly(DOWNLOADED);
     }
 
+    /** The link stays where the files are, or it would go back and forth with each look at the folder. */
+    @Test
+    void whereNothingMayBeRenamedTheOlderCopyStaysInSyncUntilMoonHasReadTheDownload() {
+        settings.getProgress().getExactToMoon().setEpub(false);
+        saveSettings();
+        synced(PLACE);
+
+        downloadAndSync();
+        syncAll();
+        moonIsAt(OLD, EVEN_LATER, 35.7, SOON);
+        syncAll();
+
+        assertThat(linkedTo()).containsExactly(OLD);
+        assertThat(entriesAboutTheLink()).isEmpty();
+        assertThat(progress().getPositionData()).isEqualTo(cfi(EVEN_LATER));
+
+        moonIsAt(DOWNLOADED, EVEN_LATER, 35.7, LATER_ON);
+        pull();
+        assertThat(linkedTo()).containsExactly(DOWNLOADED);
+    }
+
+    /** As when the renaming failed, and the download was opened before the next sync. */
+    @ParameterizedTest
+    @ValueSource(strings = {"the download", "the page", "sync now", "sync all"})
+    void whatIsNewInTheOlderCopyIsNotLostWhenMoonHasReadTheDownloadAlready(String how) {
+        synced(PLACE);
+        moonIsAt(OLD, EVEN_LATER, 35.7, SOON);
+        moonHas(OLD, SOON, highlight(NAVY));
+        moonIsAt(DOWNLOADED, FURTHEST, 60, LATER_ON);
+        download();
+
+        syncBy(how);
+
+        assertThat(linkedTo()).containsExactly(DOWNLOADED);
+        assertThat(only().getText()).isEqualTo(NAVY);
+        assertThat(progress().getPositionData()).isEqualTo(cfi(EVEN_LATER));
+        assertThat(controller.getBookChoices(bookId).skipped()).extracting(MoonSyncHistoryEntry::result).as("the place in the download").containsExactly(MoonSyncResult.APART);
+    }
+
+    /** There the link only changes when the folder is looked at, so the older copy is synced first, and the download with the next sync. */
+    @Test
+    void whatIsNewInTheOlderCopyIsNotLostWhereNothingIsSentEither() {
+        settings.getProgress().getExactToMoon().setEpub(false);
+        settings.getHighlights().setToMoon(false);
+        saveSettings();
+        synced(PLACE);
+        moonIsAt(OLD, EVEN_LATER, 35.7, SOON);
+        moonHas(OLD, SOON, highlight(NAVY));
+        moonIsAt(DOWNLOADED, FURTHEST, 60, LATER_ON);
+        download();
+
+        syncAll();
+        assertThat(only().getText()).isEqualTo(NAVY);
+        assertThat(progress().getPositionData()).isEqualTo(cfi(EVEN_LATER));
+
+        pull();
+        assertThat(linkedTo()).containsExactly(DOWNLOADED);
+    }
+
     @Test
     void aDryRunRenamesNothing() {
         synced(PLACE);
@@ -245,9 +305,7 @@ class MoonRenamingDatabaseTest extends HighlightSyncDatabaseTest {
     void aBookThatHadTheNameUntilTheDownloadLosesIt() {
         long other = transactionTemplate.execute(_ -> persistTwin("Other.epub", "Ulysses"));
         moonIsAt(DOWNLOADED, FAR_BACK, 6, YESTERDAY);
-        long otherFile = transactionTemplate.execute(_ -> em.createQuery("SELECT f.id FROM BookFileEntity f WHERE f.book.id = :id", Long.class)
-                .setParameter("id", other).getSingleResult());
-        eventPublisher.publishEvent(new OpdsDownloadEvent(userId, otherFile, MOON_USER_AGENT));
+        eventPublisher.publishEvent(new OpdsDownloadEvent(userId, fileOf(other), MOON_USER_AGENT));
         synced(PLACE);
         assertThat(controller.getBookLinks(other)).extracting(MoonBookLink::moonFileName).containsExactly(DOWNLOADED);
 
@@ -354,11 +412,98 @@ class MoonRenamingDatabaseTest extends HighlightSyncDatabaseTest {
         assertThat(annotations()).extracting(one -> one.getText()).containsExactlyInAnyOrder(NAVY, BLOODY);
     }
 
+    /** Another edition, with the same title: Grimmory made its highlight file when Moon+ had downloaded that one. */
+    @Test
+    void theHighlightsOfAnotherBookThatHadTheNameDoNotComeAlong() {
+        long other = transactionTemplate.execute(_ -> persistTwin("Other.epub", "Ulysses"));
+        eventPublisher.publishEvent(new OpdsDownloadEvent(userId, fileOf(other), MOON_USER_AGENT));
+        synced(PLACE);
+        moonHas(DOWNLOADED, NOW, highlight(CITIZEN));
+        madeBefore(DOWNLOADED + ".an", other);
+
+        downloadAndSync();
+        sync();
+
+        assertThat(linkedTo()).containsExactly(DOWNLOADED);
+        assertThat(annotations()).isEmpty();
+        assertThat(notesOf(DOWNLOADED).records()).as("the phone has this book under that name now").isEmpty();
+    }
+
+    /** Whoever wrote the file: it is the same that the next sync finds under its new name. */
+    @ParameterizedTest
+    @ValueSource(strings = {"sync now", "sync all"})
+    void whenTheAnswerAboutMoonsHighlightFileGetsLostWhatIsToBeChosenStaysThat(String how) {
+        grimmoryIsAt(cfi(PLACE), percent(PLACE), NOW);
+        moonIsAt(FURTHEST, 60, SOON);
+        moonHas(SOON, highlight(NAVY));
+        link();
+        pull();
+        assertThat(controller.getBookChoices(bookId).skipped()).hasSize(1);
+        loseTheAnswerToRenaming(".an");
+        downloadAndSync();
+        assertThat(names()).containsExactlyInAnyOrder(DOWNLOADED + ".po", DOWNLOADED + ".an");
+
+        factory().store = store;
+        folderListing.forget();
+        syncBy(how);
+
+        assertThat(linkedTo()).containsExactly(DOWNLOADED);
+        assertThat(position(DOWNLOADED).serialize()).contains("*" + FURTHEST + ":");
+        assertThat(progress().getPositionData()).isEqualTo(cfi(PLACE));
+        assertThat(controller.getBookChoices(bookId).skipped()).hasSize(1);
+        assertThat(only().getText()).isEqualTo(NAVY);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"sync now", "sync all"})
+    void whenMoonWritesThePositionRightBeforeItIsRenamedTheNextSyncGoesOn(String how) {
+        settings.getProgress().setStartInMoon(true);
+        settings.getHighlights().setCreateMoonFiles(true);
+        saveSettings();
+        synced(PLACE);
+        moonHas(NOW, highlight(NAVY));
+        pull();
+        moonWritesBeforeRenaming(EVEN_LATER);
+
+        downloadAndSync();
+        assertThat(names()).containsExactlyInAnyOrder(OLD + ".po", DOWNLOADED + ".an");
+        factory().store = store;
+        folderListing.forget();
+        syncBy(how);
+
+        assertThat(linkedTo()).containsExactly(DOWNLOADED);
+        assertThat(names()).containsExactlyInAnyOrder(DOWNLOADED + ".po", DOWNLOADED + ".an");
+        assertThat(store.spareFiles).isEqualTo(100);
+        assertThat(progress().getPositionData()).isEqualTo(cfi(EVEN_LATER));
+        assertThat(only().getText()).isEqualTo(NAVY);
+    }
+
     // ---- Steps ----
 
-    private void downloadAndSync() {
-        download();
-        runPlanned(Duration.ZERO);
+    private void syncBy(String how) {
+        switch (how) {
+            case "the download" -> runPlanned(Duration.ZERO);
+            case "the page" -> pull();
+            case "sync now" -> sync();
+            case "sync all" -> syncAll();
+            case "reading" -> readOnTo(LATER);
+            default -> throw new IllegalArgumentException(how);
+        }
+    }
+
+    private long fileOf(long book) {
+        return transactionTemplate.execute(_ -> em.createQuery("SELECT f.id FROM BookFileEntity f WHERE f.book.id = :id", Long.class).setParameter("id", book).getSingleResult());
+    }
+
+    /** By Grimmory, for another book. */
+    private void madeBefore(String name, long book) {
+        MoonMadeFileEntity made = new MoonMadeFileEntity();
+        made.setUserId(userId);
+        made.setBookId(book);
+        made.setBookFileId(fileOf(book));
+        made.setMoonFileName(name);
+        made.setMd5(store.find(name).orElseThrow().md5());
+        transactionTemplate.executeWithoutResult(_ -> em.persist(made));
     }
 
     private List<String> names() {
@@ -383,17 +528,30 @@ class MoonRenamingDatabaseTest extends HighlightSyncDatabaseTest {
                 .map(entry -> tuple(entry.direction(), entry.problem(), entry.moonFileName())).toList();
     }
 
-    /** Of the first file, which is renamed all the same. */
-    private void loseTheAnswerToRenaming() {
-        AtomicBoolean isLost = new AtomicBoolean();
-        MoonStore losing = mock(MoonStore.class, delegatesTo(store));
+    /** To the first time, though the file is renamed all the same. */
+    private void loseTheAnswerToRenaming(String extension) {
+        whenFirstRenaming(extension, renaming -> {
+            renaming.get();
+            throw new MoonStoreException(Problem.UNREACHABLE, "The test asked for it");
+        });
+    }
+
+    /** In the older copy, so that the position can't be renamed as it was. */
+    private void moonWritesBeforeRenaming(String place) {
+        whenFirstRenaming(".po", renaming -> {
+            moonIsAt(OLD, place, 35.7, SOON);
+            return renaming.get();
+        });
+    }
+
+    private void whenFirstRenaming(String extension, Function<Supplier<Optional<MoonFile>>, Optional<MoonFile>> how) {
+        AtomicBoolean isDone = new AtomicBoolean();
+        MoonStore wrapped = mock(MoonStore.class, delegatesTo(store));
         doAnswer(call -> {
-            Object renamed = store.renameIfUnchanged(call.getArgument(0), call.getArgument(1), call.getArgument(2));
-            if (!isLost.getAndSet(true)) {
-                throw new MoonStoreException(Problem.UNREACHABLE, "The test asked for it");
-            }
-            return renamed;
-        }).when(losing).renameIfUnchanged(any(), any(), any());
-        factory().store = losing;
+            Supplier<Optional<MoonFile>> renaming = () -> store.renameIfUnchanged(call.getArgument(0), call.getArgument(1), call.getArgument(2));
+            boolean isFirst = call.<String>getArgument(1).endsWith(extension) && !isDone.getAndSet(true);
+            return isFirst ? how.apply(renaming) : renaming.get();
+        }).when(wrapped).renameIfUnchanged(any(), any(), any());
+        factory().store = wrapped;
     }
 }

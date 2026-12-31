@@ -51,6 +51,20 @@ class MoonFirstSyncDatabaseTest extends MoonSyncDatabaseTest {
         assertThat(pullOne().result()).as("both know each other now").isEqualTo(MoonSyncResult.APPLIED);
     }
 
+    /** Moon+ never gets to know it then, so reading on there would ask each time. */
+    @Test
+    void grimmorysPlaceIsOnlyChosenOnceWhereItIsNotSent() {
+        settings.getProgress().getExactToMoon().setEpub(false);
+        saveSettings();
+        apart();
+
+        controller.keepGrimmory(bookId, controller.getBookChoices(bookId).skipped().getFirst().id());
+
+        assertThat(progress().getPositionData()).isEqualTo(cfi(LATER));
+        moonIsAt("18@0#0", 60, TOMORROW);
+        assertThat(pullOne().result()).isEqualTo(MoonSyncResult.APPLIED);
+    }
+
     @Test
     void moonsPlaceCanBeUsed() {
         apart();

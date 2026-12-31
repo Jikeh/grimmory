@@ -173,11 +173,12 @@ class MoonHighlightService {
     /** Whether a file is the last highlight file that Grimmory wrote for a link, or set out to write. */
     boolean isLastWritten(MoonLinkedFile link, MoonFile file) {
         return MoonFile.isNotes(file.name()) && matchRepository.findById(link.matchId())
-                .filter(match -> file.md5().equals(match.getHighlightsWrittenMd5()) || file.md5().equals(match.getHighlightsWritingMd5())).isPresent();
+                .filter(match -> match.isHighlightsWrittenAs(file.md5())).isPresent();
     }
 
     /**
-     * Gives the highlight file the name that the phone has the book by now.
+     * Gives the highlight file the name that the phone has the book by now. Without one, a file of that name that Grimmory made for another book is emptied: the phone
+     * has this book under it now, and would take that one's highlights.
      *
      * @return the file under that name, also when it was renamed before and the answer got lost; empty when there is none, or it changed meanwhile, or none may be written
      */
@@ -188,7 +189,8 @@ class MoonHighlightService {
         MoonFile before = store.find(MoonFile.notesName(link.moonFileName())).orElse(null);
         MoonFile there = store.find(MoonFile.notesName(newName)).orElse(null);
         if (before == null) {
-            return Optional.ofNullable(there).map(file -> new RenamedNotes(null, file));
+            return Optional.ofNullable(there).flatMap(file -> madeFiles.isMadeForAnother(link.named(newName), file)
+                    ? madeFiles.replace(link.named(newName), store, file, withoutNotes(link.named(newName))) : Optional.of(file)).map(file -> new RenamedNotes(null, file));
         }
         return store.read(before.name()).flatMap(notes -> {
             byte[] content = forNewCopy(notes, link.named(newName));
@@ -216,12 +218,19 @@ class MoonHighlightService {
                 return notes;
             }
             MoonAnnotationHeader header = file.header().get();
-            String size = String.valueOf(downloads.sizeOf(copy).map(SizeOnPhone::bytes).orElseGet(copy::size));
-            return file.withRecords(live).withHeader(new MoonAnnotationHeader(size, header.indent(), header.trim())).toBytes();
+            return file.withRecords(live).withHeader(new MoonAnnotationHeader(sizeOf(copy), header.indent(), header.trim())).toBytes();
         } catch (MoonFormatException e) {
             log.warn("Moon+ sync: the highlight file of '{}' can't be understood, and is renamed as it is: {}", copy.moonFileName(), e.getMessage());
             return notes;
         }
+    }
+
+    private byte[] withoutNotes(MoonLinkedFile copy) {
+        return MoonAnnotationFile.of(new MoonAnnotationHeader(sizeOf(copy), true, true), List.of()).toBytes();
+    }
+
+    private String sizeOf(MoonLinkedFile copy) {
+        return String.valueOf(downloads.sizeOf(copy).map(SizeOnPhone::bytes).orElseGet(copy::size));
     }
 
     /**
@@ -409,8 +418,7 @@ class MoonHighlightService {
                 return madeFiles.areNotesOfBook(link, file) ? Writer.GRIMMORY_FROM_THIS_BOOK : Writer.GRIMMORY_ALONE;
             }
             // That only goes back as far as the link does.
-            boolean isWrittenForLink = file.md5().equals(match.getHighlightsWrittenMd5()) || file.md5().equals(match.getHighlightsWritingMd5());
-            return isWrittenForLink ? Writer.GRIMMORY_OVER_MOON : Writer.MOON;
+            return match.isHighlightsWrittenAs(file.md5()) ? Writer.GRIMMORY_OVER_MOON : Writer.MOON;
         }
 
         /** Whether the book has highlights, and may get a file for them if there is none. */

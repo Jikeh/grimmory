@@ -492,6 +492,11 @@ abstract class MoonSyncDatabaseTest {
         eventPublisher.publishEvent(new OpdsDownloadEvent(userId, bookFileId, userAgent));
     }
 
+    void downloadAndSync() {
+        download();
+        runPlanned(Duration.ZERO);
+    }
+
     /** Lets reading plan a sync, for {@link #runPlanned}. */
     void planSyncs() {
         doReturn(mock(ScheduledFuture.class)).when(taskScheduler).schedule(any(Runnable.class), any(Instant.class));

@@ -161,8 +161,8 @@ it was saved.
   another picture, too. Or it is in a chapter that Moon+ may count in another way, as when the table of contents names a file that is missing.
 - **Escape** decides nothing: the book opens where Grimmory is, and the next time the reader asks again. Until then a sync
   can decide it by [the rules](#the-rules): opening the book's page takes over Moon+'s position if that is the newer one, and
-  reading on here makes Grimmory's the newer one. Having opened the book here can be enough for that: on its first sync, when
-  something you read here wasn't synced yet, or with *exact position in Grimmory* off. **Sync all** and the background sync don't go by
+  reading on here makes Grimmory's the newer one. Having opened the book here can be enough for that: when
+  something you read here wasn't synced yet, with *exact position in Grimmory* off, or on its first sync if the two places are within 1%. **Sync all** and the background sync don't go by
   opening. The same goes for closing the reader without an answer.
 
 Both are about the position that is shown. When Moon+ has moved on while the question was open, its new place is left as it
@@ -335,7 +335,8 @@ here, or a few seconds after you close the reader. From then on it is linked and
   faster, and opens it at the start without asking. Your place here isn't lost. Close the book on the phone, press **Sync now** on its page here, and open it on the
   phone again: then it asks. If you read on there and are still more than 1% behind, the page here asks which place to keep.
 - If the files can't be renamed right after the download, as when Google Drive can't be reached, the next sync of the book does it, but not opening the reader. The history says so then. A folder that is shared as
-  **Viewer** stays as it is: the book goes on with the older copy until Moon+ has uploaded something for the download.
+  **Viewer** stays as it is: the book goes on with the older copy until Moon+ has uploaded something for the download. So does a book without any file that may be renamed, as one
+  without a highlight file whose format has *Exact position in Moon+* off.
 - **When Grimmory doesn't know of the download**, as from before it wrote them down, the link goes to Moon+'s own file as soon as you have opened and closed the
   book on the phone, and open it or its page here, or all books are synced. Your place here isn't lost: as long as Moon+ is in the first 1% of the book, yours
   is kept and goes to the phone with the next sync that sends. If you read on there meanwhile, you are asked which place to
@@ -585,7 +586,7 @@ while Google Drive couldn't be reached or Grimmory was restarted.
 - **A page that you turned in the last three minutes** isn't sent either: that is on its way anyway.
 - **Grimmory can't tell opening from reading** when it was restarted in those minutes, or when the book wasn't linked yet or *Sync
   progress* was off then. So when you turn sync on, a book that you only opened here lately can count as read later than on the
-  phone, see [the rules](#the-rules): a **dry run** first shows it.
+  phone if the two places are within 1%, see [the rules](#the-rules): a **dry run** first shows it.
 - It never starts books in Moon+ that aren't linked yet: that takes reading on in them here, or a highlight. One that is linked but has no position
   file yet, because there was no spare file, or a highlight started it, gets it, unless it waits for its download.
 - A position that would be left alone is left alone here, too, and becomes a [warning](#warnings).
