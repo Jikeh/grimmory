@@ -2,6 +2,7 @@ package org.booklore.service.moonsync;
 
 import org.booklore.model.dto.moonsync.MoonBookLink;
 import org.booklore.model.dto.moonsync.MoonLinkOverview.UnlinkedMoonBook;
+import org.booklore.model.dto.moonsync.MoonReaderOpening;
 import org.booklore.model.dto.moonsync.MoonSyncHistoryEntry;
 import org.booklore.model.entity.MoonHighlightEntity;
 import org.booklore.model.entity.MoonMadeFileEntity;
@@ -42,7 +43,6 @@ import java.util.function.Supplier;
 import static java.nio.charset.StandardCharsets.UTF_8;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.tuple;
-import static org.assertj.core.api.Assumptions.assumeThat;
 import static org.mockito.AdditionalAnswers.delegatesTo;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doAnswer;
@@ -141,7 +141,7 @@ class MoonRenamingDatabaseTest extends HighlightSyncDatabaseTest {
         downloadAndSync();
         factory().store = store;
         folderListing.forget();
-        assumeThat(looks).as("it doesn't look that often").hasValueGreaterThanOrEqualTo(look);
+        assertThat(looks).as("the moments that this plays").hasValueGreaterThanOrEqualTo(look);
         sync();
 
         assertThat(progress().getPositionData()).isEqualTo(cfi(EVEN_LATER));
@@ -176,9 +176,9 @@ class MoonRenamingDatabaseTest extends HighlightSyncDatabaseTest {
         assertThat(pullOne().result()).as("someone went back there").isEqualTo(MoonSyncResult.APPLIED);
     }
 
-    /** Moon+ was faster than Grimmory, and has written the start of the book over the place. */
+    /** Moon+ was faster than Grimmory, so it didn't ask, and someone has read on from the start. */
     @Test
-    void aDownloadThatIsOpenedBeforeTheFileIsThereDoesNotLoseThePlace() {
+    void aDownloadThatWasOpenedWithoutKnowingThePlaceDoesNotLoseIt() {
         synced(PLACE);
         downloadAndSync();
 
@@ -200,6 +200,22 @@ class MoonRenamingDatabaseTest extends HighlightSyncDatabaseTest {
         MoonSyncHistoryEntry skipped = controller.getBookChoices(bookId).skipped().getFirst();
         assertThat(controller.keepGrimmory(bookId, skipped.id())).extracting(MoonSyncHistoryEntry::result).containsExactly(MoonSyncResult.KEPT, MoonSyncResult.APPLIED);
         assertThat(position(DOWNLOADED).serialize()).contains("*" + PLACE + ":");
+    }
+
+    /** Moon+ opened it before the renamed file was there, or someone cancelled its question. */
+    @Test
+    void whatIsStillToBeChosenStaysThatWhenTheDownloadIsOpenedAtItsStart() {
+        grimmoryIsAt(cfi(PLACE), percent(PLACE), NOW);
+        moonIsAt(FURTHEST, 60, SOON);
+        link();
+        assertThat(pullOne().result()).isEqualTo(MoonSyncResult.APART);
+        downloadAndSync();
+
+        moonIsAt(DOWNLOADED, START, 0, LATER_ON);
+
+        assertThat(sync()).extracting(MoonSyncHistoryEntry::result).containsExactly(MoonSyncResult.BACKWARDS);
+        assertThat(position(DOWNLOADED).serialize()).contains("*" + START + ":");
+        assertThat(controller.getBookChoices(bookId).skipped()).hasSize(1);
     }
 
     /** As when Google couldn't be reached right after the download. */
@@ -452,6 +468,25 @@ class MoonRenamingDatabaseTest extends HighlightSyncDatabaseTest {
         assertThat(only().getText()).isEqualTo(NAVY);
         assertThat(progress().getPositionData()).isEqualTo(cfi(EVEN_LATER));
         assertThat(controller.getBookChoices(bookId).skipped()).extracting(MoonSyncHistoryEntry::result).as("the place in the download").containsExactly(MoonSyncResult.APART);
+    }
+
+    /** The reader asks about its place first, and closing it isn't an answer. */
+    @Test
+    void whatIsNewInTheOlderCopyIsNotLostWhenTheBookIsOnlyOpenedHere() {
+        synced(PLACE);
+        moonIsAt(OLD, EVEN_LATER, 35.7, SOON);
+        moonIsAt(DOWNLOADED, FURTHEST, 60, LATER_ON);
+        download();
+        assertThat(controller.openReader(bookId, bookFileId, new MoonReaderOpening(cfi(PLACE), null, percent(PLACE)))).isPresent();
+        readPage(userId, bookFileId, cfi(PLACE), percent(PLACE));
+
+        runPlanned(MoonReadingListener.AFTER_LAST_PAGE);
+        assertThat(linkedTo()).as("until someone decides").containsExactly(OLD);
+
+        sync();
+        assertThat(linkedTo()).containsExactly(DOWNLOADED);
+        assertThat(progress().getPositionData()).isEqualTo(cfi(EVEN_LATER));
+        assertThat(controller.getBookChoices(bookId).skipped()).extracting(MoonSyncHistoryEntry::result).containsExactly(MoonSyncResult.APART);
     }
 
     /** There the link only changes when the folder is looked at, so the older copy is synced first, and the download with the next sync. */

@@ -331,7 +331,7 @@ here, or a few seconds after you close the reader. From then on it is linked and
   from having been asked. The book's page has *Undo* then.
 - **When Moon+ downloads the book from [Grimmory's catalog](#books-from-grimmorys-catalog-opds)**, it calls it by its title and authors: `Dune - Frank Herbert.epub`. The files in Moon+'s folder get that
   name right after the download, whoever wrote them, so that Moon+ asks when you first open it. That takes no other spare file, and nothing is left over. Before that the book is synced, so that what you read last
-  in an older copy isn't lost. If you had downloaded it before you read here, it is started under that name.
+  in an older copy isn't lost. If the page here still asks which of two places to keep, answer that before you download the book: opening the download at its start replaces Moon+'s place. If you had downloaded it before you read here, it is started under that name.
 - **From then on the download counts**, and no longer an older copy on the phone. When you read on in that one, Moon+ makes a new file for it, which **Linked books** has under *In Moon+ but not linked*.
 - **A download that you never open only counts for a day.** You can have cancelled it, or not kept it. After that the book goes to the older copy as soon as you have read on in that one, and back to the
   download once you open it. If you had opened the download, and want to go on with the older copy, wait until a day after the download. Then delete the download's `.po` and `.an` in Google Drive, read on in the older copy, and press **Sync all**. Any earlier, the older copy's file gets the name of the download again.

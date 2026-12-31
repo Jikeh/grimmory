@@ -503,7 +503,7 @@ public class MoonSyncService {
         usernameOf(userId).ifPresent(username -> tellOfFailure(username, entries));
     }
 
-    /** Files of a book whose link has another name now, so that Moon+ may have nothing for that yet, or something that nobody has looked at. */
+    /** Files of a book that Moon+ may have nothing for yet under the name that they are linked to by now, or something that nobody has looked at. */
     private List<MoonSyncHistoryEntry> syncAnew(long bookId, Set<Long> bookFileIds, MoonSyncSettings settings) {
         return linkService.filesToSync(bookId, settings).stream().filter(link -> bookFileIds.contains(link.bookFileId()))
                 .flatMap(link -> withHighlights(progressService.sync(link, settings), link, settings).stream()).toList();

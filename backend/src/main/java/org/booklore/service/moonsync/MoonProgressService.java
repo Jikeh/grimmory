@@ -422,6 +422,24 @@ class MoonProgressService {
         return !isSent(link.type(), settings) || store.find(MoonFile.positionName(link.moonFileName())).filter(file -> !isSettled(link, file)).isEmpty();
     }
 
+    /**
+     * Whether Moon+ wrote a place that no sync has decided about, as when the book was only opened here since. Not when what it wrote can't be understood, as no sync ever
+     * will.
+     */
+    boolean isUndecided(MoonLinkedFile link, MoonStore store, MoonSyncSettings settings) {
+        return isSynced(link.type(), settings) && store.find(MoonFile.positionName(link.moonFileName())).filter(file -> !isSettled(link, file))
+                .flatMap(file -> store.read(file.name())).filter(MoonProgressService::isReadable).isPresent();
+    }
+
+    private static boolean isReadable(byte[] content) {
+        try {
+            MoonPosition.parse(new String(content, StandardCharsets.UTF_8));
+            return true;
+        } catch (MoonFormatException _) {
+            return false;
+        }
+    }
+
     private boolean isSettled(MoonLinkedFile link, MoonFile file) {
         return stateRepository.findById(link.matchId()).filter(state -> state.getMoonMd5().equals(file.md5())).isPresent();
     }
@@ -1132,7 +1150,9 @@ class MoonProgressService {
             if (reached.readAt() == null) {
                 return false;
             }
-            if (isAtStart(moon) && !places.isAtStart(reached) && isUnaware()) {
+            // Where Moon+ opens a book that it doesn't know. But an open question is for someone to answer.
+            boolean isAsked = state != null && state.getSkippedPlace() != null;
+            if (isAtStart(moon) && !places.isAtStart(reached) && isUnaware() && !isAsked) {
                 return true;
             }
             // Never synced and at the start: that is where the reader opens a book, later than anything that was read in Moon+.

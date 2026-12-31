@@ -258,7 +258,7 @@ class MoonRenaming {
         /** What Moon+ wrote for the older copy is synced first, if nobody has looked at it yet. */
         private End linkAnew(@Nullable Function<MoonLinkedFile, List<MoonSyncHistoryEntry>> before) {
             Linking linking = linkService.link(named, settings, false);
-            if (linking == Linking.TO_SYNC_FIRST && before != null && sync(before)) {
+            if (linking == Linking.TO_SYNC_FIRST && before != null && sync(before) && !progressService.isUndecided(link, store, settings)) {
                 linking = linkService.link(named, settings, true);
             }
             return switch (linking) {
