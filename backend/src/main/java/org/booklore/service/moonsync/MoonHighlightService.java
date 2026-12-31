@@ -194,13 +194,9 @@ class MoonHighlightService {
         }
         return store.read(before.name()).filter(before::has).flatMap(notes -> {
             byte[] content = forNewCopy(notes, link.named(newName));
-            boolean isMade = madeFiles.isAsMade(link, before);
             // Also what tells the next attempt that the file is Grimmory's, when the answer to this one gets lost.
             matchRepository.setHighlightsWriting(link.matchId(), link.moonFileName(), before.md5(), DigestUtils.md5DigestAsHex(content));
-            if (there != null) {
-                return isMade ? madeFiles.replace(link.named(newName), store, there, content) : store.writeIfUnchanged(there.name(), content, Optional.of(there));
-            }
-            return isMade ? madeFiles.rename(link, store, before, newName, content) : store.renameIfUnchanged(before, MoonFile.notesName(newName), content);
+            return madeFiles.rename(link, store, before, newName, there, content);
         }).map(file -> new RenamedNotes(before.md5(), file));
     }
 

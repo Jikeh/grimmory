@@ -245,7 +245,7 @@ class MoonRenaming {
 
         /** Whether there is a file that Moon+ wrote to last. */
         private boolean isMoons(String name) {
-            return store.find(name).filter(file -> !madeFiles.isAsMade(named, file) && !highlightService.isLastWritten(link, file)).isPresent();
+            return store.find(name).filter(file -> !madeFiles.isUntouched(link.userId(), file) && !highlightService.isLastWritten(link, file)).isPresent();
         }
 
         /** What Moon+ wrote for the older copy is synced first, if nobody has looked at it yet. */

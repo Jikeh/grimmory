@@ -58,6 +58,13 @@ public class MoonMadeFileEntity {
     @Column(name = "next_md5", length = 32)
     private String nextMd5;
 
+    /**
+     * Whether it is a highlight file that Moon+ wrote, and that Grimmory only gave its name, and has written to since at most. So what is in it isn't only Grimmory's,
+     * but Moon+ hasn't written to it under this name.
+     */
+    @Column(name = "from_moon", nullable = false)
+    private boolean fromMoon;
+
     /** Whether Moon+ is known to have written either of the book's two files, now or before, so that the phone has the book under this name. */
     @Column(name = "known_in_moon", nullable = false)
     private boolean knownInMoon;

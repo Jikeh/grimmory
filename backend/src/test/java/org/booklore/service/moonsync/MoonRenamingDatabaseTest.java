@@ -20,9 +20,11 @@ import org.booklore.service.moonsync.store.MoonStoreException;
 import org.booklore.service.moonsync.store.MoonStoreException.Problem;
 import org.assertj.core.groups.Tuple;
 import org.booklore.test.DatabaseTest;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 import java.io.IOException;
@@ -279,6 +281,22 @@ class MoonRenamingDatabaseTest extends HighlightSyncDatabaseTest {
         assertThat(linkedTo()).containsExactly(DOWNLOADED);
     }
 
+    /** An older version of Grimmory only wrote down that it was downloaded. */
+    @Test
+    void aDownloadOfUnknownTimeIsLongAgo() {
+        synced(PLACE);
+        download();
+        downloadWasAt(null);
+
+        sync();
+        syncAll();
+        assertThat(linkedTo()).containsExactly(OLD);
+
+        moonIsAt(DOWNLOADED, EVEN_LATER, 35.7, SOON);
+        syncAll();
+        assertThat(linkedTo()).containsExactly(DOWNLOADED);
+    }
+
     /** Nothing says that the phone has another copy of it. */
     @Test
     void aBookThatOnlyGrimmoryWroteToGetsTheNameOfAnyDownload() {
@@ -311,9 +329,16 @@ class MoonRenamingDatabaseTest extends HighlightSyncDatabaseTest {
 
     /** For someone who didn't keep the download, and reads on in the older copy. If Moon+ had opened the download, they have to delete its files first. */
     @ParameterizedTest
-    @ValueSource(booleans = {true, false})
-    void theOlderCopyIsSyncedAgainWhenTheDownloadIsNotRead(boolean wasOpened) {
+    @CsvSource({"true, false, true, true", "false, false, true, true", "false, true, true, true", "false, true, true, false", "false, true, false, true"})
+    void theOlderCopyIsSyncedAgainWhenTheDownloadIsNotRead(boolean wasOpened, boolean hasNotes, boolean positionsAreSent, boolean highlightsAreSent) {
+        settings.getProgress().getExactToMoon().setEpub(positionsAreSent);
+        settings.getHighlights().setToMoon(highlightsAreSent);
+        saveSettings();
         synced(PLACE);
+        if (hasNotes) {
+            moonHas(NOW, highlight(NAVY));
+            pull();
+        }
         downloadAndSync();
         downloadWasDaysAgo();
         if (wasOpened) {
@@ -322,10 +347,15 @@ class MoonRenamingDatabaseTest extends HighlightSyncDatabaseTest {
             store.remove(DOWNLOADED + ".po");
         }
         moonIsAt(OLD, EVEN_LATER, 35.7, LATER_ON);
+        if (hasNotes) {
+            moonHas(OLD, LATER_ON, highlight(NAVY), highlight(CITIZEN));
+        }
         folderListing.forget();
 
         syncAll();
         syncAll();
+
+        assertThat(annotations()).extracting(one -> one.getText()).containsExactlyInAnyOrderElementsOf(hasNotes ? List.of(NAVY, CITIZEN) : List.of());
 
         assertThat(linkedTo()).containsExactly(OLD);
         assertThat(names()).contains(OLD + ".po");
@@ -705,8 +735,11 @@ class MoonRenamingDatabaseTest extends HighlightSyncDatabaseTest {
     }
 
     private void downloadWasDaysAgo() {
-        transactionTemplate.executeWithoutResult(_ -> em.createQuery("UPDATE MoonDownloadEntity d SET d.downloadedAt = :at").setParameter("at", Instant.now().minus(Duration.ofDays(2)))
-                .executeUpdate());
+        downloadWasAt(Instant.now().minus(Duration.ofDays(2)));
+    }
+
+    private void downloadWasAt(@Nullable Instant at) {
+        transactionTemplate.executeWithoutResult(_ -> em.createQuery("UPDATE MoonDownloadEntity d SET d.downloadedAt = :at").setParameter("at", at).executeUpdate());
     }
 
     private long fileOf(long book) {

@@ -712,6 +712,7 @@ class MoonLinkIfFoundDatabaseTest extends MoonSyncDatabaseTest {
 
         migrate("V159__Know_moon_downloads_and_started_files.sql");
         migrate("V161__Know_highlight_files_made_for_moon.sql");
+        migrate("V162__Know_highlight_files_moon_made.sql");
 
         assertThat(madeFileRepository.findOfBooksThatAreThere(userId)).extracting(MoonMadeFileEntity::getMoonFileName).containsExactly(OWN + ".po");
         assertThat(matchRepository.findAll()).extracting(MoonBookMatchEntity::getMatchedBy).containsExactly(MoonNameMatch.NUMBER_IGNORED);

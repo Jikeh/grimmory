@@ -30,17 +30,19 @@ public interface MoonMadeFileRepository extends JpaRepository<MoonMadeFileEntity
      * Grimmory is about to make a file that it had made, or set out to make, before. What it wrote the last time can still turn up, if only Google's answer to that
      * was lost. What was known of whether Moon+ knows the book stays.
      *
-     * @param md5 of what it writes
+     * @param md5      of what it writes
+     * @param fromMoon whether that has highlights of Moon+'s own file, which only gets another name
      * @return how many there were: one or none
      */
     @Transactional
     @Modifying
     @Query("""
-            UPDATE MoonMadeFileEntity f SET f.bookFileId = :bookFileId, f.bookId = :bookId, f.md5 = COALESCE(f.nextMd5, f.md5), f.nextMd5 = :md5
+            UPDATE MoonMadeFileEntity f SET f.bookFileId = :bookFileId, f.bookId = :bookId, f.md5 = COALESCE(f.nextMd5, f.md5), f.nextMd5 = :md5,
+                f.fromMoon = :fromMoon
             WHERE f.userId = :userId AND f.moonFileName = :moonFileName
             """)
     int setMade(@Param("userId") Long userId, @Param("bookFileId") Long bookFileId, @Param("bookId") Long bookId, @Param("moonFileName") String moonFileName,
-                @Param("md5") String md5);
+                @Param("md5") String md5, @Param("fromMoon") boolean fromMoon);
 
     /**
      * Grimmory is about to write over a file. Nothing changes when that isn't its own.

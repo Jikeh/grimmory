@@ -273,7 +273,8 @@ public class MoonSyncService {
     }
 
     /**
-     * Brings back a highlight that sync deleted, and syncs the book's highlights, so that Moon+ gets it, too, if they are sent. Links files as {@link #pull}.
+     * Brings back a highlight that sync deleted, and syncs the book's highlights, so that Moon+ gets it, too, if they are sent. Links files as {@link #pull}, but
+     * renames none: that takes a sync of the position, too.
      *
      * @param deletedId {@link MoonDeletedHighlights.Highlight#id}
      * @return what the sync did or decided
@@ -307,7 +308,7 @@ public class MoonSyncService {
 
     /**
      * Syncs the highlights of a file that Grimmory's reader opens, both ways. Apart from {@link #openReader}, which the reader waits
-     * for. Links files as {@link #pull}.
+     * for. Links files as {@link #openReader}.
      *
      * @return what was done or decided; empty when neither side has anything new
      */
@@ -445,7 +446,8 @@ public class MoonSyncService {
     /**
      * Syncs the files of a book that someone has read on in, without anyone being logged in. Does nothing unless that was the
      * linked user, and only for formats that are sent to Moon+. A book that Moon+ doesn't know yet is started there, if that is on, with its highlights
-     * if their file may be made, and one that it knows by now is linked.
+     * if their file may be made, and one that it knows by now is linked. Any file of the book that Moon+ has downloaded under another name since is synced, and its files in
+     * Moon+'s folder get that name.
      *
      * @param firstRead by book file, the first place saved since the last such sync
      */
@@ -501,7 +503,7 @@ public class MoonSyncService {
         usernameOf(userId).ifPresent(username -> tellOfFailure(username, entries));
     }
 
-    /** Files of a book that Moon+ has nothing of under the name that they are linked to, or something that nobody has looked at yet. */
+    /** Files of a book whose link has another name now, so that Moon+ may have nothing for that yet, or something that nobody has looked at. */
     private List<MoonSyncHistoryEntry> syncAnew(long bookId, Set<Long> bookFileIds, MoonSyncSettings settings) {
         return linkService.filesToSync(bookId, settings).stream().filter(link -> bookFileIds.contains(link.bookFileId()))
                 .flatMap(link -> withHighlights(progressService.sync(link, settings), link, settings).stream()).toList();

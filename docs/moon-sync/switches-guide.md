@@ -673,7 +673,7 @@ Books are linked by themselves:
 So a book that you opened and closed on the phone is linked the next time that you open it here. This looks only for books that have anything to
 sync, by the switches, and that the linked user can open. A dry run links books, too. If Google Drive can't be reached, a [warning](#warnings) says so, and it is
 tried again the next time. A highlight in a book that Moon+ doesn't have waits without a warning: the page says *Not linked*.
-With [*Create highlight files*](#highlight-files-that-grimmory-makes) on, it starts the book there instead.
+With [*Create highlight files*](#highlight-files-that-grimmory-makes) on, it starts the book there instead, or waits until Moon+ [downloads it](#books-you-start-here): then the page says *Not in Moon+ yet*.
 
 The book's page shows its link and the name of Moon+'s file. To link a book that wasn't, give its file in Grimmory exactly the name it has on
 the phone, then open its page, or press **Sync all**. Press it also after fixing a connection that didn't work when sync was turned on, and

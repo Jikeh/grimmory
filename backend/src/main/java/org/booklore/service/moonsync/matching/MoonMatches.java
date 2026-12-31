@@ -21,7 +21,7 @@ public record MoonMatches(List<MoonMatch> found, Map<String, Reason> unmatched, 
         NO_CANDIDATE,
         /** Files of several books the linked user can open have this name, or would get it when Moon+ downloads them, and guessing could sync the wrong one. */
         AMBIGUOUS,
-        /** Another Moon+ file comes first: the one without the number, the one matched before, or the copy read last. */
+        /** Another Moon+ file comes first: the one that Moon+ downloaded last, the one without the number, the one matched before, or the copy read last. */
         OTHER_COPY,
         /** Grimmory made it to start its book, which the phone turned out to have under another name. Nobody reads it. */
         LEFT_OVER,

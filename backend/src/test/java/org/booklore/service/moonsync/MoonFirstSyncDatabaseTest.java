@@ -66,6 +66,21 @@ class MoonFirstSyncDatabaseTest extends MoonSyncDatabaseTest {
     }
 
     @Test
+    void readingOnHereChoosesTooWhereItIsNotSent() {
+        settings.getProgress().getExactToMoon().setEpub(false);
+        saveSettings();
+        planSyncs();
+        apart();
+
+        readOnTo(CHAPTER_START);
+        pull();
+        assertThat(controller.getBookChoices(bookId).skipped()).isEmpty();
+
+        moonIsAt("18@0#0", 60, TOMORROW);
+        assertThat(pullOne().result()).isEqualTo(MoonSyncResult.APPLIED);
+    }
+
+    @Test
     void moonsPlaceCanBeUsed() {
         apart();
 

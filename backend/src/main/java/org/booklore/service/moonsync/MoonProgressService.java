@@ -447,7 +447,7 @@ class MoonProgressService {
         return place.map(MoonPosition::parse).flatMap(position -> {
             byte[] content = position.withDeviceId(deviceFor(position, store, settings)).serialize().getBytes(StandardCharsets.UTF_8);
             if (there == null) {
-                return madeFiles.rename(link, store, before, newName, content);
+                return madeFiles.rename(link, store, before, newName, null, content);
             }
             return DigestUtils.md5DigestAsHex(content).equals(there.md5()) ? Optional.of(there) : madeFiles.replace(link.named(newName), store, there, content);
         }).map(RenamedPosition::new);
@@ -941,6 +941,10 @@ class MoonProgressService {
                         // The progress can also have been reset.
                         known.setOverwriteMoon(grimmory.exists() && !places.isAtStart(grimmory));
                         replaceState(known);
+                        if (!isSent(link.type(), settings)) {
+                            // As when someone keeps Grimmory's place.
+                            markPlaceKnown();
+                        }
                     }
                 }));
             }

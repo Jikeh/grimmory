@@ -2,7 +2,6 @@ package org.booklore.service.moonsync;
 
 import lombok.RequiredArgsConstructor;
 import org.booklore.model.entity.MoonMadeFileEntity;
-import org.booklore.repository.MoonBookMatchRepository;
 import org.booklore.repository.MoonMadeFileRepository;
 import org.booklore.service.moonsync.matching.MoonBookFile;
 import org.booklore.service.moonsync.store.MoonFile;
@@ -29,24 +28,24 @@ class MoonMadeFiles {
 
     private final MoonMadeFileRepository repository;
     private final MoonFolderListing folderListing;
-    private final MoonBookMatchRepository matchRepository;
 
     /**
      * The book file that one of Moon+'s files was made for, as long as it is still as Grimmory made it, or wrote it since, and Moon+ isn't known to have written
-     * the book's other one; null for any other. {@link MoonBookFile} compares the two as well. A highlight file that Grimmory was about to rename for a book counts, too:
-     * the link only gets the new name after that.
+     * the book's other one; null for any other. {@link MoonBookFile} compares the two as well. One that Grimmory gave its name counts, too, whoever made it.
      */
     Function<MoonFile, @Nullable Long> madeFor(long userId) {
         Map<String, MoonMadeFileEntity> made = repository.findOfBooksThatAreThere(userId).stream()
                 .collect(Collectors.toMap(MoonMadeFileEntity::getMoonFileName, Function.identity()));
-        List<MoonBookMatchRepository.HighlightsBeingWritten> written = matchRepository.findHighlightsBeingWritten(userId);
-        return file -> Optional.ofNullable(made.get(file.name())).filter(one -> !one.isKnownInMoon() && isAsMade(one, file.md5())).map(MoonMadeFileEntity::getBookFileId)
-                .or(() -> written.stream().filter(one -> MoonFile.isNotes(file.name()) && one.getMd5().equals(file.md5())
-                        && !MoonFile.notesName(one.getMoonFileName()).equals(file.name())).map(MoonBookMatchRepository.HighlightsBeingWritten::getBookFileId).findFirst())
-                .orElse(null);
+        return file -> Optional.ofNullable(made.get(file.name())).filter(one -> !one.isKnownInMoon() && isUntouched(one, file.md5()))
+                .map(MoonMadeFileEntity::getBookFileId).orElse(null);
     }
 
-    /** Whether one of a linked book's files in Moon+'s folder is as Grimmory made it, or wrote it since. */
+    /** Whether Moon+ hasn't written to a file since Grimmory made it, or gave it its name. */
+    boolean isUntouched(long userId, MoonFile file) {
+        return repository.findByUserIdAndMoonFileName(userId, file.name()).filter(made -> isUntouched(made, file.md5())).isPresent();
+    }
+
+    /** Whether one of a linked book's files in Moon+'s folder is as Grimmory made it, or wrote it since. Not one of Moon+'s that only got its name from Grimmory. */
     boolean isAsMade(MoonLinkedFile link, MoonFile file) {
         return isAsMade(link, file.name(), file.md5());
     }
@@ -74,10 +73,10 @@ class MoonMadeFiles {
         return find(link, notes.name(), notes.md5()).filter(made -> Objects.equals(made.getBookId(), link.bookId())).isPresent();
     }
 
-    /** Whether a file is as Grimmory made it for another book file. Not one of a deleted book: that can be back as this one. */
+    /** Whether a file is as Grimmory made or renamed it for another book file. Not one of a deleted book: that can be back as this one. */
     boolean isMadeForAnother(MoonLinkedFile link, MoonFile file) {
         return repository.findOfBooksThatAreThere(link.userId()).stream()
-                .anyMatch(made -> made.getMoonFileName().equals(file.name()) && isAsMade(made, file.md5()) && made.getBookFileId() != link.bookFileId());
+                .anyMatch(made -> made.getMoonFileName().equals(file.name()) && isUntouched(made, file.md5()) && made.getBookFileId() != link.bookFileId());
     }
 
     /** Everything in a highlight file that Grimmory made came to the book that the linked file is in, unless it was deleted there. */
@@ -86,6 +85,10 @@ class MoonMadeFiles {
     }
 
     private static boolean isAsMade(MoonMadeFileEntity made, String md5) {
+        return !made.isFromMoon() && isUntouched(made, md5);
+    }
+
+    private static boolean isUntouched(MoonMadeFileEntity made, String md5) {
         return md5.equals(made.getMd5()) || md5.equals(made.getNextMd5());
     }
 
@@ -103,7 +106,7 @@ class MoonMadeFiles {
     Optional<MoonFile> make(MoonLinkedFile link, MoonStore store, String name, byte[] content) {
         String other = MoonFile.isPosition(name) ? MoonFile.notesName(link.moonFileName()) : MoonFile.positionName(link.moonFileName());
         boolean isKnown = repository.existsByUserIdAndMoonFileNameInAndKnownInMoon(link.userId(), bothNames(link.moonFileName()), true)
-                || store.find(other).filter(file -> !isAsMade(link, file)).isPresent();
+                || store.find(other).filter(file -> !isUntouched(link.userId(), file)).isPresent();
         Optional<MoonFile> made = make(link, store, name, Optional.empty(), content, isKnown);
         // Or the book's page would go on saying for a while that Moon+ has no file of the book.
         folderListing.forget();
@@ -124,13 +127,13 @@ class MoonMadeFiles {
      * Moon+'s.
      */
     private Optional<MoonFile> make(MoonLinkedFile link, MoonStore store, String name, Optional<MoonFile> before, byte[] content, boolean isKnown) {
-        remember(link, name, DigestUtils.md5DigestAsHex(content), isKnown);
+        remember(link, name, DigestUtils.md5DigestAsHex(content), isKnown, false);
         return store.writeIfUnchanged(name, content, before);
     }
 
-    private void remember(MoonLinkedFile link, String name, String md5, boolean isKnown) {
+    private void remember(MoonLinkedFile link, String name, String md5, boolean isKnown, boolean isFromMoon) {
         // Google's answer can have got lost the last time.
-        if (repository.setMade(link.userId(), link.bookFileId(), link.bookId(), name, md5) == 0) {
+        if (repository.setMade(link.userId(), link.bookFileId(), link.bookId(), name, md5, isFromMoon) == 0) {
             MoonMadeFileEntity made = new MoonMadeFileEntity();
             made.setUserId(link.userId());
             made.setBookFileId(link.bookFileId());
@@ -138,6 +141,7 @@ class MoonMadeFiles {
             made.setMoonFileName(name);
             made.setMd5(md5);
             made.setKnownInMoon(isKnown);
+            made.setFromMoon(isFromMoon);
             repository.save(made);
         }
     }
@@ -153,20 +157,24 @@ class MoonMadeFiles {
     }
 
     /**
-     * Gives a file the name that the phone has the book by now. It is Grimmory's own then, whoever wrote to it before: the copy of that name hasn't read it yet.
+     * Gives a file the name that the phone has the book by now. The copy of that name hasn't read it yet, whoever wrote to it before. A position is Grimmory's own then.
      * Remembered before it is done, as in {@link #make}.
      *
      * @param link    under its old name
+     * @param there   a file that has the new name already, and that nobody needs: it gets the content then, and the other one stays. Null for none
      * @param newName of the book's file on the phone
      * @param content for that copy
      * @return empty when Moon+ has changed the file, or made one of that name
      */
-    Optional<MoonFile> rename(MoonLinkedFile link, MoonStore store, MoonFile before, String newName, byte[] content) {
+    Optional<MoonFile> rename(MoonLinkedFile link, MoonStore store, MoonFile before, String newName, @Nullable MoonFile there, byte[] content) {
         String name = MoonFile.isPosition(before.name()) ? MoonFile.positionName(newName) : MoonFile.notesName(newName);
         boolean isOfBook = MoonFile.isPosition(name) || areNotesOfBook(link, before);
-        remember(link, name, DigestUtils.md5DigestAsHex(content), false);
+        remember(link, name, DigestUtils.md5DigestAsHex(content), false, MoonFile.isNotes(name) && !isAsMade(link, before));
         if (!isOfBook) {
             repository.setBook(link.userId(), name, null);
+        }
+        if (there != null) {
+            return store.writeIfUnchanged(name, content, Optional.of(there));
         }
         Optional<MoonFile> renamed = store.renameIfUnchanged(before, name, content);
         renamed.ifPresent(_ -> repository.deleteByName(link.userId(), before.name()));
@@ -179,7 +187,7 @@ class MoonMadeFiles {
      * @return whether that is so, and is news about a book that Grimmory made a file for
      */
     boolean forgetIfMoonWrote(MoonLinkedFile link, MoonFile file) {
-        if (isAsMade(link, file)) {
+        if (isUntouched(link.userId(), file)) {
             return false;
         }
         boolean wasMade = repository.deleteByName(link.userId(), file.name()) > 0;

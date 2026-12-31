@@ -116,7 +116,9 @@ class MoonDownloads {
     }
 
     private static MoonDownload toDownload(MoonDownloadEntity download) {
-        return new MoonDownload(download.getMoonFileName(), download.getDownloadedAt(), download.getDownloadedAt().isAfter(Instant.now().minus(RECENT)));
+        // Older versions of Grimmory didn't write down when that was.
+        Instant at = Optional.ofNullable(download.getDownloadedAt()).orElse(Instant.EPOCH);
+        return new MoonDownload(download.getMoonFileName(), at, at.isAfter(Instant.now().minus(RECENT)));
     }
 
     /** Whether a name on the phone is that of the last download of a file. */
