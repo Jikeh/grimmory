@@ -73,11 +73,15 @@ class MoonRenaming {
     }
 
     /**
-     * @param renamed     the book files whose files in Moon+'s folder were renamed, and synced right before that
-     * @param linkedAnew  those that only the link has another name of: they are still to be synced
-     * @param entries     what the syncs before did, and what went wrong
+     * @param linkedAnew the book files that only the link has another name of: they are still to be synced. Those whose files were renamed were synced right before that
+     * @param entries    what the syncs before did, and what went wrong
      */
-    record Renamed(Set<Long> renamed, Set<Long> linkedAnew, List<MoonSyncHistoryEntry> entries) {
+    record Renamed(Set<Long> linkedAnew, List<MoonSyncHistoryEntry> entries) {
+    }
+
+    /** Moon+ has downloaded a file, so what came to nothing before is to be tried again at once. */
+    void forgetFailures(long bookFileId) {
+        inVain.asMap().keySet().removeIf(wanted -> wanted.bookFileId() == bookFileId);
     }
 
     /**
@@ -90,7 +94,7 @@ class MoonRenaming {
      */
     Renamed toNamesOnPhone(long bookId, Predicate<BookFileEntity> which, MoonSyncSettings settings,
                            @Nullable Function<MoonLinkedFile, List<MoonSyncHistoryEntry>> before) {
-        Renamed done = new Renamed(new HashSet<>(), new HashSet<>(), new ArrayList<>());
+        Renamed done = new Renamed(new HashSet<>(), new ArrayList<>());
         for (OtherName other : linkService.otherNames(bookId, which, settings)) {
             MoonLinkedFile link = other.link();
             WantedName wanted = new WantedName(link.userId(), link.bookFileId(), other.name());
@@ -98,7 +102,7 @@ class MoonRenaming {
                 continue;
             }
             switch (rename(other, settings, before, done.entries())) {
-                case RENAMED -> done.renamed().add(link.bookFileId());
+                case RENAMED -> log.debug("Moon+ sync: the files of '{}' have the name '{}'", link.moonFileName(), other.name());
                 case LINKED_ANEW -> done.linkedAnew().add(link.bookFileId());
                 case IN_VAIN -> inVain.put(wanted, true);
                 case LATER -> log.debug("Moon+ sync: '{}' is still to get the name '{}'", link.moonFileName(), other.name());
@@ -226,13 +230,16 @@ class MoonRenaming {
             return store.find(MoonFile.positionName(file.moonFileName())).isPresent() || store.find(MoonFile.notesName(file.moonFileName())).isPresent();
         }
 
-        /**
-         * Whether the phone has the book under its old name, too, and may no longer have the download, or never had. The link goes there once Moon+ uploads something for it.
-         * Not when one of the two files has the new name already: then the other one is to follow.
-         */
+        /** Whether the phone has the book under its old name, too, and may no longer have the download, or never had. The link goes there once Moon+ uploads something for it. */
         private boolean isOldCopyInUse() {
-            return !downloads.isRecent(link.userId(), link.bookFileId()) && !hasFiles(named)
+            return downloads.of(link.userId(), link.bookFileId()).filter(MoonDownloads.Download::isRecent).isEmpty() && !isHalfRenamed()
                     && (isMoons(MoonFile.positionName(link.moonFileName())) || isMoons(MoonFile.notesName(link.moonFileName())));
+        }
+
+        /** Whether one of the two files has the new name already, so that the other one is to follow. One that was made for the download is there next to the older copy's. */
+        private boolean isHalfRenamed() {
+            return store.find(MoonFile.positionName(named.moonFileName())).isPresent() && store.find(MoonFile.positionName(link.moonFileName())).isEmpty()
+                    || store.find(MoonFile.notesName(named.moonFileName())).filter(notes -> highlightService.isLastWritten(link, notes)).isPresent();
         }
 
         /** Whether there is a file that Moon+ wrote to last. */

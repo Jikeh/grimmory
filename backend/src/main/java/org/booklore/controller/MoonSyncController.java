@@ -86,7 +86,7 @@ public class MoonSyncController {
 
     @Operation(summary = "Take over what is new in Moon+ for a book",
             description = "And send Grimmory's new and changed highlights, if that is on, but not its position. Links files that Moon+ has by now first, "
-                    + "and one that Grimmory started to the name that Moon+ gave it when it downloaded it, if it has highlights whose file may be made. "
+                    + "and gives the files in Moon+'s folder of a book that Moon+ has downloaded since the name of the download. "
                     + "Returns what was done or decided: nothing when there is nothing new, while sync is off, or for users it isn't linked to.")
     @CheckBookAccess(bookIdParam = "bookId")
     @PostMapping("/books/{bookId}/pull")

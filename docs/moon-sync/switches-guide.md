@@ -107,7 +107,7 @@ on, or progress is sent: each such sync goes both ways, so *Moon+ to Grimmory* c
 
 Turning on *Exact position in Moon+* for a format waits for the next sync of each book. It asks about that, too, while *Background sync* is on, or all books
 are being synced. The same goes for *Start books in Moon+*, and for turning off *Only when Moon+ downloads the book*, as a linked book can lack its position file. For these and for *Background sync* itself, the dry run comes with the next background sync, or when you press **Sync all**.
-A dry run doesn't show which position files *Start books in Moon+* would make.
+A dry run doesn't show which position files *Start books in Moon+* would make, nor which files [get the name of a download](#books-you-start-here).
 
 It doesn't ask when nothing is sent to Moon+, when a switch is turned off, or in a dry run. Nor does it ask when you turn **Dry run** off: that starts no sync, and ends one of all books that is still going on, but
 the next sync of each book is for real, also that of the background sync if it is on. **Sync all** doesn't ask either. The line next to it says of the last run whether it was a dry run. It only calls it one if
@@ -333,8 +333,8 @@ here, or a few seconds after you close the reader. From then on it is linked and
   name right after the download, whoever wrote them, so that Moon+ asks when you first open it. That takes no other spare file, and nothing is left over. Before that the book is synced, so that what you read last
   in an older copy isn't lost. If you had downloaded it before you read here, it is started under that name.
 - **From then on the download counts**, and no longer an older copy on the phone. When you read on in that one, Moon+ makes a new file for it, which **Linked books** has under *In Moon+ but not linked*.
-- **To go on with the older copy instead**, as when you didn't keep the download: a day after the download at the earliest, delete its `.po` and `.an` in Google Drive, read on in the older copy, and press
-  **Sync all**. A download that Moon+ uploaded nothing for within a day, as one that you cancelled while Google Drive couldn't be reached, doesn't take the files of a copy that Moon+ has written to.
+- **A download that you never open only counts for a day.** You can have cancelled it, or not kept it. After that the book goes to the older copy as soon as you have read on in that one, and back to the
+  download once you open it. If you had opened the download, and want to go on with the older copy, delete the download's `.po` and `.an` in Google Drive, read on in the older copy, and press **Sync all**.
 - **Don't open the older copy within 10 minutes of the download.** Moon+ still knows its file then and writes that copy's place into it, as its own, so it doesn't ask when you open the
   download. If that then takes your place here to its start, the book's page has *Undo*.
 - If you open the download within a second or two, Moon+ can be

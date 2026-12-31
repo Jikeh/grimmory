@@ -40,7 +40,7 @@ import java.util.stream.Stream;
  *       since.</li>
  *   <li>A match by the name of a download stays, too, unless Moon+ has downloaded another file under that name since.</li>
  *   <li>A file that Grimmory made, and Moon+ never wrote to, only keeps its match until the phone turns out to have the book under
- *       another name.</li>
+ *       another name. If Moon+ has just downloaded the book under this one, that is the one it has.</li>
  * </ul>
  */
 public final class MoonBookMatcher {
@@ -117,7 +117,7 @@ public final class MoonBookMatcher {
         Set<String> matchedNames = known.values().stream().map(MoonMatch::moonFileName).collect(Collectors.toSet());
         moonBooks.values().stream()
                 .filter(book -> !matchedNames.contains(book.name()))
-                .sorted(Comparator.comparing((MoonBookFile book) -> !isLastDownload(book.name())).thenComparing(MoonBookFile::madeHere)
+                .sorted(Comparator.comparing((MoonBookFile book) -> !isLastDownload(book)).thenComparing(MoonBookFile::madeHere)
                         .thenComparing(book -> bestMatch(book.name())).thenComparing(NEWEST_FIRST))
                 .forEach(this::decide);
         // The phone's file without the number can be linked to another book file than the one of that name.
@@ -217,10 +217,16 @@ public final class MoonBookMatcher {
     }
 
     /** Whether Moon+ is known to have downloaded a file under the name, and that isn't exactly the name of another one. */
-    private boolean isLastDownload(String moonFileName) {
+    private boolean isLastDownload(MoonBookFile book) {
+        String moonFileName = book.name();
         List<GrimmoryBookFile> named = filesNamed(moonFileName);
         return named.stream().noneMatch(file -> file.fileName().equals(moonFileName))
-                && named.stream().anyMatch(file -> file.accessible() && isDownloadedAs(moonFileName, file));
+                && named.stream().anyMatch(file -> file.accessible() && isOnPhoneAsDownload(book, file));
+    }
+
+    /** Not one from long ago that only Grimmory has made a file for: it can have been cancelled, or be gone from the phone. */
+    private static boolean isOnPhoneAsDownload(MoonBookFile book, GrimmoryBookFile file) {
+        return isDownloadedAs(book.name(), file) && (file.justDownloaded() || !book.madeHere());
     }
 
     private static boolean isDownloadedAs(String moonFileName, GrimmoryBookFile file) {
@@ -264,8 +270,8 @@ public final class MoonBookMatcher {
         if (before == null) {
             return true;
         }
-        boolean isDownload = isDownloadedAs(book.name(), file);
-        if (isDownload != isDownloadedAs(before.name(), file)) {
+        boolean isDownload = isOnPhoneAsDownload(book, file);
+        if (isDownload != isOnPhoneAsDownload(before, file)) {
             // The phone's last copy of the book, whatever an older one is called.
             return isDownload;
         }

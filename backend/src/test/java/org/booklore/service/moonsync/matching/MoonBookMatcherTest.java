@@ -52,8 +52,8 @@ class MoonBookMatcherTest {
 
     @Test
     void theFormatPicksTheFileWithinTheBook() {
-        GrimmoryBookFile pdf = new GrimmoryBookFile(1, 7, true, true, "Dune.pdf", Set.of(), null);
-        GrimmoryBookFile epub = new GrimmoryBookFile(2, 7, false, true, "Dune.epub", Set.of(), null);
+        GrimmoryBookFile pdf = new GrimmoryBookFile(1, 7, true, true, "Dune.pdf", Set.of(), null, false);
+        GrimmoryBookFile epub = new GrimmoryBookFile(2, 7, false, true, "Dune.epub", Set.of(), null, false);
 
         assertThat(match(List.of(moon("Dune.epub"), moon("Dune.pdf")), pdf, epub).found())
                 .containsExactlyInAnyOrder(new MoonMatch("Dune.epub", 2, MoonNameMatch.EXACT), new MoonMatch("Dune.pdf", 1, MoonNameMatch.EXACT));
@@ -69,9 +69,9 @@ class MoonBookMatcherTest {
 
     @Test
     void ofTwoFilesOfOneBookWithOneNameThePrimaryOneStandsForTheBook() {
-        GrimmoryBookFile first = new GrimmoryBookFile(1, 7, false, true, "Dune.epub", Set.of(), null);
-        GrimmoryBookFile primary = new GrimmoryBookFile(2, 7, true, true, "Dune.epub", Set.of(), null);
-        GrimmoryBookFile last = new GrimmoryBookFile(3, 7, false, true, "Dune.epub", Set.of(), null);
+        GrimmoryBookFile first = new GrimmoryBookFile(1, 7, false, true, "Dune.epub", Set.of(), null, false);
+        GrimmoryBookFile primary = new GrimmoryBookFile(2, 7, true, true, "Dune.epub", Set.of(), null, false);
+        GrimmoryBookFile last = new GrimmoryBookFile(3, 7, false, true, "Dune.epub", Set.of(), null, false);
 
         assertThat(match(List.of(moon("Dune.epub")), first, primary, last).found()).containsExactly(new MoonMatch("Dune.epub", 2, MoonNameMatch.EXACT));
         assertThat(match(List.of(moon("Dune.epub")), last, first).found()).containsExactly(new MoonMatch("Dune.epub", 1, MoonNameMatch.EXACT));
@@ -401,8 +401,8 @@ class MoonBookMatcherTest {
 
     @Test
     void ofSeveralFilesOfOneBookADownloadIsThePrimaryOne() {
-        GrimmoryBookFile other = new GrimmoryBookFile(1, 7, false, true, "Dune (scan).epub", Set.of("Dune - Frank Herbert.epub"), null);
-        GrimmoryBookFile primary = new GrimmoryBookFile(2, 7, true, true, "Dune (1965).epub", Set.of("Dune - Frank Herbert.epub"), null);
+        GrimmoryBookFile other = new GrimmoryBookFile(1, 7, false, true, "Dune (scan).epub", Set.of("Dune - Frank Herbert.epub"), null, false);
+        GrimmoryBookFile primary = new GrimmoryBookFile(2, 7, true, true, "Dune (1965).epub", Set.of("Dune - Frank Herbert.epub"), null, false);
 
         assertThat(match(List.of(moon("Dune - Frank Herbert.epub")), other, primary).found()).extracting(MoonMatch::bookFileId).containsExactly(2L);
     }
@@ -410,8 +410,8 @@ class MoonBookMatcherTest {
     @Test
     void ofSeveralFilesOfOneBookADownloadIsTheOneThatWasDownloaded() {
         String download = "Dune - Frank Herbert.epub";
-        GrimmoryBookFile downloaded = new GrimmoryBookFile(1, 7, false, true, "Dune (scan).epub", Set.of(download), download);
-        GrimmoryBookFile primary = new GrimmoryBookFile(2, 7, true, true, "Dune (1965).epub", Set.of(download), null);
+        GrimmoryBookFile downloaded = new GrimmoryBookFile(1, 7, false, true, "Dune (scan).epub", Set.of(download), download, true);
+        GrimmoryBookFile primary = new GrimmoryBookFile(2, 7, true, true, "Dune (1965).epub", Set.of(download), null, false);
 
         assertThat(match(List.of(moon(download)), downloaded, primary).found()).extracting(MoonMatch::bookFileId).containsExactly(1L);
     }
@@ -421,8 +421,8 @@ class MoonBookMatcherTest {
     @ValueSource(longs = {7, 8})
     void aFileOfExactlyTheNameIsTakenAlsoWhenAnotherOneWasDownloadedUnderIt(long bookOfTheOther) {
         String download = "Dune - Frank Herbert.epub";
-        GrimmoryBookFile exact = new GrimmoryBookFile(1, 7, false, true, download, Set.of(download), null);
-        GrimmoryBookFile downloaded = new GrimmoryBookFile(2, bookOfTheOther, true, true, "Dune - Frank Herbert (1992).epub", Set.of(download), download);
+        GrimmoryBookFile exact = new GrimmoryBookFile(1, 7, false, true, download, Set.of(download), null, false);
+        GrimmoryBookFile downloaded = new GrimmoryBookFile(2, bookOfTheOther, true, true, "Dune - Frank Herbert (1992).epub", Set.of(download), download, true);
 
         assertThat(match(List.of(moon(download)), exact, downloaded).found()).containsExactly(new MoonMatch(download, 1, MoonNameMatch.EXACT));
     }
@@ -430,7 +430,7 @@ class MoonBookMatcherTest {
     @Test
     void aDownloadIsLinkedAlsoWhenAFileThatTheUserCannotOpenHasTheName() {
         String download = "Dune - Frank Herbert.epub";
-        GrimmoryBookFile downloaded = new GrimmoryBookFile(2, 2, true, true, "Dune (1965).epub", Set.of(download), download);
+        GrimmoryBookFile downloaded = new GrimmoryBookFile(2, 2, true, true, "Dune (1965).epub", Set.of(download), download, true);
 
         assertThat(match(List.of(moon(download)), hidden(file(1, download)), downloaded).found())
                 .containsExactly(new MoonMatch(download, 2, MoonNameMatch.DOWNLOAD));
@@ -439,8 +439,8 @@ class MoonBookMatcherTest {
     @Test
     void ofTwoEditionsTheOneThatWasDownloadedIsLinked() {
         String download = "Dune - Frank Herbert.epub";
-        GrimmoryBookFile downloaded = new GrimmoryBookFile(2, 2, true, true, "Dune (1992).epub", Set.of(download), download);
-        GrimmoryBookFile alsoDownloaded = new GrimmoryBookFile(3, 3, true, true, "Dune (2005).epub", Set.of(download), download);
+        GrimmoryBookFile downloaded = new GrimmoryBookFile(2, 2, true, true, "Dune (1992).epub", Set.of(download), download, true);
+        GrimmoryBookFile alsoDownloaded = new GrimmoryBookFile(3, 3, true, true, "Dune (2005).epub", Set.of(download), download, true);
 
         assertThat(match(List.of(moon(download)), file(1, "Dune (1965).epub", download), downloaded).found()).extracting(MoonMatch::bookFileId).containsExactly(2L);
         assertThat(match(List.of(moon(download)), downloaded, alsoDownloaded).unmatched()).containsExactly(Map.entry(download, Reason.AMBIGUOUS));
@@ -504,6 +504,18 @@ class MoonBookMatcherTest {
         assertThat(matches.unmatched()).containsExactly(Map.entry("Dune (1965).epub", Reason.OTHER_COPY));
     }
 
+    /** It can have been cancelled, or be gone from the phone, unless Moon+ has written something for it. */
+    @ParameterizedTest
+    @CsvSource({"true", "false"})
+    void aMatchOfADownloadFromLongAgoOnlyStaysIfMoonHasReadIt(boolean isMadeHere) {
+        String download = "Dune - Frank Herbert.epub";
+        GrimmoryBookFile file = new GrimmoryBookFile(1, 1, true, true, "Dune (1965).epub", Set.of(download), download, false);
+        MoonMatches matches = MoonBookMatcher.match(List.of(isMadeHere ? madeHere(download, MONDAY) : moon(download, MONDAY), moon("Dune (1965).epub", TUESDAY)),
+                List.of(file), List.of(new MoonMatch(download, 1, MoonNameMatch.DOWNLOAD)));
+
+        assertThat(matches.found()).isEqualTo(isMadeHere ? List.of(new MoonMatch("Dune (1965).epub", 1, MoonNameMatch.EXACT)) : List.of());
+    }
+
     /** Title and authors can be edited after the download. */
     @Test
     void aMatchOfADownloadStaysWhenItWouldHaveAnotherNameNow() {
@@ -520,7 +532,7 @@ class MoonBookMatcherTest {
     void aMatchOfALongDownloadStaysWhenAnotherOneIsDownloaded() {
         String beginning = "x".repeat(100);
         GrimmoryBookFile before = file(1, "one.epub", beginning + ".epub");
-        GrimmoryBookFile since = new GrimmoryBookFile(2, 2, true, true, "two.epub", Set.of(beginning + ".epub"), beginning + ".epub");
+        GrimmoryBookFile since = new GrimmoryBookFile(2, 2, true, true, "two.epub", Set.of(beginning + ".epub"), beginning + ".epub", true);
         MoonMatch linked = new MoonMatch(beginning + "42.epub", 1, MoonNameMatch.DOWNLOAD);
 
         MoonMatches later = MoonBookMatcher.match(List.of(moon(beginning + "42.epub")), List.of(before, since), List.of(linked));
@@ -536,7 +548,7 @@ class MoonBookMatcherTest {
     void aMatchOfADownloadGoesToTheEditionThatWasDownloadedSince() {
         String download = "Dune - Frank Herbert.epub";
         GrimmoryBookFile before = file(1, "Dune (1965).epub", download);
-        GrimmoryBookFile since = new GrimmoryBookFile(2, 2, true, true, "Dune (1992).epub", Set.of(download), download);
+        GrimmoryBookFile since = new GrimmoryBookFile(2, 2, true, true, "Dune (1992).epub", Set.of(download), download, true);
         MoonMatch linked = new MoonMatch(download, 1, MoonNameMatch.DOWNLOAD);
 
         MoonMatches matches = MoonBookMatcher.match(List.of(moon(download)), List.of(before, since), List.of(linked));
@@ -548,7 +560,7 @@ class MoonBookMatcherTest {
     @Test
     void aDownloadsNameIsUnforeseenWhenItIsCutOrAnothersToo() {
         String shared = "Dune - Frank Herbert.epub";
-        GrimmoryBookFile downloaded = new GrimmoryBookFile(1, 1, true, true, "Dune (1965).epub", Set.of(shared), shared);
+        GrimmoryBookFile downloaded = new GrimmoryBookFile(1, 1, true, true, "Dune (1965).epub", Set.of(shared), shared, true);
         GrimmoryBookFile longOne = file(3, "Long.epub", "x".repeat(100) + ".epub");
 
         assertThat(match(List.of(moon(shared)), downloaded, file(2, "Dune (1984).epub", shared)).unforeseen()).containsExactly(1L);
@@ -696,20 +708,20 @@ class MoonBookMatcherTest {
 
     /** Each file in a book of its own. */
     private static GrimmoryBookFile file(long id, String fileName, String downloadName) {
-        return new GrimmoryBookFile(id, id, true, true, fileName, Set.of(downloadName), null);
+        return new GrimmoryBookFile(id, id, true, true, fileName, Set.of(downloadName), null, false);
     }
 
     private static GrimmoryBookFile file(long id, String fileName) {
-        return new GrimmoryBookFile(id, id, true, true, fileName, Set.of(), null);
+        return new GrimmoryBookFile(id, id, true, true, fileName, Set.of(), null, false);
     }
 
     /** Known to be on the phone under the one name that a download has. */
     private static GrimmoryBookFile downloaded(GrimmoryBookFile file) {
         return new GrimmoryBookFile(file.bookFileId(), file.bookId(), file.primary(), file.accessible(), file.fileName(), file.downloadNames(),
-                file.downloadNames().iterator().next());
+                file.downloadNames().iterator().next(), true);
     }
 
     private static GrimmoryBookFile hidden(GrimmoryBookFile file) {
-        return new GrimmoryBookFile(file.bookFileId(), file.bookId(), file.primary(), false, file.fileName(), file.downloadNames(), file.downloadedAs());
+        return new GrimmoryBookFile(file.bookFileId(), file.bookId(), file.primary(), false, file.fileName(), file.downloadNames(), file.downloadedAs(), file.justDownloaded());
     }
 }

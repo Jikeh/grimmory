@@ -488,15 +488,15 @@ public class MoonSyncService {
         if (!isLinked(userId, settings)) {
             return;
         }
+        renaming.forgetFailures(bookFileId);
         // Moon+ can have had another edition under that name, and has this one now.
         linkService.linkIfFound(bookId, file -> file.getId() == bookFileId, settings);
         Renamed renamed = renaming.toNamesOnPhone(bookId, file -> file.getId() == bookFileId, settings,
                 link -> highlightService.syncAfter(progressService.sync(link, settings), link, settings));
         List<MoonSyncHistoryEntry> entries = new ArrayList<>(renamed.entries());
         if (MoonWarningService.folderProblem(entries).isEmpty()) {
-            // Its position was synced right before it was renamed, but no highlight file was made under the old name.
-            entries.addAll(renamed.renamed().isEmpty() ? syncAnew(bookId, Set.of(bookFileId), settings) : linkService.filesToSync(bookId, settings).stream()
-                    .filter(link -> link.bookFileId() == bookFileId).flatMap(link -> withHighlights(List.of(), link, settings).stream()).toList());
+            // Also after renaming: what there was no file of under the old name wasn't made there.
+            entries.addAll(syncAnew(bookId, Set.of(bookFileId), settings));
         }
         usernameOf(userId).ifPresent(username -> tellOfFailure(username, entries));
     }

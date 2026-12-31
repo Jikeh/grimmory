@@ -228,6 +228,30 @@ class MoonRenamingDatabaseTest extends HighlightSyncDatabaseTest {
         assertThat(linkedTo()).containsExactly(DOWNLOADED);
     }
 
+    /** The phone can only have the older copy, whatever was downloaded once. Until the download is opened after all. */
+    @Test
+    void aBookStartedForADownloadFromLongAgoGoesToTheCopyThatIsRead() {
+        settings.getProgress().setStartInMoon(true);
+        saveSettings();
+        download();
+        downloadWasDaysAgo();
+        readOnTo(LATER);
+        assertThat(names()).containsExactly(DOWNLOADED + ".po");
+
+        moonIsAt(OLD, FURTHEST, 60, TOMORROW);
+        sync();
+        syncAll();
+        sync();
+
+        assertThat(linkedTo()).containsExactly(OLD);
+        assertThat(controller.getBookChoices(bookId).skipped()).extracting(MoonSyncHistoryEntry::result).containsExactly(MoonSyncResult.APART);
+        assertThat(entriesAboutTheLink()).isEmpty();
+
+        moonIsAt(DOWNLOADED, FURTHEST, 60, TOMORROW.plusSeconds(60));
+        sync();
+        assertThat(linkedTo()).containsExactly(DOWNLOADED);
+    }
+
     /** Nothing says that the phone has another copy of it. */
     @Test
     void aBookThatOnlyGrimmoryWroteToGetsTheNameOfAnyDownload() {
@@ -244,22 +268,40 @@ class MoonRenamingDatabaseTest extends HighlightSyncDatabaseTest {
         assertThat(names()).containsExactly(DOWNLOADED + ".po");
     }
 
-    /** For someone who didn't keep the download, and reads on in the older copy. */
     @Test
-    void theOlderCopyIsSyncedAgainOnceTheFilesOfTheDownloadAreDeleted() {
+    void downloadingItAgainCountsAtOnce() {
+        synced(PLACE);
+        download();
+        downloadWasDaysAgo();
+        sync();
+        assertThat(linkedTo()).containsExactly(OLD);
+
+        downloadAndSync();
+
+        assertThat(linkedTo()).containsExactly(DOWNLOADED);
+        assertThat(names()).containsExactly(DOWNLOADED + ".po");
+    }
+
+    /** For someone who didn't keep the download, and reads on in the older copy. If Moon+ had opened the download, they have to delete its files first. */
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void theOlderCopyIsSyncedAgainWhenTheDownloadIsNotRead(boolean wasOpened) {
         synced(PLACE);
         downloadAndSync();
         downloadWasDaysAgo();
-        moonIsAt(OLD, EVEN_LATER, 35.7, SOON);
-        store.remove(DOWNLOADED + ".po");
+        if (wasOpened) {
+            moonIsAt(DOWNLOADED, PLACE, 33.8, SOON);
+            sync();
+            store.remove(DOWNLOADED + ".po");
+        }
+        moonIsAt(OLD, EVEN_LATER, 35.7, LATER_ON);
         folderListing.forget();
 
         syncAll();
-        moonIsAt(OLD, FURTHEST, 60, LATER_ON);
         syncAll();
 
         assertThat(linkedTo()).containsExactly(OLD);
-        assertThat(names()).containsExactly(OLD + ".po");
+        assertThat(names()).contains(OLD + ".po");
         assertThat(controller.getBookHistory(bookId, null).entries()).extracting(MoonSyncHistoryEntry::moonFileName).contains(OLD);
     }
 
@@ -446,6 +488,25 @@ class MoonRenamingDatabaseTest extends HighlightSyncDatabaseTest {
         assertThat(names()).containsExactlyInAnyOrder(DOWNLOADED + ".po", DOWNLOADED + ".an");
         assertThat(notesOf(DOWNLOADED).records()).extracting(MoonAnnotationRecord::text).containsExactly(NAVY);
         assertThat(store.spareFiles).isEqualTo(98);
+    }
+
+    /** Only its highlight file was there, as from before the position was sent, too. */
+    @Test
+    void thePositionIsMadeWithTheRenamedHighlightFile() {
+        settings.getHighlights().setCreateMoonFiles(true);
+        saveSettings();
+        highlightHere(cfiOf(NAVY), NAVY, "#FACC15", null, NOW);
+        runPlanned(MoonReadingListener.AFTER_LAST_HIGHLIGHT);
+        assertThat(names()).containsExactly(OLD + ".an");
+        settings.getProgress().setStartInMoon(true);
+        settings.getProgress().setStartOnDownloadOnly(true);
+        saveSettings();
+        readOnTo(LATER);
+
+        downloadAndSync();
+
+        assertThat(names()).containsExactlyInAnyOrder(DOWNLOADED + ".po", DOWNLOADED + ".an");
+        assertThat(position(DOWNLOADED).serialize()).contains("*" + LATER + ":");
     }
 
     /** They are at the places of notes that the new copy doesn't have, or of others that it is to get. */

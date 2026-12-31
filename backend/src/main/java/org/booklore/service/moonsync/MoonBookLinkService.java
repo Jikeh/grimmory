@@ -137,7 +137,7 @@ public class MoonBookLinkService {
     /**
      * Looks through Moon+'s folder for books that aren't linked yet and links those it recognizes. Links there are stay,
      * except those of deleted books, those that ignored a number and turn out to be another volume, those to a file that Grimmory made
-     * when Moon+ has the book under another name, and those to an older copy on the phone when Moon+ has a file for the book's last download.
+     * when Moon+ has the book under another name and hasn't just downloaded it, and those to an older copy on the phone when Moon+ has a file for the book's last download.
      *
      * @throws MoonStoreException when Moon+'s folder can't be read
      */
@@ -336,8 +336,8 @@ public class MoonBookLinkService {
 
     /** Whether Moon+ is known to have downloaded a linked file, and calls it something else than the link does. */
     private boolean isDownloadedSince(MoonBookMatchEntity link) {
-        return downloads.of(link.getUserId(), link.getBookFile().getId())
-                .filter(name -> !name.equals(MoonDownloadName.withoutRandomNumber(link.getMoonFileName()))).isPresent();
+        long bookFileId = link.getBookFile().getId();
+        return downloads.of(link.getUserId(), bookFileId).isPresent() && !downloads.isLast(link.getUserId(), bookFileId, link.getMoonFileName());
     }
 
     /** Whether a link may be to no file of Moon+'s own: Grimmory made it, or was to and couldn't, as without a spare file. */
@@ -475,7 +475,7 @@ public class MoonBookLinkService {
     }
 
     /**
-     * @param md5Before of the file under its old name; null when that was renamed before
+     * @param md5Before of the file under its old name; null when that was renamed before, or there was none and another book's of the new name was emptied
      * @param file      as it is under its new name
      */
     record RenamedNotes(@Nullable String md5Before, MoonFile file) {
@@ -533,7 +533,7 @@ public class MoonBookLinkService {
         Map<Boolean, List<MoonBookMatchEntity>> byDeleted = matchRepository.findByUserIdOrderByMoonFileName(userId).stream()
                 .collect(Collectors.partitioningBy(match -> Boolean.TRUE.equals(match.getBookFile().getBook().getDeleted())));
         List<MoonMatch> known = byDeleted.get(false).stream().map(MoonBookLinkService::toMatch).toList();
-        Map<Long, String> downloaded = downloads.ofUser(userId);
+        Map<Long, MoonDownloads.Download> downloaded = downloads.ofUser(userId);
         List<GrimmoryBookFile> matchable = new ArrayList<>();
         for (BookEntity book : bookRepository.findAllWithMetadata()) {
             boolean accessible = bookAccessService.isAccessible(user.get(), book);
@@ -541,7 +541,7 @@ public class MoonBookLinkService {
         }
         // Not to be linked, but volume 2 isn't a copy of volume 1 because its file is missing just now.
         bookFileRepository.findAllOfDeletedBooks().stream().filter(file -> SYNCABLE.contains(file.getBookType()))
-                .forEach(file -> matchable.add(new GrimmoryBookFile(file.getId(), file.getBook().getId(), false, false, file.getFileName(), Set.of(), null)));
+                .forEach(file -> matchable.add(new GrimmoryBookFile(file.getId(), file.getBook().getId(), false, false, file.getFileName(), Set.of(), null, false)));
 
         MoonMatches matches = MoonBookMatcher.match(moonBooks, matchable, known);
         matches.unmatched().forEach((name, reason) -> log.debug("Moon+ sync: '{}' stays without a match: {}", name, reason));
@@ -787,7 +787,7 @@ public class MoonBookLinkService {
     }
 
     private Optional<String> nameOnPhone(long userId, BookFileEntity file) {
-        Optional<String> downloaded = downloads.of(userId, file.getId());
+        Optional<String> downloaded = downloads.of(userId, file.getId()).map(MoonDownloads.Download::moonFileName);
         return downloaded.isPresent() ? downloaded.filter(MoonDownloadName::isWhole) : Optional.of(file.getFileName());
     }
 
@@ -891,11 +891,13 @@ public class MoonBookLinkService {
                 .toList();
     }
 
-    private static GrimmoryBookFile toMatchable(BookFileEntity file, boolean accessible, Optional<String> downloadedAs) {
+    private static GrimmoryBookFile toMatchable(BookFileEntity file, boolean accessible, Optional<MoonDownloads.Download> download) {
         BookEntity book = file.getBook();
         BookFileEntity primary = book.getPrimaryBookFile();
+        Optional<String> downloadedAs = download.map(MoonDownloads.Download::moonFileName);
         return new GrimmoryBookFile(file.getId(), book.getId(), primary != null && file.getId().equals(primary.getId()), accessible,
-                file.getFileName(), MoonDownloads.names(file, downloadedAs), downloadedAs.orElse(null));
+                file.getFileName(), MoonDownloads.names(file, downloadedAs), downloadedAs.orElse(null),
+                download.filter(MoonDownloads.Download::isRecent).isPresent());
     }
 
     private static MoonMatch toMatch(MoonBookMatchEntity match) {

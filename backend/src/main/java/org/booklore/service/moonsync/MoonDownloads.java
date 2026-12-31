@@ -104,27 +104,33 @@ class MoonDownloads {
                 .filter(download -> download.getFileSize() != null).map(download -> new SizeOnPhone(download.getFileSize(), download.getDownloadedAt()));
     }
 
-    /** The names, {@link MoonDownloadName#withoutRandomNumber}, of what a user's Moon+ has downloaded, by book file. */
-    Map<Long, String> ofUser(long userId) {
-        return repository.findByUserId(userId).stream().collect(Collectors.toMap(MoonDownloadEntity::getBookFileId, MoonDownloadEntity::getMoonFileName));
+    /**
+     * The last download of a file.
+     *
+     * @param moonFileName {@link MoonDownloadName#withoutRandomNumber}
+     * @param isRecent     whether it was a short time ago, so that the phone has it by now, whatever Moon+ has read in an older copy. Later, one that Moon+ hasn't
+     *                     uploaded anything for can have been cancelled, or be gone from the phone
+     */
+    record Download(String moonFileName, boolean isRecent) {
+
+        private static Download of(MoonDownloadEntity download) {
+            return new Download(download.getMoonFileName(), download.getDownloadedAt().isAfter(Instant.now().minus(RECENT)));
+        }
+    }
+
+    /** What a user's Moon+ has downloaded, by book file. */
+    Map<Long, Download> ofUser(long userId) {
+        return repository.findByUserId(userId).stream().collect(Collectors.toMap(MoonDownloadEntity::getBookFileId, Download::of));
     }
 
     /** {@link #ofUser} for one file; empty when it wasn't downloaded. */
-    Optional<String> of(long userId, long bookFileId) {
-        return repository.findByUserIdAndBookFileId(userId, bookFileId).map(MoonDownloadEntity::getMoonFileName);
+    Optional<Download> of(long userId, long bookFileId) {
+        return repository.findByUserIdAndBookFileId(userId, bookFileId).map(Download::of);
     }
 
     /** Whether a name on the phone is that of the last download of a file. */
     boolean isLast(long userId, long bookFileId, String moonFileName) {
-        return of(userId, bookFileId).filter(MoonDownloadName.withoutRandomNumber(moonFileName)::equals).isPresent();
-    }
-
-    /**
-     * Whether a file was downloaded a short time ago, so that the phone has it by now, whatever Moon+ has read in an older copy. Later, one that Moon+ hasn't uploaded
-     * anything for can have been cancelled, or be gone from the phone.
-     */
-    boolean isRecent(long userId, long bookFileId) {
-        return repository.findByUserIdAndBookFileId(userId, bookFileId).filter(download -> download.getDownloadedAt().isAfter(Instant.now().minus(RECENT))).isPresent();
+        return of(userId, bookFileId).filter(download -> download.moonFileName().equals(MoonDownloadName.withoutRandomNumber(moonFileName))).isPresent();
     }
 
     /** Whether nothing may be made for a link in Moon+'s folder yet, as books are only started once they are downloaded, and this one wasn't, or under another name. */
