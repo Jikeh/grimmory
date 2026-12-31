@@ -45,6 +45,13 @@ public class MoonDownloadEntity {
     @Column(name = "downloaded_at")
     private Instant downloadedAt;
 
+    /**
+     * What the phone calls the copy that the book was linked to before, and that Moon+ had written something for, if there was one. Of several downloads that nobody opened,
+     * the one before all of them.
+     */
+    @Column(name = "older_copy", length = 500)
+    private String olderCopy;
+
     @Override
     public final boolean equals(Object o) {
         if (this == o) return true;

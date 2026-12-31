@@ -17,8 +17,8 @@ import java.util.function.Function;
  * @param name               the name of the book's file on the phone
  * @param positionModifiedAt when the {@code .po} was last written, or null without one
  * @param notesModifiedAt    when the {@code .an} was last written, or null without one
- * @param madeFor            the book file that Grimmory made it for, if Moon+ hasn't written to any of its files: the phone may have the book
- *                           under another name. Null for any of Moon+'s
+ * @param madeFor            the book file that Grimmory made it for, or gave it this name for, if Moon+ hasn't written to any of its files since: the
+ *                           phone may have the book under another name. Null for any of Moon+'s
  */
 public record MoonBookFile(String name, Instant positionModifiedAt, Instant notesModifiedAt, @Nullable Long madeFor) {
 

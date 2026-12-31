@@ -521,6 +521,26 @@ class MoonRenamingDatabaseTest extends HighlightSyncDatabaseTest {
         assertThat(names()).containsExactly(OLD + ".po");
     }
 
+    /** An earlier download, by the title of then. Of several since that nobody opened, too. */
+    @ParameterizedTest
+    @ValueSource(ints = {1, 2})
+    void theOlderCopyIsKnownByItsNameWhateverTheBookIsCalledNow(int downloads) {
+        synced(PLACE, DOWNLOADED);
+        for (String title : List.of("Odysseus", "Ulixes").subList(0, downloads)) {
+            setTitle(title);
+            downloadAndSync();
+            assertThat(linkedTo()).containsExactly(title + " -.epub");
+        }
+        downloadWasDaysAgo();
+        moonIsAt(DOWNLOADED, EVEN_LATER, 35.7, LATER_ON);
+        folderListing.forget();
+
+        syncAll();
+        syncAll();
+
+        assertThat(linkedTo()).containsExactly(DOWNLOADED);
+    }
+
     /** It has the same title, and was started under that name by an older version. The phone has this one now. */
     @Test
     void aBookThatHadTheNameUntilTheDownloadLosesIt() {
@@ -702,7 +722,7 @@ class MoonRenamingDatabaseTest extends HighlightSyncDatabaseTest {
 
         assertThat(linkedTo()).containsExactly(DOWNLOADED);
         assertThat(position(DOWNLOADED).serialize()).as("the phone has this book under that name now").contains("*" + START + ":");
-        assertThat(progressRepository.findByUserIdAndBookFileId(userId, bookFileId).stream()).allSatisfy(progress -> assertThat(progress.getProgressPercent()).isZero());
+        assertThat(progress().getProgressPercent()).isZero();
         assertThat(only().getText()).isEqualTo(NAVY);
     }
 
@@ -804,6 +824,12 @@ class MoonRenamingDatabaseTest extends HighlightSyncDatabaseTest {
     }
 
     // ---- Steps ----
+
+    private void synced(String place, String moonFileName) {
+        moonIsAt(moonFileName, place, 33.8, NOW);
+        link();
+        assertThat(pullOne().result()).isEqualTo(MoonSyncResult.APPLIED);
+    }
 
     private void syncBy(String how) {
         switch (how) {

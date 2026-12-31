@@ -570,6 +570,9 @@ public class MoonBookLinkService {
             // The same row for a book file that had another Moon+ file: a new one would break the unique key.
             MoonBookMatchEntity match = matchRepository.findByUserIdAndBookFileId(userId, found.bookFileId()).orElseGet(MoonBookMatchEntity::new);
             match.setPlaceUnknown(placeUnknown.test(bookFile) || match.isPlaceUnknown() || match.getId() != null && madeFiles.isUnread(userId, match.getMoonFileName()));
+            if (match.getId() != null && !match.getMoonFileName().equals(found.moonFileName()) && downloads.isLast(userId, found.bookFileId(), found.moonFileName())) {
+                downloads.rememberOlderCopy(userId, found.bookFileId(), match.getMoonFileName(), !madeFiles.isUnread(userId, match.getMoonFileName()));
+            }
             if (match.getId() != null) {
                 // All are about the other file.
                 stateRepository.deleteById(match.getId());
@@ -896,7 +899,7 @@ public class MoonBookLinkService {
         BookEntity book = file.getBook();
         BookFileEntity primary = book.getPrimaryBookFile();
         return new GrimmoryBookFile(file.getId(), book.getId(), primary != null && file.getId().equals(primary.getId()), accessible,
-                file.getFileName(), MoonDownloads.names(file, download.map(MoonDownload::moonFileName)), download.orElse(null));
+                file.getFileName(), MoonDownloads.names(file, download), download.orElse(null));
     }
 
     private static MoonMatch toMatch(MoonBookMatchEntity match) {

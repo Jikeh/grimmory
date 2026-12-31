@@ -118,7 +118,7 @@ class MoonDownloads {
     private static MoonDownload toDownload(MoonDownloadEntity download) {
         // Older versions of Grimmory didn't write down when that was.
         Instant at = Optional.ofNullable(download.getDownloadedAt()).orElse(Instant.EPOCH);
-        return new MoonDownload(download.getMoonFileName(), at, at.isAfter(Instant.now().minus(RECENT)));
+        return new MoonDownload(download.getMoonFileName(), at, at.isAfter(Instant.now().minus(RECENT)), download.getOlderCopy());
     }
 
     /** Whether a name on the phone is that of the last download of a file. */
@@ -135,9 +135,20 @@ class MoonDownloads {
         return settings.getProgress().isStartInMoon() && settings.getProgress().isStartOnDownloadOnly();
     }
 
-    /** The names that a file can have on the phone as a download: by its title and authors now, and when it was downloaded. */
-    static Set<String> names(BookFileEntity file, Optional<String> downloadedAs) {
-        return Stream.concat(nameNow(file).stream(), downloadedAs.stream()).collect(Collectors.toUnmodifiableSet());
+    /**
+     * A linked file is about to be linked to its last download instead.
+     *
+     * @param moonFileName of the copy that it is linked to until then
+     * @param isRead       whether that is known to be on the phone, and not only a name that Grimmory made files for
+     */
+    void rememberOlderCopy(long userId, long bookFileId, String moonFileName, boolean isRead) {
+        repository.setOlderCopy(userId, bookFileId, MoonDownloadName.withoutRandomNumber(moonFileName), isRead);
+    }
+
+    /** The names that a file can have on the phone apart from its own: as a download, by its title and authors now, and when it was downloaded, and that of the copy before. */
+    static Set<String> names(BookFileEntity file, Optional<MoonDownload> download) {
+        Stream<String> known = download.stream().flatMap(last -> Stream.of(last.moonFileName(), last.olderCopy())).filter(Objects::nonNull);
+        return Stream.concat(nameNow(file).stream(), known).collect(Collectors.toUnmodifiableSet());
     }
 
     /** What Moon+ would call a file if it downloaded it now, by {@link MoonDownloadName#of}. */

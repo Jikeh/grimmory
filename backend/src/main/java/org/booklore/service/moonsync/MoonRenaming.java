@@ -183,6 +183,7 @@ class MoonRenaming {
                     return End.LATER;
                 }
             }
+            downloads.rememberOlderCopy(link.userId(), link.bookFileId(), link.moonFileName(), !madeFiles.isUnread(link.userId(), link.moonFileName()));
             RenamedPosition position = progressService.rename(link, other.name(), store, settings).orElse(null);
             RenamedNotes notes = highlightService.rename(link, other.name(), store, settings).orElse(null);
             folderListing.forget();

@@ -116,6 +116,24 @@ class MoonFirstSyncDatabaseTest extends MoonSyncDatabaseTest {
         assertThat(controller.getBookChoices(bookId).skipped()).hasSize(1);
     }
 
+    /** The first sync kept Grimmory's place, but Moon+ hasn't got it. */
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void aPlaceThatWasKeptButNotSentIsAskedAboutWhenMoonReadsOn(boolean isSentLater) {
+        settings.getProgress().getExactToMoon().setEpub(isSentLater);
+        saveSettings();
+        moonIsAt(START, 0, YESTERDAY);
+        grimmoryIsAt(cfi(LATER), percent(LATER), NOW);
+        link();
+        assertThat(pullOne().result()).isEqualTo(MoonSyncResult.GRIMMORY_NEWER);
+
+        moonIsAt(FAR_BACK, 6, TOMORROW);
+        assertThat(pull()).extracting(MoonSyncHistoryEntry::result).doesNotContain(MoonSyncResult.APPLIED);
+
+        assertThat(progress().getPositionData()).isEqualTo(cfi(LATER));
+        assertThat(controller.getBookChoices(bookId).skipped()).hasSize(1);
+    }
+
     @Test
     void theReaderAsks() {
         apart();

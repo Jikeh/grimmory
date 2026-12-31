@@ -1357,8 +1357,9 @@ class MoonProgressService {
             known.setSkippedPlace(result.isLeftAlone() ? moon.key() : null);
             replaceState(known);
             // Moon+ opens a book at its start that it doesn't know, so that is its place in a first sync, too.
-            if (!dryRun && (result == MoonSyncResult.APART || result == MoonSyncResult.BACKWARDS && isFirst && isApart(moon, grimmory))) {
-                // Until someone has chosen, wherever Moon+ goes from there.
+            boolean isLeftThere = result == MoonSyncResult.BACKWARDS || result == MoonSyncResult.GRIMMORY_NEWER;
+            if (!dryRun && (result == MoonSyncResult.APART || isLeftThere && isFirst && isApart(moon, grimmory))) {
+                // Until someone has chosen, or Moon+ has got Grimmory's, wherever Moon+ goes from there.
                 matchRepository.setPlaceUnknown(link.matchId(), link.moonFileName(), true);
             }
             // Nor will Moon+ ever get to know one that isn't sent. Someone has chosen, and what is read there from now on is news again.
