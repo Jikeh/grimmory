@@ -83,6 +83,7 @@ public class MoonBookLinkService {
 
     /** The formats both Moon+ and Grimmory read and that have positions to sync. */
     static final Set<BookFileType> SYNCABLE = EnumSet.of(BookFileType.EPUB, BookFileType.MOBI, BookFileType.AZW3, BookFileType.PDF);
+    /** Those of them whose highlights are synced: they have them at places in their text, unlike a PDF. */
     private static final Set<BookFileType> EBOOKS = EnumSet.of(BookFileType.EPUB, BookFileType.MOBI, BookFileType.AZW3);
     /** As long as the columns, of which the one for files that Grimmory made has room for the extension. File systems on phones allow 255. */
     private static final int LONGEST_NAME = 500;
@@ -640,7 +641,6 @@ public class MoonBookLinkService {
         return holder.filter(ebook -> ebook.getId().equals(file.getId())).isPresent();
     }
 
-    /** Whether it has highlights at places in its text, unlike a PDF. */
     private static boolean isEbook(BookFileEntity file) {
         return file != null && file.isBookFormat() && EBOOKS.contains(file.getBookType());
     }

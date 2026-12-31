@@ -5,7 +5,8 @@ import java.io.UncheckedIOException;
 
 /**
  * A MOBI-family book's text could not be decoded: it isn't a MOBI file, can't be read, is damaged or protected, or is far
- * larger than any real book. Grimmory's reader may still open some of these. Callers degrade to a percent-only position, as with an EPUB's {@code EpubContentException}.
+ * larger than any real book. Grimmory's reader may still open some of these. Callers degrade to a percent-only position, as with an EPUB's {@code EpubContentException},
+ * and leave highlights out.
  */
 public class MobiContentException extends RuntimeException {
 
@@ -17,8 +18,8 @@ public class MobiContentException extends RuntimeException {
         super(message, cause);
     }
 
-    /** Whether the file itself couldn't be read, as when it is missing. That can be only just now, unlike what is wrong with a book. */
-    public boolean isAboutFile() {
+    /** Whether the file couldn't be read, as when it is missing. That can be only just now, unlike when it isn't a book that can be decoded. */
+    public boolean mayPass() {
         return getCause() instanceof IOException || getCause() instanceof UncheckedIOException;
     }
 }

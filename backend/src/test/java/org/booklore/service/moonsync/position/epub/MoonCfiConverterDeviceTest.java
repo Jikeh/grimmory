@@ -85,13 +85,15 @@ class MoonCfiConverterDeviceTest {
                 continue;
             }
             MoonAnnotationRecord highlight = MoonAnnotationFile.parseText("1000\nindent:true\ntrim:true\n" + capture.get("raw").asString()).records().getFirst();
+            String id = capture.get("id").asString();
+            String name = fixtureName + " " + id;
             MoonHighlightFinder.Found place = finder.find(highlight);
             if (place.place() == null || !HighlightText.key(device.converter.textOf(place.place())).equals(HighlightText.key(highlight.text()))) {
-                failures.add(capture.get("id").asString() + ": " + place);
-            } else if (!ONLY_NEAR.containsKey(fixtureName + " " + capture.get("id").asString()) && !SHOWN_TWICE.equals(fixtureName + " " + capture.get("id").asString())) {
+                failures.add(id + ": " + place);
+            } else if (!ONLY_NEAR.containsKey(name) && !SHOWN_TWICE.equals(name)) {
                 MoonHighlightFinder.FoundInMoon back = finder.findInMoon(place.place().cfi(), highlight.highlightedText());
                 if (!isAt(highlight, back.passage())) {
-                    failures.add(capture.get("id").asString() + ": back at " + back);
+                    failures.add(id + ": back at " + back);
                 }
             }
             found++;

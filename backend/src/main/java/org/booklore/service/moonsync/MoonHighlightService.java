@@ -375,13 +375,13 @@ class MoonHighlightService {
             return new Here(now.annotations(), now.known(), now.deleted().stream().filter(planned.deleted()::contains).toList(), now.elsewhere());
         }
 
-        /** A MOBI-family book that can't be decoded has no places, and never will: its highlights are left out. */
+        /** A MOBI-family book that can't be decoded has no places, and that won't change by itself: its highlights are left out. */
         private MoonCfiConverter book(List<MoonAnnotationRecord> records) {
             if (book == null) {
                 try {
                     book = link.readBook(phoneHighlights.among(records, moon.md5(), link));
                 } catch (MobiContentException e) {
-                    if (e.isAboutFile()) {
+                    if (e.mayPass()) {
                         throw e;
                     }
                     log.warn("Moon+ sync: can't decode book file {}, so its highlights have no places: {}", link.bookFileId(), e.toString());

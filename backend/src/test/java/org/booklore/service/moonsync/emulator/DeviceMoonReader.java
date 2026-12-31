@@ -31,6 +31,14 @@ public final class DeviceMoonReader implements MoonReader {
     public record Line(int x1, int y1, int x2, int y2) {
     }
 
+    /** The first page of a chapter, where two passages can be highlighted. */
+    public record KnownPage(MoonPassage first, MoonPassage second) {
+
+        public MoonPage page() {
+            return MoonPage.of(first.chapter(), 0, 0, 0);
+        }
+    }
+
     /** On page 1 of Chapter 2 of "TEST - Pride Prejudice.epub", which has to be open there. */
     public static final MoonPassage LIZZY = new MoonPassage(2, 0, 396, "I hope Mr. Bingley will like it, Lizzy.");
     /** On the same page. */
@@ -41,14 +49,6 @@ public final class DeviceMoonReader implements MoonReader {
 
     private static final MoonPassage TIRED = new MoonPassage(1, 0, 24, "Alice was beginning to get very tired");
     private static final MoonPassage CONSIDERING = new MoonPassage(1, 0, 326, "So she was considering in her own mind");
-
-    /** The first page of a chapter, where two passages can be highlighted. */
-    public record KnownPage(MoonPassage first, MoonPassage second) {
-
-        public MoonPage page() {
-            return MoonPage.of(first.chapter(), 0, 0, 0);
-        }
-    }
 
     public static final KnownPage PRIDE_PAGE = new KnownPage(LIZZY, FORTNIGHT);
     /** In "TEST - Alices Adventures in Wonderland AZW.azw". */

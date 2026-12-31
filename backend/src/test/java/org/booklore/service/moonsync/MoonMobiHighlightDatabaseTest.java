@@ -15,7 +15,6 @@ import org.booklore.model.enums.MoonSyncResult;
 import org.booklore.model.enums.MoonWarningKind;
 import org.booklore.service.moonsync.position.epub.Passages;
 import org.booklore.service.moonsync.position.format.MoonAnnotationRecord;
-import org.booklore.service.moonsync.position.mobi.Mobi6Half;
 import org.booklore.test.DatabaseTest;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.Parameter;
@@ -51,16 +50,12 @@ class MoonMobiHighlightDatabaseTest extends HighlightSyncDatabaseTest {
 
     @Override
     String bookFileName() {
-        return format == MoonMobiDatabaseTest.Format.AZW3 ? "Alice.azw" : "Alice.mobi";
+        return format.fileName;
     }
 
     @Override
     void restoreBook() throws IOException {
-        if (format == MoonMobiDatabaseTest.Format.MOBI6) {
-            Files.write(file, Mobi6Half.bytes());
-            return;
-        }
-        copyBook("alice-azw.azw", bookFileName());
+        Files.write(file, format.bytes());
     }
 
     @Override
@@ -98,8 +93,7 @@ class MoonMobiHighlightDatabaseTest extends HighlightSyncDatabaseTest {
     @Test
     void thePrimaryFileBringsThemAlsoWhenThereIsAnEpub() throws IOException {
         prefer(format == MoonMobiDatabaseTest.Format.AZW3 ? BookFileType.AZW3 : BookFileType.MOBI);
-        copyBook("ulysses.epub", "Ulysses.epub");
-        long epub = addFile("Ulysses.epub", BookFileType.EPUB);
+        long epub = addUlysses();
         moonHas(NOW, highlight(TIRED));
         moonIsAt("Ulysses.epub", PLACE, 33.8, NOW);
         link();
@@ -113,8 +107,7 @@ class MoonMobiHighlightDatabaseTest extends HighlightSyncDatabaseTest {
     void anEpubBringsThemWhenThePrimaryFileIsAPdf() throws IOException {
         prefer(BookFileType.PDF);
         addAnotherFile(BookFileType.PDF);
-        copyBook("ulysses.epub", "Ulysses.epub");
-        long epub = addFile("Ulysses.epub", BookFileType.EPUB);
+        long epub = addUlysses();
         moonHas(NOW, highlight(TIRED));
         moonIsAt("Ulysses.epub", PLACE, 33.8, NOW);
         link();
@@ -196,10 +189,11 @@ class MoonMobiHighlightDatabaseTest extends HighlightSyncDatabaseTest {
         transactionTemplate.executeWithoutResult(_ -> em.find(LibraryEntity.class, libraryId).setFormatPriority(List.of(type)));
     }
 
-    private void copyBook(String resource, String name) throws IOException {
-        try (InputStream book = getClass().getResourceAsStream("/moonsync/books/" + resource)) {
-            Files.write(directory.resolve(name), book.readAllBytes());
+    private long addUlysses() throws IOException {
+        try (InputStream book = getClass().getResourceAsStream("/moonsync/books/ulysses.epub")) {
+            Files.write(directory.resolve("Ulysses.epub"), book.readAllBytes());
         }
+        return addFile("Ulysses.epub", BookFileType.EPUB);
     }
 
     private byte[] moonsFile() {

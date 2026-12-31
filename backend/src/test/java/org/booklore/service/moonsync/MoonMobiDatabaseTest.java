@@ -34,7 +34,31 @@ import static org.assertj.core.api.Assertions.within;
 @EnumSource(MoonMobiDatabaseTest.Format.class)
 class MoonMobiDatabaseTest extends MoonSyncDatabaseTest {
 
-    enum Format { AZW3, MOBI6 }
+    /** Alice in each of them. */
+    enum Format {
+        AZW3("Alice.azw") {
+            @Override
+            byte[] bytes() throws IOException {
+                try (InputStream book = MoonMobiDatabaseTest.class.getResourceAsStream("/moonsync/books/alice-azw.azw")) {
+                    return book.readAllBytes();
+                }
+            }
+        },
+        MOBI6("Alice.mobi") {
+            @Override
+            byte[] bytes() {
+                return Mobi6Half.bytes();
+            }
+        };
+
+        final String fileName;
+
+        Format(String fileName) {
+            this.fileName = fileName;
+        }
+
+        abstract byte[] bytes() throws IOException;
+    }
 
     private static final String TIRED = "5@0#24";
     private static final String REMARKABLE = "5@0#616";
@@ -45,18 +69,12 @@ class MoonMobiDatabaseTest extends MoonSyncDatabaseTest {
 
     @Override
     String bookFileName() {
-        return format == Format.AZW3 ? "Alice.azw" : "Alice.mobi";
+        return format.fileName;
     }
 
     @Override
     void restoreBook() throws IOException {
-        if (format == Format.MOBI6) {
-            Files.write(file, Mobi6Half.bytes());
-            return;
-        }
-        try (InputStream book = getClass().getResourceAsStream("/moonsync/books/alice-azw.azw")) {
-            Files.write(file, book.readAllBytes());
-        }
+        Files.write(file, format.bytes());
     }
 
     // ---- From Moon+ ----
