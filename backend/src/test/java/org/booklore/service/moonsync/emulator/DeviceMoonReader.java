@@ -27,7 +27,7 @@ import java.util.stream.Stream;
  */
 public final class DeviceMoonReader implements MoonReader {
 
-    /** Two points on a calibrated page of {@code tools/moon-device/README.md} between which a passage is selected. */
+    /** Two points on a calibrated page between which a passage is selected. {@code tools/moon-device/README.md} says how to measure them. */
     public record Line(int x1, int y1, int x2, int y2) {
     }
 

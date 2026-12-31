@@ -185,10 +185,7 @@ class MoonMobiDatabaseTest extends MoonSyncDatabaseTest {
     void anEpubOfTheSameBookIsSyncedApartFromIt() throws IOException {
         settings.getProgress().getExactToMoon().setMobi(true);
         saveSettings();
-        long epub = addFile("Ulysses.epub", BookFileType.EPUB);
-        try (InputStream book = getClass().getResourceAsStream("/moonsync/books/ulysses.epub")) {
-            Files.write(directory.resolve("Ulysses.epub"), book.readAllBytes());
-        }
+        long epub = addUlysses();
         moonIsAt("Ulysses.epub", PLACE, 33.8, YESTERDAY);
         moonIsAt(TIRED, 2.4, NOW);
         link();

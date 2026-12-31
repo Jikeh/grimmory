@@ -194,8 +194,9 @@ places, highlights there and compares what Moon+ writes down. It leaves highligh
 
 ## Calibration
 
-This is the page of `TEST - Pride Prejudice.epub`, which `scenarios.py` uses, too. Those of the two Alices are in `DeviceMoonReader`: the first page of chapter 1 in the MOBI6 book, and
-of chapter VIII in the AZW3.
+The page described here is that of `TEST - Pride Prejudice.epub`, which `scenarios.py` uses, too. Those of the two Alices are in `DeviceMoonReader`: the first page of chapter 1 in the MOBI6 book, and
+of chapter VIII in the AZW3. **Neither has been tried on the phone yet, and for the MOBI6 book the coordinates are still to be measured** (`CALIBRATED`): until then its scenarios
+fail at the first highlight.
 
 Book text is drawn by Moon+'s own view (`MRTextView`), so words are not in the UI tree: selections use
 screen coordinates on a fixed page. Menus, dialogs and buttons are normal widgets and are found by

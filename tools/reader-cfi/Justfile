@@ -34,3 +34,11 @@ pages books out count='10' seed='1':
     MSYS_NO_PATHCONV=1 docker run --rm --init --ipc=host \
       -v "$(abs "{{ foliate_dir }}"):/foliate:ro" -v "$(abs "{{ books }}"):/books:ro" -v "$(abs "{{ out }}"):/out" "{{ image }}" \
       pages.mjs /foliate /books /out "{{ count }}" "{{ seed }}"
+
+# Print the CFIs that the reader gives the highlights of the phone's captures (moonsync/device/) when someone selects the same words, for the books of a folder that the captures are from. `MoonCfiConverterDeviceTest` has those of the MOBI books.
+selections books:
+    docker build -q -t "{{ image }}" . >/dev/null
+    {{ _abs }}; \
+    MSYS_NO_PATHCONV=1 docker run --rm --init --ipc=host \
+      -v "$(abs "{{ foliate_dir }}"):/foliate:ro" -v "$(abs "{{ fixtures_dir }}/device"):/captures:ro" -v "$(abs "{{ books }}"):/books:ro" "{{ image }}" \
+      selections.mjs /foliate /captures /books

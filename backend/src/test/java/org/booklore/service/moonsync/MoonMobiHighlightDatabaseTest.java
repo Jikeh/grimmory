@@ -15,6 +15,7 @@ import org.booklore.model.enums.MoonSyncResult;
 import org.booklore.model.enums.MoonWarningKind;
 import org.booklore.service.moonsync.position.epub.Passages;
 import org.booklore.service.moonsync.position.format.MoonAnnotationRecord;
+import org.booklore.service.moonsync.store.MoonFile;
 import org.booklore.test.DatabaseTest;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.Parameter;
@@ -22,7 +23,6 @@ import org.junit.jupiter.params.ParameterizedClass;
 import org.junit.jupiter.params.provider.EnumSource;
 
 import java.io.IOException;
-import java.io.InputStream;
 import java.nio.file.Files;
 import java.util.List;
 
@@ -135,7 +135,7 @@ class MoonMobiHighlightDatabaseTest extends HighlightSyncDatabaseTest {
         saveSettings();
         String cfi = cfiOf(REMARKABLE);
         moonHas(NOW, highlight(TIRED));
-        byte[] before = moonsFile();
+        MoonFile before = notesFile();
         link();
         Files.writeString(file, "not a book");
         highlightHere(cfi, REMARKABLE, YELLOW, null, NOW);
@@ -144,7 +144,7 @@ class MoonMobiHighlightDatabaseTest extends HighlightSyncDatabaseTest {
                 tuple(MoonSyncDirection.TO_GRIMMORY, MoonSyncResult.UNRESOLVABLE, leftOut(TIRED)),
                 tuple(MoonSyncDirection.TO_MOON, MoonSyncResult.UNRESOLVABLE, leftOut(REMARKABLE)));
 
-        assertThat(moonsFile()).isEqualTo(before);
+        assertThat(notesFile()).isEqualTo(before);
         assertThat(annotations()).extracting(AnnotationEntity::getText).containsExactly(REMARKABLE);
         assertThat(warnings()).isEmpty();
         assertThat(sync()).isEmpty();
@@ -164,7 +164,7 @@ class MoonMobiHighlightDatabaseTest extends HighlightSyncDatabaseTest {
         assertThat(syncOne()).extracting(MoonSyncHistoryEntry::direction, MoonSyncHistoryEntry::result, MoonSyncHistoryEntry::highlights)
                 .containsExactly(MoonSyncDirection.TO_MOON, MoonSyncResult.UNRESOLVABLE, leftOut(REMARKABLE));
 
-        assertThat(store.find(bookFileName() + ".an")).isEmpty();
+        assertThat(store.find(MoonFile.notesName(bookFileName()))).isEmpty();
         assertThat(sync()).isEmpty();
     }
 
@@ -187,17 +187,6 @@ class MoonMobiHighlightDatabaseTest extends HighlightSyncDatabaseTest {
 
     private void prefer(BookFileType type) {
         transactionTemplate.executeWithoutResult(_ -> em.find(LibraryEntity.class, libraryId).setFormatPriority(List.of(type)));
-    }
-
-    private long addUlysses() throws IOException {
-        try (InputStream book = getClass().getResourceAsStream("/moonsync/books/ulysses.epub")) {
-            Files.write(directory.resolve("Ulysses.epub"), book.readAllBytes());
-        }
-        return addFile("Ulysses.epub", BookFileType.EPUB);
-    }
-
-    private byte[] moonsFile() {
-        return store.read(bookFileName() + ".an").orElseThrow();
     }
 
     private static MoonHighlightChanges leftOut(String text) {

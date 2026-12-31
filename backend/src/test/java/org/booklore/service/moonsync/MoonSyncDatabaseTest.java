@@ -418,8 +418,18 @@ abstract class MoonSyncDatabaseTest {
     }
 
     void restoreBook() throws IOException {
-        try (InputStream book = getClass().getResourceAsStream("/moonsync/books/ulysses.epub")) {
-            Files.write(file, book.readAllBytes());
+        writeUlysses(file);
+    }
+
+    /** Next to another file of the book, as {@code Ulysses.epub}. */
+    long addUlysses() throws IOException {
+        writeUlysses(directory.resolve("Ulysses.epub"));
+        return addFile("Ulysses.epub", BookFileType.EPUB);
+    }
+
+    private static void writeUlysses(Path epub) throws IOException {
+        try (InputStream book = MoonSyncDatabaseTest.class.getResourceAsStream("/moonsync/books/ulysses.epub")) {
+            Files.write(epub, book.readAllBytes());
         }
     }
 

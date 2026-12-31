@@ -5161,7 +5161,7 @@
         "more": "And {{count}} more.",
         "problem": {
           "OTHER_TEXT": "Grimmory's file has another text there, as in another edition of the book.",
-          "NO_PLACE": "it goes over two files of the book, or its place in Grimmory isn't known.",
+          "NO_PLACE": "it goes over two files or parts of the book, or its place in Grimmory isn't known.",
           "TOO_LONG": "the text or its note is longer than Grimmory keeps.",
           "AMBIGUOUS": "several highlights here or in Moon+ could be the same one.",
           "SAME_PLACE": "Moon+ has another highlight of the same text there."

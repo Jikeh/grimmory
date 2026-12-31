@@ -78,7 +78,8 @@ For EPUB, MOBI and AZW3, not for PDF. See [How highlights are synced](#how-highl
 
 **MOBI and AZW3 were added later.** With *Moon+ to Grimmory* or *Grimmory to Moon+* on, linked books in these formats bring their highlights with their
 next sync, from the version on that has them, by the same rules as any first sync. **Sync all** or the background sync does that for all of them. To see first what it would do,
-turn on **Dry run** before you update. In a book whose primary file is a MOBI or AZW3, that file's highlights are synced from then on, and no longer those of an EPUB next to it.
+turn on **Dry run** before you update. In a book whose primary file is a MOBI or AZW3, that file's highlights are synced from then on, and no longer those of an EPUB next to it, also
+if only the EPUB is on the phone.
 
 | Switch | Default | What it does | How to check it on a phone |
 |---|---|---|---|
@@ -434,10 +435,11 @@ new here. That happens
 - **Deleting** has two switches of its own, see [Deleted highlights](#deleted-highlights).
 - **One file per book.** Grimmory has highlights by book, not by file. When a book has several files, those of its primary file are
   synced. When that is a PDF or another format without them, those of its first EPUB are, or without one, of its first MOBI or AZW3. When you move the file to another book, its
-  highlights come there, too, and those in the old book stay.
+  highlights come there, too, if it is the one that is synced there, and those in the old book stay.
 - **In another file of the same book, highlights look wrong.** The reader shows all of a book's highlights in whichever of its files you open. But a place in the EPUB
   is mostly another one in the MOBI or AZW3, and the other way round: a highlight then covers other words, or only is in the list. That is so without Moon+, too. In the file
-  that you made it in, it is right. One that you made in another file than the one that is synced is only sent to Moon+ if that has its words near the same place.
+  that you made it in, it is right. One that you made in another file than the one that is synced is only sent to Moon+ if its words are
+  at that place there, or once in the part of the synced file with the same number. For a single word, that can be another passage.
 
 ### From Moon+
 
@@ -447,7 +449,7 @@ new here. That happens
   Moon+'s folder in Google Drive.
 - **Only where the text is the same.** A highlight goes to the place in Grimmory's file that has its text. If another text is
   there, as in another edition or with highlights from an old version of Moon+, it is looked for in that part of the chapter, and taken if it is there once. Otherwise it is left out,
-  as is one that goes over two files of the book, or that has a text or note of more than 5,000 characters.
+  as is one that goes over two files of the book, or over a page break in a MOBI, or that has a text or note of more than 5,000 characters.
 - **Not in every MOBI or AZW3.** Some have no exact places here, all of them or a part: protected ones, dictionaries, those with a fixed layout, such as comics, and a few that are damaged or
   made in an odd way ([the list](mobi-decoding.md#known-gaps)). Their highlights are left out both ways, and the history says so.
   Only when Moon+ has no highlight file for the book, yours are said to wait for one first, although they won't be sent then either.
@@ -740,7 +742,8 @@ The runs were on Moon+ 11.0 on a Galaxy S25, unless it says otherwise: those of 
 - `just api test-moon-phone` plays the progress scenarios with the phone: someone reads by turns there and in Grimmory, and after each
   step both have to be at the same passage, give or take the line at the top of the screen.
 - `just api test-moon-phone-highlights` plays the highlight scenarios: someone highlights on the phone, and finds the same passage
-  highlighted in Grimmory, or highlights in Grimmory, and finds it on the phone. All of them passed on 2026-12-30. The two in which Grimmory makes the highlight file
+  highlighted in Grimmory, or highlights in Grimmory, and finds it on the phone. All of them passed on 2026-12-30, with an EPUB. With a MOBI and an AZW3 they
+  only ran with the emulator so far; that Moon+ writes the same highlight files for these books, and at which places, is from its own files. The two in which Grimmory makes the highlight file
   are 4j and 4k below.
 - `just api test-moon-phone-places` goes to random places in copies of many books, and highlights there: whether Moon+ has the text that Grimmory says it
   has. See [section 8](#8-random-places-in-many-books).

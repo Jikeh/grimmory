@@ -109,7 +109,7 @@ class MoonCfiConverterDeviceTest {
 
     /**
      * The very CFIs that Grimmory's reader gives the highlights of the phone when someone selects the same words: its code in Chromium said them
-     * ({@code tools/reader-cfi}, 2026-12-31). Grimmory tells by the string whether it has a highlight already.
+     * ({@code just reader-cfi selections}). Grimmory tells by the string whether it has a highlight already.
      */
     @ParameterizedTest
     @CsvSource(delimiter = ' ', value = {

@@ -8,7 +8,7 @@ import org.booklore.service.moonsync.position.epub.RandomPlaces.Real;
 import org.booklore.service.moonsync.position.mobi.MobiContentException;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.ValueSource;
+import org.junit.jupiter.params.provider.CsvSource;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -76,8 +76,8 @@ class ReaderPagesTest {
 
     /** Someone highlights a passage in the reader and on the phone: Grimmory only knows that it is the same one when the CFIs are. */
     @ParameterizedTest
-    @ValueSource(strings = {"ulysses.epub", "alice-azw.azw", "edge-cases-mobi6-valid.mobi"})
-    void aSelectionInTheReaderAndTheSameOneInMoonHaveTheSameCfi(String name) throws IOException {
+    @CsvSource({"ulysses.epub, 10", "alice-azw.azw, 10", "edge-cases-mobi6-valid.mobi, 6"})
+    void aSelectionInTheReaderAndTheSameOneInMoonHaveTheSameCfi(String name, int withPlace) throws IOException {
         MoonCfiConverter converter = new MoonCfiConverter(SyncedBooks.read(TestEpubs.resource("moonsync/books/" + name)), MoonRenderMode.DEFAULT);
         MoonHighlightFinder finder = new MoonHighlightFinder(converter);
         int compared = 0;
@@ -93,7 +93,7 @@ class ReaderPagesTest {
                 compared++;
             }
         }
-        assertThat(compared).isGreaterThan(2);
+        assertThat(compared).as("how many of the 10 have a place in Moon+").isEqualTo(withPlace);
     }
 
     /** There is nothing but text in it, but also what a browser takes for a part of an earlier page ({@code tools/reader-cfi/make_page_ends.py}). */

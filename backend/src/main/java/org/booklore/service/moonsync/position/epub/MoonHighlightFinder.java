@@ -88,7 +88,7 @@ public final class MoonHighlightFinder {
 
     /**
      * The passage of a highlight that Grimmory has: that of its CFI, unless the book has another text there and this one only once
-     * in the same file. Empty where the book has no certain places.
+     * in the same file. Empty in a section without places.
      */
     public Optional<ReaderSelection> find(String cfi, String text) {
         Optional<ReaderSelection> named = converter.selection(cfi);

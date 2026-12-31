@@ -38,6 +38,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Locale;
 import java.util.Optional;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -53,7 +54,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
 
-/** Highlights on both sides, in the chapter XII that the phone's captures are from. */
+/** Highlights on both sides, in one chapter: of Ulysses the XII that the phone's captures are from, unless a subclass has another book. */
 abstract class HighlightSyncDatabaseTest extends MoonSyncDatabaseTest {
 
     static final String NOTES = "Ulysses.epub.an";
@@ -118,8 +119,8 @@ abstract class HighlightSyncDatabaseTest extends MoonSyncDatabaseTest {
     MoonAnnotationRecord highlight(String text) {
         int offset = shown().indexOf(text);
         assertThat(offset).as(text).isPositive();
-        return new MoonAnnotationRecord("1", "Ulysses", "/sdcard/Books/Ulysses.epub", "/sdcard/books/ulysses.epub", chapterNumber(), 0, offset, text.length(), BLUE,
-                NOW.toEpochMilli(), "", "", text, "0", "0", "0");
+        return new MoonAnnotationRecord("1", "Ulysses", "/sdcard/Books/" + bookFileName(), "/sdcard/books/" + bookFileName().toLowerCase(Locale.ROOT), chapterNumber(), 0, offset,
+                text.length(), BLUE, NOW.toEpochMilli(), "", "", text, "0", "0", "0");
     }
 
     static MoonAnnotationRecord moved(MoonAnnotationRecord one, int chapter, int split, long offset) {
@@ -135,8 +136,8 @@ abstract class HighlightSyncDatabaseTest extends MoonSyncDatabaseTest {
         return one.withLook(one.color(), underline, strikethrough, squiggly);
     }
 
-    static MoonAnnotationRecord bookmark(String name) {
-        return new MoonAnnotationRecord("2", "Ulysses.epub", "/a", "/a", CHAPTER, 0, 0, 0, BLUE, NOW.toEpochMilli(), name, "", "", "0", "0", "0");
+    MoonAnnotationRecord bookmark(String name) {
+        return new MoonAnnotationRecord("2", "Ulysses.epub", "/a", "/a", chapterNumber(), 0, 0, 0, BLUE, NOW.toEpochMilli(), name, "", "", "0", "0", "0");
     }
 
     /** Moon+ has the book, but no highlight file of it. */
@@ -171,7 +172,7 @@ abstract class HighlightSyncDatabaseTest extends MoonSyncDatabaseTest {
     }
 
     MoonFile notesFile() {
-        return store.find(NOTES).orElseThrow();
+        return store.find(MoonFile.notesName(bookFileName())).orElseThrow();
     }
 
     /** Moon+'s only highlight of a text. */

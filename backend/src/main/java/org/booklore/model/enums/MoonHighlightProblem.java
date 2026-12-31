@@ -8,8 +8,8 @@ public enum MoonHighlightProblem {
      */
     OTHER_TEXT,
     /**
-     * It goes over two files of the book, which one in Grimmory can't, or over two parts of Moon+'s, which one there can't. Or the
-     * chapter can't be told or read.
+     * It goes over two files of the book, which one in Grimmory can't, or over two parts of Moon+'s, which one there can't. Or no
+     * places are known in the chapter, or in the whole book.
      */
     NO_PLACE,
     /** Its text or note is longer than Grimmory keeps. */

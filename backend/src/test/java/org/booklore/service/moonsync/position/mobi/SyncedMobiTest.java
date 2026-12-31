@@ -205,6 +205,7 @@ class SyncedMobiTest {
         Read fixed = read(book);
         assertThat(IntStream.range(0, 7).filter(fixed.book()::hasPlaces)).isEmpty();
         assertThat(fixed.converter().toCfi(0, 0, 0)).isEmpty();
+        assertThat(new MoonHighlightFinder(fixed.converter()).find(inMoon(fixed, fixed.moonText(0).strip().substring(0, 5))).failure()).isEqualTo(Failure.NO_PLACE);
     }
 
     // ---- What isn't converted ----
@@ -224,8 +225,17 @@ class SyncedMobiTest {
         assertThat(finder.findInMoon(five, "five").passage().offset()).isEqualTo(book.moonText(0).indexOf("five"));
     }
 
+    /** Moon+ has a single file, but the reader cuts it there. */
+    @Test
+    void aHighlightOverAPageBreakIsLeftOut() {
+        Read book = read(TestMobis.ofText("<p>One two</p><mbp:pagebreak/><p>Three four</p>"));
+        String shown = book.moonText(0);
+        String over = shown.substring(shown.indexOf("two"), shown.indexOf("Three") + 5);
+        assertThat(new MoonHighlightFinder(book.converter()).find(inMoon(book, over)).failure()).isEqualTo(Failure.NO_PLACE);
+    }
+
     private static MoonAnnotationRecord inMoon(Read book, String text) {
-        return new MoonAnnotationRecord("1", "A", "/a", "/a", 0, 0, book.moonText(0).indexOf(text), text.length(), 1, 1, "", "", text, "0", "0", "0");
+        return new MoonAnnotationRecord("1", "A", "/a", "/a", 0, 0, book.moonText(0).indexOf(text), text.length(), 1, 1, "", "", "", "0", "0", "0").withHighlightedText(text);
     }
 
     @Test

@@ -51,6 +51,12 @@ just api test-moon-random                                     # Java compares th
 
 Here the books have to be in the folder itself, not in subfolders. Don't commit pages of books that aren't free: they contain some of the text.
 
+## Highlights of the phone
+
+`just reader-cfi selections <folder with the test books>` selects in the reader what the phone's captures (`moonsync/device/`) have highlighted, and prints the CFIs, with
+what comes before, as some words are in a book several times. `MoonCfiConverterDeviceTest` has those of the MOBI books, which Java has to give the highlights, too. Compare them
+when the reader's code changes.
+
 ## Output
 
 `<book>.json` for an EPUB, `<book>.<extension>.json` for the others; one line per spine file or section in reading order:
