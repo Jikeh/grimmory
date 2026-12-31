@@ -493,8 +493,10 @@ public class MoonSyncService {
         Renamed renamed = renaming.toNamesOnPhone(bookId, file -> file.getId() == bookFileId, settings,
                 link -> highlightService.syncAfter(progressService.sync(link, settings), link, settings));
         List<MoonSyncHistoryEntry> entries = new ArrayList<>(renamed.entries());
-        if (renamed.renamed().isEmpty() && MoonWarningService.folderProblem(entries).isEmpty()) {
-            entries.addAll(syncAnew(bookId, Set.of(bookFileId), settings));
+        if (MoonWarningService.folderProblem(entries).isEmpty()) {
+            // Its position was synced right before it was renamed, but no highlight file was made under the old name.
+            entries.addAll(renamed.renamed().isEmpty() ? syncAnew(bookId, Set.of(bookFileId), settings) : linkService.filesToSync(bookId, settings).stream()
+                    .filter(link -> link.bookFileId() == bookFileId).flatMap(link -> withHighlights(List.of(), link, settings).stream()).toList());
         }
         usernameOf(userId).ifPresent(username -> tellOfFailure(username, entries));
     }

@@ -1,5 +1,7 @@
 package org.booklore.service.moonsync.store;
 
+import org.springframework.util.DigestUtils;
+
 import java.time.Instant;
 import java.util.Optional;
 
@@ -18,6 +20,11 @@ public record MoonFile(String name, Instant modifiedAt, String md5) {
 
     private static final String POSITION = ".po";
     private static final String NOTES = ".an";
+
+    /** Whether it had this content: it can be written again before it is read. */
+    public boolean has(byte[] content) {
+        return md5.equals(DigestUtils.md5DigestAsHex(content));
+    }
 
     public static String positionName(String bookFileName) {
         return bookFileName + POSITION;

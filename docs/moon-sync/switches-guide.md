@@ -327,6 +327,8 @@ here, or a few seconds after you close the reader. From then on it is linked and
   on in it, never the whole library at once.
 - **It goes by the name of the file.** Grimmory can't see the phone, and Moon+ only looks for the position under the name of its own copy. A copy that is on the phone
   already mostly has the name that the file has here, so the book is started under that: `Dune (1965).epub.po`. Moon+ asks when you open that copy, also if you had read it before.
+  If you go on reading there without having been asked, as when the phone was offline or the book was open already, and get further than here, its place is taken over: Grimmory can't tell that
+  from having been asked. The book's page has *Undo* then.
 - **When Moon+ downloads the book from [Grimmory's catalog](#books-from-grimmorys-catalog-opds)**, it calls it by its title and authors: `Dune - Frank Herbert.epub`. The files in Moon+'s folder get that
   name right after the download, whoever wrote them, so that Moon+ asks when you first open it. That takes no other spare file, and nothing is left over. Before that the book is synced, so that what you read last
   in an older copy isn't lost. If you had downloaded it before you read here, it is started under that name.

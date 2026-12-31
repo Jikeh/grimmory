@@ -12,6 +12,7 @@ import org.booklore.model.enums.MoonNameMatch;
 import org.booklore.model.enums.MoonSyncDirection;
 import org.booklore.model.enums.MoonSyncKind;
 import org.booklore.model.enums.MoonSyncResult;
+import org.booklore.service.moonsync.MoonBookLinkService.Linking;
 import org.booklore.service.moonsync.MoonBookLinkService.OtherName;
 import org.booklore.service.moonsync.MoonBookLinkService.RenamedNotes;
 import org.booklore.service.moonsync.MoonBookLinkService.RenamedPosition;
@@ -79,7 +80,8 @@ class MoonRenaming {
     }
 
     /**
-     * Does nothing in a dry run, nor where nothing is sent. What fails is tried again by the next sync.
+     * Does nothing in a dry run, nor where nothing is sent. What fails is tried again by the next sync, or by the first one after
+     * ten minutes when that wouldn't help sooner.
      *
      * @param which  given each linked file
      * @param before syncs one under its old name, so that what was read there since isn't lost. Null when nothing may be synced yet: then no file is
@@ -230,16 +232,15 @@ class MoonRenaming {
 
         /** What Moon+ wrote for the older copy is synced first, if nobody has looked at it yet. */
         private End linkAnew(@Nullable Function<MoonLinkedFile, List<MoonSyncHistoryEntry>> before) {
-            if (linkService.link(named, settings, false)) {
-                if (before == null || !sync(before)) {
-                    return End.LATER;
-                }
-                linkService.link(named, settings, true);
+            Linking linking = linkService.link(named, settings, false);
+            if (linking == Linking.TO_SYNC_FIRST && before != null && sync(before)) {
+                linking = linkService.link(named, settings, true);
             }
-            if (linkService.isLinkedTo(link, other.name())) {
-                return End.LINKED_ANEW;
-            }
-            return linkService.wasBusy() ? End.LATER : End.IN_VAIN;
+            return switch (linking) {
+                case LINKED -> End.LINKED_ANEW;
+                case TO_SYNC_FIRST, BUSY -> End.LATER;
+                case REFUSED -> End.IN_VAIN;
+            };
         }
     }
 }

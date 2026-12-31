@@ -419,8 +419,11 @@ class MoonProgressService {
      * Whether it was decided about what the position file has, if there is one that may be renamed. That moves its time, so what is news in it would count as read just now.
      */
     boolean isSettled(MoonLinkedFile link, MoonStore store, MoonSyncSettings settings) {
-        return !isSent(link.type(), settings) || store.find(MoonFile.positionName(link.moonFileName()))
-                .filter(file -> stateRepository.findById(link.matchId()).filter(state -> state.getMoonMd5().equals(file.md5())).isEmpty()).isEmpty();
+        return !isSent(link.type(), settings) || store.find(MoonFile.positionName(link.moonFileName())).filter(file -> !isSettled(link, file)).isEmpty();
+    }
+
+    private boolean isSettled(MoonLinkedFile link, MoonFile file) {
+        return stateRepository.findById(link.matchId()).filter(state -> state.getMoonMd5().equals(file.md5())).isPresent();
     }
 
     /**
@@ -435,10 +438,11 @@ class MoonProgressService {
         }
         MoonFile before = store.find(MoonFile.positionName(link.moonFileName())).orElse(null);
         MoonFile there = store.find(MoonFile.positionName(newName)).orElse(null);
-        if (before == null && there == null) {
+        // Moon+ can have written another place since it was settled.
+        if (before == null ? there == null : !isSettled(link, before)) {
             return Optional.empty();
         }
-        Optional<String> place = before != null ? store.read(before.name()).map(content -> new String(content, StandardCharsets.UTF_8))
+        Optional<String> place = before != null ? store.read(before.name()).filter(before::has).map(content -> new String(content, StandardCharsets.UTF_8))
                 : stateRepository.findById(link.matchId()).map(MoonSyncStateEntity::getMoonPosition);
         return place.map(MoonPosition::parse).flatMap(position -> {
             byte[] content = position.withDeviceId(deviceFor(position, store, settings)).serialize().getBytes(StandardCharsets.UTF_8);

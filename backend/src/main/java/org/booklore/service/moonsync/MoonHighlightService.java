@@ -192,7 +192,7 @@ class MoonHighlightService {
             return Optional.ofNullable(there).flatMap(file -> madeFiles.isMadeForAnother(link.named(newName), file)
                     ? madeFiles.replace(link.named(newName), store, file, withoutNotes(link.named(newName))) : Optional.of(file)).map(file -> new RenamedNotes(null, file));
         }
-        return store.read(before.name()).flatMap(notes -> {
+        return store.read(before.name()).filter(before::has).flatMap(notes -> {
             byte[] content = forNewCopy(notes, link.named(newName));
             boolean isMade = madeFiles.isAsMade(link, before);
             // Also what tells the next attempt that the file is Grimmory's, when the answer to this one gets lost.

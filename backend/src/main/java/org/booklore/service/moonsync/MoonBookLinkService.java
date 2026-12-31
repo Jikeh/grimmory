@@ -136,8 +136,8 @@ public class MoonBookLinkService {
 
     /**
      * Looks through Moon+'s folder for books that aren't linked yet and links those it recognizes. Links there are stay,
-     * except those of deleted books, those that ignored a number and turn out to be another volume, and those to a file that Grimmory made
-     * when Moon+ has the book under another name.
+     * except those of deleted books, those that ignored a number and turn out to be another volume, those to a file that Grimmory made
+     * when Moon+ has the book under another name, and those to an older copy on the phone when Moon+ has a file for the book's last download.
      *
      * @throws MoonStoreException when Moon+'s folder can't be read
      */
@@ -250,8 +250,8 @@ public class MoonBookLinkService {
     }
 
     /**
-     * Links the files of a book that aren't linked yet, or only to a file that Grimmory made and Moon+ never wrote to, if there is one by
-     * now that Moon+ made for them. Makes nothing itself. When Moon+'s folder can't be read, that is a warning, and nothing is linked.
+     * Links the files of a book that aren't linked yet, or only to a file that Grimmory made and Moon+ never wrote to, or that Moon+ has downloaded under another name
+     * since, if there is one by now that Moon+ made for them. Makes nothing itself. When Moon+'s folder can't be read, that is a warning, and nothing is linked.
      */
     void linkIfFound(long bookId, MoonSyncSettings settings) {
         linkIfFound(bookId, _ -> true, settings);
@@ -363,28 +363,42 @@ public class MoonBookLinkService {
      *
      * @param file     one of {@link #filesToStart}, or a linked one by its {@link #otherNames other name}
      * @param isSynced whether it was synced just now under the name that it is linked to, if any
-     * @return whether that is to be done first, so that nothing is lost, and the link stays as it is until then
      * @throws MoonStoreException when Moon+'s folder can't be read
      */
-    boolean link(MoonLinkedFile file, MoonSyncSettings settings, boolean isSynced) {
+    Linking link(MoonLinkedFile file, MoonSyncSettings settings, boolean isSynced) {
         linking.lock();
         try {
             if (linkNewBooks(settings, () -> false, bookFileId -> isSynced && bookFileId == file.bookFileId()).contains(file.bookFileId())) {
-                return true;
+                return Linking.TO_SYNC_FIRST;
+            }
+            String name = file.moonFileName();
+            if (isLinkedTo(file, name)) {
+                return Linking.LINKED;
             }
             if (unmatched.containsValue(MoonMatches.Reason.BUSY)) {
                 // It can be one of those, by a name with a number. The next page read or highlight tries again.
-                return false;
+                return Linking.BUSY;
             }
-            String name = file.moonFileName();
             List<MoonBookFile> moonBooks = moonBooks(file.userId(), folderListing.recent(connection(settings.getConnection())));
-            if (!name.equals(linkedTo(file)) && canGetName(file, moonBooks)) {
-                claimName(file, name, settings).ifPresent(by -> store(file.userId(), new MoonMatch(name, file.bookFileId(), by), _ -> true));
+            Optional<MoonNameMatch> by = canGetName(file, moonBooks) ? claimName(file, name, settings) : Optional.empty();
+            if (by.isEmpty()) {
+                return Linking.REFUSED;
             }
-            return false;
+            return store(file.userId(), new MoonMatch(name, file.bookFileId(), by.get()), _ -> true).isEmpty() ? Linking.LINKED : Linking.BUSY;
         } finally {
             linking.unlock();
         }
+    }
+
+    /** What came of {@link #link}. */
+    enum Linking {
+        LINKED,
+        /** Under the name that it is linked to, so that nothing is lost. The link stays as it is until then. */
+        TO_SYNC_FIRST,
+        /** Something else is changing a book, so trying again soon can help. */
+        BUSY,
+        /** The name isn't its own, or Moon+ has the book under another one. */
+        REFUSED
     }
 
     /**
@@ -810,11 +824,6 @@ public class MoonBookLinkService {
     /** What a file is linked to by now. */
     boolean isLinkedTo(MoonLinkedFile file, String name) {
         return name.equals(linkedTo(file));
-    }
-
-    /** Whether something else was changing a book the last time that any were linked, so that trying again can help. */
-    boolean wasBusy() {
-        return unmatched.containsValue(MoonMatches.Reason.BUSY);
     }
 
     /** Whether a file has highlights to start it in Moon+ with, and their file may be made. */

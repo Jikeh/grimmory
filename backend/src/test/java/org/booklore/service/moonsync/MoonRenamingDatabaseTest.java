@@ -31,12 +31,14 @@ import java.time.Duration;
 import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Function;
 import java.util.function.Supplier;
 
 import static java.nio.charset.StandardCharsets.UTF_8;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.tuple;
+import static org.assertj.core.api.Assumptions.assumeThat;
 import static org.mockito.AdditionalAnswers.delegatesTo;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doAnswer;
@@ -111,6 +113,33 @@ class MoonRenamingDatabaseTest extends HighlightSyncDatabaseTest {
         downloadAndSync();
 
         assertThat(position(DOWNLOADED).serialize()).contains("*" + LATER + ":");
+    }
+
+    /** Who closes the book in Moon+ and then downloads it has it upload the place meanwhile. Whenever that is, by the times that Grimmory looks for the file. */
+    @ParameterizedTest
+    @ValueSource(ints = {1, 2, 3, 4, 5})
+    void whatMoonWritesWhileTheFileIsRenamedIsNotLost(int look) {
+        synced(PLACE);
+        AtomicInteger looks = new AtomicInteger();
+        MoonStore wrapped = mock(MoonStore.class, delegatesTo(store));
+        doAnswer(call -> {
+            Optional<MoonFile> found = store.find(call.getArgument(0));
+            if (call.getArgument(0).equals(OLD + ".po") && looks.incrementAndGet() == look) {
+                moonIsAt(OLD, EVEN_LATER, 35.7, SOON);
+            }
+            return found;
+        }).when(wrapped).find(any());
+        factory().store = wrapped;
+
+        downloadAndSync();
+        factory().store = store;
+        folderListing.forget();
+        assumeThat(looks).as("it doesn't look that often").hasValueGreaterThanOrEqualTo(look);
+        sync();
+
+        assertThat(progress().getPositionData()).isEqualTo(cfi(EVEN_LATER));
+        assertThat(linkedTo()).containsExactly(DOWNLOADED);
+        assertThat(position(DOWNLOADED).serialize()).contains("*" + EVEN_LATER + ":");
     }
 
     /** Moon+ makes a new file for it then. */
@@ -346,6 +375,23 @@ class MoonRenamingDatabaseTest extends HighlightSyncDatabaseTest {
         assertThat(store.spareFiles).isEqualTo(100);
         assertThat(sync()).as("both sides are still in step").isEmpty();
         assertThat(only().getText()).isEqualTo(NAVY);
+    }
+
+    /** The download comes before the sync that a highlight plans. */
+    @Test
+    void whatWasHighlightedJustNowIsThereRightAfterTheDownload() {
+        settings.getProgress().setStartInMoon(true);
+        settings.getHighlights().setCreateMoonFiles(true);
+        saveSettings();
+        readOnTo(LATER);
+        assertThat(names()).containsExactly(OLD + ".po");
+        highlightHere(cfiOf(NAVY), NAVY, "#FACC15", null, NOW);
+
+        downloadAndSync();
+
+        assertThat(names()).containsExactlyInAnyOrder(DOWNLOADED + ".po", DOWNLOADED + ".an");
+        assertThat(notesOf(DOWNLOADED).records()).extracting(MoonAnnotationRecord::text).containsExactly(NAVY);
+        assertThat(store.spareFiles).isEqualTo(98);
     }
 
     /** They are at the places of notes that the new copy doesn't have, or of others that it is to get. */
