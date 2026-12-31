@@ -17,7 +17,7 @@ should have been changed just now.
 Moon+ sync isn't in the official Grimmory, only in this fork, and it adds tables to the database. **Back up the database
 first**, and restore that backup if you go back to the official version; what was done since, like reading progress and
 added books, is lost then. Without the backup, a later official version can leave out a change to the database that has
-the same number (V151 to V161) as one of these, without saying so. The same can happen when this fork takes over such an
+the same number (V151 to V162) as one of these, without saying so. The same can happen when this fork takes over such an
 official version: look at what it says about these numbers before updating.
 
 **If readsync syncs your Moon+ now,** only one of the two may write: see [Retiring readsync](retiring-readsync.md).
@@ -336,7 +336,7 @@ here, or a few seconds after you close the reader. From then on it is linked and
 - **A download that you never open only counts for a day.** You can have cancelled it, or not kept it. After that the book goes to the older copy as soon as you have read on in that one, and back to the
   download once you open it. Until then **Linked books** has the download under *In Moon+ but not linked*: only delete its files if you didn't keep it. If you had opened the download, and want to go on with the older copy, wait until a day after the download. Then delete the download's `.po` and `.an` in Google Drive, read on in the older copy, and press **Sync all**. Any earlier, the older copy's file gets the name of the download again.
 - **Don't open the older copy within 10 minutes of the download.** Moon+ still knows its file then and writes that copy's place into it, as its own, so it doesn't ask when you open the
-  download. If that then takes your place here to its start, the book's page has *Undo*.
+  download. If that then takes your place here to its start, the book's page has *Undo*. The download also counts as opened then, so going back to the older copy takes deleting its files, as above.
 - If you open the download within a second or two, Moon+ can be
   faster, and opens it at the start without asking. Your place here isn't lost. Close the book on the phone, press **Sync now** on its page here, and open it on the
   phone again: then it asks. If you read on there and are still more than 1% behind, the page here asks which place to keep.
@@ -355,7 +355,7 @@ here, or a few seconds after you close the reader. From then on it is linked and
 - **Nothing is made when the name isn't clear:** when another book's file has exactly that name. A download whose name another book's file has here keeps the older name, too.
 - **With *Only when Moon+ downloads the book* on**, nothing is made before the download, and the page says *Not in Moon+ yet*. The download then makes the position file, with your place of that
   time, if you had read on or highlighted in the book here, not if you only opened it. A copy that is on the phone already opens at its own place. It is linked once you closed it there and open the book or its page here, and if the two places are more
-  than 1% apart, you are asked. An AZW3, which can't be downloaded from the catalog, and a download with a name of more than 100 characters never get a file this way.
+  than 1% apart, you are asked. Not while Moon+ is in the first 1% of the book: then yours is kept and sent. An AZW3, which can't be downloaded from the catalog, and a download with a name of more than 100 characters never get a file this way.
 - If you opened the book on the phone in the meantime, Grimmory finds Moon+'s own file and links that. Which place counts then
   goes by [the rules](#the-rules), as in any first sync.
 - If Google Drive can't be reached before the book is linked, a message says so, and it stays *Not linked*, without a word in the
