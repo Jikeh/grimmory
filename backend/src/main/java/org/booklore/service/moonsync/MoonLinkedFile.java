@@ -5,12 +5,14 @@ import org.booklore.model.enums.BookFileType;
 import org.booklore.service.moonsync.position.epub.EpubPackage;
 import org.booklore.service.moonsync.position.epub.MoonCfiConverter;
 import org.booklore.service.moonsync.position.format.MoonAnnotationRecord;
+import org.booklore.service.moonsync.position.format.MoonFormatException;
 import org.booklore.service.moonsync.position.format.MoonPosition;
 import org.booklore.service.moonsync.position.mobi.SyncedMobi;
 import org.jspecify.annotations.Nullable;
 
 import java.io.IOException;
 import java.io.UncheckedIOException;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Instant;
@@ -83,5 +85,15 @@ record MoonLinkedFile(long matchId, long userId, long bookId, long bookFileId, B
             return null;
         }
         return isPdf() ? "It isn't a position in a PDF" : "It is a position in a PDF";
+    }
+
+    /** @throws MoonFormatException when a position file has no position, or none for a file of this format */
+    MoonPosition positionIn(byte[] content) {
+        MoonPosition position = MoonPosition.parse(new String(content, StandardCharsets.UTF_8));
+        String problem = whyForeign(position);
+        if (problem != null) {
+            throw new MoonFormatException(problem);
+        }
+        return position;
     }
 }

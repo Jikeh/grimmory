@@ -101,6 +101,7 @@ class MoonProgressService {
     private final MoonDownloads downloads;
     private final MoonWarningService warnings;
     private final MoonMadeFiles madeFiles;
+    private final MoonNews news;
     private final TransactionTemplate transactionTemplate;
 
     /** One sync at a time per book file. A lock is forgotten once nobody holds it. */
@@ -419,29 +420,7 @@ class MoonProgressService {
      * Whether it was decided about what the position file has, if there is one that may be renamed. That moves its time, so what is news in it would count as read just now.
      */
     boolean isSettled(MoonLinkedFile link, MoonStore store, MoonSyncSettings settings) {
-        return !isSent(link.type(), settings) || store.find(MoonFile.positionName(link.moonFileName())).filter(file -> !isSettled(link, file)).isEmpty();
-    }
-
-    /**
-     * Whether Moon+ wrote a place that no sync has decided about, as when the book was only opened here since. Not when what it wrote can't be understood, as no sync ever
-     * will.
-     */
-    boolean isUndecided(MoonLinkedFile link, MoonStore store, MoonSyncSettings settings) {
-        return isSynced(link.type(), settings) && store.find(MoonFile.positionName(link.moonFileName())).filter(file -> !isSettled(link, file))
-                .flatMap(file -> store.read(file.name())).filter(MoonProgressService::isReadable).isPresent();
-    }
-
-    private static boolean isReadable(byte[] content) {
-        try {
-            MoonPosition.parse(new String(content, StandardCharsets.UTF_8));
-            return true;
-        } catch (MoonFormatException _) {
-            return false;
-        }
-    }
-
-    private boolean isSettled(MoonLinkedFile link, MoonFile file) {
-        return stateRepository.findById(link.matchId()).filter(state -> state.getMoonMd5().equals(file.md5())).isPresent();
+        return !isSent(link.type(), settings) || store.find(MoonFile.positionName(link.moonFileName())).filter(file -> !news.isSettled(link, file)).isEmpty();
     }
 
     /**
@@ -457,7 +436,7 @@ class MoonProgressService {
         MoonFile before = store.find(MoonFile.positionName(link.moonFileName())).orElse(null);
         MoonFile there = store.find(MoonFile.positionName(newName)).orElse(null);
         // Moon+ can have written another place since it was settled.
-        if (before == null ? there == null : !isSettled(link, before)) {
+        if (before == null ? there == null : !news.isSettled(link, before)) {
             return Optional.empty();
         }
         if (before == null && madeFiles.isMadeForAnother(link.named(newName), there) && !stateRepository.existsById(link.matchId())) {
@@ -713,15 +692,6 @@ class MoonProgressService {
             return last != null && MoonPlace.isNearby(MoonPlace.keyOf(last), position) && placesSent().contains(MoonPlace.keyOf(last));
         }
 
-        private MoonPosition parse(byte[] content) {
-            MoonPosition position = MoonPosition.parse(new String(content, StandardCharsets.UTF_8));
-            String problem = link.whyForeign(position);
-            if (problem != null) {
-                throw new MoonFormatException(problem);
-            }
-            return position;
-        }
-
         /** Moon+ wrote the same position again, or the start of the line that a sent one is in. */
         private void remember(MoonPosition position) {
             changeState(known -> {
@@ -921,7 +891,7 @@ class MoonProgressService {
         }
 
         private Optional<MoonPosition> read() {
-            return store().read(file.name()).map(this::parse);
+            return store().read(file.name()).map(link::positionIn);
         }
 
         /** Finds Moon+'s file without looking for news in it. */

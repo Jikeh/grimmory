@@ -48,6 +48,7 @@ class MoonRenaming {
 
     private final MoonStoreFactory storeFactory;
     private final MoonDownloads downloads;
+    private final MoonNews news;
     private final MoonBookLinkService linkService;
     private final MoonProgressService progressService;
     private final MoonHighlightService highlightService;
@@ -259,7 +260,7 @@ class MoonRenaming {
         /** What Moon+ wrote for the older copy is synced first, if nobody has looked at it yet. */
         private End linkAnew(@Nullable Function<MoonLinkedFile, List<MoonSyncHistoryEntry>> before) {
             Linking linking = linkService.link(named, settings, false);
-            if (linking == Linking.TO_SYNC_FIRST && before != null && sync(before) && !progressService.isUndecided(link, store, settings)) {
+            if (linking == Linking.TO_SYNC_FIRST && before != null && sync(before) && !news.isPlaceUndecided(link, store, settings)) {
                 linking = linkService.link(named, settings, true);
             }
             return switch (linking) {

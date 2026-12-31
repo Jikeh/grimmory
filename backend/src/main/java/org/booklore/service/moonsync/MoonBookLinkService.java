@@ -110,6 +110,7 @@ public class MoonBookLinkService {
     private final MoonWarningService warnings;
     private final MoonDownloads downloads;
     private final MoonMadeFiles madeFiles;
+    private final MoonNews news;
     private final AnnotationService annotationService;
 
     private final ReentrantLock linking = new ReentrantLock();
@@ -210,24 +211,15 @@ public class MoonBookLinkService {
     }
 
     /**
-     * Whether Moon+ has written something for an older copy of a book on the phone that no sync has looked at, when the book is about to be linked to the download. It
-     * would be lost: nothing looks at the older copy after that. Not about any other match, which the phone has instead of the one before.
+     * Whether there is {@link MoonNews} of an older copy on the phone when the book is about to be linked to the download: nothing looks at the older copy after that. Not about any other match, which the phone has instead of the one before.
      */
     private boolean hasNews(long userId, MoonMatch found, MoonSyncSettings settings) {
         if (!downloads.isLast(userId, found.bookFileId(), found.moonFileName())) {
             return false;
         }
-        Map<String, MoonFile> files = folderListing.recent(connection(settings.getConnection())).stream().collect(Collectors.toMap(MoonFile::name, Function.identity(), (a, _) -> a));
-        return Boolean.TRUE.equals(transactionTemplate.execute(_ -> matchRepository.findByUserIdAndBookFileId(userId, found.bookFileId())
-                .filter(match -> !match.getMoonFileName().equals(found.moonFileName())).filter(match -> {
-                    MoonLinkedFile link = toLinkedFile(match);
-                    MoonFile position = files.get(MoonFile.positionName(match.getMoonFileName()));
-                    MoonFile notes = files.get(MoonFile.notesName(match.getMoonFileName()));
-                    return position != null && MoonProgressService.isSynced(link.type(), settings) && !madeFiles.isAsMade(link, position)
-                            && stateRepository.findById(match.getId()).filter(state -> state.getMoonMd5().equals(position.md5())).isEmpty()
-                            || notes != null && link.holdsHighlights() && settings.getHighlights().isToGrimmory() && !madeFiles.isAsMade(link, notes)
-                            && !notes.md5().equals(match.getHighlightsMd5()) && !match.isHighlightsWrittenAs(notes.md5());
-                }).isPresent()));
+        Optional<MoonLinkedFile> before = transactionTemplate.execute(_ -> matchRepository.findByUserIdAndBookFileId(userId, found.bookFileId())
+                .filter(match -> !match.getMoonFileName().equals(found.moonFileName())).map(MoonBookLinkService::toLinkedFile));
+        return before != null && before.filter(link -> news.isThere(link, settings)).isPresent();
     }
 
     private List<MoonBookFile> listMoonBooks(long userId, MoonSyncSettings settings, BooleanSupplier outdated) {

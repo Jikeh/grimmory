@@ -509,6 +509,24 @@ class MoonRenamingDatabaseTest extends HighlightSyncDatabaseTest {
         assertThat(linkedTo()).containsExactly(DOWNLOADED);
     }
 
+    /** No sync will ever do anything with it. It isn't a position, one in a PDF, or a highlight file that isn't one. */
+    @ParameterizedTest
+    @CsvSource({".po, no position, true", ".po, 1738611943423*5:12.3%, true", ".po, no position, false", ".po, 1738611943423*5:12.3%, false", ".an, no notes, false"})
+    void whatCannotBeReadInTheOlderCopyDoesNotKeepTheLinkThere(String extension, String content, boolean isSent) {
+        settings.getProgress().getExactToMoon().setEpub(isSent);
+        settings.getHighlights().setToMoon(isSent);
+        saveSettings();
+        synced(PLACE);
+        store.write(OLD + extension, content.getBytes(UTF_8));
+        moonIsAt(DOWNLOADED, EVEN_LATER, 35.7, SOON);
+        download();
+
+        sync();
+        sync();
+
+        assertThat(linkedTo()).containsExactly(DOWNLOADED);
+    }
+
     @Test
     void aDryRunRenamesNothing() {
         synced(PLACE);
