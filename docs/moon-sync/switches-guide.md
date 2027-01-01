@@ -747,7 +747,7 @@ The sync tests run against an emulated Moon+ (`EmulatedMoonReader` in the backen
 Moon+ 10.8 (11.0 is the same) and from device runs; `EmulatedMoonReaderTest` names the source of each. This list holds what the
 emulator says and what a phone did, the device ID first. *Not checked* means that only Moon+'s code says so.
 
-The runs were on Moon+ 11.0 on a Galaxy S25, unless it says otherwise: those of 2026-12-23 by hand, those of 2026-12-26 to 2026-12-31 by the tests.
+The runs were on Moon+ 11.0 on a Galaxy S25, unless it says otherwise: those of 2026-12-23 by hand, those of 2026-12-26 to 2027-01-01 by the tests.
 
 - `just api test-moon-phone-checks` repeats the checks marked **[test]**. The same tests run with the emulator in every build.
 - `just api test-moon-phone` plays the progress scenarios with the phone: someone reads by turns there and in Grimmory, and after each
@@ -812,8 +812,8 @@ that was sent (2026-12-27), in landscape up to 118 (2026-12-26). Grimmory allows
 | 2j | Start a book here that the phone downloaded from Grimmory's catalog and never opened. Open. | asks; OK goes there | same, 2026-12-28, by `aBookThatThePhoneDownloaded…` of `test-moon-phone`, with a file that Moon+ had downloaded by hand | `NetBookInfo.getDownloadTo` |
 | 2k | Download *TEST - Pinocchio's Café & Friends* by Carlo Collodi and J. R. Tolkien from Grimmory's catalog. | `TEST - Pinocchios CaféFriends - Carlo CollodiJ. R. Tolkien.epub` | same, 2026-12-28, by hand | `T.deleteSpecialChar`, `OpdsEntries` |
 | 2l | Start a book here that is on the phone, was open there before, and has no `.po` in the folder. Open. | asks; OK goes there | same, 2026-12-31, by `aBookStartedHere…` of `test-moon-phone`, with *Pinocchio*: from the colophon, 0.2%, to chapter 28, 58.3%. That a place far into the book makes no difference is only known from the code, which looks at neither the time nor whether the book was open before | `Sync.notifyNewCloudPosition`, `ActivityTxt.showHintForCloudPositionSync` |
-| 2m | Read here in a book that is on the phone under its file's name, then have Moon+ download it from the catalog, so that Grimmory renames the `.po`. Open the download. | asks; OK goes there | *Not checked* | `Gdrive` looks for files by their name, `Sync.notifyNewCloudPosition` |
-| 2n | Right after 2m, and within 10 minutes of having it open, open and close the older copy. | not modelled; by the code, writes its place into the renamed file | *Not checked* | `Gdrive.getGdriveFile` remembers the file's ID |
+| 2m | Read here in a book that is on the phone under its file's name, then have Moon+ download it from the catalog, so that Grimmory renames the `.po`. Open the download. | asks; OK goes there | same, 2027-01-01, by `aBookThatIsDownloadedAfter…` and, for a book that was read in the older copy before, `aDownloadGoesOnWhere…` of `test-moon-phone`, with a copy of *Pinocchio*: from the cover to chapter 28, 58%. The download itself was the test's | `Gdrive` looks for files by their name, `Sync.notifyNewCloudPosition` |
+| 2n | Right after 2m, and within 10 minutes of having it open, open and close the older copy. | not modelled; by the code, writes its place into the renamed file | same, 2027-01-01, with the driver: a minute after the renaming the older copy opened at the place of the renamed file, and three pages on its 60.5% went into that. None was made under the old name | `Gdrive.getGdriveFile` remembers the file's ID |
 
 After 2f the phone may show Moon+'s shelf first: stopped with a book open, it doesn't open that book by itself the next time.
 
