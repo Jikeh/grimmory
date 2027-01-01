@@ -103,15 +103,26 @@ final class MoonPdfHighlightSending {
         return opacity | Integer.parseInt(content.color().substring(1), 16);
     }
 
+    /** As Moon+ counts it. */
+    private record Place(Range range, String text) {
+    }
+
+    /** Moon+'s own, which can have a blank at its ends, if it had the highlight before. By another one it wouldn't be recognised in Moon+'s next file. */
+    private static Optional<Place> place(PdfReaderHighlight highlight, MoonPdfHighlightEntity row, IntFunction<Optional<PdfPage>> book) {
+        if (row.isInMoonsFile() && row.hasMoonTime() && highlight.text() != null && MoonPdfHighlightPlan.textHash(highlight.text()).equals(row.getTextHash())) {
+            return Optional.of(new Place(new Range(row.getFirstChar(), row.getLastChar()), highlight.text()));
+        }
+        return book.apply(highlight.page()).flatMap(page -> page.passage(highlight.boxes()).flatMap(passage -> page.text().inMoon(passage).map(range -> new Place(range, page.text().text(passage)))));
+    }
+
     private void add(PdfReaderHighlight highlight, MoonPdfHighlightEntity row, IntFunction<Optional<PdfPage>> book, long matchId, long bookId, long now) {
-        PdfPage page = book.apply(highlight.page()).orElse(null);
-        Range passage = page == null ? null : page.passage(highlight.boxes()).orElse(null);
-        Range inMoon = passage == null ? null : page.text().inMoon(passage).orElse(null);
-        if (inMoon == null) {
+        Place place = place(highlight, row, book).orElse(null);
+        if (place == null) {
             leaveOut(highlight, row, matchId, bookId, MoonHighlightProblem.NO_PLACE);
             return;
         }
-        String text = page.text().text(passage);
+        Range inMoon = place.range();
+        String text = place.text();
         if (notes.stream().anyMatch(note -> isInTheWay(note, highlight.page(), inMoon, text))) {
             leaveOut(highlight, row, matchId, bookId, MoonHighlightProblem.OCCUPIED);
             return;

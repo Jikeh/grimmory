@@ -12,6 +12,7 @@ import org.booklore.service.moonsync.position.pdf.PdfPage;
 import org.booklore.service.moonsync.position.pdf.PdfPageText;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
@@ -528,6 +529,42 @@ class MoonPdfHighlightPlanTest {
         assertThat(here).hasSize(1);
     }
 
+    /** Grimmory's own begin and end with a letter. */
+    @ParameterizedTest
+    @CsvSource({"'line ', 4", "' line', 3", "'line', 4"})
+    void oneThatIsSentAgainKeepsThePlaceThatMoonGaveIt(String text, int start) {
+        MoonPdfNote one = note("One", 0, BLUE, "", MORNING);
+        MoonPdfNote withBlank = note(text, start, BLUE, "", MORNING);
+        sync(ON, withBlank, one, note("another", 21, BLUE, "", MORNING));
+        syncText(ON, deletion(0, 21, 27));
+        MoonPdfHighlightSending sending = send(MoonPdfAnnotationFile.parseText(deletion(0, 21, 27)));
+        assertThat(sending.sent()).hasSize(2);
+        sync(new Source(true, true, 5, 3, 9, 0, Writer.GRIMMORY), MoonPdfAnnotationFile.of(9, sending.notes()));
+
+        assertThat(sync(ON, withBlank, one).changesGrimmory()).isFalse();
+        assertThat(here).hasSize(2);
+
+        syncText(ON, deletion(0, 0, 2));
+        send(MoonPdfAnnotationFile.parseText(deletion(0, 0, 2)));
+        syncText(ON, deletion(0, start, start + text.length() - 1));
+        assertThat(here).isEmpty();
+    }
+
+    /** Which the phone had read, without having said so. */
+    @Test
+    void oneThatWasDeletedHereStaysKnownAfterAFileOfDeletionsAlone() {
+        sync(ON, note("One", 0, BLUE, "", MORNING));
+        makeHere("mine", "#00AAFF");
+        send(MoonPdfAnnotationFile.of(9, List.of(note("One", 0, BLUE, "", MORNING))));
+        here.removeIf(each -> each.id().equals("mine"));
+
+        syncText(ON, deletion(0, 0, 2));
+        assertThat(outdated()).isEqualTo(1);
+        sync(ON, note("another", 21, BLUE, "", NOON + 1));
+
+        assertThat(here).isEmpty();
+    }
+
     /** The one that it names was never here. */
     @Test
     void aFileOfAnotherDeletionDoesNotDeleteTheOnlyOne() {
@@ -538,7 +575,7 @@ class MoonPdfHighlightPlanTest {
         assertThat(here).hasSize(1);
     }
 
-    /** Grimmory reads two letters there. */
+    /** Grimmory reads two or three letters there. */
     @Test
     void aLigatureIsTheSameAsItsLetters() {
         assertThat(MoonPdfHighlightPlan.textHash("The \uFB01rst o\uFB03ce")).isEqualTo(MoonPdfHighlightPlan.textHash("The first of-\r\nfice"));

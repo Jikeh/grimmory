@@ -218,6 +218,34 @@ class EmulatedMoonPdfScenariosDatabaseTest extends MoonSyncDatabaseTest {
         assertThat(outdated()).isZero();
     }
 
+    /** Moon+ counts a selected blank; Grimmory's highlights begin and end with a letter. */
+    @ParameterizedTest
+    @CsvSource({"'', ' '", "' ', ''"})
+    void aHighlightWithABlankIsStillTheSameAfterClosingInHaste(String before, String behind) {
+        startWith(COPIED);
+        phone.open(onPhone);
+        phone.highlight(0, before + words(0, 1) + behind, BLUE, "");
+        phone.highlight(1, words(1, 1), BLUE, "");
+        phone.close();
+        pull();
+        phone.open(onPhone);
+        phone.delete(shown(words(1, 1)));
+        phone.closeInHaste();
+        sync();
+
+        phone.open(onPhone);
+        phone.editNote(shown(words(0, 0)), "Uploaded");
+        phone.close();
+        pull();
+        assertThat(here()).extracting(PdfReaderHighlight::text).containsExactlyInAnyOrder(words(0, 0), words(0, 1));
+
+        phone.open(onPhone);
+        phone.delete(shown(words(0, 1)));
+        phone.close();
+        pull();
+        assertThat(here()).extracting(PdfReaderHighlight::text).containsExactly(words(0, 0));
+    }
+
     /**
      * Anything, in any order, and not each time with a sync in between. After a last download both sides have to show the same.
      *
@@ -265,7 +293,7 @@ class EmulatedMoonPdfScenariosDatabaseTest extends MoonSyncDatabaseTest {
         String done;
         int what = random.nextInt(3);
         if (all.isEmpty() || free != null && what == 0) {
-            phone.highlight(pageOf(free), free, BLUE, "there " + step);
+            phone.highlight(pageOf(free), haste != null && haste.nextBoolean() ? free + " " : free, BLUE, "there " + step);
             done = "new there: " + free;
         } else {
             Shown one = all.get(random.nextInt(all.size()));

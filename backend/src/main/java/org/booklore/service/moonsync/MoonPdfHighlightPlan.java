@@ -211,7 +211,7 @@ final class MoonPdfHighlightPlan {
         // What was deleted here isn't in a file of Grimmory's, and the phone can still have it.
         List.copyOf(known.entrySet()).stream().filter(each -> !seen.contains(each.getKey())).map(Map.Entry::getValue)
                 .filter(each -> source.writer() == Writer.MOON || here.containsKey(each.getAnnotationId())).forEach(missing -> {
-            boolean isOnNeither = source.writer() == Writer.MOON && missing.isUnconfirmed() && missing.getMoonTime() == null && !here.containsKey(missing.getAnnotationId());
+            boolean isOnNeither = source.writer() == Writer.MOON && !file.notes().isEmpty() && missing.isUnconfirmed() && missing.getMoonTime() == null && !here.containsKey(missing.getAnnotationId());
             if (isOnNeither) {
                 // It was deleted here before the phone had read it.
                 toForget.add(missing);

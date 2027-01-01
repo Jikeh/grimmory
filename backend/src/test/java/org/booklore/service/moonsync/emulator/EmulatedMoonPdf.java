@@ -111,12 +111,14 @@ public final class EmulatedMoonPdf {
 
     private void draw(MoonPdfNote note) {
         open.drawn.add(new Drawn(String.valueOf(note.text().hashCode()), note.page(), new Range(note.start(), note.end()),
-                new Shown(note.page(), note.text(), note.type(), note.color() & 0xFFFFFF, note.note())));
+                new Shown(note.page(), note.text().strip(), note.type(), note.color() & 0xFFFFFF, note.note())));
         open.changedAt = now();
     }
 
+    /** @param text with a blank before or behind it, if that was selected, too */
     public void highlight(int page, String text, int color, String note) {
-        Range range = withText(page, each -> each.text().inMoon(each.text().find(text, 0).orElseThrow()).orElseThrow());
+        Range letters = withText(page, each -> each.text().inMoon(each.text().find(text, 0).orElseThrow()).orElseThrow());
+        Range range = new Range(letters.first() - (text.startsWith(" ") ? 1 : 0), letters.last() + (text.endsWith(" ") ? 1 : 0));
         MoonPdfNote made = new MoonPdfNote(page, now(), range.first(), range.last(), OPACITY | color, MoonPdfNote.HIGHLIGHT, note, text, "");
         open.list.add(made);
         draw(made);
