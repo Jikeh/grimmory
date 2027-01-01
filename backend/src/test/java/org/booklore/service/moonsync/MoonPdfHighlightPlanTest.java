@@ -17,6 +17,7 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.json.JsonMapper;
 
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
@@ -498,6 +499,23 @@ class MoonPdfHighlightPlanTest {
         assertThat(here).extracting(PdfReaderHighlight::id).contains("second");
     }
 
+    /** The phone hadn't read the first one. */
+    @Test
+    void oneThatIsMadeAnewHereBeforeThePhoneReadItCountsAsSentForTheFirstTime() {
+        makeHere("first", "#00AAFF");
+        send(MoonPdfAnnotationFile.of(9, List.of()));
+        here.clear();
+        makeHere("second", "#FF0000");
+
+        sync(new Source(true, true, 5, 3, 9, 0, Writer.GRIMMORY), MoonPdfAnnotationFile.of(9, List.of()));
+        send(MoonPdfAnnotationFile.of(9, List.of()));
+        sync(ON, note("another", 21, RED, "", NOON + 1));
+        assertThat(outdated()).isZero();
+
+        syncText(ON, deletion(0, 21, 27, NOON + 1));
+        assertThat(here).isEmpty();
+    }
+
     /** 0 is no time of Moon+'s. */
     @Test
     void anOldDeletionIsNotOfOneThatCameWithADownload() {
@@ -520,9 +538,16 @@ class MoonPdfHighlightPlanTest {
         assertThat(here).hasSize(1);
     }
 
+    /** Grimmory reads two letters there. */
+    @Test
+    void aLigatureIsTheSameAsItsLetters() {
+        assertThat(MoonPdfHighlightPlan.textHash("The \uFB01rst o\uFB03ce")).isEqualTo(MoonPdfHighlightPlan.textHash("The first of-\r\nfice"));
+        assertThat(MoonPdfHighlightPlan.textHash("caf\u00E9")).isEqualTo(MoonPdfHighlightPlan.textHash("cafe\u0301")).isNotEqualTo(MoonPdfHighlightPlan.textHash("cafe"));
+    }
+
     private void changeHere(String note, String color, long at) {
         PdfReaderHighlight one = here.getFirst();
-        here.set(0, PdfReaderHighlight.of(one.with(new MoonHighlightContent(color, one.content().style(), note), java.time.Instant.ofEpochMilli(at))).orElseThrow());
+        here.set(0, PdfReaderHighlight.of(one.with(new MoonHighlightContent(color, one.content().style(), note), Instant.ofEpochMilli(at))).orElseThrow());
     }
 
     private long outdated() {
@@ -549,7 +574,7 @@ class MoonPdfHighlightPlanTest {
 
     private void makeHere(String id, String color) {
         here.add(PdfReaderHighlight.of(PdfReaderHighlight.make(MAPPER, id, 0, page().boxes(page().text().find("another", 21).orElseThrow()),
-                new MoonHighlightContent(color, "highlight", ""), "another", java.time.Instant.ofEpochMilli(NOON))).orElseThrow());
+                new MoonHighlightContent(color, "highlight", ""), "another", Instant.ofEpochMilli(NOON))).orElseThrow());
     }
 
     /** With the letters of its content, so that Moon+'s numbers are certain. */

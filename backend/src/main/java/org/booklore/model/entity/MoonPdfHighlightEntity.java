@@ -76,9 +76,17 @@ public class MoonPdfHighlightEntity {
     @Column(name = "unconfirmed", nullable = false)
     private boolean unconfirmed;
 
-    /** In Moon+'s last record of it. Null while it was only sent, and 0 when the phone has it from the PDF that it downloaded. */
+    /**
+     * In Moon+'s last record of it. Null while it was only sent, and 0 when the phone has it from the PDF that it downloaded. When it was deleted and made anew here, the time of that, until
+     * Moon+ has a record of it again.
+     */
     @Column(name = "moon_time")
     private Long moonTime;
+
+    /** Whether {@link #getMoonTime} is a time. */
+    public boolean hasMoonTime() {
+        return moonTime != null && moonTime > 0;
+    }
 
     public boolean isInMoonsFile() {
         return firstChar >= 0;

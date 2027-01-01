@@ -5,6 +5,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Optional;
+import java.util.stream.Collectors;
 
 /**
  * The text of a PDF page, and how Moon+ counts it. Moon+ gives a highlight's place as the numbers of its first and last character on the page. Its PDF library
@@ -180,15 +181,14 @@ public final class PdfPageText {
      * @return the characters of it that aren't blank, and all between them; empty when the page doesn't have the text
      */
     public Optional<Range> find(String text, int start) {
-        StringBuilder wanted = new StringBuilder();
         // A hyphen that a word was divided with is followed by a line's end, but is the same letter.
-        text.codePoints().forEach(code -> wanted.append(key(code)));
+        String wanted = lettersOf(text);
         if (wanted.isEmpty()) {
             return Optional.empty();
         }
         int leadingBlanks = (int) text.codePoints().takeWhile(code -> key(code).isEmpty()).count();
         Range best = null;
-        for (int at = letters.indexOf(wanted.toString()); at >= 0; at = letters.indexOf(wanted.toString(), at + 1)) {
+        for (int at = letters.indexOf(wanted); at >= 0; at = letters.indexOf(wanted, at + 1)) {
             Range range = new Range(places[at], places[at + wanted.length() - 1]);
             if (best == null || distance(range, start + leadingBlanks) < distance(best, start + leadingBlanks)) {
                 best = range;
@@ -224,6 +224,11 @@ public final class PdfPageText {
 
     static boolean isBlank(int code) {
         return code == ' ' || code == '\t' || code == 0xA0;
+    }
+
+    /** What both libraries have of a text, whether it is Moon+'s or PDFium's. */
+    public static String lettersOf(String text) {
+        return text.codePoints().mapToObj(PdfPageText::key).collect(Collectors.joining());
     }
 
     /** What both libraries have of a character: nothing of a blank or a line's end, and a ligature's letters. */

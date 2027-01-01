@@ -7,6 +7,7 @@ import org.booklore.service.moonsync.position.format.MoonPdfAnnotationFile;
 import org.booklore.service.moonsync.position.format.MoonPdfAnnotationFile.Deletion;
 import org.booklore.service.moonsync.position.format.MoonPdfNote;
 import org.booklore.service.moonsync.position.pdf.PdfPage;
+import org.booklore.service.moonsync.position.pdf.PdfPageText;
 import org.booklore.service.moonsync.position.pdf.PdfPageText.Range;
 import org.booklore.service.moonsync.position.pdf.PdfRect;
 import org.jspecify.annotations.Nullable;
@@ -178,7 +179,7 @@ final class MoonPdfHighlightPlan {
             known.setAnnotationId(each.id());
             // Grimmory took the first one out of the file.
             known.setUnconfirmed(true);
-            if (each.changedAt() != null) {
+            if (known.hasMoonTime() && each.changedAt() != null) {
                 // A deletion of the first one isn't of this one.
                 known.setMoonTime(each.changedAt().toEpochMilli());
             }
@@ -231,7 +232,7 @@ final class MoonPdfHighlightPlan {
 
     /** An older deletion is of a highlight that was there before. Moon+ gives the time of the highlight, which an edit here doesn't change. */
     private boolean isSince(Deletion deletion, MoonPdfHighlightEntity known) {
-        if (known.getMoonTime() != null && known.getMoonTime() > 0) {
+        if (known.hasMoonTime()) {
             return deletion.time() >= known.getMoonTime();
         }
         PdfReaderHighlight ours = here.get(known.getAnnotationId());
@@ -423,7 +424,7 @@ final class MoonPdfHighlightPlan {
 
     /** Without what the two sides count differently. */
     static String textHash(String text) {
-        return MoonHighlightKey.hash(text.replaceAll("[\\s-]", ""));
+        return MoonHighlightKey.hash(PdfPageText.lettersOf(text).replace("-", ""));
     }
 
     // ---- What came of it ----
