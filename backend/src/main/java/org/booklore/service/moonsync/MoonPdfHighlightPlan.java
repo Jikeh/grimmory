@@ -194,12 +194,15 @@ final class MoonPdfHighlightPlan {
     /**
      * Moon+ says what was deleted, but only until the book is opened there again. After that the highlight is just missing, as in other books ({@code MoonHighlightPlan.settleMissing}).
      * One that was only sent can also be missing because the phone hasn't read it yet.
+     *
+     * <p>A file of nothing but deletions says no more than these: when the reader is gone before Moon+ uploads, it finds none of the highlights that it has
+     * ({@code BookDb.exportNotesToText}).
      */
     private void settleMissing(MoonPdfAnnotationFile file, Set<Key> seen, boolean isSameEdition) {
         List<Map.Entry<Key, MoonPdfHighlightEntity>> surelyThere = known.entrySet().stream().filter(each -> !each.getValue().isUnconfirmed()).toList();
         boolean isAnyLeft = surelyThere.stream().anyMatch(each -> seen.contains(each.getKey()) || file.deleted().stream().anyMatch(deletion -> isOf(deletion, each.getValue())));
         // A phone that lost all of them, as when Moon+ was installed again, didn't delete them.
-        boolean isComplete = isSameEdition && (isAnyLeft || surelyThere.size() == 1 && !(file.notes().isEmpty() && file.deleted().isEmpty()));
+        boolean isComplete = isSameEdition && !file.notes().isEmpty() && (isAnyLeft || surelyThere.size() == 1);
         // What was deleted here isn't in a file of Grimmory's, and the phone can still have it.
         List.copyOf(known.entrySet()).stream().filter(each -> !seen.contains(each.getKey())).map(Map.Entry::getValue)
                 .filter(each -> source.writer() == Writer.MOON || here.containsKey(each.getAnnotationId())).forEach(missing -> {

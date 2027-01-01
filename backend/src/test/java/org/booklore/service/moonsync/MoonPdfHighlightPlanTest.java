@@ -447,6 +447,34 @@ class MoonPdfHighlightPlanTest {
         assertThat(known).filteredOn(MoonPdfHighlightEntity::isUnconfirmed).hasSize(2);
     }
 
+    /** What a phone uploaded when the book was closed with the back button right after a deletion, without the highlights that it still had. */
+    @Test
+    void aFileOfDeletionsAloneDeletesOnlyWhatItNames() {
+        MoonPdfNote one = note("One", 0, BLUE, "", MORNING);
+        MoonPdfNote text = note("text", 12, BLUE, "", MORNING);
+        sync(ON, note("another", 21, BLUE, "", MORNING), one, text);
+
+        MoonPdfHighlightPlan plan = syncText(ON, deletion(0, 21, 27));
+
+        assertThat(plan.deletedThere()).hasSize(1);
+        assertThat(here).extracting(PdfReaderHighlight::text).containsExactlyInAnyOrder("One", "text");
+
+        // The next whole file counts as ever.
+        sync(ON, MoonPdfAnnotationFile.parseText(MoonPdfAnnotationFile.of(9, List.of(one)).toText() + deletion(0, 12, 15)));
+        assertThat(here).extracting(PdfReaderHighlight::text).containsExactly("One");
+        assertThat(known).noneMatch(MoonPdfHighlightEntity::isUnconfirmed);
+    }
+
+    /** The one that it names was never here. */
+    @Test
+    void aFileOfAnotherDeletionDoesNotDeleteTheOnlyOne() {
+        sync(ON, note("another", 21, BLUE, "", MORNING));
+
+        syncText(ON, deletion(0, 12, 15));
+
+        assertThat(here).hasSize(1);
+    }
+
     private void changeHere(String note, String color, long at) {
         PdfReaderHighlight one = here.getFirst();
         here.set(0, PdfReaderHighlight.of(one.with(new MoonHighlightContent(color, one.content().style(), note), java.time.Instant.ofEpochMilli(at))).orElseThrow());

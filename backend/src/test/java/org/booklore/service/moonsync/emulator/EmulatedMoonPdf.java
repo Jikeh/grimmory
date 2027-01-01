@@ -36,6 +36,8 @@ import java.util.zip.DeflaterOutputStream;
 public final class EmulatedMoonPdf {
 
     private static final int OPACITY = 0x77000000;
+    /** In characters; Moon+ uploads only what is longer. */
+    private static final int SHORTEST_UPLOAD = 10;
 
     private final MoonStore cloud;
     /** By file name, as Moon+ keeps its lists by path. */
@@ -158,11 +160,24 @@ public final class EmulatedMoonPdf {
 
     /** Left with the home button first, so that nothing is missing. */
     public void close() {
-        if (open.isToBeUploaded) {
-            String text = MoonAnnotationFile.unpack(MoonPdfAnnotationFile.of(open.pages, open.list).toBytes());
-            cloud.write(open.name + ".an", packed(text + open.deleted));
-            open.isToBeUploaded = false;
+        upload(open.list);
+    }
+
+    /**
+     * With the back button, and the reader is gone before the position is uploaded: no highlights are found then, and Moon+ forgets that there was something to upload
+     * ({@code Sync.uploadCloudNoteFile}, {@code BookDb.exportNotesToText}).
+     */
+    public void closeInHaste() {
+        upload(List.of());
+    }
+
+    private void upload(List<MoonPdfNote> found) {
+        // Without any there is no number of pages either (PDFReader.pdfCreateTextFromNotes).
+        String text = (found.isEmpty() ? "" : MoonPdfAnnotationFile.of(open.pages, found).toText()) + open.deleted;
+        if (open.isToBeUploaded && text.length() > SHORTEST_UPLOAD) {
+            cloud.write(open.name + ".an", packed(text));
         }
+        open.isToBeUploaded = false;
         open = null;
     }
 

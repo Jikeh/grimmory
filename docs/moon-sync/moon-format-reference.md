@@ -610,6 +610,10 @@ split and the page as position. The time is that of the highlight, not of the de
   and came with the next change. Leaving with the home button first uploaded everything. On closing, Moon+ asks a reader that is
   already finishing for the highlights, gets none, and forgets that there was something to upload. [device; decompiled `BookDb.exportNotesToText`,
   `T.isNull(Activity)`]
+- **After a deletion, the file then has nothing but that deletion**, without the number of pages in front, although all other highlights are still in the PDF
+  and in Moon+'s list: the deletions are added to the empty text, and that is long enough to be uploaded. The next change that is uploaded brings all of them
+  back. So highlights that are missing in such a file weren't deleted. [device, 2027-01-01: 13 highlights were missing, and back after a note was edited and
+  the book left with the home button; decompiled `Sync.uploadCloudNoteFile`]
 - A highlight that another app made in the PDF doesn't: the file comes from Moon+'s own database. [decompiled `BookDb.exportNotesToText`]
 - No highlight goes over two pages: a selection belongs to one page. [decompiled `VSel`; not tried in a scrolling view]
 

@@ -517,7 +517,8 @@ takes what is new. It ignores changes and deletions in there. So the two directi
 
 1. If you drew or wrote on the PDF on the phone, or recolored highlights there, and need that, copy the file to another folder first: see below.
 2. Close the PDF on the phone, so that Moon+ uploads what you highlighted there last. Leave it with the home button once before: what was highlighted right before closing can be missing otherwise.
-3. In Moon+, open [Grimmory's catalog](#books-from-grimmorys-catalog-opds), and download the PDF again. Moon+ writes over the file that it downloaded before.
+3. In Moon+, open [Grimmory's catalog](#books-from-grimmorys-catalog-opds), and download the PDF again. Moon+ writes over the file that it downloaded before. *Download* is greyed out right after a download: go back to the
+   list and open the book there again.
 
 Grimmory looks for new highlights on the phone first, and then gives Moon+ of the linked user a copy of the PDF with the highlights in it, as they are here. The PDF in the library isn't changed, and other
 apps get it as it is. The message on the book's page is gone once the phone has all of it. Moon+'s own list of highlights, under its bookmarks, can go on showing the old ones. The page shows the new ones.
@@ -527,6 +528,8 @@ apps get it as it is. The message on the book's page is gone once the phone has 
 - **Only the Book Viewer counts.** What you highlight in the *Doc Viewer*, the other way that Grimmory's reader shows a PDF, goes into the PDF file in the library itself. It isn't synced, and only gets to the phone when the PDF is downloaded.
   Highlights from Moon+ show in the Book Viewer.
 - **Without *Delete in Grimmory***, a highlight that you deleted on the phone is still here, so the next download brings it back.
+- **Leave a PDF with the home button once before you close it**, if you changed highlights. When it is closed with the back button, Moon+ can forget to upload the change, and then sends it only with the next one. After a deletion it can even send
+  that deletion alone, as if there were no other highlights. Grimmory then deletes only the one that Moon+ names, and keeps the others.
 - **Drawings, text and shapes that you added on the phone are lost with the next download**, and so are new colors for highlights that were there already, as Moon+ writes over the file that has them. It doesn't say anything of them in its highlight file, so Grimmory can't
   put them into the new copy, nor warn of them. If you have some, copy the PDF on the phone to another folder first.
 - **Don't download a PDF again during a dry run.** Nothing is changed on the phone then, so Moon+ gets the PDF as it is in the library, without highlights. The book's page doesn't advise it then. If you did, download it once more

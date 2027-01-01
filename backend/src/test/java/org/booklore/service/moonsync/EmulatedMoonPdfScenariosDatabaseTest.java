@@ -58,6 +58,7 @@ class EmulatedMoonPdfScenariosDatabaseTest extends MoonSyncDatabaseTest {
     private String onPhone;
     private int copies;
     private String lastDeleted;
+    private Random haste;
 
     @Override
     String bookFileName() {
@@ -186,15 +187,48 @@ class EmulatedMoonPdfScenariosDatabaseTest extends MoonSyncDatabaseTest {
         bothShowTheSame(2);
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {COPIED, DOWNLOADED})
+    void closingInHasteAfterADeletionDeletesNothingElse(String name) {
+        startWith(name);
+        phone.open(onPhone);
+        phone.highlight(0, words(0, 1), BLUE, "");
+        phone.highlight(1, words(1, 1), BLUE, "");
+        phone.close();
+        pull();
+
+        phone.open(onPhone);
+        phone.delete(shown(words(0, 1)));
+        phone.closeInHaste();
+        pull();
+        assertThat(here()).extracting(PdfReaderHighlight::text).containsExactlyInAnyOrder(words(0, 0), words(1, 1));
+
+        phone.open(onPhone);
+        phone.editNote(shown(words(1, 1)), "Not uploaded");
+        phone.closeInHaste();
+        sync();
+        phone.open(onPhone);
+        phone.editNote(shown(words(0, 0)), "Uploaded");
+        phone.close();
+        pull();
+        phone.open(onPhone);
+        bothShowTheSame(2);
+        assertThat(here(words(1, 1)).content().note()).isEqualTo("Not uploaded");
+        assertThat(outdated()).isZero();
+    }
+
     /**
      * Anything, in any order, and not each time with a sync in between. After a last download both sides have to show the same, and what was deleted must be gone.
      *
-     * @param name of the PDF on the phone at first
+     * @param name     of the PDF on the phone at first
+     * @param isHasty  whether the book is often closed on the phone so that its highlights aren't uploaded
      */
     @ParameterizedTest
-    @CsvSource({COPIED + ", 1", COPIED + ", 2", COPIED + ", 114", COPIED + ", 136", DOWNLOADED + ", 4", DOWNLOADED + ", 5", DOWNLOADED + ", 105", DOWNLOADED + ", 113"})
-    void anythingInAnyOrder(String name, int seed) {
+    @CsvSource({COPIED + ", 1, false", COPIED + ", 2, false", COPIED + ", 114, false", COPIED + ", 136, false", DOWNLOADED + ", 4, false", DOWNLOADED + ", 5, false",
+            DOWNLOADED + ", 105, false", DOWNLOADED + ", 113, false", COPIED + ", 1, true", COPIED + ", 2, true", DOWNLOADED + ", 3, true", DOWNLOADED + ", 4, true"})
+    void anythingInAnyOrder(String name, int seed, boolean isHasty) {
         Random random = new Random(seed);
+        haste = isHasty ? new Random(seed) : null;
         List<String> done = new ArrayList<>();
         startWith(name);
         for (int step = 0; step < 25; step++) {
@@ -203,6 +237,11 @@ class EmulatedMoonPdfScenariosDatabaseTest extends MoonSyncDatabaseTest {
                 done.add("downloaded");
                 downloadAgain();
             }
+        }
+        if (isHasty) {
+            // A change that is uploaded brings all that wasn't.
+            haste = null;
+            done.add("at last " + somethingThere(random, 25));
         }
         pull();
         sync();
@@ -238,7 +277,12 @@ class EmulatedMoonPdfScenariosDatabaseTest extends MoonSyncDatabaseTest {
                 done = "deleted there: " + one.text();
             }
         }
-        phone.close();
+        if (haste != null && haste.nextInt(3) == 0) {
+            phone.closeInHaste();
+            done += " (in haste)";
+        } else {
+            phone.close();
+        }
         if (random.nextInt(3) > 0) {
             pull();
         }
