@@ -41,11 +41,12 @@ final class MoonPdfHighlightPlan {
     /**
      * @param takesOver whether anything may be made or changed in Grimmory
      * @param deletes   whether anything may be deleted in Grimmory
+     * @param sends     whether {@link MoonPdfHighlightSending} comes next
      * @param pages     of Grimmory's PDF
      * @param downloadedAt when Moon+ downloaded the PDF, in milliseconds; 0 when it didn't, or that isn't known
      * @param writer of the file
      */
-    record Source(boolean takesOver, boolean deletes, long matchId, long bookId, int pages, long downloadedAt, Writer writer) {
+    record Source(boolean takesOver, boolean deletes, boolean sends, long matchId, long bookId, int pages, long downloadedAt, Writer writer) {
     }
 
     enum Writer {
@@ -201,23 +202,26 @@ final class MoonPdfHighlightPlan {
      * One that was only sent can also be missing because the phone hasn't read it yet.
      *
      * <p>A file of nothing but deletions says no more than these: when the reader is gone before Moon+ uploads, it finds none of the highlights that it has
-     * ({@code BookDb.exportNotesToText}).
+     * ({@code BookDb.exportNotesToText}). The others are put back into it, or else it isn't certain any more that the phone has them: a copy of the book under another name takes its highlights
+     * from the file.
      */
     private void settleMissing(MoonPdfAnnotationFile file, Set<Key> seen, boolean isSameEdition) {
         List<Map.Entry<Key, MoonPdfHighlightEntity>> surelyThere = known.entrySet().stream().filter(each -> !each.getValue().isUnconfirmed()).toList();
         boolean isAnyLeft = surelyThere.stream().anyMatch(each -> seen.contains(each.getKey()) || file.deleted().stream().anyMatch(deletion -> isOf(deletion, each.getValue())));
         // A phone that lost all of them, as when Moon+ was installed again, didn't delete them.
-        boolean isComplete = isSameEdition && !file.notes().isEmpty() && (isAnyLeft || surelyThere.size() == 1);
+        boolean saysWhatIsLeft = !file.notes().isEmpty();
+        boolean isPutBack = source.sends() && file.isOnlyDeletions();
+        boolean isComplete = isSameEdition && saysWhatIsLeft && (isAnyLeft || surelyThere.size() == 1);
         // What was deleted here isn't in a file of Grimmory's, and the phone can still have it.
         List.copyOf(known.entrySet()).stream().filter(each -> !seen.contains(each.getKey())).map(Map.Entry::getValue)
                 .filter(each -> source.writer() == Writer.MOON || here.containsKey(each.getAnnotationId())).forEach(missing -> {
-            boolean isOnNeither = source.writer() == Writer.MOON && !file.notes().isEmpty() && missing.isUnconfirmed() && missing.getMoonTime() == null && !here.containsKey(missing.getAnnotationId());
+            boolean isOnNeither = source.writer() == Writer.MOON && saysWhatIsLeft && missing.isUnconfirmed() && missing.getMoonTime() == null && !here.containsKey(missing.getAnnotationId());
             if (isOnNeither) {
                 // It was deleted here before the phone had read it.
                 toForget.add(missing);
             } else if (isComplete && !missing.isUnconfirmed() || file.deleted().stream().anyMatch(deletion -> isOf(deletion, missing))) {
                 deletedThere(missing);
-            } else if (isSameEdition && !missing.isUnconfirmed() && here.containsKey(missing.getAnnotationId())) {
+            } else if (isSameEdition && !isPutBack && !missing.isUnconfirmed() && here.containsKey(missing.getAnnotationId())) {
                 // To be sent again.
                 missing.setUnconfirmed(true);
                 toSave.add(missing);
@@ -289,6 +293,8 @@ final class MoonPdfHighlightPlan {
         before.setUnconfirmed(false);
         toSave.add(before);
         before.setMoonTime(note.time());
+        // Made again there on the same words, it can have a blank more.
+        before.setLastChar(note.end());
         before.setLookHash(theirs.lookHash());
         before.setNoteHash(theirs.noteHash());
         if (!isNews || isFirstSeen && ours != null && theirs.equals(ours.content())) {

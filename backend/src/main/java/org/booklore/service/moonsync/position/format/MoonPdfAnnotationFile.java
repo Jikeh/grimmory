@@ -128,6 +128,11 @@ public final class MoonPdfAnnotationFile {
         return pages == null ? OptionalInt.empty() : OptionalInt.of(pages);
     }
 
+    /** Whether it says nothing of the highlights that the phone has. Grimmory never writes such a file. */
+    public boolean isOnlyDeletions() {
+        return pages == null;
+    }
+
     /** Highlights and bookmarks, in the order of the file. Moon+ can write the same one twice. */
     public List<MoonPdfNote> notes() {
         return notes;

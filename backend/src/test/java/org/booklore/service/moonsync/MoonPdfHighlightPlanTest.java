@@ -35,7 +35,8 @@ class MoonPdfHighlightPlanTest {
     private static final int RED = 0x77FF0000;
     private static final long MORNING = 1_800_000_000_000L;
     private static final long NOON = MORNING + 3_600_000;
-    private static final Source ON = new Source(true, true, 5, 3, 9, 0, Writer.MOON);
+    private static final Source ON = new Source(true, true, false, 5, 3, 9, 0, Writer.MOON);
+    private static final Source ON_BOTH_WAYS = new Source(true, true, true, 5, 3, 9, 0, Writer.MOON);
 
     private final List<MoonPdfHighlightEntity> known = new ArrayList<>();
     private List<PdfReaderHighlight> here = new ArrayList<>();
@@ -94,7 +95,7 @@ class MoonPdfHighlightPlanTest {
         known.getFirst().setUnconfirmed(true);
         changeHere("here", "#00AAFF", NOON);
 
-        sync(new Source(true, true, 5, 3, 9, 0, Writer.GRIMMORY), note("another", 21, BLUE, "here", MORNING));
+        sync(new Source(true, true, false, 5, 3, 9, 0, Writer.GRIMMORY), note("another", 21, BLUE, "here", MORNING));
 
         assertThat(outdated()).isEqualTo(1);
         assertThat(known.getFirst().isUnconfirmed()).isTrue();
@@ -158,7 +159,7 @@ class MoonPdfHighlightPlanTest {
 
     @Test
     void withoutThatSwitchNothingIsDeleted() {
-        Source keeps = new Source(true, false, 5, 3, 9, 0, Writer.MOON);
+        Source keeps = new Source(true, false, false, 5, 3, 9, 0, Writer.MOON);
         sync(keeps, note("another", 21, BLUE, "", MORNING));
 
         syncText(keeps, deletion(0, 21, 27));
@@ -174,7 +175,7 @@ class MoonPdfHighlightPlanTest {
         sync(ON, note("another", 21, BLUE, "", MORNING), note("One", 0, BLUE, "", MORNING));
         here.removeIf(each -> each.text().equals("another"));
 
-        sync(new Source(true, true, 5, 3, 9, 0, writer), note("One", 0, BLUE, "", MORNING));
+        sync(new Source(true, true, false, 5, 3, 9, 0, writer), note("One", 0, BLUE, "", MORNING));
 
         assertThat(outdated()).isEqualTo(1);
     }
@@ -212,7 +213,7 @@ class MoonPdfHighlightPlanTest {
 
     @Test
     void nothingIsTakenFromAnEditionWithOtherPages() {
-        assertThat(sync(new Source(true, true, 5, 3, 10, 0, Writer.MOON), note("another", 21, BLUE, "", MORNING)).changes().leftOut()).isEqualTo(1);
+        assertThat(sync(new Source(true, true, false, 5, 3, 10, 0, Writer.MOON), note("another", 21, BLUE, "", MORNING)).changes().leftOut()).isEqualTo(1);
     }
 
     @Test
@@ -223,7 +224,7 @@ class MoonPdfHighlightPlanTest {
 
     @Test
     void newsWaitsWhileNothingMayComeHere() {
-        Source off = new Source(false, false, 5, 3, 9, 0, Writer.MOON);
+        Source off = new Source(false, false, false, 5, 3, 9, 0, Writer.MOON);
         sync(ON, note("another", 21, BLUE, "before", MORNING));
 
         sync(off, note("another", 21, BLUE, "after", NOON));
@@ -238,7 +239,7 @@ class MoonPdfHighlightPlanTest {
         sync(ON, note("another", 21, BLUE, "", MORNING));
         here.clear();
 
-        sync(new Source(true, true, 5, 4, 9, 0, Writer.MOON), note("another", 21, BLUE, "", MORNING));
+        sync(new Source(true, true, false, 5, 4, 9, 0, Writer.MOON), note("another", 21, BLUE, "", MORNING));
 
         assertThat(here).hasSize(1);
         assertThat(known).singleElement().satisfies(each -> assertThat(each.getBookId()).isEqualTo(4));
@@ -299,7 +300,7 @@ class MoonPdfHighlightPlanTest {
         here.clear();
         makeHere("second", "#FF0000");
 
-        sync(new Source(true, true, 5, 3, 9, 0, Writer.GRIMMORY), MoonPdfAnnotationFile.of(9, List.of()));
+        sync(new Source(true, true, false, 5, 3, 9, 0, Writer.GRIMMORY), MoonPdfAnnotationFile.of(9, List.of()));
         send(MoonPdfAnnotationFile.of(9, List.of()));
 
         assertThat(known).hasSize(1);
@@ -381,7 +382,7 @@ class MoonPdfHighlightPlanTest {
     /** Moon+ uploaded it only after it had written the download over its PDF. */
     @Test
     void oneThatIsOlderThanTheDownloadIsMissingInThePdf() {
-        sync(new Source(true, true, 5, 3, 9, NOON, Writer.MOON), note("another", 21, BLUE, "", MORNING), note("One", 0, BLUE, "", NOON + 1));
+        sync(new Source(true, true, false, 5, 3, 9, NOON, Writer.MOON), note("another", 21, BLUE, "", MORNING), note("One", 0, BLUE, "", NOON + 1));
 
         assertThat(here).hasSize(2);
         assertThat(outdated()).isEqualTo(1);
@@ -407,7 +408,7 @@ class MoonPdfHighlightPlanTest {
         send(MoonPdfAnnotationFile.of(9, List.of()));
         MoonPdfAnnotationFile file = MoonPdfAnnotationFile.parseText("9" + deletion(0, 21, 27, NOON + 1));
 
-        sync(new Source(true, false, 5, 3, 9, 0, Writer.MOON), file);
+        sync(new Source(true, false, false, 5, 3, 9, 0, Writer.MOON), file);
 
         assertThat(here).as("without the switch it stays").hasSize(1);
         assertThat(send(file).sent()).isEmpty();
@@ -508,7 +509,7 @@ class MoonPdfHighlightPlanTest {
         here.clear();
         makeHere("second", "#FF0000");
 
-        sync(new Source(true, true, 5, 3, 9, 0, Writer.GRIMMORY), MoonPdfAnnotationFile.of(9, List.of()));
+        sync(new Source(true, true, false, 5, 3, 9, 0, Writer.GRIMMORY), MoonPdfAnnotationFile.of(9, List.of()));
         send(MoonPdfAnnotationFile.of(9, List.of()));
         sync(ON, note("another", 21, RED, "", NOON + 1));
         assertThat(outdated()).isZero();
@@ -539,7 +540,7 @@ class MoonPdfHighlightPlanTest {
         syncText(ON, deletion(0, 21, 27));
         MoonPdfHighlightSending sending = send(MoonPdfAnnotationFile.parseText(deletion(0, 21, 27)));
         assertThat(sending.sent()).hasSize(2);
-        sync(new Source(true, true, 5, 3, 9, 0, Writer.GRIMMORY), MoonPdfAnnotationFile.of(9, sending.notes()));
+        sync(new Source(true, true, false, 5, 3, 9, 0, Writer.GRIMMORY), MoonPdfAnnotationFile.of(9, sending.notes()));
 
         assertThat(sync(ON, withBlank, one).changesGrimmory()).isFalse();
         assertThat(here).hasSize(2);
@@ -547,6 +548,46 @@ class MoonPdfHighlightPlanTest {
         syncText(ON, deletion(0, 0, 2));
         send(MoonPdfAnnotationFile.parseText(deletion(0, 0, 2)));
         syncText(ON, deletion(0, start, start + text.length() - 1));
+        assertThat(here).isEmpty();
+    }
+
+    /** Grimmory puts the others back into the file, as the phone still has them. So nothing about them is uncertain. */
+    @Test
+    void afterAFileOfDeletionsAloneWasCompletedItIsAsBefore() {
+        MoonPdfNote one = note("One", 0, BLUE, "", MORNING);
+        MoonPdfNote inside = note("text and", 12, BLUE, "", MORNING);
+        MoonPdfNote around = note("line of text and", 4, BLUE, "", MORNING);
+        MoonPdfNote another = note("another", 21, BLUE, "", MORNING);
+        sync(ON_BOTH_WAYS, one, inside, around, another);
+
+        syncText(ON_BOTH_WAYS, deletion(0, 21, 27));
+        MoonPdfHighlightSending sending = send(MoonPdfAnnotationFile.parseText(deletion(0, 21, 27)));
+
+        assertThat(sending.notes()).extracting(MoonPdfNote::text).containsExactlyInAnyOrder("One", "text and", "line of text and");
+        assertThat(known).hasSize(3).noneMatch(MoonPdfHighlightEntity::isUnconfirmed);
+
+        // One of them is just missing in the phone's next file.
+        sync(ON_BOTH_WAYS, one, around);
+        assertThat(here).extracting(PdfReaderHighlight::text).containsExactlyInAnyOrder("One", "line of text and");
+    }
+
+    @Test
+    void withoutThatSwitchTheOneThatIsNamedIsNotPutBack() {
+        Source keeps = new Source(true, false, true, 5, 3, 9, 0, Writer.MOON);
+        sync(keeps, note("One", 0, BLUE, "", MORNING), note("another", 21, BLUE, "", MORNING));
+
+        syncText(keeps, deletion(0, 21, 27));
+
+        assertThat(send(MoonPdfAnnotationFile.parseText(deletion(0, 21, 27))).notes()).extracting(MoonPdfNote::text).containsExactly("One");
+    }
+
+    @Test
+    void oneThatIsMadeAgainWithABlankIsDeletedByItsNewEnd() {
+        sync(ON, note("another", 21, BLUE, "", MORNING));
+        sync(ON, note("another ", 21, BLUE, "", NOON));
+
+        syncText(ON, deletion(0, 21, 28, NOON));
+
         assertThat(here).isEmpty();
     }
 

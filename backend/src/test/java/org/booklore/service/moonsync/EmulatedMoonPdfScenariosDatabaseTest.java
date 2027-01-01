@@ -218,6 +218,46 @@ class EmulatedMoonPdfScenariosDatabaseTest extends MoonSyncDatabaseTest {
         assertThat(outdated()).isZero();
     }
 
+    /** As the book's page advises: its message must not come back. */
+    @Test
+    void whatWasEditedHereAfterClosingInHasteIsNoNewsAfterTheDownload() {
+        startWith(DOWNLOADED);
+        phone.open(onPhone);
+        phone.highlight(0, words(0, 1), BLUE, "Before");
+        phone.highlight(1, words(1, 1), BLUE, "");
+        phone.close();
+        pull();
+        phone.open(onPhone);
+        phone.delete(shown(words(1, 1)));
+        phone.closeInHaste();
+        sync();
+
+        edit(words(0, 1), "#FF0000", "Edited");
+        sync();
+        assertThat(outdated()).isEqualTo(1);
+        downloadAgain();
+        assertThat(outdated()).isZero();
+
+        phone.open(onPhone);
+        phone.highlight(1, words(1, 2), BLUE, "");
+        phone.close();
+        sync();
+        assertThat(outdated()).isZero();
+        phone.open(onPhone);
+        bothShowTheSame(3);
+        phone.close();
+
+        deleteHere(words(0, 1));
+        sync();
+        downloadAgain();
+        phone.open(onPhone);
+        phone.highlight(1, words(1, 3), BLUE, "");
+        phone.close();
+        sync();
+        phone.open(onPhone);
+        bothShowTheSame(3);
+    }
+
     /** Moon+ counts a selected blank; Grimmory's highlights begin and end with a letter. */
     @ParameterizedTest
     @CsvSource({"'', ' '", "' ', ''"})
@@ -249,8 +289,8 @@ class EmulatedMoonPdfScenariosDatabaseTest extends MoonSyncDatabaseTest {
     /**
      * Anything, in any order, and not each time with a sync in between. After a last download both sides have to show the same.
      *
-     * @param name     of the PDF on the phone at first
-     * @param isHasty  whether the book is often closed on the phone so that its highlights aren't uploaded
+     * @param name    of the PDF on the phone at first
+     * @param isHasty whether the book is often closed on the phone so that its highlights aren't uploaded
      */
     @ParameterizedTest
     @CsvSource({COPIED + ", 1, false", COPIED + ", 2, false", COPIED + ", 114, false", COPIED + ", 136, false", DOWNLOADED + ", 4, false", DOWNLOADED + ", 5, false",

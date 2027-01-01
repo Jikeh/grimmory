@@ -331,7 +331,7 @@ class MoonPdfHighlightService {
         private boolean takeOver(MoonFile file, Writer writer, MoonPdfAnnotationFile notes, PdfBook book) {
             List<PdfReaderHighlight> here = annotationsOf(link).orElse(List.of());
             MoonPdfHighlightPlan plan = MoonPdfHighlightPlan.of(notes, highlightRepository.findByMatchId(link.matchId()), here, book::page,
-                    new MoonPdfHighlightPlan.Source(takesOver, deletesHere, link.matchId(), link.bookId(), book.pageCount(), downloadedAt(), writer), objectMapper);
+                    new MoonPdfHighlightPlan.Source(takesOver, deletesHere, sends, link.matchId(), link.bookId(), book.pageCount(), downloadedAt(), writer), objectMapper);
             if (!isStillLinked()) {
                 return false;
             }
@@ -415,6 +415,7 @@ class MoonPdfHighlightService {
                     sending.sent().forEach(deletedHighlights::forgetOfPdf);
                     highlightRepository.saveAllAndFlush(sending.sent());
                     highlightRepository.saveAllAndFlush(sending.notSent());
+                    highlightRepository.saveAllAndFlush(sending.notPutBack());
                     highlightRepository.saveAllAndFlush(sending.putRight());
                     rememberSent(now == null ? file : now, here, now);
                 });
