@@ -618,6 +618,21 @@ class MoonPdfHighlightPlanTest {
         assertThat(here).hasSize(1);
     }
 
+    /** Its list still has the one from before the download. */
+    @Test
+    void ofTwoOnTheSameWordsTheLaterOneCounts() {
+        MoonPdfNote other = note("One", 0, BLUE, "", MORNING);
+        MoonPdfNote old = note("another", 21, BLUE, "", MORNING);
+        sync(ON, old, other);
+        here.removeIf(each -> each.text().equals("another"));
+
+        sync(ON, old, other, note("another", 21, RED, "", NOON));
+
+        assertThat(here).hasSize(2);
+        assertThat(here.getLast().content().color()).isEqualTo("#FF0000");
+        assertThat(outdated()).isZero();
+    }
+
     /** Grimmory reads two or three letters there. */
     @Test
     void aLigatureIsTheSameAsItsLetters() {

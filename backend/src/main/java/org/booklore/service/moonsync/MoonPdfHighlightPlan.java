@@ -129,12 +129,10 @@ final class MoonPdfHighlightPlan {
     private void look(MoonPdfAnnotationFile file) {
         boolean isSameEdition = file.pages().isEmpty() || file.pages().getAsInt() == source.pages();
         compareTimes(file);
-        Set<Key> seen = new HashSet<>();
-        for (MoonPdfNote note : file.notes()) {
-            // Moon+ can have the same one twice.
-            if (!note.isHighlight() || !seen.add(Key.of(note))) {
-                continue;
-            }
+        Map<Key, MoonPdfNote> notes = new LinkedHashMap<>();
+        // Moon+ can have the same one twice, as when it was made anew after a download without it: its list still had the old one.
+        file.notes().stream().filter(MoonPdfNote::isHighlight).forEach(note -> notes.merge(Key.of(note), note, (one, other) -> other.time() > one.time() ? other : one));
+        for (MoonPdfNote note : notes.values()) {
             MoonPdfHighlightEntity before = known.get(Key.of(note));
             if (before != null) {
                 lookAgain(note, before);
@@ -146,7 +144,7 @@ final class MoonPdfHighlightPlan {
                 }
             }
         }
-        settleMissing(file, seen, isSameEdition);
+        settleMissing(file, notes.keySet(), isSameEdition);
     }
 
     private void compareTimes(MoonPdfAnnotationFile file) {
@@ -221,6 +219,14 @@ final class MoonPdfHighlightPlan {
                 toForget.add(missing);
             } else if (isComplete && !missing.isUnconfirmed() || file.deleted().stream().anyMatch(deletion -> isOf(deletion, missing))) {
                 deletedThere(missing);
+            } else if (source.sends() && source.writer() == Writer.MOON && here.containsKey(missing.getAnnotationId()) && file.deleted().stream().anyMatch(deletion -> isAtPlaceOf(deletion, missing))) {
+                // An older one was deleted there, so the phone takes this one as new.
+                MoonHighlightContent ours = here.get(missing.getAnnotationId()).content();
+                missing.setMoonTime(null);
+                missing.setLookHash(ours.lookHash());
+                missing.setNoteHash(ours.noteHash());
+                missing.setOnPhone(ours.lookHash(), ours.noteHash());
+                toSave.add(missing);
             } else if (isSameEdition && !isPutBack && !missing.isUnconfirmed() && here.containsKey(missing.getAnnotationId())) {
                 // To be sent again.
                 missing.setUnconfirmed(true);
@@ -284,7 +290,7 @@ final class MoonPdfHighlightPlan {
         PdfReaderHighlight ours = here.get(before.getAnnotationId());
         boolean isFirstSeen = before.isUnconfirmed();
         boolean wasOnlySent = before.getMoonTime() == null;
-        boolean isNews = !isOlderThanDownload(note, before) && (isLookNews || isNoteNews || ours == null && isRemade(note, before));
+        boolean isNews = !isReplacedByDownload(note, before, ours) && (isLookNews || isNoteNews || ours == null && isRemade(note, before));
         boolean isLater = before.getMoonTime() == null || note.time() != before.getMoonTime();
         if (!isNews && !isFirstSeen && !isLater) {
             return;
@@ -307,14 +313,14 @@ final class MoonPdfHighlightPlan {
             // Else it took that from Grimmory's file, and goes on drawing what the PDF has.
             return;
         }
-        // A change in Moon+ is in its PDF, too.
-        if (isLookNews) {
-            before.setPhoneLook(theirs.lookHash());
+        boolean isMadeAnew = before.isPhoneGone() || !isLookNews && !isNoteNews;
+        if (isInPdf(note) && isMadeAnew) {
+            before.setOnPhone(theirs.lookHash(), theirs.noteHash());
+        } else if (isInPdf(note)) {
+            // What wasn't changed there can be another in the PDF than in Moon+'s list.
+            before.setPhoneLook(isLookNews ? theirs.lookHash() : before.getPhoneLook());
+            before.setPhoneNote(isNoteNews ? theirs.noteHash() : before.getPhoneNote());
         }
-        if (isNoteNews) {
-            before.setPhoneNote(theirs.noteHash());
-        }
-        before.setPhoneGone(false);
         if (ours == null) {
             // It was deleted here, and then changed on the phone: someone still wants it there. Made anew, as what else it had is gone.
             makeFor(note, before);
@@ -333,9 +339,18 @@ final class MoonPdfHighlightPlan {
         changed++;
     }
 
-    /** What the phone had taken from Grimmory's file without saying so, before it downloaded the PDF with a later version: that is what it shows, and only its list has the old one. */
-    private boolean isOlderThanDownload(MoonPdfNote note, MoonPdfHighlightEntity before) {
-        return before.isUnconfirmed() && before.getMoonTime() != null && before.getMoonTime() == 0 && note.time() < source.downloadedAt();
+    /**
+     * What the phone had taken from Grimmory's file without saying so, before it was changed or deleted here and the phone downloaded the PDF: that has the later version, and only Moon+'s list the
+     * old one.
+     */
+    private boolean isReplacedByDownload(MoonPdfNote note, MoonPdfHighlightEntity before, @Nullable PdfReaderHighlight ours) {
+        boolean cameWithPdf = before.getMoonTime() != null && before.getMoonTime() == 0;
+        return before.isUnconfirmed() && cameWithPdf && !isInPdf(note) && (ours == null || !isLater(note, ours));
+    }
+
+    /** Moon+ writes what is made or changed there into its PDF, too. A download replaces that, and what Grimmory didn't know then is only in Moon+'s list. */
+    private boolean isInPdf(MoonPdfNote note) {
+        return note.time() >= source.downloadedAt();
     }
 
     /** Without a time of Grimmory's it can only be one from before it wrote that down. */
@@ -363,7 +378,9 @@ final class MoonPdfHighlightPlan {
             pair(note, same);
             return;
         }
-        make(note, place, new MoonPdfHighlightEntity());
+        MoonPdfHighlightEntity row = new MoonPdfHighlightEntity();
+        lookFirstAtPhone(note, row);
+        make(note, place, row);
     }
 
     private void makeFor(MoonPdfNote note, MoonPdfHighlightEntity row) {
@@ -392,13 +409,24 @@ final class MoonPdfHighlightPlan {
     private void pair(MoonPdfNote note, PdfReaderHighlight ours) {
         MoonHighlightContent theirs = inMoon(note);
         mapped.add(ours.id());
-        remember(Optional.ofNullable(notInFile.get(ours.id())).orElseGet(MoonPdfHighlightEntity::new), note, ours.id(), theirs);
+        MoonPdfHighlightEntity row = Optional.ofNullable(notInFile.get(ours.id())).orElseGet(MoonPdfHighlightEntity::new);
+        lookFirstAtPhone(note, row);
+        remember(row, note, ours.id(), theirs);
         MoonHighlightContent wanted = isLater(note, ours) ? theirs.orNoteOf(ours.content()) : ours.content().orNoteOf(theirs);
         if (wanted.equals(ours.content())) {
             paired++;
         } else {
             updated.add(ours.with(wanted, Instant.ofEpochMilli(note.time())));
             replaced++;
+        }
+    }
+
+    private void lookFirstAtPhone(MoonPdfNote note, MoonPdfHighlightEntity row) {
+        // Else the row says what the download had of it.
+        if (isInPdf(note) || row.getPhoneLook() == null) {
+            MoonHighlightContent theirs = inMoon(note);
+            row.setOnPhone(theirs.lookHash(), theirs.noteHash());
+            row.setPhoneGone(!isInPdf(note));
         }
     }
 
@@ -412,10 +440,6 @@ final class MoonPdfHighlightPlan {
         row.setTextHash(textHash(note.text()));
         row.setLookHash(theirs.lookHash());
         row.setNoteHash(theirs.noteHash());
-        // One that is older than the PDF, and that Grimmory didn't know when that was downloaded, is only in Moon+'s list.
-        boolean isMissingInPdf = row.getMoonTime() == null && note.time() < source.downloadedAt();
-        row.setOnPhone(theirs.lookHash(), theirs.noteHash());
-        row.setPhoneGone(isMissingInPdf);
         row.setUnconfirmed(false);
         row.setMoonTime(note.time());
         if (!toSave.contains(row)) {

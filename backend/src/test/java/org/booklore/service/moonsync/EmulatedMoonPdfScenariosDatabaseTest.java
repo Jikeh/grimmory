@@ -308,6 +308,39 @@ class EmulatedMoonPdfScenariosDatabaseTest extends MoonSyncDatabaseTest {
         }
     }
 
+    /** It is in Moon+'s list, but the downloaded PDF hasn't got it. */
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void aNoteThatWasNotUploadedBeforeTheDownloadComesLaterAndNeedsAnother(boolean isMadeHere) {
+        startWith(DOWNLOADED);
+        if (isMadeHere) {
+            highlightHere(1, words(1, 2), "");
+            sync();
+        } else {
+            phone.open(onPhone);
+            phone.highlight(1, words(1, 2), BLUE, "");
+            phone.close();
+            pull();
+        }
+        phone.open(onPhone);
+        phone.editNote(shown(words(1, 2)), "There");
+        phone.closeInHaste();
+        downloadAgain();
+        assertThat(outdated()).isZero();
+
+        phone.open(onPhone);
+        phone.highlight(1, words(1, 1), BLUE, "");
+        phone.close();
+        sync();
+        assertThat(here(words(1, 2)).content().note()).isEqualTo("There");
+        assertThat(outdated()).isEqualTo(1);
+
+        downloadAgain();
+        assertThat(outdated()).isZero();
+        phone.open(onPhone);
+        bothShowTheSame(3);
+    }
+
     private void takeInHasteAndEditHere(String text) {
         highlightHere(pageOf(text), text, "");
         sync();
@@ -323,6 +356,28 @@ class EmulatedMoonPdfScenariosDatabaseTest extends MoonSyncDatabaseTest {
         phone.editNote(shown(words(0, 0)), note);
         phone.close();
         sync();
+    }
+
+    /** Moon+'s list still has the color from before the download. */
+    @Test
+    void whatWasDeletedHereAndThenEditedOnThePhoneComesBackAndNeedsADownload() {
+        startWith(DOWNLOADED);
+        edit(words(0, 0), "#FF0000", "Edited");
+        sync();
+        downloadAgain();
+        deleteHere(words(0, 0));
+        sync();
+
+        phone.open(onPhone);
+        phone.editNote(shown(words(0, 0)), "There");
+        phone.close();
+        sync();
+
+        assertThat(here(words(0, 0)).content().note()).isEqualTo("There");
+        assertThat(outdated()).isEqualTo(1);
+        downloadAgain();
+        phone.open(onPhone);
+        bothShowTheSame(1);
     }
 
     /** Moon+ counts a selected blank; Grimmory's highlights begin and end with a letter. */
@@ -373,6 +428,13 @@ class EmulatedMoonPdfScenariosDatabaseTest extends MoonSyncDatabaseTest {
                 done.add("downloaded");
                 downloadAgain();
             }
+            if (random.nextInt(4) == 0) {
+                Random before = haste;
+                haste = null;
+                done.add("for a look " + somethingThere(random, 100 + step));
+                haste = before;
+                theMessageIsRight(done);
+            }
         }
         if (isHasty) {
             // A change that is uploaded brings all that wasn't.
@@ -392,6 +454,19 @@ class EmulatedMoonPdfScenariosDatabaseTest extends MoonSyncDatabaseTest {
         phone.open(onPhone);
         assertThat(ofPhone()).as("and after another sync").isEqualTo(ofGrimmory());
         assertThat(outdated()).as("after %s, and another sync", done).isZero();
+    }
+
+    /**
+     * After Moon+ uploaded all that it has: without a message on the book's page, the phone shows the same. There can be one without need, as Moon+ doesn't say when a highlight is deleted that only
+     * its PDF had. Two things can't be known, and aren't in the orders of this test: what was deleted in an earlier sitting, when the file has only later deletions, and the color of one that was
+     * deleted and made again there between two syncs.
+     */
+    private void theMessageIsRight(List<String> done) {
+        pull();
+        sync();
+        phone.open(onPhone);
+        assertThat(outdated() > 0 || ofPhone().equals(ofGrimmory())).as("after %s: %s on the phone, %s here, %s outdated", done, ofPhone(), ofGrimmory(), outdated()).isTrue();
+        phone.close();
     }
 
     private String somethingThere(Random random, int step) {
