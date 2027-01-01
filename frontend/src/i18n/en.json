@@ -4942,7 +4942,7 @@
         },
         "pdfToMoon": {
           "label": "PDFs: Grimmory to Moon+ (experimental)",
-          "description": "Add highlights made in PDFs here to Moon+, which writes them into the PDF on the phone. Needs Grimmory to Moon+, and one highlight or bookmark of the PDF on the phone first. Moon+ only takes new ones this way. What you change or delete here reaches the phone when Moon+ downloads the PDF again from Grimmory's catalog (OPDS): that copy has all highlights in it, and not those deleted here, whatever Delete in Moon+ says. Turn on Moon+ to Grimmory as well, or those that you made on the phone are missing in it. So are drawings, text and shapes that you added there, as Grimmory can't see them. The book's page says when that is needed. The PDF in your library isn't changed."
+          "description": "Add highlights made in PDFs here, in the Book Viewer, to Moon+, which writes them into the PDF on the phone. Needs Grimmory to Moon+, and one highlight or bookmark of the PDF on the phone first. Moon+ only takes new ones this way. What you change or delete here reaches the phone when Moon+ downloads the PDF again from Grimmory's catalog (OPDS): that copy has all highlights in it, and not those deleted here, whatever Delete in Moon+ says. Turn on Moon+ to Grimmory as well, or those that you made on the phone are missing in it. So are drawings, text and shapes that you added there, as Grimmory can't see them. The book's page says when that is needed. The PDF in your library isn't changed."
         },
         "deleteInGrimmory": {
           "label": "Delete in Grimmory",

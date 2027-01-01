@@ -524,6 +524,9 @@ apps get it as it is. The message on the book's page is gone once the phone has 
 
 - **A PDF that you copied to the phone** yourself has another name than the download, so the phone then has both. The book is linked to the [download](#books-from-grimmorys-catalog-opds) from then on; read on
   in that one. To keep one file, replace the PDF on the phone by the downloaded one, under the old name.
+- **Only the Book Viewer counts.** What you highlight in the *Doc Viewer*, the other way that Grimmory's reader shows a PDF, goes into the PDF file in the library itself. It isn't synced, and only gets to the phone when the PDF is downloaded.
+  Highlights from Moon+ show in the Book Viewer.
+- **Without *Delete in Grimmory***, a highlight that you deleted on the phone is still here, so the next download brings it back.
 - **Drawings, text and shapes that you added on the phone are lost with the next download**, and so are new colors for highlights that were there already, as Moon+ writes over the file that has them. It doesn't say anything of them in its highlight file, so Grimmory can't
   put them into the new copy, nor warn of them. If you have some, copy the PDF on the phone to another folder first.
 - **Don't download a PDF again during a dry run.** Nothing is changed on the phone then, so Moon+ gets the PDF as it is in the library, without highlights. The book's page doesn't advise it then. If you did, download it once more

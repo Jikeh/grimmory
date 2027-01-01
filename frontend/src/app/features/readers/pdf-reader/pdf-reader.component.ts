@@ -230,6 +230,7 @@ export class PdfReaderComponent implements OnInit, OnDestroy {
   private readonly annotationSaveSubject = new Subject<void>();
   private readonly annotationCacheSubject = new Subject<void>();
   private annotationsLoaded = false;
+  private hasFailedToLoad = false;
   private hasNewsFromMoon = false;
   private isImportingAnnotations = false;
   /** The annotations as they were exported last, for when the reader goes away and can't wait for an export. */
@@ -806,6 +807,7 @@ export class PdfReaderComponent implements OnInit, OnDestroy {
       },
       error: (err) => {
         console.warn('[PDF Annotations] GET error:', err);
+        this.hasFailedToLoad = true;
         this.annotationsLoaded = true;
       }
     });
@@ -1737,8 +1739,8 @@ export class PdfReaderComponent implements OnInit, OnDestroy {
         void this.queryClient.invalidateQueries({queryKey: moonSyncQueryKeys.bookLinks(this.bookId)});
         return;
       }
-      // Someone replaced them with the old format meanwhile.
-      if (response.status === 409) this.savesAllAnnotations = true;
+      // Someone replaced them with the old format meanwhile. But those that couldn't be loaded would be lost.
+      if (response.status === 409 && !this.hasFailedToLoad) this.savesAllAnnotations = true;
       console.error('[PDF Annotations] Save failed:', response.status);
     } catch (err) {
       console.error('[PDF Annotations] Failed to save annotations:', err);

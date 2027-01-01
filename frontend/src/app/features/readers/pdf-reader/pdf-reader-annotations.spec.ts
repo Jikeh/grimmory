@@ -4,7 +4,7 @@ import {ActivatedRoute, convertToParamMap, Router} from '@angular/router';
 import type {AnnotationTransferItem} from '@embedpdf/snippet';
 import {MessageService} from '@openng/optimus-ui/api';
 import {QueryClient} from '@tanstack/angular-query';
-import {of, Subject} from 'rxjs';
+import {of, Subject, throwError} from 'rxjs';
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 
 import {getTranslocoModule} from '../../../core/testing/transloco-testing';
@@ -31,6 +31,7 @@ describe('PdfReaderComponent saving annotations', () => {
   let fixture: ComponentFixture<PdfReaderComponent>;
   let shown: AnnotationTransferItem[];
   let inDatabase: string | null;
+  let isReachable: boolean;
   let highlightsChanged$: Subject<void>;
   let annotationEvent$: Subject<unknown>;
   let answers: {ok: boolean; status: number}[];
@@ -39,6 +40,7 @@ describe('PdfReaderComponent saving annotations', () => {
 
   beforeEach(() => {
     answers = [];
+    isReachable = true;
     highlightsChanged$ = new Subject();
     shown = [];
     annotationEvent$ = new Subject();
@@ -103,7 +105,7 @@ describe('PdfReaderComponent saving annotations', () => {
         {provide: MessageService, useValue: {add: vi.fn()}},
         {provide: PageTitleService, useValue: {setBookPageTitle: vi.fn()}},
         {provide: ReadingSessionService, useValue: {startSession: vi.fn(), updateProgress: vi.fn(), endSession: vi.fn(), isSessionActive: () => false}},
-        {provide: PdfAnnotationService, useValue: {getAnnotations: () => of(inDatabase === null ? null : {data: inDatabase})}},
+        {provide: PdfAnnotationService, useValue: {getAnnotations: () => isReachable ? of(inDatabase === null ? null : {data: inDatabase}) : throwError(() => new Error('unreachable'))}},
         {provide: CacheStorageService, useValue: {}},
         {provide: LocalSettingsService, useValue: {get: () => ({cacheStorageEnabled: false})}},
         {provide: WakeLockService, useValue: {enable: vi.fn(), disable: vi.fn()}},
@@ -203,6 +205,17 @@ describe('PdfReaderComponent saving annotations', () => {
 
     const body = {created: [item('new')], updated: [], deleted: []};
     expect(saves()).toEqual([{method: 'PATCH', keepalive: false, body}, {method: 'PATCH', keepalive: true, body}]);
+  });
+
+  it('never replaces annotations that it couldn\'t load', async () => {
+    isReachable = false;
+    await open(null);
+    answers = [{ok: false, status: 409}, {ok: false, status: 409}];
+    create(item('new'));
+    await close();
+    fixture.destroy();
+
+    expect(saves().map(({method}) => method)).toEqual(['PATCH', 'PATCH']);
   });
 
   it('replaces annotations in the old format as a whole, and then saves changes', async () => {
