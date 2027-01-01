@@ -26,7 +26,7 @@ readsync's source has to be next to this repository, for `harness` and for the b
 | `random` | random places and pages, both ways, also as Grimmory's reader opens and saves them, in the test books. Not in the made-up edge cases, which have what gets no place (`docs/moon-sync/mobi-decoding.md`, "Known gaps"). `MOON_RANDOM_BOOKS` takes a folder of yours instead, without subfolders |
 | `harness` | the differential harness, with the MOBI decoder against that of Grimmory's reader (`tools/moon-harness`). `MOON_HARNESS_CORPUS` takes a folder of yours instead |
 | `frontend` | typecheck, linters and unit tests of the frontend |
-| `browser` | the reader's question where to go on, in a browser (Playwright) |
+| `browser` | the reader's question where to go on, and what the PDF reader shows and saves of its annotations, in a browser (Playwright) |
 | `driver` | the offline tests of `tools/moon-device` |
 | `sandbox` | the store and the scenarios against Google Drive, in the folder made for it. Only with `MOON_SANDBOX_KEY_FILE` and `MOON_SANDBOX_FOLDER_ID` (guide, "Drive sandbox"); the summary says so when it didn't run, and that it isn't complete |
 

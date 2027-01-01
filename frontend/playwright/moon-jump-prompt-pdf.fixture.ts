@@ -59,7 +59,8 @@ export function createPdfScenario(): PdfScenario {
   };
 }
 
-export async function openPdf(page: Page, scenario: PdfScenario): Promise<PdfRequests> {
+/** @param alsoAnswer registers what else is asked for, before the PDF opens */
+export async function openPdf(page: Page, scenario: PdfScenario, alsoAnswer: () => Promise<void> = () => Promise.resolve()): Promise<PdfRequests> {
   const savedPages: number[] = [];
   const requests = await routeReader(page, scenario, {
     book: {
@@ -72,6 +73,7 @@ export async function openPdf(page: Page, scenario: PdfScenario): Promise<PdfReq
     answers: {'GET /api/v1/pdf-annotations/book/1': null, 'PUT /api/v1/books/1/viewer-setting': {}},
     save: ({pdfProgress}) => savedPages.push((pdfProgress as {page: number}).page),
   });
+  await alsoAnswer();
   await page.goto('/pdf-reader/book/1');
   return {...requests, savedPages};
 }

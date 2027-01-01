@@ -90,7 +90,7 @@ harness() {
 
 frontend() { just ui check-docker; }
 
-browser() { just ui e2e-docker playwright/moon-jump-prompt.spec.ts playwright/moon-jump-prompt-pdf.spec.ts; }
+browser() { just ui e2e-docker playwright/moon-jump-prompt.spec.ts playwright/moon-jump-prompt-pdf.spec.ts playwright/moon-pdf-annotations.spec.ts; }
 
 driver() { just device test-docker; }
 
