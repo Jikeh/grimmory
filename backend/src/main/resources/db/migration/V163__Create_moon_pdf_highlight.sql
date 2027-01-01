@@ -6,7 +6,7 @@ CREATE TABLE IF NOT EXISTS moon_pdf_highlight
     id            BIGINT AUTO_INCREMENT NOT NULL,
     match_id      BIGINT                NOT NULL,
     book_id       BIGINT                NOT NULL,
-    annotation_id VARCHAR(64)           NOT NULL,
+    annotation_id VARCHAR(255)          NOT NULL,
     page          INT                   NOT NULL,
     first_char    INT                   NOT NULL,
     last_char     INT                   NOT NULL,

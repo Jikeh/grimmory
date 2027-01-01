@@ -38,7 +38,7 @@ public class MoonPdfHighlightEntity {
     private Long bookId;
 
     /** In {@link PdfAnnotationEntity#getData()}. */
-    @Column(name = "annotation_id", nullable = false, length = 64)
+    @Column(name = "annotation_id", nullable = false)
     private String annotationId;
 
     @Column(name = "page", nullable = false)

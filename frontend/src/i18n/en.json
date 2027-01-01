@@ -5095,7 +5095,7 @@
     },
     "download": {
       "title": "Download this PDF again in Moon+",
-      "description": "Highlights that your phone is missing, has in an older version, or still has although they were deleted here: {{count}}. Moon+ only takes such changes with the whole PDF. If it is open there, press the home button, so that Moon+ saves what you highlighted last. Then close the book and download it again from Grimmory's catalog (OPDS): {{file}}. Drawings, text and shapes that you added to the PDF on the phone are not in the new copy. If you need those, keep a copy of the file first."
+      "description": "Highlights that your phone is missing, has in an older version, or still has although they were deleted here: {{count}}. Moon+ only takes such changes with the whole PDF. If it is open there, press the home button, so that Moon+ saves what you highlighted last. Then close the book and download it again from Grimmory's catalog (OPDS): {{file}}. Drawings, text and shapes that you added to the PDF on the phone are not in the new copy, and highlights that you recolored there have their color from here again. If you need those, keep a copy of the file first."
     },
     "deleted": {
       "title": "Recently deleted by sync ({{count}})",

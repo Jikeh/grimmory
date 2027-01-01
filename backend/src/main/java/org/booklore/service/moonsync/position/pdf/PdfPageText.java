@@ -2,6 +2,7 @@ package org.booklore.service.moonsync.position.pdf;
 
 import java.text.Normalizer;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Optional;
 
@@ -116,7 +117,8 @@ public final class PdfPageText {
     /** @return the first character whose number isn't certain */
     private int count(Content content) {
         if (!content.letters().equals(letters)) {
-            // PDFium left something out, or has it in another order.
+            // PDFium left something out, or has it in another order. Its own numbers are still good enough to tell which of several places is the nearest.
+            Arrays.setAll(numbers, i -> i);
             return 0;
         }
         int certain = characters.size();

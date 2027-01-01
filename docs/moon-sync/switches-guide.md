@@ -509,13 +509,13 @@ takes what is new. It ignores changes and deletions in there. So the two directi
 |---|---|---|
 | New highlights, with note, color and style (highlight, underline, strikethrough, squiggly) | yes | yes, with *PDFs: Grimmory to Moon+* on |
 | Changed notes | yes | with the next download |
-| Changed color or style | no: Moon+ doesn't write that down, only the PDF on the phone has it | with the next download |
+| Changed color or style | no: Moon+ doesn't write that down, only the PDF on the phone has it, until the next download gives it the color from here | with the next download |
 | Deleted highlights | yes, with *Delete in Grimmory* on, by the [same rules](#deleted-highlights) and with the same list to restore them | with the next download, whether *Delete in Moon+* is on or not |
 | Drawings, text boxes and the like | no | no. Those made in Grimmory stay there; those made on the phone are [lost with the next download](#highlights-in-pdfs) |
 
 **The next download.** When the phone has a highlight in an older version, or one that was deleted here, the book's page says *Download this PDF again in Moon+*. To do that:
 
-1. If you drew or wrote on the PDF on the phone, other than highlights, copy the file to another folder first: see below.
+1. If you drew or wrote on the PDF on the phone, or recolored highlights there, and need that, copy the file to another folder first: see below.
 2. Close the PDF on the phone, so that Moon+ uploads what you highlighted there last. Leave it with the home button once before: what was highlighted right before closing can be missing otherwise.
 3. In Moon+, open [Grimmory's catalog](#books-from-grimmorys-catalog-opds), and download the PDF again. Moon+ writes over the file that it downloaded before.
 
@@ -524,7 +524,7 @@ apps get it as it is. The message on the book's page is gone once the phone has 
 
 - **A PDF that you copied to the phone** yourself has another name than the download, so the phone then has both. The book is linked to the [download](#books-from-grimmorys-catalog-opds) from then on; read on
   in that one. To keep one file, replace the PDF on the phone by the downloaded one, under the old name.
-- **Drawings, text and shapes that you added on the phone are lost with the next download**, as Moon+ writes over the file that has them. It doesn't say anything of them in its highlight file, so Grimmory can't
+- **Drawings, text and shapes that you added on the phone are lost with the next download**, and so are new colors for highlights that were there already, as Moon+ writes over the file that has them. It doesn't say anything of them in its highlight file, so Grimmory can't
   put them into the new copy, nor warn of them. If you have some, copy the PDF on the phone to another folder first.
 - **Turn on *Moon+ to Grimmory* as well.** Without it, Grimmory doesn't know what you highlighted on the phone, so a download lacks that. The book's page doesn't advise one then.
 - **Highlights from the phone that the history says were left out** are missing in a download, too. One that reached Grimmory only after the download is missing in it as well, and the book's page advises another.

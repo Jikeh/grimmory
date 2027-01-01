@@ -179,6 +179,8 @@ class MoonPdfHighlightService {
                 Set<String> ids = here.stream().map(PdfReaderHighlight::id).collect(Collectors.toSet());
                 known.values().stream().filter(one -> !ids.contains(one.getAnnotationId())).forEach(one -> one.setPhoneGone(true));
                 highlightRepository.saveAllAndFlush(known.values());
+                // The next sync is to look again what still waits to be sent.
+                matchRepository.setHighlightsSent(matchId, match.get().getMoonFileName(), null, match.get().getHighlightsWrittenMd5());
             });
         } catch (RuntimeException e) {
             log.warn("Moon+ sync: can't remember which highlights of '{}' the phone has: {}", file.moonFileName(), e.toString());
@@ -368,12 +370,15 @@ class MoonPdfHighlightService {
 
         private void waitForMoon(List<PdfReaderHighlight> here) {
             direction = MoonSyncDirection.TO_MOON;
-            found.put(MoonWarningKind.HIGHLIGHTS_WAITING, here.isEmpty() ? Optional.empty() : Optional.of(new Cause(MoonSyncResult.NO_MOON_FILE, null)));
+            Map<String, MoonPdfHighlightEntity> known = knownOf(link).stream().collect(Collectors.toMap(MoonPdfHighlightEntity::getAnnotationId, Function.identity()));
+            // Those that came with the PDF don't wait for anything.
+            long waiting = here.stream().filter(each -> !MoonPdfHighlightPlan.isOnPhone(known.get(each.id()), each)).count();
+            found.put(MoonWarningKind.HIGHLIGHTS_WAITING, waiting == 0 ? Optional.empty() : Optional.of(new Cause(MoonSyncResult.NO_MOON_FILE, null)));
             if (!dryRun) {
                 rememberSent(null, here, null);
             }
-            if (!here.isEmpty()) {
-                addToHistory(entry(MoonSyncResult.NO_MOON_FILE).highlights(MoonHighlightChanges.waiting(here.size())));
+            if (waiting > 0) {
+                addToHistory(entry(MoonSyncResult.NO_MOON_FILE).highlights(MoonHighlightChanges.waiting(Math.toIntExact(waiting))));
             }
         }
 
@@ -406,6 +411,7 @@ class MoonPdfHighlightService {
                     sending.sent().forEach(deletedHighlights::forgetOfPdf);
                     highlightRepository.saveAllAndFlush(sending.sent());
                     highlightRepository.saveAllAndFlush(sending.notSent());
+                    highlightRepository.saveAllAndFlush(sending.putRight());
                     rememberSent(now == null ? file : now, here, now);
                 });
             }

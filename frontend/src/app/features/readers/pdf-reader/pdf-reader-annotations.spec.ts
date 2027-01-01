@@ -76,6 +76,9 @@ describe('PdfReaderComponent saving annotations', () => {
       pageChange$: new Subject(), annotationEvent$, documentOpened$, layoutReady$, totalPages: 9, init: vi.fn(() => Promise.resolve()), destroy: vi.fn(),
       setScrollLayout: vi.fn(), setPanMode: vi.fn(), setZoomLevel: vi.fn(), setSpreadMode: vi.fn(), setLocale: vi.fn(), setActiveTool: vi.fn(), scrollToPage: vi.fn(),
       getOutline: () => Promise.resolve([]), exportAnnotations: () => Promise.resolve(shown),
+      // As EmbedPDF, which tells of these at once.
+      updateAnnotation: (_page: number, _id: string, annotation: AnnotationTransferItem['annotation']) => { update({annotation}); },
+      deleteAnnotation: (_page: number, id: string) => { remove(id); },
       importAnnotations: (items: AnnotationTransferItem[]) => {
         shown = [...shown, ...items];
         // As EmbedPDF does for each, once its worker has put them into the PDF.
@@ -164,16 +167,18 @@ describe('PdfReaderComponent saving annotations', () => {
     expect(saves()).toEqual([]);
   });
 
-  it('shows what a sync brings meanwhile, and doesn\'t save that', async () => {
-    await open(stored(item('a')));
-    inDatabase = stored(item('a', 'changed on the phone'), item('from the phone'));
+  it('shows what a sync did meanwhile, without saving that, and keeps what was done here', async () => {
+    await open(stored(item('a'), item('b'), item('gone there')));
+    create(item('mine'));
+    update(item('b', 'changed here'));
+    inDatabase = stored(item('a', 'changed on the phone'), item('from the phone'), item('b', 'changed there, too'));
     highlightsChanged$.next();
     await settle();
 
-    expect(shown.map(each => each.annotation.id)).toEqual(['a', 'from the phone']);
+    expect(shown).toEqual([item('a', 'changed on the phone'), item('b', 'changed here'), item('mine'), item('from the phone')]);
     await close();
     fixture.destroy();
-    expect(saves()).toEqual([]);
+    expect(saves()).toEqual([{method: 'PATCH', keepalive: false, body: {created: [item('mine')], updated: [item('b', 'changed here')], deleted: []}}]);
   });
 
   it('saves what is done while it gets the others from the viewer', async () => {

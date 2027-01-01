@@ -18,7 +18,7 @@ import type { AnnotationTransferItem } from '@embedpdf/snippet';
 import { PdfBookmarkService } from './services/pdf-bookmark.service';
 import { PdfSidebarComponent, PdfAnnotationListItem } from './components/pdf-sidebar.component';
 import { AnnotationChanges, toRequest } from './utils/annotation-changes';
-import { isChangeable, parseStoredAnnotations, serializeAnnotations } from './utils/annotation-converter';
+import { isChangeable, looksDifferent, parseStoredAnnotations, serializeAnnotations } from './utils/annotation-converter';
 import { pageAt, type PageSpread, percentageOf, turnedPage } from './utils/pdf-page';
 import { ViewerMoves } from './utils/viewer-moves';
 import { PdfProgressService } from './services/pdf-progress.service';
@@ -811,19 +811,42 @@ export class PdfReaderComponent implements OnInit, OnDestroy {
     });
   }
 
-  /** Highlights that a sync brought after the annotations were loaded. What it changed or deleted shows the next time that the book is opened. */
+  /** What a sync did to the annotations after they were loaded. What someone does here meanwhile stays. */
   private showNewsFromMoon(): void {
     if (!this.hasNewsFromMoon || !this.annotationsLoaded || !this.bookId || this.viewerMode() === 'document') return;
     this.hasNewsFromMoon = false;
     const before = new Set(this.dbAnnotationIds);
     this.pdfAnnotationService.getAnnotations(this.bookId).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
-      next: response => { void this.importNew(parseStoredAnnotations(response?.data).filter(({annotation}) => !before.has(annotation.id))); },
+      next: response => { void this.showAsStored(before, parseStoredAnnotations(response?.data)); },
       error: (err: unknown) => { console.warn('[PDF Annotations] Failed to load those from Moon+:', err); },
     });
   }
 
-  private async importNew(items: AnnotationTransferItem[]): Promise<void> {
-    const added = items.filter(({annotation}) => !this.dbAnnotationIds.has(annotation.id));
+  /** @param before the ids of those that the server had when it was asked */
+  private async showAsStored(before: ReadonlySet<string>, stored: AnnotationTransferItem[]): Promise<void> {
+    const shown = new Map((await this.embedPdfBook.exportAnnotations()).map(item => [item.annotation.id, item.annotation]));
+    const storedIds = new Set(stored.map(({annotation}) => annotation.id));
+    const isUntouched = (id: string) => this.dbAnnotationIds.has(id) && !this.annotationChanges.has(id);
+    // The viewer tells of these at once, as if someone had done them here.
+    this.isImportingAnnotations = true;
+    try {
+      for (const {annotation} of stored) {
+        const ours = shown.get(annotation.id);
+        if (ours && isUntouched(annotation.id) && looksDifferent(ours, annotation)) {
+          this.embedPdfBook.updateAnnotation(annotation.pageIndex, annotation.id, annotation);
+        }
+      }
+      for (const id of before) {
+        const ours = shown.get(id);
+        if (ours && !storedIds.has(id) && isUntouched(id)) {
+          this.embedPdfBook.deleteAnnotation(ours.pageIndex, id);
+          this.dbAnnotationIds.delete(id);
+        }
+      }
+    } finally {
+      this.isImportingAnnotations = false;
+    }
+    const added = stored.filter(({annotation}) => !before.has(annotation.id) && !this.dbAnnotationIds.has(annotation.id));
     added.forEach(({annotation}) => this.dbAnnotationIds.add(annotation.id));
     await this.embedPdfBook.importAnnotations(added);
     this.cacheAnnotationData();

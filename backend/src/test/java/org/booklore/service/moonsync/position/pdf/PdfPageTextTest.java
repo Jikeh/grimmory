@@ -86,6 +86,14 @@ class PdfPageTextTest {
     }
 
     @Test
+    void theNearestOfSeveralIsFoundOnSuchAPage() {
+        PdfPageText page = page("word a word b word", line("b word a word word"));
+
+        assertThat(page.find("word", 14)).contains(new Range(14, 17));
+        assertThat(page.find("word", 8)).contains(new Range(7, 10));
+    }
+
+    @Test
     void aTextIsFoundWhateverItsBlanksHyphensAndLigatures() {
         PdfPageText page = page("The office has a hyphen\u0002ated word", line("The office has a hyphen-"), line("ated word"));
 

@@ -452,6 +452,11 @@ final class MoonPdfHighlightPlan {
         return known.stream().filter(one -> isForPhone(one, sends)).filter(one -> isOutdatedOnPhone(one, byId.get(one.getAnnotationId()))).count();
     }
 
+    /** Whether the PDF on the phone has one of Grimmory's highlights as it is here. */
+    static boolean isOnPhone(@Nullable MoonPdfHighlightEntity known, PdfReaderHighlight ours) {
+        return known != null && !isOutdatedOnPhone(known, ours);
+    }
+
     /** Whether the phone is to have one of Grimmory's highlights. */
     static boolean isForPhone(@Nullable MoonPdfHighlightEntity known, boolean sends) {
         return sends || known != null && (known.isInMoonsFile() || !known.isPhoneGone());

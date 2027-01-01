@@ -90,6 +90,13 @@ export function isChangeable(jsonString: string | null | undefined): boolean {
   }
 }
 
+/** Whether two versions of an annotation differ in what a sync can change. */
+export function looksDifferent(one: AnnotationTransferItem['annotation'], other: AnnotationTransferItem['annotation']): boolean {
+  const look = (annotation: AnnotationTransferItem['annotation']) =>
+    [annotation.type, annotation.contents ?? '', 'strokeColor' in annotation ? annotation.strokeColor?.toUpperCase() : undefined];
+  return look(one).some((part, i) => part !== look(other)[i]);
+}
+
 /** An annotation as it is stored. ArrayBuffer fields (e.g. stamp ctx.data) are encoded to base64. */
 export function toStoredAnnotation(item: AnnotationTransferItem): SerializableAnnotationTransferItem {
   const itemRecord = toSerializableAnnotationTransferItem(item);

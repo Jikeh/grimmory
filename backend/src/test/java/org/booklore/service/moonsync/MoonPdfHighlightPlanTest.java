@@ -356,6 +356,22 @@ class MoonPdfHighlightPlanTest {
         assertThat(known).hasSize(1);
     }
 
+    /** The phone took the second version from the file, and didn't change anything. */
+    @Test
+    void oneThatWasChangedAndThenDeletedHereStaysDeleted() {
+        makeHere("mine", "#00AAFF");
+        MoonPdfHighlightSending first = send(MoonPdfAnnotationFile.of(9, List.of()));
+        changeHere("A note", "#00AAFF", NOON + 1);
+        MoonPdfHighlightSending second = send(MoonPdfAnnotationFile.of(9, first.notes()));
+        assertThat(second.putRight()).hasSize(1);
+        here.clear();
+
+        sync(ON, note("another", 21, BLUE, "A note", NOON + 2));
+
+        assertThat(here).isEmpty();
+        assertThat(outdated()).as("the phone still has it").isEqualTo(1);
+    }
+
     /** Moon+ uploaded it only after it had written the download over its PDF. */
     @Test
     void oneThatIsOlderThanTheDownloadIsMissingInThePdf() {

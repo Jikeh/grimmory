@@ -361,6 +361,23 @@ class MoonPdfHighlightDatabaseTest extends MoonSyncDatabaseTest {
         assertThat(outdated()).as("one edited and one deleted").isEqualTo(2);
     }
 
+    /** Moon+ has no highlight file for the book yet. */
+    @Test
+    void whatCameWithTheDownloadDoesNotWaitForMoonsFile() throws IOException {
+        sends();
+        store.write("Short.pdf.po", "1767225600000*0@0#0:0.2%".getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        link();
+        highlightHere("words of", 0, "");
+        assertThat(sync()).extracting(MoonSyncHistoryEntry::result).containsExactly(MoonSyncResult.NO_MOON_FILE);
+
+        getPhoneItsPdf();
+        assertThat(sync()).as("nothing waits").isEmpty();
+        assertThat(moonSync.warnings().books()).isEmpty();
+
+        highlightHere("last line", 0, "");
+        assertThat(sync()).singleElement().satisfies(entry -> assertThat(entry.highlights().leftOut()).isEqualTo(1));
+    }
+
     @Test
     void nothingIsAdvisedThatWouldNotHelp() {
         sends();

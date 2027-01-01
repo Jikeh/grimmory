@@ -20,6 +20,11 @@ export class AnnotationChanges {
     return this.changes.size === 0;
   }
 
+  /** Whether someone did something to it that isn't saved yet. */
+  has(id: string): boolean {
+    return this.changes.has(id);
+  }
+
   /** @param isStored whether the server has it. One that is only in the PDF itself is new to the server when someone changes it. */
   changed(id: string, isStored: boolean): void {
     this.changes.set(id, this.changes.get(id) === 'created' || !isStored ? 'created' : 'updated');

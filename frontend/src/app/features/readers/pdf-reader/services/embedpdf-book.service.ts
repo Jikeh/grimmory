@@ -403,6 +403,10 @@ export class EmbedPdfBookService {
     }
   }
 
+  updateAnnotation(pageIndex: number, annotationId: string, patch: Partial<AnnotationTransferItem['annotation']>): void {
+    this.annotation?.updateAnnotation(pageIndex, annotationId, patch);
+  }
+
   deleteAnnotation(pageIndex: number, annotationId: string): void {
     this.annotation?.deleteAnnotation(pageIndex, annotationId);
   }

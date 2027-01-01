@@ -31,6 +31,7 @@ final class MoonPdfHighlightSending {
     private final List<MoonPdfNote> notes = new ArrayList<>();
     private final List<MoonPdfHighlightEntity> sent = new ArrayList<>();
     private final List<MoonPdfHighlightEntity> notSent = new ArrayList<>();
+    private final List<MoonPdfHighlightEntity> putRight = new ArrayList<>();
     private final LeftOutHighlights leftOut = new LeftOutHighlights();
     private boolean isChanged;
 
@@ -83,6 +84,12 @@ final class MoonPdfHighlightSending {
             return;
         }
         isChanged = true;
+        if (row.isUnconfirmed()) {
+            // The phone can take this version from the file, which is no change of its own then.
+            row.setLookHash(ours.content().lookHash());
+            row.setNoteHash(ours.content().noteHash());
+            putRight.add(row);
+        }
         boolean isSameStyle = theirs.style().equals(ours.content().style());
         notes.add(new MoonPdfNote(note.page(), note.time(), note.start(), note.end(), color(ours.content(), isSameStyle ? note.color() & 0xFF000000 : opacity(ours.content())),
                 MoonPdfHighlightPlan.typeInMoon(ours.content().style()), ours.content().note(), note.text(), ""));
@@ -168,6 +175,11 @@ final class MoonPdfHighlightSending {
     /** Those that were left out for the first time. */
     List<MoonPdfHighlightEntity> notSent() {
         return notSent;
+    }
+
+    /** Those that the phone may not have read yet, and that are in the file as they are here now. To be saved like {@link #sent}. */
+    List<MoonPdfHighlightEntity> putRight() {
+        return putRight;
     }
 
     boolean isToBeWritten() {
