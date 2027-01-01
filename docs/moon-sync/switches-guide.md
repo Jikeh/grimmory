@@ -592,7 +592,7 @@ deleted can be [restored](#recently-deleted-by-sync) for 30 days.
   whose clock is ahead can bring back a highlight that you deleted here right after you had made it there.
 - **In Moon+, a highlight can be gone without a word.** Moon+ says in its file what was deleted, but only until the book is opened there again. After that,
   the highlight is just missing. Grimmory takes that for deleted if the file still has another one of the highlights and bookmarks that it had before, or says that one of them was deleted, or if the missing one was the
-  only one.
+  only one. In a PDF, a file that only says what was deleted, and has no highlight or bookmark, counts for no more than these ([why](#highlights-in-pdfs)).
 - **A phone that lost its highlights doesn't delete yours.** After Moon+ was reset or installed again, its file can have only what you highlighted since. If
   none of two or more highlights and bookmarks that the phone had is left, Grimmory keeps them, and with *Grimmory to Moon+* on sends them to Moon+ again. So when you delete all highlights of a book on the phone, open it again and make a
   new one before Grimmory has looked, the old ones come back once: delete them again. If there was only one, it is deleted: restore it if that was wrong.
@@ -928,6 +928,7 @@ After 2f the phone may show Moon+'s shelf first: stopped with a book open, it do
 | 7c | Write another page to a PDF whose pages start at different places from the left (`/CropBox`). Open, *OK*. | that page | the page after it, 5 times of 5 in one such PDF (2026-12-28, 2026-12-29); never in four PDFs whose pages are all alike | `ActivityTxt.pdfGotoPage`: it only changes the page of the place at the left edge |
 | 7d | Highlight, edit and delete in a PDF on the phone that was downloaded from Grimmory's catalog. Close it with the home button first. | all three in Grimmory | same (2027-01-01, Moon+ 11.0) | the book's history |
 | 7e | Edit, delete and add highlights of that PDF in Grimmory, and download it again in Moon+. | the page shows them as they are in Grimmory, none twice; the message on the book's page is gone | same (2027-01-01): Moon+ wrote over its file without asking. A note edited on the phone after that came to Grimmory | the annotations in the PDF on the phone |
+| 7f | Delete a highlight in a PDF with several, and close it with the back button at once. Then open it, edit a note, and leave with the home button. | Moon+ can upload the deletion alone, without the others; the next upload has all of them. Grimmory deletes only the one | the two uploads: same (2027-01-01, Moon+ 11.0). Grimmory deleted all of them then. Since the fix it was tried with such a file put into Drive, not with the phone again: only the one | the `.an` in Drive, and the book's history |
 
 ### 8. Random places in many books
 

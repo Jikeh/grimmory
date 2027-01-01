@@ -178,6 +178,10 @@ final class MoonPdfHighlightPlan {
             known.setAnnotationId(each.id());
             // Grimmory took the first one out of the file.
             known.setUnconfirmed(true);
+            if (each.changedAt() != null) {
+                // A deletion of the first one isn't of this one.
+                known.setMoonTime(each.changedAt().toEpochMilli());
+            }
             toSave.add(known);
         });
     }
@@ -220,11 +224,18 @@ final class MoonPdfHighlightPlan {
         });
     }
 
-    /** An older deletion than a highlight that was only sent is of one that was there before. */
     private boolean isOf(Deletion deletion, MoonPdfHighlightEntity known) {
+        return known.getPage() == deletion.page() && known.getFirstChar() == deletion.start() && known.getLastChar() == deletion.end()
+                && (!known.isUnconfirmed() || isSince(deletion, known));
+    }
+
+    /** An older deletion is of a highlight that was there before. Moon+ gives the time of the highlight, which an edit here doesn't change. */
+    private boolean isSince(Deletion deletion, MoonPdfHighlightEntity known) {
+        if (known.getMoonTime() != null && known.getMoonTime() > 0) {
+            return deletion.time() >= known.getMoonTime();
+        }
         PdfReaderHighlight ours = here.get(known.getAnnotationId());
-        boolean isLater = !known.isUnconfirmed() || ours == null || ours.changedAt() == null || deletion.time() >= ours.changedAt().toEpochMilli();
-        return isLater && known.getPage() == deletion.page() && known.getFirstChar() == deletion.start() && known.getLastChar() == deletion.end();
+        return ours == null || ours.changedAt() == null || deletion.time() >= ours.changedAt().toEpochMilli();
     }
 
     private void deletedThere(MoonPdfHighlightEntity before) {

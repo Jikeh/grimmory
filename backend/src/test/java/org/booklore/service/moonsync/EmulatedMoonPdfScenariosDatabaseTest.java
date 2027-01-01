@@ -187,6 +187,7 @@ class EmulatedMoonPdfScenariosDatabaseTest extends MoonSyncDatabaseTest {
         bothShowTheSame(2);
     }
 
+    /** Seen on the phone on 2027-01-01, and in Moon+'s code ({@code Sync.uploadCloudNoteFile}, {@code BookDb.exportNotesToText}). */
     @ParameterizedTest
     @ValueSource(strings = {COPIED, DOWNLOADED})
     void closingInHasteAfterADeletionDeletesNothingElse(String name) {
@@ -218,7 +219,7 @@ class EmulatedMoonPdfScenariosDatabaseTest extends MoonSyncDatabaseTest {
     }
 
     /**
-     * Anything, in any order, and not each time with a sync in between. After a last download both sides have to show the same, and what was deleted must be gone.
+     * Anything, in any order, and not each time with a sync in between. After a last download both sides have to show the same.
      *
      * @param name     of the PDF on the phone at first
      * @param isHasty  whether the book is often closed on the phone so that its highlights aren't uploaded

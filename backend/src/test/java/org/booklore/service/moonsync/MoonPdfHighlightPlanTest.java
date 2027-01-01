@@ -460,9 +460,54 @@ class MoonPdfHighlightPlanTest {
         assertThat(here).extracting(PdfReaderHighlight::text).containsExactlyInAnyOrder("One", "text");
 
         // The next whole file counts as ever.
-        sync(ON, MoonPdfAnnotationFile.parseText(MoonPdfAnnotationFile.of(9, List.of(one)).toText() + deletion(0, 12, 15)));
+        syncText(ON, MoonPdfAnnotationFile.of(9, List.of(one)).toText() + deletion(0, 12, 15));
         assertThat(here).extracting(PdfReaderHighlight::text).containsExactly("One");
         assertThat(known).noneMatch(MoonPdfHighlightEntity::isUnconfirmed);
+    }
+
+    /** It was edited here since, and came with a download: the time that Moon+ gives is still that of the highlight. */
+    @Test
+    void oneThatIsDeletedAfterSuchAFileIsDeletedAlthoughItWasEditedHere() {
+        MoonPdfNote one = note("One", 0, BLUE, "", MORNING);
+        MoonPdfNote another = note("another", 21, BLUE, "", MORNING);
+        MoonPdfNote text = note("text", 12, BLUE, "", MORNING);
+        sync(ON, another, one, text);
+        changeHere("Edited here", "#00AAFF", NOON);
+        MoonPdfHighlightEntity row = known.stream().filter(each -> each.getAnnotationId().equals(here.getFirst().id())).findFirst().orElseThrow();
+        row.setOnPhone(here.getFirst().content().lookHash(), here.getFirst().content().noteHash());
+
+        syncText(ON, deletion(0, 12, 15));
+        assertThat(here).hasSize(2);
+
+        syncText(ON, MoonPdfAnnotationFile.of(9, List.of(one)).toText() + deletion(0, 21, 27));
+        assertThat(here).extracting(PdfReaderHighlight::text).containsExactly("One");
+    }
+
+    @Test
+    void anOldDeletionIsNotOfOneThatIsMadeAnewHere() {
+        MoonPdfNote one = note("One", 0, BLUE, "", MORNING);
+        sync(ON, note("another", 21, BLUE, "", MORNING), one);
+        here.removeIf(each -> each.text().equals("another"));
+        makeHere("second", "#FF0000");
+
+        String deletedThere = MoonPdfAnnotationFile.of(9, List.of(one)).toText() + deletion(0, 21, 27);
+        syncText(ON, deletedThere);
+        send(MoonPdfAnnotationFile.parseText(deletedThere));
+        syncText(ON, deletedThere);
+
+        assertThat(here).extracting(PdfReaderHighlight::id).contains("second");
+    }
+
+    /** 0 is no time of Moon+'s. */
+    @Test
+    void anOldDeletionIsNotOfOneThatCameWithADownload() {
+        makeHere("mine", "#00AAFF");
+        send(MoonPdfAnnotationFile.of(9, List.of()));
+        known.getFirst().setMoonTime(0L);
+
+        syncText(ON, deletion(0, 21, 27));
+
+        assertThat(here).hasSize(1);
     }
 
     /** The one that it names was never here. */
