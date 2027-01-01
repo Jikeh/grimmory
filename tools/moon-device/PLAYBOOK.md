@@ -111,6 +111,9 @@ section (`.scratch/moon-sync/spec.md`).
   it can't find an entry (a long list, entries off-screen), ask the user to delete it by hand: ⋮ → Delete.
 - A long-press also opens the user's dictionary app (a Moon+ setting; leave it). The driver closes it
   with Back and the selection survives.
+- **In a PDF** the same bar and dialogs come up. Three things differ: tapping a highlight with a note shows the note in a bubble first (tap that for the
+  bar); after a highlight was tapped, the next tap only lets go of it, and turns no page; and what was highlighted last isn't uploaded on `close`, so `pause`
+  first. `show_bars` taps the middle of the page, and hits a highlight there.
 - To find coordinates for new text: take a `ui` capture, then measure glyph edges on a line from the PNG:
 
   ```python

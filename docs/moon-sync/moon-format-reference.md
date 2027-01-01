@@ -576,4 +576,71 @@ Test file: `TEST - CS FOR DUMMIES.pdf` (338 pages, commercial, not committed). [
 - The reader's status line shows the outline title and `page/pages` (1-based). [device]
 - readsync gives Grimmory the page of the `.po`, counted from 0, as it is. Grimmory's `positionData` of a PDF counts from 1, so it opened the page before.
   The first sync corrects that (`MoonProgressService.isPageFromReadsync`).
-- PDF highlights were not probed: Grimmory doesn't sync them (ticket 01 rejects PDF `.an`).
+
+### Highlights in a PDF
+
+Probed on 2027-01-01 with Moon+ 11.0 and two PDFs: a copy of the one above, and a made-up one with columns, ligatures, hyphens, gaps and a
+cropped page. Six more records come from a backup of the phone. Grimmory doesn't sync these highlights; `MoonAnnotationFile` rejects the files.
+
+**The file** is zlib-compressed like any `.an`, with another content: the number of pages, then the records, one after the other without line breaks:
+
+`#A*#`page`#A1#`time`#A2#`start`#A3#`end`#A4#`color`#A5#`type`#A6#`note`#A7#`text`#A8#`bookmark`#A@#`
+
+| Field | Meaning |
+|---|---|
+| number in front | pages of the PDF, not a length as readsync's notes say. Moon+ ignores the whole file if its own PDF has another number. [device; decompiled `PDFReader.pdfCreateNotesFromText`] |
+| page | from 0 [device] |
+| time | milliseconds, when the highlight was made or its note last edited [device] |
+| start, end | characters on the page, from 0. **The end is the last character itself**, so the text has end − start + 1. [device: all 22 records] |
+| color | ARGB as a signed number [device] |
+| type | 0 highlight, 1 underline, 2 strikethrough, 3 squiggly [device: all four] |
+| note | line breaks as they are. **Nothing is escaped**, so a note with `#A7#` in it breaks its record: Moon+ itself reads up to the first such tag. [decompiled] Moon+ takes such a note, and it is in the PDF as typed; no file with one was captured. [device] |
+| text | with `\r\n` at line ends [device] |
+| bookmark | the name of a bookmark, which has start, end, color and type 0 and no text [device] |
+
+**A deleted highlight** is added behind the last record, in the 16 lines that an EPUB has (see "Deleted record"), with the start as chapter, the end as
+split and the page as position. The time is that of the highlight, not of the deletion. [device]
+
+**What reaches the file**
+
+- **New highlights, notes and edited notes do.** [device]
+- **A new color for an existing highlight doesn't.** It is only changed in the PDF; the record keeps the old one. [device; decompiled
+  `ActivityTxt.pdfDoHighlight2`]
+- **What was done right before closing the book can be missing.** The last of five highlights was in the PDF but not in the file after the book was closed,
+  and came with the next change. Leaving with the home button first uploaded everything. On closing, Moon+ asks a reader that is
+  already finishing for the highlights, gets none, and forgets that there was something to upload. [device; decompiled `BookDb.exportNotesToText`,
+  `T.isNull(Activity)`]
+- A highlight that another app made in the PDF doesn't: the file comes from Moon+'s own database. [decompiled `BookDb.exportNotesToText`]
+- No highlight goes over two pages: a selection belongs to one page. [decompiled `VSel`; not tried in a scrolling view]
+
+**Moon+ writes every highlight into the PDF on the phone, too**, as an annotation with the note as its contents. The file there is no longer the one
+that was downloaded. [device]
+
+**What Moon+ takes from a file that something else wrote** [device, all of these; decompiled `PDFReader.pdfCreateNotesFromText`, `pdfUpdateNotesToFile`]
+
+| In the file | In Moon+ |
+|---|---|
+| a new highlight, with note, color and type | taken, and drawn on the page. Moon+ gives it its own time |
+| another note or color for a highlight it has (same page and start) | ignored |
+| a `*DELETED*` record | ignored |
+| a highlight that is missing | stays, and is in the next upload again |
+| a new one with a time before the PDF file's last change on the phone | in the list and in later uploads, but **not drawn** |
+| a new one around an existing one | in the list, but not drawn |
+
+So Moon+ only ever adds. Opening a book once took new highlights twice, maybe from two downloads at the same time; the doubles were gone from the next upload.
+
+**Moon+'s count of characters and PDFium's.** The text comes in the same order, also in columns and where lines were drawn from the bottom up.
+They differ in this [device: 4 whole pages of the real PDF, 7 of the made-up one]:
+
+| | Moon+ | PDFium of the server (pdfium4j 1.3.0) | PDFium of the reader (EmbedPDF 2.15.1) |
+|---|---|---|---|
+| hyphen at a line end | `-\r\n` | one character, U+0002 | the same |
+| blank before a line end | kept | kept | dropped |
+| several blanks | kept | one | one |
+| `ﬁ`, `ﬃ` as one character | one | spelled out | spelled out |
+
+On a real page of 2,000 characters Moon+ was 5 to 16 ahead of the server. So **start and end aren't enough, but the text is**: without blanks and hyphens and with
+ligatures spelled out, all 16 highlights made on the phone were found on their page. Of random passages of the real PDF, 42% of single words, 84% of two words and 95% of five
+are on their page only once; taking the one nearest to the start, after 2 more for each hyphen before it, chose wrongly for 0.35% of single words and
+none of the longer ones. (Computed, with up to 7 blanks more in Moon+.) pdfium4j gives each character's box (`PdfPage.extractTextWithBounds`), from which the rectangles of a highlight
+follow. A page that is turned wasn't tried.
