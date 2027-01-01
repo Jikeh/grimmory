@@ -1,6 +1,8 @@
 package org.booklore.service.book;
 
 import org.booklore.config.security.service.AuthenticationService;
+import org.booklore.exception.ApiError;
+import org.booklore.model.dto.request.PdfAnnotationChanges;
 import org.booklore.repository.PdfAnnotationRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -17,6 +19,8 @@ import org.booklore.model.entity.PdfAnnotationEntity;
 @Slf4j
 public class PdfAnnotationService {
 
+    private static final int MAX_ATTEMPTS = 3;
+
     private final PdfAnnotationRepository pdfAnnotationRepository;
     private final AuthenticationService authenticationService;
     private final PdfAnnotationPersistenceHandler pdfAnnotationPersistenceHandler;
@@ -28,36 +32,44 @@ public class PdfAnnotationService {
                 .map(PdfAnnotationEntity::getData);
     }
 
-    /**
-     * Orchestrates the save/update of PDF annotations with a retry mechanism.
-     * The actual database operation is handled by {@link PdfAnnotationPersistenceHandler}
-     * in its own transaction (REQUIRES_NEW) to ensure that concurrency failures
-     * don't poison the main request transaction.
-     */
+    /** Replaces all annotations. Whatever was saved since the caller loaded them is lost, so {@link #changeAnnotations} is the one to use. */
     public void saveAnnotations(Long bookId, String data) {
         Long userId = getCurrentUserId();
-        int maxRetries = 3;
-        int retryCount = 0;
+        retrying(bookId, userId, () -> pdfAnnotationPersistenceHandler.saveOrUpdate(bookId, userId, data));
+    }
 
-        while (retryCount < maxRetries) {
+    /** @throws org.booklore.exception.APIException a conflict when what is stored is in an older format, which only {@link #saveAnnotations} can replace */
+    public void changeAnnotations(Long bookId, PdfAnnotationChanges changes) {
+        Long userId = getCurrentUserId();
+        try {
+            retrying(bookId, userId, () -> pdfAnnotationPersistenceHandler.change(bookId, userId, changes));
+        } catch (StoredPdfAnnotations.OldFormatException _) {
+            throw ApiError.PDF_ANNOTATIONS_IN_OLD_FORMAT.createException();
+        } catch (IllegalArgumentException e) {
+            throw ApiError.GENERIC_BAD_REQUEST.createException(e.getMessage());
+        }
+    }
+
+    /**
+     * Saves again when someone else saved at the same time. {@link PdfAnnotationPersistenceHandler} does each attempt in a transaction of its own
+     * (REQUIRES_NEW), so that a failed one doesn't poison that of the request.
+     */
+    private static void retrying(Long bookId, Long userId, Runnable save) {
+        for (int attempt = 1; ; attempt++) {
             try {
-                pdfAnnotationPersistenceHandler.saveOrUpdate(bookId, userId, data);
+                save.run();
                 return;
             } catch (ObjectOptimisticLockingFailureException | DataIntegrityViolationException e) {
-                retryCount++;
-                if (retryCount >= maxRetries) {
-                    log.error("Failed to save PDF annotations for book {}/user {} after {} retries: {}", 
-                            bookId, userId, maxRetries, e.getMessage());
-                    throw e; // Final failure, pass to exception handler
+                if (attempt >= MAX_ATTEMPTS) {
+                    log.error("Failed to save PDF annotations for book {}/user {} after {} attempts: {}", bookId, userId, attempt, e.getMessage());
+                    throw e;
                 }
-                log.info("Concurrent update for PDF annotations (book {}, user {}), retrying (attempt {}/{}). Reason: {}", 
-                        bookId, userId, retryCount, maxRetries, e.getMessage());
-                
+                log.info("Concurrent update for PDF annotations (book {}, user {}), attempt {}/{}. Reason: {}", bookId, userId, attempt, MAX_ATTEMPTS, e.getMessage());
                 try {
-                    Thread.sleep(50); // Small backoff before retry
+                    Thread.sleep(50);
                 } catch (InterruptedException ie) {
                     Thread.currentThread().interrupt();
-                    throw new RuntimeException(ie);
+                    throw new IllegalStateException(ie);
                 }
             }
         }

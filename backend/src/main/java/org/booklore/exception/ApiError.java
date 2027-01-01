@@ -29,6 +29,7 @@ public enum ApiError {
     DIRECTORY_CREATION_FAILED(HttpStatus.INTERNAL_SERVER_ERROR, "Failed to create the directory: %s"),
     INVALID_LIBRARY_PATH(HttpStatus.BAD_REQUEST, "Invalid library path"),
     FILE_ALREADY_EXISTS(HttpStatus.CONFLICT, "File already exists"),
+    PDF_ANNOTATIONS_IN_OLD_FORMAT(HttpStatus.CONFLICT, "The stored annotations are in an old format, save all of them"),
     INVALID_QUERY_PARAMETERS(HttpStatus.BAD_REQUEST, "Query parameters are required for the search."),
     SHELF_ALREADY_EXISTS(HttpStatus.CONFLICT, "Shelf already exists: %s"),
     SHELF_NOT_FOUND(HttpStatus.NOT_FOUND, "Shelf not found with ID: %d"),

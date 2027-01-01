@@ -3,6 +3,7 @@ package org.booklore.service.book;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.booklore.exception.ApiError;
+import org.booklore.model.dto.request.PdfAnnotationChanges;
 import org.booklore.model.entity.BookEntity;
 import org.booklore.model.entity.BookLoreUserEntity;
 import org.booklore.model.entity.PdfAnnotationEntity;
@@ -12,6 +13,7 @@ import org.booklore.repository.UserRepository;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
+import tools.jackson.databind.ObjectMapper;
 
 import java.util.Optional;
 
@@ -28,6 +30,7 @@ public class PdfAnnotationPersistenceHandler {
     private final PdfAnnotationRepository pdfAnnotationRepository;
     private final BookRepository bookRepository;
     private final UserRepository userRepository;
+    private final ObjectMapper objectMapper;
 
     @Transactional(propagation = Propagation.REQUIRES_NEW)
     public void saveOrUpdate(Long bookId, Long userId, String data) {
@@ -49,6 +52,15 @@ public class PdfAnnotationPersistenceHandler {
             pdfAnnotationRepository.saveAndFlush(entity);
             log.info("Created PDF annotations for book {} by user {}", bookId, userId);
         }
+    }
+
+    /** Applies changes to what is stored by now. Fails like {@link #saveOrUpdate} when that changes again before this is written. */
+    @Transactional(propagation = Propagation.REQUIRES_NEW)
+    public void change(Long bookId, Long userId, PdfAnnotationChanges changes) {
+        StoredPdfAnnotations annotations = StoredPdfAnnotations.parse(
+                pdfAnnotationRepository.findByBookIdAndUserId(bookId, userId).map(PdfAnnotationEntity::getData).orElse(null), objectMapper);
+        annotations.apply(changes);
+        saveOrUpdate(bookId, userId, annotations.toJson());
     }
 
     private BookEntity findBook(Long bookId) {

@@ -70,25 +70,36 @@ export function parseStoredAnnotations(jsonString: string | null | undefined): A
   }
 }
 
-/**
- * Wrap EmbedPDF annotations in the versioned envelope for storage.
- * Handles ArrayBuffer fields (e.g. stamp ctx.data) by encoding to base64.
- */
+/** Whether single annotations can be changed in what is stored: not in the old pdf.js format, whose annotations have no ids. */
+export function isChangeable(jsonString: string | null | undefined): boolean {
+  if (!jsonString) return true;
+  try {
+    const parsed = JSON.parse(jsonString);
+    return parsed?.format === 'embedpdf' && Array.isArray(parsed.annotations);
+  } catch {
+    return false;
+  }
+}
+
+/** An annotation as it is stored. ArrayBuffer fields (e.g. stamp ctx.data) are encoded to base64. */
+export function toStoredAnnotation(item: AnnotationTransferItem): SerializableAnnotationTransferItem {
+  const itemRecord = toSerializableAnnotationTransferItem(item);
+  if (itemRecord.ctx?.data instanceof ArrayBuffer) {
+    return {
+      ...itemRecord,
+      ctx: {
+        ...itemRecord.ctx,
+        data: arrayBufferToBase64(itemRecord.ctx.data),
+        _dataEncoding: 'base64',
+      },
+    };
+  }
+  return itemRecord;
+}
+
+/** Wrap EmbedPDF annotations in the versioned envelope for storage. */
 export function serializeAnnotations(items: AnnotationTransferItem[]): string {
-  const serializable = items.map((item): SerializableAnnotationTransferItem => {
-    const itemRecord = toSerializableAnnotationTransferItem(item);
-    if (itemRecord.ctx?.data instanceof ArrayBuffer) {
-      return {
-        ...itemRecord,
-        ctx: {
-          ...itemRecord.ctx,
-          data: arrayBufferToBase64(itemRecord.ctx.data),
-          _dataEncoding: 'base64',
-        },
-      };
-    }
-    return itemRecord;
-  });
+  const serializable = items.map(toStoredAnnotation);
   const wrapped = {
     format: 'embedpdf' as const,
     version: 1 as const,

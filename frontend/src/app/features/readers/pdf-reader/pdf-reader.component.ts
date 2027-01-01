@@ -17,7 +17,8 @@ import { EmbedPdfBookService, PDF_PAGE_COLOR, PdfOutlineItem, PdfScrollLayout } 
 import type { AnnotationTransferItem } from '@embedpdf/snippet';
 import { PdfBookmarkService } from './services/pdf-bookmark.service';
 import { PdfSidebarComponent, PdfAnnotationListItem } from './components/pdf-sidebar.component';
-import { parseStoredAnnotations, serializeAnnotations } from './utils/annotation-converter';
+import { AnnotationChanges, toRequest } from './utils/annotation-changes';
+import { isChangeable, parseStoredAnnotations, serializeAnnotations } from './utils/annotation-converter';
 import { pageAt, type PageSpread, percentageOf, turnedPage } from './utils/pdf-page';
 import { ViewerMoves } from './utils/viewer-moves';
 import { PdfProgressService } from './services/pdf-progress.service';
@@ -225,8 +226,13 @@ export class PdfReaderComponent implements OnInit, OnDestroy {
   private readonly annotationCacheSubject = new Subject<void>();
   private annotationsLoaded = false;
   private isImportingAnnotations = false;
-  private lastAnnotationData: string | null = null;
-  private annotationsDirty = false;
+  /** The annotations as they were exported last, for when the reader goes away and can't wait for an export. */
+  private lastAnnotations: AnnotationTransferItem[] = [];
+  private readonly annotationChanges = new AnnotationChanges();
+  /** What is stored is in the old format of pdf.js, and has to be replaced as a whole once. */
+  private savesAllAnnotations = false;
+  /** One request after the other, as a later one can be about the same annotation. */
+  private annotationSaving: Promise<void> = Promise.resolve();
   private pdfBlobUrl: string | null = null;
   private userPanPreferred = false;
 
@@ -389,7 +395,7 @@ export class PdfReaderComponent implements OnInit, OnDestroy {
       }
     });
 
-    // Keep lastAnnotationData warm so persistAnnotationsSync() always has fresh data
+    // Keep lastAnnotations warm so persistAnnotationsSync() always has fresh data
 
     this.annotationCacheSubject
       .pipe(
@@ -569,16 +575,21 @@ export class PdfReaderComponent implements OnInit, OnDestroy {
               const isAllowed = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 15].includes(type);
 
               if (id && isAllowed) {
+                if (ev.type === 'create') {
+                  this.annotationChanges.created(id);
+                } else {
+                  this.annotationChanges.changed(id, this.dbAnnotationIds.has(id));
+                }
                 this.dbAnnotationIds.add(id);
               }
             } else if (ev.type === 'delete') {
               const id = ev.annotation?.id;
               if (id) {
+                this.annotationChanges.deleted(id);
                 this.dbAnnotationIds.delete(id);
               }
             }
 
-            this.annotationsDirty = true;
             this.annotationSaveSubject.next();
             this.annotationCacheSubject.next();
             this.refreshAnnotationList();
@@ -730,8 +741,9 @@ export class PdfReaderComponent implements OnInit, OnDestroy {
       next: async (response) => {
         console.info('[PDF Annotations] GET response:', response);
         if (response?.data) {
-          this.lastAnnotationData = response.data;
           const allItems = parseStoredAnnotations(response.data);
+          this.savesAllAnnotations = !isChangeable(response.data);
+          this.lastAnnotations = allItems;
           this.dbAnnotationIds = new Set(allItems.map(i => i.annotation.id));
 
           // Deduplicate items based on annotation ID to heal previous corruption
@@ -1639,79 +1651,65 @@ export class PdfReaderComponent implements OnInit, OnDestroy {
     )
   }
 
-  private async persistAnnotations(): Promise<void> {
-    if (!this.annotationsLoaded || !this.bookId || this.viewerMode() === 'document' || !this.annotationsDirty) {
-      console.info('[PDF Annotations] Skip save: loaded=', this.annotationsLoaded, 'dirty=', this.annotationsDirty);
-      return;
-    }
+  private persistAnnotations(): Promise<void> {
+    this.annotationSaving = this.annotationSaving.then(() => this.saveAnnotationChanges());
+    return this.annotationSaving;
+  }
 
+  private async saveAnnotationChanges(): Promise<void> {
+    if (!this.annotationsLoaded || !this.bookId || this.viewerMode() === 'document' || this.annotationChanges.isEmpty) return;
+
+    let items: AnnotationTransferItem[];
     try {
-      const allItems = await this.embedPdfBook.exportAnnotations();
-      const items = this.filterAndDeduplicateAnnotations(allItems);
-      const data = serializeAnnotations(items);
-
-      console.info(`[PDF Annotations] Initiating save: exported ${allItems.length}, kept ${items.length}`);
-
-      this.lastAnnotationData = data;
-      this.annotationsDirty = false; // Speculatively clear to avoid double-save
-
-      // Use raw fetch() instead of HttpClient so the auth interceptor cannot
-      // trigger forceLogout() on an expired token during viewer-mode switches.
-      const saveUrl = `${API_CONFIG.BASE_URL}/api/v1/pdf-annotations/book/${this.bookId}`;
-      const saveHeaders: Record<string, string> = { 'Content-Type': 'application/json' };
-      const saveToken = this.authService.getInternalAccessToken();
-      if (saveToken) {
-        saveHeaders['Authorization'] = `Bearer ${saveToken}`;
-      }
-      fetch(saveUrl, {
-        method: 'PUT',
-        headers: saveHeaders,
-        credentials: 'include',
-        body: JSON.stringify({ data }),
-      }).then(res => {
-        if (res.ok) {
-          console.info('[PDF Annotations] Saved', items.length, 'annotations for book', this.bookId);
-        } else {
-          this.annotationsDirty = true;
-          console.error('[PDF Annotations] Save failed:', res.status);
-        }
-      }).catch((err: unknown) => {
-        this.annotationsDirty = true;
-        console.error('[PDF Annotations] Failed to save annotations:', err);
-      });
+      items = this.filterAndDeduplicateAnnotations(await this.embedPdfBook.exportAnnotations());
     } catch (e) {
       console.error('[PDF Annotations] Failed to export annotations:', e);
+      return;
     }
+    this.lastAnnotations = items;
+    const changes = this.annotationChanges.take();
+    try {
+      const response = await this.sendAnnotations(changes, items);
+      if (response.ok) {
+        this.savesAllAnnotations = false;
+        return;
+      }
+      // Someone replaced them with the old format meanwhile.
+      if (response.status === 409) this.savesAllAnnotations = true;
+      console.error('[PDF Annotations] Save failed:', response.status);
+    } catch (err) {
+      console.error('[PDF Annotations] Failed to save annotations:', err);
+    }
+    this.annotationChanges.putBack(changes);
   }
 
   private persistAnnotationsSync(): void {
-    if (!this.bookId || this.lastAnnotationData === null || !this.annotationsDirty) {
-      console.info('[PDF Annotations Sync] Skip sync save: dirty=', this.annotationsDirty);
-      return;
-    }
-    this.annotationsDirty = false;
+    if (!this.bookId || this.annotationChanges.isEmpty) return;
+    this.sendAnnotations(this.annotationChanges.take(), this.lastAnnotations, true)
+      .catch((err: unknown) => { console.error('[PDF Annotations Sync] Sync save failed:', err); });
+  }
 
-    const url = `${API_CONFIG.BASE_URL}/api/v1/pdf-annotations/book/${this.bookId}`;
+  /**
+   * Uses raw fetch() instead of HttpClient so the auth interceptor cannot trigger forceLogout() on an expired token during viewer-mode switches.
+   */
+  private sendAnnotations(changes: ReturnType<AnnotationChanges['take']>, items: AnnotationTransferItem[], keepalive = false): Promise<Response> {
     const headers: Record<string, string> = { 'Content-Type': 'application/json' };
-    const syncToken = this.authService.getInternalAccessToken();
-    if (syncToken) {
-      headers['Authorization'] = `Bearer ${syncToken}`;
+    const token = this.authService.getInternalAccessToken();
+    if (token) {
+      headers['Authorization'] = `Bearer ${token}`;
     }
-    console.info('[PDF Annotations Sync] Sending sync save request');
-    fetch(url, {
-      method: 'PUT',
+    return fetch(`${API_CONFIG.BASE_URL}/api/v1/pdf-annotations/book/${this.bookId}`, {
+      method: this.savesAllAnnotations ? 'PUT' : 'PATCH',
       headers,
       credentials: 'include',
-      body: JSON.stringify({ data: this.lastAnnotationData }),
-      keepalive: true,
-    }).catch((err: unknown) => { console.error('[PDF Annotations Sync] Sync save failed:', err); });
+      body: JSON.stringify(this.savesAllAnnotations ? { data: serializeAnnotations(items) } : toRequest(changes, items)),
+      keepalive,
+    });
   }
 
   private cacheAnnotationData(): void {
     this.embedPdfBook.exportAnnotations().then(allItems => {
-      const items = this.filterAndDeduplicateAnnotations(allItems);
-      this.lastAnnotationData = serializeAnnotations(items);
-      console.info(`[PDF Annotations] Cache updated: ${items.length} items`);
+      this.lastAnnotations = this.filterAndDeduplicateAnnotations(allItems);
     }).catch(() => { /* fire-and-forget */ });
   }
 

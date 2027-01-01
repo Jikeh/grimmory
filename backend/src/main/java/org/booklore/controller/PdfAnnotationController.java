@@ -1,6 +1,7 @@
 package org.booklore.controller;
 
 import org.booklore.config.security.annotation.CheckBookAccess;
+import org.booklore.model.dto.request.PdfAnnotationChanges;
 import org.booklore.service.book.PdfAnnotationService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
@@ -40,6 +41,18 @@ public class PdfAnnotationController {
             @Parameter(description = "ID of the book") @PathVariable Long bookId,
             @RequestBody Map<String, String> body) {
         pdfAnnotationService.saveAnnotations(bookId, body.get("data"));
+        return ResponseEntity.noContent().build();
+    }
+
+    @Operation(summary = "Change PDF annotations of a book", description = "Create, update and delete single annotations, and leave all others as they are.")
+    @ApiResponse(responseCode = "204", description = "Changes saved successfully")
+    @ApiResponse(responseCode = "409", description = "The stored annotations are in an old format and have to be saved as a whole")
+    @PatchMapping("/book/{bookId}")
+    @CheckBookAccess(bookIdParam = "bookId")
+    public ResponseEntity<Void> changeAnnotations(
+            @Parameter(description = "ID of the book") @PathVariable Long bookId,
+            @RequestBody PdfAnnotationChanges changes) {
+        pdfAnnotationService.changeAnnotations(bookId, changes);
         return ResponseEntity.noContent().build();
     }
 
