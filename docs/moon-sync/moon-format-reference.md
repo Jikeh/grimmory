@@ -627,7 +627,21 @@ that was downloaded. [device]
 | a new one with a time before the PDF file's last change on the phone | in the list and in later uploads, but **not drawn** |
 | a new one around an existing one | in the list, but not drawn |
 
-So Moon+ only ever adds. Opening a book once took new highlights twice, maybe from two downloads at the same time; the doubles were gone from the next upload.
+So from an `.an` Moon+ only ever adds. Opening a book once took new highlights twice, maybe from two downloads at the same time; the doubles were gone from the next upload.
+
+**Moon+ keeps a PDF's highlights in two places that it doesn't compare.** The page shows the annotations in the PDF file; a tap on one shows the note from there. The
+Bookmarks panel and the `.an` come from the database. When the PDF on the phone was replaced by one with a highlight removed, one in another color and one with another note,
+the page showed all three changes, and opening the book didn't bring the old ones back. The next `.an` still had the removed highlight and the old note. [device]
+
+**Moon+ can sync the PDF file itself**, with *Sync My Shelf (All book files)*, which is off by default. [decompiled `Sync.uploadShelfBooksToCloud`, `localFileIsNewer`,
+`cloudFileIsNewer`, `ActivityMain.onResume`; the same in 11.0; not tried]
+
+- It uploads every book file on the shelf that isn't in the cloud folder yet, next to `.Moon+`, so one level above the folder with the `.po` and `.an` files.
+- Of a PDF, and only of a PDF, it also takes the cloud's copy: when that has another size and a later time than the phone's. It uploads the phone's when that has another size
+  and is later. So the newer file wins as a whole, with everything in it.
+- This happens on Moon+'s shelf: after a PDF was annotated, else when the shelf is opened an hour or more after the last time, or from its menu. Opening the book alone doesn't do it.
+
+That makes the PDF file the only way to change or remove a highlight on the phone from outside.
 
 **Moon+'s count of characters and PDFium's.** The text comes in the same order, also in columns and where lines were drawn from the bottom up.
 They differ in this [device: 4 whole pages of the real PDF, 7 of the made-up one]:
