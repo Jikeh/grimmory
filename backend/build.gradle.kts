@@ -130,6 +130,7 @@ dependencies {
     val pdfium4jVersion = if (useLocalLibs) "+" else "1.3.0"
     implementation("org.grimmory:pdfium4j:$pdfium4jVersion")
     runtimeOnly("org.grimmory:pdfium4j:$pdfium4jVersion:${pdfiumNativesClassifier()}")
+    implementation("org.apache.pdfbox:pdfbox:3.0.8") // Moon+ sync: the glyphs of a page, and writing annotations, which pdfium4j can't
 
     // --- TwelveMonkeys ImageIO ---
     implementation("com.twelvemonkeys.imageio:imageio-jpeg:3.15.3")

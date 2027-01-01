@@ -208,6 +208,18 @@ public final class PdfPageText {
         return range.last() < certainUpTo ? Optional.of(new Range(numbers[range.first()], numbers[range.last()])) : Optional.empty();
     }
 
+    /** Whether a passage can start or end with it. */
+    static boolean isLetter(int code) {
+        return !key(code).isEmpty();
+    }
+
+    /** The text of a passage, with the hyphens and line ends that it has in a book. */
+    public String text(Range range) {
+        StringBuilder text = new StringBuilder();
+        characters.subList(range.first(), range.last() + 1).forEach(each -> text.append(each.code() == LINE_END_HYPHEN ? "-\r\n" : Character.toString(each.code())));
+        return text.toString();
+    }
+
     static boolean isBlank(int code) {
         return code == ' ' || code == '\t' || code == 0xA0;
     }
