@@ -6,6 +6,7 @@ import org.booklore.service.moonsync.MoonPdfHighlightPlan.Source;
 import org.booklore.service.moonsync.position.format.MoonPdfAnnotationFile;
 import org.booklore.service.moonsync.position.format.MoonPdfNote;
 import org.booklore.service.moonsync.position.pdf.PdfCharacter;
+import org.booklore.service.moonsync.position.pdf.PdfLetter;
 import org.booklore.service.moonsync.position.pdf.PdfPage;
 import org.booklore.service.moonsync.position.pdf.PdfPageText;
 import org.junit.jupiter.api.Test;
@@ -161,14 +162,15 @@ class MoonPdfHighlightPlanTest {
         assertThat(known).hasSize(1);
     }
 
-    /** Moon+ can write a file without what it has, as when a book is closed right after a change. */
+    /** What is missing there, Grimmory took out itself. */
     @Test
-    void whatIsOnlyMissingInMoonStays() {
+    void oneThatWasDeletedHereIsStillOnThePhoneWhenGrimmorysFileLacksIt() {
         sync(ON, note("another", 21, BLUE, "", MORNING), note("One", 0, BLUE, "", MORNING));
+        here.removeIf(each -> each.text().equals("another"));
 
-        sync(ON, note("One", 0, BLUE, "", MORNING));
+        sync(new Source(true, true, 5, 3, 9, false), note("One", 0, BLUE, "", MORNING));
 
-        assertThat(here).hasSize(2);
+        assertThat(outdated()).isEqualTo(1);
     }
 
     @Test
@@ -266,6 +268,112 @@ class MoonPdfHighlightPlanTest {
         return plan;
     }
 
+    // ---- The same words again ----
+
+    @Test
+    void oneThatIsMadeAnewHereIsStillTheSameForMoon() {
+        MoonPdfNote note = note("another", 21, BLUE, "", MORNING);
+        sync(ON, note);
+        here.clear();
+        makeHere("second", "#FF0000");
+
+        sync(ON, note);
+        MoonPdfHighlightSending sending = send(MoonPdfAnnotationFile.of(9, List.of(note)));
+
+        assertThat(known).singleElement().satisfies(one -> assertThat(one.getAnnotationId()).isEqualTo("second"));
+        assertThat(sending.notes()).singleElement().satisfies(each -> assertThat(each.color() & 0xFFFFFF).isEqualTo(0xFF0000));
+        assertThat(here).hasSize(1);
+        assertThat(outdated()).as("the phone shows the first one").isEqualTo(1);
+    }
+
+    /** Grimmory had taken the first one out of the file, and the phone hasn't written it since. */
+    @Test
+    void oneThatIsMadeAnewHereGoesBackIntoTheFile() {
+        sync(ON, note("another", 21, BLUE, "", MORNING));
+        here.clear();
+        makeHere("second", "#FF0000");
+
+        sync(new Source(true, true, 5, 3, 9, false), MoonPdfAnnotationFile.of(9, List.of()));
+        send(MoonPdfAnnotationFile.of(9, List.of()));
+
+        assertThat(known).hasSize(1);
+        assertThat(here).hasSize(1);
+        assertThat(outdated()).isEqualTo(1);
+    }
+
+    @Test
+    void oneThatIsMadeAnewOnThePhoneComesBack() {
+        sync(ON, note("another", 21, BLUE, "", MORNING));
+        here.clear();
+        sync(ON, note("another", 21, BLUE, "", MORNING));
+        assertThat(here).isEmpty();
+
+        sync(ON, note("another", 21, BLUE, "", NOON));
+        assertThat(here).hasSize(1);
+        assertThat(outdated()).isZero();
+    }
+
+    /** The phone gives all of them its own time when it takes them from the file. */
+    @Test
+    void oneThatAFreshCopyOnThePhoneTookFromTheFileStaysDeleted() {
+        sync(ON, note("another", 21, BLUE, "", MORNING));
+        here.clear();
+        known.getFirst().setUnconfirmed(true);
+
+        sync(ON, note("another", 21, BLUE, "", NOON));
+        assertThat(here).isEmpty();
+    }
+
+    // ---- Deletions on the phone ----
+
+    @Test
+    void oneThatIsDeletedOnThePhoneIsNotSentAgain() {
+        makeHere("mine", "#00AAFF");
+        send(MoonPdfAnnotationFile.of(9, List.of()));
+        MoonPdfAnnotationFile file = MoonPdfAnnotationFile.parseText("9" + deletion(0, 21, 27, NOON + 1));
+
+        sync(new Source(true, false, 5, 3, 9, true), file);
+
+        assertThat(here).as("without the switch it stays").hasSize(1);
+        assertThat(send(file).sent()).isEmpty();
+    }
+
+    @Test
+    void anOldDeletionIsNotOfANewHighlight() {
+        sync(ON, note("another", 21, BLUE, "", MORNING));
+        MoonPdfAnnotationFile file = MoonPdfAnnotationFile.parseText("9" + deletion(0, 21, 27));
+        sync(ON, file);
+        assertThat(here).isEmpty();
+
+        makeHere("redone", "#00AAFF");
+        send(file);
+        sync(ON, file);
+        assertThat(here).hasSize(1);
+    }
+
+    /** Moon+ says it only until the book is opened again. */
+    @Test
+    void oneThatIsJustMissingWasDeletedWhenAnotherIsStillThere() {
+        MoonPdfNote other = note("One", 0, BLUE, "", MORNING);
+        sync(ON, note("another", 21, BLUE, "", MORNING), other);
+        assertThat(here).hasSize(2);
+
+        MoonPdfHighlightPlan plan = sync(ON, other);
+
+        assertThat(here).hasSize(1);
+        assertThat(plan.deletedThere()).hasSize(1);
+    }
+
+    @Test
+    void aPhoneThatLostAllOfThemDeletesNoneAndGetsThemAgain() {
+        sync(ON, note("another", 21, BLUE, "", MORNING), note("One", 0, BLUE, "", MORNING));
+
+        sync(ON, note("text", 12, BLUE, "", NOON));
+
+        assertThat(here).hasSize(3);
+        assertThat(known).filteredOn(MoonPdfHighlightEntity::isUnconfirmed).hasSize(2);
+    }
+
     private void changeHere(String note, String color, long at) {
         PdfReaderHighlight one = here.getFirst();
         here.set(0, PdfReaderHighlight.of(one.with(new MoonHighlightContent(color, one.content().style(), note), java.time.Instant.ofEpochMilli(at))).orElseThrow());
@@ -280,7 +388,28 @@ class MoonPdfHighlightPlanTest {
     }
 
     private static String deletion(int page, int start, int end) {
-        return "#\n0\n0\n0\n0\n" + start + "\n" + end + "\n" + page + "\n0\n0\n1\n\n\n0\n0\n0\n*DELETED*\n";
+        return deletion(page, start, end, MORNING);
+    }
+
+    private static String deletion(int page, int start, int end, long time) {
+        return "#\n0\n0\n0\n0\n" + start + "\n" + end + "\n" + page + "\n0\n0\n" + time + "\n\n\n0\n0\n0\n*DELETED*\n";
+    }
+
+    private MoonPdfHighlightSending send(MoonPdfAnnotationFile file) {
+        MoonPdfHighlightSending sending = MoonPdfHighlightSending.of(file, List.copyOf(known), here, page -> page == 0 ? Optional.of(countedPage()) : Optional.empty(), 5, 3, NOON);
+        sending.sent().stream().filter(each -> !known.contains(each)).forEach(known::add);
+        return sending;
+    }
+
+    private void makeHere(String id, String color) {
+        here.add(PdfReaderHighlight.of(PdfReaderHighlight.make(MAPPER, id, 0, page().boxes(page().text().find("another", 21).orElseThrow()),
+                new MoonHighlightContent(color, "highlight", ""), "another", java.time.Instant.ofEpochMilli(NOON))).orElseThrow());
+    }
+
+    /** With the letters of its content, so that Moon+'s numbers are certain. */
+    private static PdfPage countedPage() {
+        return new PdfPage(PdfPageText.of(page().text().characters(),
+                IntStream.range(0, PAGE.length()).mapToObj(i -> new PdfLetter(String.valueOf(PAGE.charAt(i)), i * 10, 10, 100, 10)).toList()), 0, 200);
     }
 
     /** One line, each character 10 wide. */

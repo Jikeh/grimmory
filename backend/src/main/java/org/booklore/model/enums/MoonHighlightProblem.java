@@ -18,6 +18,8 @@ public enum MoonHighlightProblem {
     AMBIGUOUS,
     /** Moon+ has another highlight of exactly the same passage, and Grimmory has only one of each. */
     SAME_PLACE,
-    /** To Moon+: a bookmark or another highlight starts at the same character there, and of two such Moon+ loses one or both. */
-    OCCUPIED
+    /** To Moon+: a bookmark or another highlight starts at the same character there, and of two such Moon+ loses one or both. Or in a PDF, there is one within it. */
+    OCCUPIED,
+    /** Grimmory's own highlights in this PDF are from its former reader, and can't be changed one by one. */
+    OLD_FORMAT
 }

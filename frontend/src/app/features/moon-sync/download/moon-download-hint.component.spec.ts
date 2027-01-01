@@ -51,7 +51,7 @@ describe('MoonDownloadHintComponent', () => {
     const text = await show(LINKED, {...LINKED, bookFileId: 31, fileName: 'Dune (scan).pdf', outdatedHighlights: 4});
 
     expect(text).toContain('Download this PDF again in Moon+');
-    expect(text).toContain('not at all: 4.');
+    expect(text).toContain('deleted here: 4.');
     expect(text).toContain('Dune (scan).pdf');
     expect(text).not.toContain('Dune.pdf');
     expect(element().classList).not.toContain('hidden');

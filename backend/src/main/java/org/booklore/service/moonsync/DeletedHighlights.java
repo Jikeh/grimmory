@@ -6,19 +6,23 @@ import org.booklore.exception.ApiError;
 import org.booklore.mapper.MoonDeletedHighlightMapper;
 import org.booklore.model.dto.Annotation;
 import org.booklore.model.dto.moonsync.MoonDeletedHighlights;
+import org.booklore.model.dto.request.PdfAnnotationChanges;
 import org.booklore.model.dto.settings.MoonSyncSettings;
 import org.booklore.model.entity.MoonDeletedHighlightEntity;
 import org.booklore.model.entity.MoonHighlightEntity;
+import org.booklore.model.entity.MoonPdfHighlightEntity;
 import org.booklore.model.enums.MoonSyncDirection;
 import org.booklore.repository.MoonDeletedHighlightRepository;
 import org.booklore.repository.MoonHighlightRepository;
 import org.booklore.service.appsettings.AppSettingService;
 import org.booklore.service.book.AnnotationService;
+import org.booklore.service.book.PdfAnnotationService;
 import org.booklore.service.event.HighlightDeletedEvent;
 import org.springframework.context.event.EventListener;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import tools.jackson.databind.ObjectMapper;
 
 import java.time.Duration;
 import java.time.Instant;
@@ -33,10 +37,14 @@ import java.util.concurrent.TimeUnit;
 class DeletedHighlights {
 
     static final Duration KEEP = Duration.ofDays(30);
+    /** As the columns for the text and the note. */
+    private static final int LONGEST = 5000;
 
     private final MoonDeletedHighlightRepository repository;
     private final MoonHighlightRepository highlightRepository;
     private final AnnotationService annotationService;
+    private final PdfAnnotationService pdfAnnotationService;
+    private final ObjectMapper objectMapper;
     private final AppSettingService appSettingService;
     private final MoonDeletedHighlightMapper mapper;
 
@@ -113,6 +121,29 @@ class DeletedHighlights {
         annotationService.deleteAnnotation(highlight.getUserId(), highlight.getId());
     }
 
+    /** One of a PDF that was deleted here with that. */
+    @Transactional
+    public void addOfPdf(MoonPdfHighlightEntity known, PdfReaderHighlight highlight, long userId) {
+        MoonHighlightKey key = keyOf(known);
+        forget(known.getMatchId(), key);
+        Instant now = Instant.now();
+        repository.save(MoonDeletedHighlightEntity.builder().userId(userId).bookId(known.getBookId()).matchId(known.getMatchId()).direction(MoonSyncDirection.TO_GRIMMORY)
+                .deletedAt(now).syncedAt(now).chapter(key.chapter()).split(key.split()).position(key.position()).textHash(key.textHash())
+                .cfi("").text(LeftOutHighlights.start(highlight.text() == null ? "" : highlight.text(), LONGEST)).color(highlight.content().color()).style(highlight.content().style())
+                .note(highlight.content().note().isEmpty() ? null : LeftOutHighlights.start(highlight.content().note(), LONGEST))
+                .pdfAnnotation(objectMapper.writeValueAsString(highlight.item())).build());
+    }
+
+    /** Both sides have one of a PDF again. */
+    @Transactional
+    public void forgetOfPdf(MoonPdfHighlightEntity known) {
+        forget(known.getMatchId(), keyOf(known));
+    }
+
+    private static MoonHighlightKey keyOf(MoonPdfHighlightEntity known) {
+        return new MoonHighlightKey(known.getFirstChar(), known.getLastChar(), known.getPage(), known.getTextHash());
+    }
+
     // ---- Back again ----
 
     /**
@@ -144,7 +175,11 @@ class DeletedHighlights {
     public void restore(long userId, long bookId, long id) {
         MoonDeletedHighlightEntity deleted = repository.findByIdAndUserIdAndBookIdAndSyncedAtAfter(id, userId, bookId, oldest())
                 .orElseThrow(() -> ApiError.GENERIC_NOT_FOUND.createException("This highlight can't be brought back any more"));
-        annotationService.createAnnotation(userId, mapper.toRequest(deleted));
+        if (deleted.getPdfAnnotation() == null) {
+            annotationService.createAnnotation(userId, mapper.toRequest(deleted));
+        } else {
+            pdfAnnotationService.changeAnnotations(userId, bookId, new PdfAnnotationChanges(List.of(objectMapper.readTree(deleted.getPdfAnnotation())), null, null));
+        }
         repository.delete(deleted);
     }
 

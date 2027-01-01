@@ -259,8 +259,8 @@ export interface MoonReaderPlace extends ReaderPlace {
 
 export type MoonSyncKind = 'PROGRESS' | 'HIGHLIGHTS' | 'LINK';
 
-/** Why a highlight didn't come to the other side. TOO_LONG and SAME_PLACE are about Moon+'s highlights, OCCUPIED about Grimmory's. */
-export type MoonHighlightProblem = 'OTHER_TEXT' | 'NO_PLACE' | 'AMBIGUOUS' | 'TOO_LONG' | 'SAME_PLACE' | 'OCCUPIED';
+/** Why a highlight didn't come to the other side. TOO_LONG, SAME_PLACE and OLD_FORMAT are about Moon+'s highlights, OCCUPIED about Grimmory's. */
+export type MoonHighlightProblem = 'OTHER_TEXT' | 'NO_PLACE' | 'AMBIGUOUS' | 'TOO_LONG' | 'SAME_PLACE' | 'OCCUPIED' | 'OLD_FORMAT';
 
 /** What a sync did with a book's highlights, in one direction: how many of each, every one counted once. */
 export interface MoonHighlightChanges {

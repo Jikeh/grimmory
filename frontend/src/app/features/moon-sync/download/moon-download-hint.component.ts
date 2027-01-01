@@ -5,7 +5,7 @@ import {injectQuery} from '@tanstack/angular-query';
 import {AppMessageComponent} from '../../../shared/ui/message/app-message.component';
 import {MoonSyncQueryService} from '../data/moon-sync-query.service';
 
-/** Says on a book's page that the phone shows highlights of a PDF in an older version, which only another download changes. Shows nothing otherwise. */
+/** Says on a book's page that the highlights of a PDF aren't on the phone as they are here, which only another download changes. Shows nothing otherwise. */
 @Component({
   selector: 'app-moon-download-hint',
   imports: [TranslocoDirective, AppMessageComponent],

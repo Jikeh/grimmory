@@ -553,7 +553,7 @@ public class MoonSyncService {
 
     /** Of a book that was just started or downloaded, so that they are there, too, when it is first opened on the phone. */
     private List<MoonSyncHistoryEntry> withHighlights(List<MoonSyncHistoryEntry> ofProgress, MoonLinkedFile link, MoonSyncSettings settings) {
-        return !link.isPdf() && MoonHighlightService.mayMakeFile(link.holdsHighlights(), settings) ? highlightService.syncAfter(ofProgress, link, settings) : ofProgress;
+        return MoonHighlightService.mayMakeFile(link, settings) ? highlightService.syncAfter(ofProgress, link, settings) : ofProgress;
     }
 
     private Optional<String> usernameOf(long userId) {

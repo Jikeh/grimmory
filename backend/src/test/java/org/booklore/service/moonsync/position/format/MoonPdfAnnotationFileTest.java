@@ -38,7 +38,7 @@ class MoonPdfAnnotationFileTest {
         MoonPdfAnnotationFile file = MoonPdfAnnotationFile.parseText("9" + UNDERLINE + DELETED);
 
         assertThat(file.notes()).hasSize(1);
-        assertThat(file.deleted()).containsExactly(new Deletion(0, 107, 110));
+        assertThat(file.deleted()).containsExactly(new Deletion(0, 107, 110, 1798801818170L));
     }
 
     @Test
@@ -47,7 +47,7 @@ class MoonPdfAnnotationFileTest {
 
         assertThat(file.pages()).isEmpty();
         assertThat(file.notes()).isEmpty();
-        assertThat(file.deleted()).containsExactly(new Deletion(0, 107, 110));
+        assertThat(file.deleted()).containsExactly(new Deletion(0, 107, 110, 1798801818170L));
     }
 
     /** Grimmory took the last one out. */

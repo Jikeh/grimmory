@@ -109,6 +109,23 @@ class MoonDownloads {
                 .filter(download -> download.getFileSize() != null).map(download -> new SizeOnPhone(download.getFileSize(), download.getDownloadedAt()));
     }
 
+    /** The highlights that a PDF had when Moon+ downloaded it, for {@link #takePdfHighlights}; null for none that are to be remembered. */
+    void rememberPdfHighlights(long userId, long bookFileId, @Nullable String highlights) {
+        transactionTemplate.executeWithoutResult(_ -> repository.findByUserIdAndBookFileId(userId, bookFileId).ifPresent(download -> download.setPdfHighlights(highlights)));
+    }
+
+    /** Once the book is linked to that download. Only the first time. */
+    Optional<String> takePdfHighlights(MoonLinkedFile link) {
+        if (!isLast(link.userId(), link.bookFileId(), link.moonFileName())) {
+            return Optional.empty();
+        }
+        return transactionTemplate.execute(_ -> repository.findByUserIdAndBookFileId(link.userId(), link.bookFileId()).flatMap(download -> {
+            Optional<String> highlights = Optional.ofNullable(download.getPdfHighlights());
+            download.setPdfHighlights(null);
+            return highlights;
+        }));
+    }
+
     /** What a user's Moon+ has downloaded, by book file. */
     Map<Long, MoonDownload> ofUser(long userId) {
         return repository.findByUserId(userId).stream().collect(Collectors.toMap(MoonDownloadEntity::getBookFileId, MoonDownloads::toDownload));

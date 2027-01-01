@@ -6,8 +6,10 @@ import org.apache.pdfbox.pdmodel.PDPage;
 import org.apache.pdfbox.pdmodel.PDPageContentStream;
 import org.apache.pdfbox.pdmodel.font.PDType1Font;
 import org.apache.pdfbox.pdmodel.font.Standard14Fonts;
+import org.booklore.model.dto.moonsync.MoonHighlightChanges;
 import org.booklore.model.dto.moonsync.MoonSyncHistoryEntry;
 import org.booklore.model.dto.request.PdfAnnotationChanges;
+import org.booklore.model.enums.MoonHighlightProblem;
 import org.booklore.model.enums.MoonSyncDirection;
 import org.booklore.model.enums.MoonSyncResult;
 import org.booklore.repository.MoonPdfHighlightRepository;
@@ -123,7 +125,10 @@ class MoonPdfHighlightDatabaseTest extends MoonSyncDatabaseTest {
         moonHas(note("words of", 0, "", NOW));
         link();
 
-        assertThat(pull()).isEmpty();
+        assertThat(pullOne()).satisfies(entry -> {
+            assertThat(entry.result()).isEqualTo(MoonSyncResult.UNRESOLVABLE);
+            assertThat(entry.highlights().examples()).extracting(MoonHighlightChanges.LeftOut::problem).containsExactly(MoonHighlightProblem.OLD_FORMAT);
+        });
         assertThat(pdfAnnotationService.getAnnotations(bookId)).contains(old);
     }
 
@@ -209,7 +214,7 @@ class MoonPdfHighlightDatabaseTest extends MoonSyncDatabaseTest {
         moonHas(own);
         sync();
         assertThat(inMoon().notes()).as("the phone had it, so this is the phone's doing").hasSize(1);
-        assertThat(here()).as("but without a record of a deletion it stays here").hasSize(2);
+        assertThat(here()).as("and as another one is still there, it was deleted").hasSize(1);
     }
 
     @Test
@@ -260,7 +265,102 @@ class MoonPdfHighlightDatabaseTest extends MoonSyncDatabaseTest {
         assertThat(pdfHighlightRepository.findAll()).isEmpty();
     }
 
+    // ---- Deletions on the phone ----
+
+    @Test
+    void whatWasDeletedOnThePhoneCanBeBroughtBackWithAllItHad() {
+        sends();
+        moonHas(note("words of", 0, "A note", NOW), note("last line", 0, "", NOW));
+        link();
+        pullOne();
+        JsonNode before = hereWith("words of").item();
+        moonHas(note("last line", 0, "", NOW));
+        assertThat(pullOne().highlights().deleted()).isEqualTo(1);
+        assertThat(here()).hasSize(1);
+
+        var deleted = controller.getDeletedHighlights(bookId).highlights();
+        assertThat(deleted).singleElement().satisfies(one -> {
+            assertThat(one.text()).isEqualTo("words of");
+            assertThat(one.note()).isEqualTo("A note");
+        });
+        controller.restoreHighlight(bookId, deleted.getFirst().id());
+
+        assertThat(hereWith("words of").item()).isEqualTo(before);
+        assertThat(inMoon().notes()).as("a new one for Moon+").extracting(MoonPdfNote::text).contains("words of");
+        assertThat(controller.getDeletedHighlights(bookId).highlights()).isEmpty();
+    }
+
+    @Test
+    void turningOnDeletingAlsoCountsForEarlierDeletions() {
+        settings.getHighlights().setDeleteInGrimmory(false);
+        saveSettings();
+        moonHas(note("words of", 0, "", NOW), note("last line", 0, "", NOW));
+        link();
+        pullOne();
+        moonHas(note("last line", 0, "", NOW));
+        pull();
+        assertThat(here()).hasSize(2);
+
+        settings.getHighlights().setDeleteInGrimmory(true);
+        saveSettings();
+        pull();
+        assertThat(here()).hasSize(1);
+    }
+
+    /** Moon+ still has the first one, so for the database both are the same. */
+    @Test
+    void oneCanBeDeletedHereAndMadeAnewOnTheSameWords() {
+        sends();
+        moonHas(note("words of", 0, "", NOW), note("last line", 0, "", NOW));
+        link();
+        pullOne();
+        change(new PdfAnnotationChanges(null, null, List.of(hereWith("words of").id())));
+        sync();
+        highlightHere("words of", 0, "Again");
+
+        assertThat(sync()).extracting(MoonSyncHistoryEntry::result).doesNotContain(MoonSyncResult.FAILED);
+        assertThat(inMoon().notes()).extracting(MoonPdfNote::note).contains("Again");
+        assertThat(outdated()).isEqualTo(1);
+    }
+
     // ---- The PDF that Moon+ downloads ----
+
+    /** It isn't linked before Moon+ has written something for it. */
+    @Test
+    void whatTheFirstDownloadHadIsKnownOnceTheBookIsLinked() throws IOException {
+        sends();
+        highlightHere("words of", 0, "First");
+        highlightHere("last line", 0, "");
+        download();
+        getPhoneItsPdf();
+        change(new PdfAnnotationChanges(null, List.of(hereWith("words of").with(new MoonHighlightContent("#FF0000", "highlight", "Later"), NOW.plusSeconds(60))), List.of(hereWith("last line").id())));
+
+        store.write(DOWNLOADED_NOTES, MoonPdfAnnotationFile.of(2, List.of(note("header", 1, "", NOW))).toBytes());
+        link();
+        sync();
+
+        assertThat(linkedTo()).containsExactly(DOWNLOADED);
+        assertThat(outdated()).as("one edited and one deleted").isEqualTo(2);
+    }
+
+    @Test
+    void nothingIsAdvisedThatWouldNotHelp() {
+        sends();
+        moonHas(note("words of", 0, "", NOW));
+        link();
+        pullOne();
+        change(new PdfAnnotationChanges(null, null, List.of(only().id())));
+        assertThat(outdated()).isEqualTo(1);
+
+        settings.getRunning().setDryRun(true);
+        saveSettings();
+        assertThat(outdated()).as("a download has nothing in it in a dry run").isZero();
+
+        settings.getRunning().setDryRun(false);
+        settings.getHighlights().setToGrimmory(false);
+        saveSettings();
+        assertThat(outdated()).as("what was highlighted on the phone would be missing").isZero();
+    }
 
     @Test
     void aDownloadHasTheHighlightsAsTheyAreHereAndSettlesWhatThePhoneLacked() throws IOException {

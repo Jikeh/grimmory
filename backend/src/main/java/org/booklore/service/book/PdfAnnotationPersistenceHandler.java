@@ -13,8 +13,10 @@ import org.booklore.repository.UserRepository;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
+import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
+import java.util.List;
 import java.util.Optional;
 
 /**
@@ -57,10 +59,29 @@ public class PdfAnnotationPersistenceHandler {
     /** Applies changes to what is stored by now. Fails like {@link #saveOrUpdate} when that changes again before this is written. */
     @Transactional(propagation = Propagation.REQUIRES_NEW)
     public void change(Long bookId, Long userId, PdfAnnotationChanges changes) {
-        StoredPdfAnnotations annotations = StoredPdfAnnotations.parse(
-                pdfAnnotationRepository.findByBookIdAndUserId(bookId, userId).map(PdfAnnotationEntity::getData).orElse(null), objectMapper);
+        StoredPdfAnnotations annotations = stored(bookId, userId);
         annotations.apply(changes);
         saveOrUpdate(bookId, userId, annotations.toJson());
+    }
+
+    /**
+     * {@link #change}, unless one of those to be changed or deleted isn't as it was seen any more.
+     *
+     * @return whether it was done
+     */
+    @Transactional(propagation = Propagation.REQUIRES_NEW)
+    public boolean changeIfAsSeen(Long bookId, Long userId, PdfAnnotationChanges changes, List<JsonNode> seen) {
+        StoredPdfAnnotations annotations = stored(bookId, userId);
+        if (!annotations.isAsSeen(changes, seen)) {
+            return false;
+        }
+        annotations.apply(changes);
+        saveOrUpdate(bookId, userId, annotations.toJson());
+        return true;
+    }
+
+    private StoredPdfAnnotations stored(Long bookId, Long userId) {
+        return StoredPdfAnnotations.parse(pdfAnnotationRepository.findByBookIdAndUserId(bookId, userId).map(PdfAnnotationEntity::getData).orElse(null), objectMapper);
     }
 
     private BookEntity findBook(Long bookId) {

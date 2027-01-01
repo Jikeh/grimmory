@@ -52,6 +52,10 @@ public class MoonDownloadEntity {
     @Column(name = "older_copy", length = 500)
     private String olderCopy;
 
+    /** Those that the PDF had in it, for when the book is linked: see {@code MoonPdfHighlightService}. */
+    @Column(name = "pdf_highlights", columnDefinition = "MEDIUMTEXT")
+    private String pdfHighlights;
+
     @Override
     public final boolean equals(Object o) {
         if (this == o) return true;

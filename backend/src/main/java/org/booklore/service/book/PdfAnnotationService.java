@@ -1,6 +1,7 @@
 package org.booklore.service.book;
 
 import org.booklore.config.security.service.AuthenticationService;
+import org.booklore.exception.APIException;
 import org.booklore.exception.ApiError;
 import org.booklore.model.dto.request.PdfAnnotationChanges;
 import org.booklore.repository.PdfAnnotationRepository;
@@ -18,6 +19,7 @@ import tools.jackson.databind.ObjectMapper;
 
 import java.util.List;
 import java.util.Optional;
+import java.util.concurrent.atomic.AtomicBoolean;
 import org.booklore.model.entity.PdfAnnotationEntity;
 
 @Service
@@ -60,7 +62,7 @@ public class PdfAnnotationService {
         }
     }
 
-    /** @throws org.booklore.exception.APIException a conflict when what is stored is in an older format, which only {@link #saveAnnotations} can replace */
+    /** @throws APIException a conflict when what is stored is in an older format, which only {@link #saveAnnotations} can replace */
     public void changeAnnotations(Long bookId, PdfAnnotationChanges changes) {
         Long userId = getCurrentUserId();
         changeAnnotations(userId, bookId, changes);
@@ -76,6 +78,18 @@ public class PdfAnnotationService {
         } catch (IllegalArgumentException e) {
             throw ApiError.GENERIC_BAD_REQUEST.createException(e.getMessage());
         }
+    }
+
+    /**
+     * {@link #changeAnnotations(Long, Long, PdfAnnotationChanges)} by a sync, which takes a while to work out what is to be changed.
+     *
+     * @param seen the annotations that it went by, as {@link #annotationsOf} gave them
+     * @return false when someone has changed one of them since, and nothing was done
+     */
+    public boolean changeIfAsSeen(long userId, long bookId, PdfAnnotationChanges changes, List<JsonNode> seen) {
+        AtomicBoolean isDone = new AtomicBoolean();
+        retrying(bookId, userId, () -> isDone.set(pdfAnnotationPersistenceHandler.changeIfAsSeen(bookId, userId, changes, seen)));
+        return isDone.get();
     }
 
     /**

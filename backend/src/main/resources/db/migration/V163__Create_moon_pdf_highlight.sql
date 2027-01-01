@@ -20,8 +20,18 @@ CREATE TABLE IF NOT EXISTS moon_pdf_highlight
     phone_gone    BOOLEAN               NOT NULL DEFAULT FALSE,
     -- Sent, and not yet seen in a file that Moon+ wrote.
     unconfirmed   BOOLEAN               NOT NULL DEFAULT FALSE,
+    -- The time in Moon+'s record of it. Null while it was only sent, and 0 when the phone has it from the PDF that it downloaded.
+    moon_time     BIGINT                NULL,
     CONSTRAINT pk_moon_pdf_highlight PRIMARY KEY (id),
     CONSTRAINT uk_moon_pdf_highlight_moon UNIQUE (match_id, page, first_char, text_hash),
     CONSTRAINT uk_moon_pdf_highlight_annotation UNIQUE (match_id, annotation_id),
     CONSTRAINT fk_moon_pdf_highlight_match FOREIGN KEY (match_id) REFERENCES moon_book_match (id) ON DELETE CASCADE
 );
+
+-- One of a PDF, as the reader stores it, to bring it back with everything it had.
+ALTER TABLE moon_deleted_highlight
+    ADD COLUMN IF NOT EXISTS pdf_annotation LONGTEXT NULL;
+
+-- The highlights that a PDF had when Moon+ downloaded it, until the book is linked and they are in moon_pdf_highlight.
+ALTER TABLE moon_download
+    ADD COLUMN IF NOT EXISTS pdf_highlights MEDIUMTEXT NULL;

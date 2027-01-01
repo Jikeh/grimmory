@@ -740,14 +740,15 @@ public class MoonBookLinkService {
     }
 
     /**
-     * Whether it is the file of its book whose highlights are synced. Grimmory has highlights by book, so two files mustn't share
-     * them: it is the book's primary file, if that is an EPUB or a MOBI-family book, or else its first EPUB, or else its first MOBI-family book.
+     * Whether it is a file of its book whose highlights are synced. Grimmory has highlights by book, so two files mustn't share
+     * them: it is the book's primary file, if that is an EPUB or a MOBI-family book, or else its first EPUB, or else its first MOBI-family book. Those of
+     * PDFs are apart, so one PDF has them as well.
      */
     private static boolean holdsHighlights(BookFileEntity file) {
         return file.getBookType() == BookFileType.PDF ? holdsPdfHighlights(file) : holdsEbookHighlights(file);
     }
 
-    /** Grimmory has those of PDFs apart, also by book. */
+    /** The primary file, or else the first PDF. */
     private static boolean holdsPdfHighlights(BookFileEntity file) {
         BookFileEntity primary = file.getBook().getPrimaryBookFile();
         return syncableFiles(file.getBook()).stream().filter(each -> each.getBookType() == BookFileType.PDF)
@@ -850,7 +851,7 @@ public class MoonBookLinkService {
 
     /** Whether a file has highlights to start it in Moon+ with, and their file may be made. */
     boolean hasHighlightsToStartWith(MoonLinkedFile file, MoonSyncSettings settings) {
-        return !file.isPdf() && MoonHighlightService.mayMakeFile(file.holdsHighlights(), settings) && !annotationService.getAnnotationsForBook(file.userId(), file.bookId()).isEmpty();
+        return MoonHighlightService.mayMakeFile(file, settings) && !annotationService.getAnnotationsForBook(file.userId(), file.bookId()).isEmpty();
     }
 
     /** Whether it was linked to have its files made, and neither Grimmory nor Moon+ has written a position since. */

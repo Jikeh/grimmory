@@ -1,7 +1,6 @@
 package org.booklore.service.moonsync;
 
 import org.booklore.model.dto.moonsync.MoonHighlightChanges;
-import org.booklore.model.dto.moonsync.MoonHighlightChanges.LeftOut;
 import org.booklore.model.entity.MoonPdfHighlightEntity;
 import org.booklore.model.enums.MoonHighlightProblem;
 import org.booklore.service.moonsync.position.format.MoonPdfAnnotationFile;
@@ -25,8 +24,6 @@ import java.util.stream.Collectors;
  */
 final class MoonPdfHighlightSending {
 
-    private static final int EXAMPLES = 5;
-    private static final int EXAMPLE_LENGTH = 80;
     /** How much further a highlight of Moon+'s may reach to be the same for it ({@code PDFReader.pdfHasAnnotFromPDFNote}). */
     private static final int SAME_START = 1;
     private static final int SAME_END = 2;
@@ -34,7 +31,7 @@ final class MoonPdfHighlightSending {
     private final List<MoonPdfNote> notes = new ArrayList<>();
     private final List<MoonPdfHighlightEntity> sent = new ArrayList<>();
     private final List<MoonPdfHighlightEntity> notSent = new ArrayList<>();
-    private final List<LeftOut> leftOut = new ArrayList<>();
+    private final LeftOutHighlights leftOut = new LeftOutHighlights();
     private boolean isChanged;
 
     private MoonPdfHighlightSending() {
@@ -115,9 +112,14 @@ final class MoonPdfHighlightSending {
         MoonHighlightContent content = highlight.content();
         notes.add(new MoonPdfNote(highlight.page(), now, inMoon.first(), inMoon.last(), color(content, opacity(content)), MoonPdfHighlightPlan.typeInMoon(content.style()),
                 content.note(), text, ""));
-        if (row.getId() == null || row.isInMoonsFile() || row.isPhoneGone()) {
-            // Else it came with the PDF, and Moon+ doesn't draw it once more.
+        boolean isNewThere = row.getMoonTime() == null;
+        if (isNewThere) {
+            // Else the phone has it in its PDF, and doesn't draw it once more.
             row.setOnPhone(content.lookHash(), content.noteHash());
+        }
+        if (isNewThere || !row.isInMoonsFile()) {
+            row.setLookHash(content.lookHash());
+            row.setNoteHash(content.noteHash());
         }
         row.setMatchId(matchId);
         row.setBookId(bookId);
@@ -126,8 +128,6 @@ final class MoonPdfHighlightSending {
         row.setFirstChar(inMoon.first());
         row.setLastChar(inMoon.last());
         row.setTextHash(MoonPdfHighlightPlan.textHash(text));
-        row.setLookHash(content.lookHash());
-        row.setNoteHash(content.noteHash());
         row.setUnconfirmed(true);
         sent.add(row);
         isChanged = true;
@@ -147,25 +147,12 @@ final class MoonPdfHighlightSending {
 
     private void leaveOut(PdfReaderHighlight highlight, MoonPdfHighlightEntity row, long matchId, long bookId, MoonHighlightProblem problem) {
         if (row.getId() == null) {
-            remember(row, highlight, matchId, bookId);
-            row.setPhoneGone(true);
-            notSent.add(row);
+            MoonPdfHighlightEntity unsent = MoonPdfHighlightEntity.notInMoonsFile(matchId, bookId, highlight.id(), highlight.page(), MoonHighlightKey.hash(highlight.id()),
+                    highlight.content().lookHash(), highlight.content().noteHash());
+            unsent.setPhoneGone(true);
+            notSent.add(unsent);
         }
-        String text = highlight.text() == null ? "" : highlight.text().strip().replaceAll("\\s+", " ");
-        leftOut.add(new LeftOut(text.length() > EXAMPLE_LENGTH ? text.substring(0, EXAMPLE_LENGTH) : text, problem));
-    }
-
-    /** One that Moon+'s file doesn't have. */
-    static void remember(MoonPdfHighlightEntity row, PdfReaderHighlight highlight, long matchId, long bookId) {
-        MoonHighlightContent content = highlight.content();
-        row.setMatchId(matchId);
-        row.setBookId(bookId);
-        row.setAnnotationId(highlight.id());
-        row.setPage(highlight.page());
-        row.setNotInMoonsFile(MoonHighlightKey.hash(highlight.id()));
-        row.setLookHash(content.lookHash());
-        row.setNoteHash(content.noteHash());
-        row.setOnPhone(content.lookHash(), content.noteHash());
+        leftOut.add(highlight.text() == null ? "" : highlight.text().strip().replaceAll("\\s+", " "), problem);
     }
 
     /** What the file is to have then, in its order. */
@@ -188,6 +175,6 @@ final class MoonPdfHighlightSending {
     }
 
     MoonHighlightChanges changes() {
-        return new MoonHighlightChanges(sent.size(), 0, 0, 0, 0, 0, leftOut.size(), leftOut.stream().limit(EXAMPLES).toList());
+        return new MoonHighlightChanges(sent.size(), 0, 0, 0, 0, 0, leftOut.count(), leftOut.examples());
     }
 }

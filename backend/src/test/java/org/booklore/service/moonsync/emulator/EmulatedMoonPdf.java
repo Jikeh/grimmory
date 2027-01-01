@@ -84,6 +84,8 @@ public final class EmulatedMoonPdf {
     /** {@code PDFReader.pdfCreateNotesFromText}, {@code pdfUpdateNotesToFile}. */
     public void open(String name) {
         open = copies.get(name);
+        // It only says what was deleted until the book is opened again.
+        open.deleted.setLength(0);
         MoonPdfAnnotationFile file = cloud.read(name + ".an").map(MoonAnnotationFile::unpack).map(MoonPdfAnnotationFile::parseText).orElse(null);
         if (file == null || file.pages().isEmpty() || file.pages().getAsInt() != open.pages) {
             return;

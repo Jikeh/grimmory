@@ -35,7 +35,7 @@ public final class MoonPdfAnnotationFile {
     private final List<Deletion> deleted;
 
     /** A highlight that was deleted on the phone, by its place. Moon+ gives no text, and the time of the highlight, not of the deletion. */
-    public record Deletion(int page, int start, int end) {
+    public record Deletion(int page, int start, int end, long time) {
     }
 
     private MoonPdfAnnotationFile(@Nullable Integer pages, List<MoonPdfNote> notes, Map<MoonPdfNote, String> sources, String deletions, List<Deletion> deleted) {
@@ -112,7 +112,7 @@ public final class MoonPdfAnnotationFile {
 
     private static List<Deletion> deletions(String text) {
         return MoonAnnotationFile.parseText(text).records().stream().filter(each -> each.isDeleted() && each.bookmark().isEmpty())
-                .map(each -> new Deletion(Math.toIntExact(each.offset()), each.chapter(), each.split())).toList();
+                .map(each -> new Deletion(Math.toIntExact(each.offset()), each.chapter(), each.split(), each.time())).toList();
     }
 
     private static int number(String value, String name) {

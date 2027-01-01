@@ -119,9 +119,9 @@ class MoonHighlightService {
         return settings.getHighlights().isToMoon() && settings.getHighlights().isCreateMoonFiles();
     }
 
-    /** Whether a book that Moon+ has no highlight file of may get one, as things are now. */
-    static boolean mayMakeFile(boolean holdsHighlights, MoonSyncSettings settings) {
-        return holdsHighlights && makesFiles(settings) && !settings.getRunning().isDryRun();
+    /** Whether a book that Moon+ has no highlight file of may get one, as things are now. A PDF never does. */
+    static boolean mayMakeFile(MoonLinkedFile link, MoonSyncSettings settings) {
+        return link.holdsHighlights() && !link.isPdf() && makesFiles(settings) && !settings.getRunning().isDryRun();
     }
 
     /** Whether what is deleted in Moon+ is deleted here: only if changes to highlights come here, too. */

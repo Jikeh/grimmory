@@ -4942,7 +4942,7 @@
         },
         "pdfToMoon": {
           "label": "PDFs: Grimmory to Moon+ (experimental)",
-          "description": "Add highlights made in PDFs here to Moon+, which writes them into the PDF on the phone. Needs Grimmory to Moon+, and one highlight or bookmark of the PDF on the phone first. Moon+ only takes new ones this way. What you change or delete here reaches the phone when Moon+ downloads the PDF again from Grimmory's catalog (OPDS): that copy has all highlights in it. The book's page says when that is needed. The PDF in your library isn't changed."
+          "description": "Add highlights made in PDFs here to Moon+, which writes them into the PDF on the phone. Needs Grimmory to Moon+, and one highlight or bookmark of the PDF on the phone first. Moon+ only takes new ones this way. What you change or delete here reaches the phone when Moon+ downloads the PDF again from Grimmory's catalog (OPDS): that copy has all highlights in it, and not those deleted here, whatever Delete in Moon+ says. Turn on Moon+ to Grimmory as well, or those that you made on the phone are missing in it. The book's page says when that is needed. The PDF in your library isn't changed."
         },
         "deleteInGrimmory": {
           "label": "Delete in Grimmory",
@@ -5095,7 +5095,7 @@
     },
     "download": {
       "title": "Download this PDF again in Moon+",
-      "description": "Highlights that are on your phone in an older version, or not at all: {{count}}. Moon+ only takes such changes with the whole PDF. Close the book there, so that nothing you highlighted is lost, and download it again from Grimmory's catalog (OPDS): {{file}}."
+      "description": "Highlights that your phone is missing, has in an older version, or still has although they were deleted here: {{count}}. Moon+ only takes such changes with the whole PDF. If it is open there, press the home button, so that Moon+ saves what you highlighted last. Then close the book and download it again from Grimmory's catalog (OPDS): {{file}}."
     },
     "deleted": {
       "title": "Recently deleted by sync ({{count}})",
@@ -5181,7 +5181,8 @@
           "NO_PLACE": "it goes over two files or parts of the book, or its place in Grimmory isn't known.",
           "TOO_LONG": "the text or its note is longer than Grimmory keeps.",
           "AMBIGUOUS": "several highlights here or in Moon+ could be the same one.",
-          "SAME_PLACE": "Moon+ has another highlight of the same text there."
+          "SAME_PLACE": "Moon+ has another highlight of the same text there.",
+          "OLD_FORMAT": "Grimmory's own highlights in this PDF are from its former reader. Make or change one in it here, then all are synced."
         },
         "UNREADABLE": "Moon+'s highlight file {{file}}.an can't be understood.",
         "FAILED": "Couldn't read Moon+'s highlights.",
@@ -5195,7 +5196,7 @@
             "OTHER_TEXT": "Moon+ shows another text there.",
             "NO_PLACE": "it goes over two parts of a chapter in Moon+, or its place there isn't known.",
             "AMBIGUOUS": "several highlights here or in Moon+ could be the same one.",
-            "OCCUPIED": "a bookmark or another highlight starts at the same character in Moon+, which can't keep both."
+            "OCCUPIED": "a bookmark or another highlight starts at the same character in Moon+, which can't keep both. In a PDF, it can also be within this one, or have the same text on that page."
           },
           "NO_MOON_FILE": "Highlights waiting to be sent to Moon+: {{count}}. It has no highlight file for this book yet. Make one highlight or bookmark in it on the phone and close the book there. If Create highlight files is off in the settings, you can turn it on instead. If neither helps, the switches guide says what else can hold them back.",
           "FAILED": "Couldn't send Grimmory's highlights to Moon+.",

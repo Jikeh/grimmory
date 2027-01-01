@@ -114,7 +114,7 @@ device are never "fixed" to match readsync. The comparison declares them and the
 - **Note text** (ticket 02): readsync has no bookmark or note field and folds both slots into `text`. Java's
   `bookmark`/`note` are reported but not compared on their own; Java's `text` is compared folded the same way
   (`AnRoundTripComparison.readsyncText`), so the highlighted text is still checked on records with a note.
-- **PDF `.an` files**: Grimmory rejects them (readsync parses them); readsync also takes `#A*#` anywhere in the
+- **PDF `.an` files**: the class compared here, `MoonAnnotationFile`, rejects them, as `MoonPdfAnnotationFile` reads them (readsync parses them in the same place); readsync also takes `#A*#` anywhere in the
   file as PDF, Grimmory only on line 0 (exempt only when line 0 has no tag). Whole case exempt.
 - **Header-less `.an` files** (only deleted-notes records) and **lone `#` columns**: Grimmory parses them,
   readsync can't. Whole case exempt.

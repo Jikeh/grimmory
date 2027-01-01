@@ -57,6 +57,7 @@ class EmulatedMoonPdfScenariosDatabaseTest extends MoonSyncDatabaseTest {
     private EmulatedMoonPdf phone;
     private String onPhone;
     private int copies;
+    private String lastDeleted;
 
     @Override
     String bookFileName() {
@@ -233,6 +234,7 @@ class EmulatedMoonPdfScenariosDatabaseTest extends MoonSyncDatabaseTest {
                 done = "edited there: " + one.text();
             } else {
                 phone.delete(one);
+                lastDeleted = one.text();
                 done = "deleted there: " + one.text();
             }
         }
@@ -258,6 +260,7 @@ class EmulatedMoonPdfScenariosDatabaseTest extends MoonSyncDatabaseTest {
                 done = "edited here: " + one;
             } else {
                 deleteHere(one);
+                lastDeleted = one;
                 done = "deleted here: " + one;
             }
         }
@@ -267,7 +270,11 @@ class EmulatedMoonPdfScenariosDatabaseTest extends MoonSyncDatabaseTest {
         return done;
     }
 
-    private static String free(Random random, List<String> taken) {
+    /** Often one that there was before. */
+    private String free(Random random, List<String> taken) {
+        if (lastDeleted != null && !taken.contains(lastDeleted) && random.nextBoolean()) {
+            return lastDeleted;
+        }
         List<String> all = IntStream.range(0, PAGES * LINES).mapToObj(each -> words(each / LINES, each % LINES)).filter(each -> !taken.contains(each)).toList();
         return all.isEmpty() ? null : all.get(random.nextInt(all.size()));
     }

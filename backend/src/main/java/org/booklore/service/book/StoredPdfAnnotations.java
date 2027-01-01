@@ -8,9 +8,12 @@ import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.node.ArrayNode;
 import tools.jackson.databind.node.ObjectNode;
 
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
+import java.util.stream.Stream;
 
 /**
  * The annotations of a PDF as the reader stores them ({@code annotation-converter.ts}): {@code {format: "embedpdf", version: 1, annotations: [{annotation: {id, …}, ctx}]}}.
@@ -52,6 +55,13 @@ final class StoredPdfAnnotations {
         changes.created().forEach(item -> byId.put(idOf(item), item));
         changes.updated().forEach(item -> byId.computeIfPresent(idOf(item), (_, _) -> item));
         changes.deleted().forEach(byId::remove);
+    }
+
+    /** Whether those that are to be changed or deleted are still what someone saw when working that out. */
+    boolean isAsSeen(PdfAnnotationChanges changes, List<JsonNode> seen) {
+        Map<String, JsonNode> before = new HashMap<>();
+        seen.forEach(item -> before.put(idOf(item), item));
+        return Stream.concat(changes.updated().stream().map(StoredPdfAnnotations::idOf), changes.deleted().stream()).allMatch(id -> Objects.equals(before.get(id), byId.get(id)));
     }
 
     /** As the reader stores each, in its order. */

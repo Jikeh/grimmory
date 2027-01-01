@@ -9,6 +9,7 @@ import org.booklore.model.dto.settings.MoonSyncSettings;
 import org.booklore.model.entity.MoonBookMatchEntity;
 import org.booklore.model.entity.MoonPdfHighlightEntity;
 import org.booklore.model.entity.MoonSyncHistoryEntity;
+import org.booklore.model.enums.MoonHighlightProblem;
 import org.booklore.model.enums.MoonSyncDirection;
 import org.booklore.model.enums.MoonSyncKind;
 import org.booklore.model.enums.MoonSyncResult;
@@ -20,6 +21,7 @@ import org.booklore.service.moonsync.MoonWarningService.Cause;
 import org.booklore.service.moonsync.position.format.MoonAnnotationFile;
 import org.booklore.service.moonsync.position.format.MoonFormatException;
 import org.booklore.service.moonsync.position.format.MoonPdfAnnotationFile;
+import org.booklore.service.moonsync.position.format.MoonPdfNote;
 import org.booklore.service.moonsync.position.pdf.PdfBook;
 import org.booklore.service.moonsync.position.pdf.PdfCopy;
 import org.booklore.service.moonsync.position.pdf.PdfMarkup;
@@ -63,6 +65,8 @@ class MoonPdfHighlightService {
     private final MoonBookMatchRepository matchRepository;
     private final MoonPdfHighlightRepository highlightRepository;
     private final MoonMadeFiles madeFiles;
+    private final MoonDownloads downloads;
+    private final DeletedHighlights deletedHighlights;
     private final PdfAnnotationService annotationService;
     private final MoonSyncHistory history;
     private final MoonWarningService warnings;
@@ -77,16 +81,23 @@ class MoonPdfHighlightService {
         return sync.entries;
     }
 
-    /** How many highlights the phone doesn't have as they are here, and won't get without downloading the PDF again. */
+    /**
+     * How many highlights the phone doesn't have as they are here, and won't get without downloading the PDF again. None while that wouldn't bring them, as in a dry run, or
+     * while Grimmory doesn't know what was highlighted on the phone, which would be missing in the download.
+     */
     long countOutdatedOnPhone(MoonLinkedFile link, MoonSyncSettings settings) {
-        if (!link.isPdf() || !MoonHighlightService.isSynced(link, settings)) {
+        if (!link.isPdf() || !link.holdsHighlights() || !settings.getHighlights().isToGrimmory() || settings.getRunning().isDryRun()) {
             return 0;
         }
         return annotationsOf(link).map(here -> MoonPdfHighlightPlan.countOutdatedOnPhone(knownOf(link), here, MoonHighlightService.isSent(link, settings))).orElse(0L);
     }
 
     private List<MoonPdfHighlightEntity> knownOf(MoonLinkedFile link) {
-        return highlightRepository.findByMatchId(link.matchId()).stream().filter(one -> one.getBookId() == link.bookId()).toList();
+        return knownOf(link.matchId(), link.bookId());
+    }
+
+    private List<MoonPdfHighlightEntity> knownOf(long matchId, long bookId) {
+        return highlightRepository.findByMatchId(matchId).stream().filter(one -> one.getBookId() == bookId).toList();
     }
 
     // ---- The PDF as the phone is to have it ----
@@ -147,30 +158,50 @@ class MoonPdfHighlightService {
     }
 
     /** Whatever goes wrong here, the phone has its PDF. */
-    private void phoneHas(MoonLinkedFile link, List<PdfReaderHighlight> here, List<PdfReaderHighlight> given) {
+    private void phoneHas(MoonLinkedFile file, List<PdfReaderHighlight> here, List<PdfReaderHighlight> given) {
         try {
+            // It can have been linked since.
+            Optional<MoonBookMatchEntity> match = transactionTemplate.execute(_ -> matchRepository.findByUserIdAndBookFileId(file.userId(), file.bookFileId()));
+            if (match.isEmpty()) {
+                downloads.rememberPdfHighlights(file.userId(), file.bookFileId(), given.stream().map(MoonPdfHighlightService::toLine).collect(Collectors.joining("\n")));
+                return;
+            }
+            downloads.rememberPdfHighlights(file.userId(), file.bookFileId(), null);
+            long matchId = match.get().getId();
             transactionTemplate.executeWithoutResult(_ -> {
-                if (!matchRepository.existsById(link.matchId())) {
-                    return;
-                }
                 Map<String, MoonPdfHighlightEntity> known = new HashMap<>();
-                knownOf(link).forEach(one -> known.put(one.getAnnotationId(), one));
+                knownOf(matchId, file.bookId()).forEach(one -> known.put(one.getAnnotationId(), one));
                 for (PdfReaderHighlight each : given) {
-                    MoonPdfHighlightEntity row = known.get(each.id());
-                    if (row == null) {
-                        row = new MoonPdfHighlightEntity();
-                        MoonPdfHighlightSending.remember(row, each, link.matchId(), link.bookId());
-                        known.put(each.id(), row);
-                    }
+                    MoonPdfHighlightEntity row = known.computeIfAbsent(each.id(), id -> onlyInPdf(matchId, file.bookId(), id, each.page(), each.content().lookHash(), each.content().noteHash()));
                     row.setOnPhone(each.content().lookHash(), each.content().noteHash());
+                    row.setMoonTime(row.getMoonTime() == null ? 0 : row.getMoonTime());
                 }
                 Set<String> ids = here.stream().map(PdfReaderHighlight::id).collect(Collectors.toSet());
                 known.values().stream().filter(one -> !ids.contains(one.getAnnotationId())).forEach(one -> one.setPhoneGone(true));
                 highlightRepository.saveAllAndFlush(known.values());
             });
         } catch (RuntimeException e) {
-            log.warn("Moon+ sync: can't remember which highlights of '{}' the phone has: {}", link.moonFileName(), e.toString());
+            log.warn("Moon+ sync: can't remember which highlights of '{}' the phone has: {}", file.moonFileName(), e.toString());
         }
+    }
+
+    private static MoonPdfHighlightEntity onlyInPdf(long matchId, long bookId, String annotationId, int page, String look, String note) {
+        MoonPdfHighlightEntity row = MoonPdfHighlightEntity.notInMoonsFile(matchId, bookId, annotationId, page, MoonHighlightKey.hash(annotationId), look, note);
+        row.setMoonTime(0L);
+        return row;
+    }
+
+    private static String toLine(PdfReaderHighlight highlight) {
+        return String.join("\t", highlight.id(), String.valueOf(highlight.page()), highlight.content().lookHash(), highlight.content().noteHash());
+    }
+
+    /** What was in the PDF when Moon+ downloaded it, before the book was linked. */
+    private void rememberDownload(MoonLinkedFile link) {
+        downloads.takePdfHighlights(link).ifPresent(lines -> transactionTemplate.executeWithoutResult(_ -> {
+            Set<String> known = highlightRepository.findByMatchId(link.matchId()).stream().map(MoonPdfHighlightEntity::getAnnotationId).collect(Collectors.toSet());
+            highlightRepository.saveAllAndFlush(lines.lines().map(line -> line.split("\t")).filter(line -> !known.contains(line[0]))
+                    .map(line -> onlyInPdf(link.matchId(), link.bookId(), line[0], Integer.parseInt(line[1]), line[2], line[3])).toList());
+        }));
     }
 
     private Optional<List<PdfReaderHighlight>> annotationsOf(MoonLinkedFile link) {
@@ -233,29 +264,54 @@ class MoonPdfHighlightService {
             sawFolder = true;
             MoonBookMatchEntity match = matchRepository.findById(link.matchId()).filter(each -> each.getMoonFileName().equals(link.moonFileName())).orElse(null);
             List<PdfReaderHighlight> here = annotationsOf(link).orElse(null);
-            if (match == null || here == null) {
-                // Annotations in the format of the former reader: the reader stores them anew when it opens the book.
+            if (match == null) {
                 return true;
+            }
+            if (here == null) {
+                return file == null || !takesOver || leaveOutAll(store, file);
+            }
+            if (!dryRun) {
+                rememberDownload(link);
             }
             boolean hasNews = file != null && !(file.md5().equals(match.getHighlightsMd5()) && Long.valueOf(link.bookId()).equals(match.getHighlightsBookId()));
             boolean hasUnsent = sends && !stateOf(file, here).equals(match.getHighlightsSentHash());
-            if (!hasUnsent && !(takesOver && hasNews)) {
+            // What was deleted in Moon+ before that was synced.
+            boolean hasOldDeletions = file != null && deletesHere && !match.isHighlightsDeletionsSeen();
+            if (!hasUnsent && !hasOldDeletions && !(takesOver && hasNews)) {
                 return true;
             }
             if (file == null) {
                 waitForMoon(here);
                 return true;
             }
-            MoonPdfAnnotationFile notes = store.read(file.name()).filter(file::has).map(MoonAnnotationFile::unpack).map(MoonPdfAnnotationFile::parseText).orElse(null);
+            MoonPdfAnnotationFile notes = read(store, file).orElse(null);
             if (notes == null) {
                 return false;
             }
             try (PdfBook book = PdfBook.open(link.path())) {
-                if (takeOver(file, isMoons(file, match), notes, here, book)) {
+                if (takeOver(file, isMoons(file, match), notes, book)) {
                     return !sends || send(store, file, notes, book);
                 }
                 return true;
             }
+        }
+
+        private Optional<MoonPdfAnnotationFile> read(MoonStore store, MoonFile file) {
+            return store.read(file.name()).filter(file::has).map(MoonAnnotationFile::unpack).map(MoonPdfAnnotationFile::parseText);
+        }
+
+        /** While Grimmory's are in the format of its former reader: that stores them anew once someone changes one. The history says so. */
+        private boolean leaveOutAll(MoonStore store, MoonFile file) {
+            MoonPdfAnnotationFile notes = read(store, file).orElse(null);
+            if (notes == null) {
+                return false;
+            }
+            LeftOutHighlights leftOut = new LeftOutHighlights();
+            notes.notes().stream().filter(MoonPdfNote::isHighlight).forEach(note -> leftOut.add(note.text().strip(), MoonHighlightProblem.OLD_FORMAT));
+            if (leftOut.count() > 0) {
+                addToHistory(entry(MoonSyncResult.UNRESOLVABLE).highlights(new MoonHighlightChanges(0, 0, 0, 0, 0, 0, leftOut.count(), leftOut.examples())));
+            }
+            return true;
         }
 
         /** Not when Grimmory wrote it, unless it was only renamed, with something in it that nobody has read yet. */
@@ -265,18 +321,23 @@ class MoonPdfHighlightService {
 
         // ---- From Moon+ ----
 
-        /** @return false when the file is linked to another one of Moon+'s by now */
-        private boolean takeOver(MoonFile file, boolean isMoons, MoonPdfAnnotationFile notes, List<PdfReaderHighlight> here, PdfBook book) {
+        /** @return false when the file is linked to another one of Moon+'s by now, or someone is changing the same highlights here */
+        private boolean takeOver(MoonFile file, boolean isMoons, MoonPdfAnnotationFile notes, PdfBook book) {
+            List<PdfReaderHighlight> here = annotationsOf(link).orElse(List.of());
             MoonPdfHighlightPlan plan = MoonPdfHighlightPlan.of(notes, highlightRepository.findByMatchId(link.matchId()), here, book::page,
                     new MoonPdfHighlightPlan.Source(takesOver, deletesHere, link.matchId(), link.bookId(), book.pageCount(), isMoons), objectMapper);
             if (!isStillLinked()) {
                 return false;
             }
             if (!dryRun) {
-                if (plan.changesGrimmory()) {
-                    annotationService.changeAnnotations(link.userId(), link.bookId(), new PdfAnnotationChanges(plan.created(), plan.updated(), plan.deleted()));
+                if (plan.changesGrimmory() && !annotationService.changeIfAsSeen(link.userId(), link.bookId(), new PdfAnnotationChanges(plan.created(), plan.updated(), plan.deleted()),
+                        here.stream().map(PdfReaderHighlight::item).toList())) {
+                    return false;
                 }
+                Map<String, PdfReaderHighlight> before = here.stream().collect(Collectors.toMap(PdfReaderHighlight::id, Function.identity()));
                 transactionTemplate.executeWithoutResult(_ -> {
+                    plan.toSave().stream().filter(MoonPdfHighlightEntity::isInMoonsFile).forEach(deletedHighlights::forgetOfPdf);
+                    plan.deletedThere().forEach(one -> deletedHighlights.addOfPdf(one, before.get(one.getAnnotationId()), link.userId()));
                     highlightRepository.deleteAllInBatch(plan.toForget());
                     highlightRepository.saveAllAndFlush(plan.toSave());
                     if (takesOver) {
@@ -338,6 +399,7 @@ class MoonPdfHighlightService {
             if (!dryRun) {
                 MoonFile now = written;
                 transactionTemplate.executeWithoutResult(_ -> {
+                    sending.sent().forEach(deletedHighlights::forgetOfPdf);
                     highlightRepository.saveAllAndFlush(sending.sent());
                     highlightRepository.saveAllAndFlush(sending.notSent());
                     rememberSent(now == null ? file : now, here, now);

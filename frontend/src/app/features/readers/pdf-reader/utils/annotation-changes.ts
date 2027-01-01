@@ -3,7 +3,7 @@ import {toStoredAnnotation} from './annotation-converter';
 
 type Change = 'created' | 'updated' | 'deleted';
 
-/** What the server applies to the annotations that it has by then ({@code PdfAnnotationChanges}). */
+/** What the server applies to the annotations that it has by then (`PdfAnnotationChanges`). */
 export interface AnnotationChangesRequest {
   readonly created: readonly unknown[];
   readonly updated: readonly unknown[];

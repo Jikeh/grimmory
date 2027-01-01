@@ -83,7 +83,7 @@ public final class MoonAnnotationFile {
     public static MoonAnnotationFile parseText(String text) {
         Objects.requireNonNull(text, "text");
         List<String> lines = new ArrayList<>(Arrays.asList(text.split("\n", -1)));
-        // A PDF file starts "{size}#A*#..."; checking only line 0 keeps an EPUB highlight quoting "#A*#" readable.
+        // A PDF file starts "{pages}#A*#..."; checking only line 0 keeps an EPUB highlight quoting "#A*#" readable.
         if (lines.getFirst().contains(PDF_TAG)) {
             throw new MoonFormatException("This is the highlight file of a PDF");
         }

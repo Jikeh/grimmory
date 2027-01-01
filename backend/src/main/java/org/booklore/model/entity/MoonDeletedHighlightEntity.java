@@ -100,6 +100,10 @@ public class MoonDeletedHighlightEntity {
     @Column(name = "chapter_title", length = 500)
     private String chapterTitle;
 
+    /** Of a PDF, all of it as the reader stores it. Then there is no CFI, and the place is that in Moon+'s file: start, end and page. */
+    @Column(name = "pdf_annotation", columnDefinition = "LONGTEXT")
+    private String pdfAnnotation;
+
     @Override
     public final boolean equals(Object o) {
         if (this == o) return true;

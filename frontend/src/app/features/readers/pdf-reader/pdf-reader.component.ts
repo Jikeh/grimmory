@@ -50,6 +50,8 @@ type EmbedPdfMessage =
   | { type: 'layoutChange'; spread?: PageSpread };
 
 /** Of both viewers. What is clicked there changes how pages are shown, not which. */
+/** How long closing the reader waits for a save, in milliseconds. */
+const SAVE_TIMEOUT = 10_000;
 const TOOLBARS = '.pdf-header-toolbar, .toolbar-overflow-menu, [data-epdf-i="main-toolbar"], [data-epdf-i$="-menu"]';
 
 @Component({
@@ -1709,6 +1711,8 @@ export class PdfReaderComponent implements OnInit, OnDestroy {
       credentials: 'include',
       body: JSON.stringify(this.savesAllAnnotations ? { data: serializeAnnotations(items) } : toRequest(changes, items)),
       keepalive,
+      // Closing the reader waits for this. What wasn't saved then is sent once more when the page goes.
+      signal: AbortSignal.timeout(SAVE_TIMEOUT),
     });
   }
 

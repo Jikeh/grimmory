@@ -76,15 +76,32 @@ public class MoonPdfHighlightEntity {
     @Column(name = "unconfirmed", nullable = false)
     private boolean unconfirmed;
 
+    /** In Moon+'s last record of it. Null while it was only sent, and 0 when the phone has it from the PDF that it downloaded. */
+    @Column(name = "moon_time")
+    private Long moonTime;
+
     public boolean isInMoonsFile() {
         return firstChar >= 0;
     }
 
-    /** @param ownHash of something that no other has, as the text can be on the page twice */
-    public void setNotInMoonsFile(String ownHash) {
-        firstChar = NOWHERE;
-        lastChar = NOWHERE;
-        textHash = ownHash;
+    /**
+     * One of Grimmory's that Moon+'s file doesn't have.
+     *
+     * @param ownHash of something that no other has, as the text can be on the page twice
+     */
+    public static MoonPdfHighlightEntity notInMoonsFile(long matchId, long bookId, String annotationId, int page, String ownHash, String look, String note) {
+        MoonPdfHighlightEntity one = new MoonPdfHighlightEntity();
+        one.matchId = matchId;
+        one.bookId = bookId;
+        one.annotationId = annotationId;
+        one.page = page;
+        one.firstChar = NOWHERE;
+        one.lastChar = NOWHERE;
+        one.textHash = ownHash;
+        one.lookHash = look;
+        one.noteHash = note;
+        one.setOnPhone(look, note);
+        return one;
     }
 
     /** What the PDF on the phone has. */
