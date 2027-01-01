@@ -30,7 +30,7 @@ class MoonPdfHighlightPlanTest {
     private static final int RED = 0x77FF0000;
     private static final long MORNING = 1_800_000_000_000L;
     private static final long NOON = MORNING + 3_600_000;
-    private static final Source ON = new Source(true, true, 5, 3, 9, true);
+    private static final Source ON = new Source(true, true, 5, 3, 9, 0, true);
 
     private final List<MoonPdfHighlightEntity> known = new ArrayList<>();
     private List<PdfReaderHighlight> here = new ArrayList<>();
@@ -89,7 +89,7 @@ class MoonPdfHighlightPlanTest {
         known.getFirst().setUnconfirmed(true);
         changeHere("here", "#00AAFF", NOON);
 
-        sync(new Source(true, true, 5, 3, 9, false), note("another", 21, BLUE, "here", MORNING));
+        sync(new Source(true, true, 5, 3, 9, 0, false), note("another", 21, BLUE, "here", MORNING));
 
         assertThat(outdated()).isEqualTo(1);
         assertThat(known.getFirst().isUnconfirmed()).isTrue();
@@ -153,7 +153,7 @@ class MoonPdfHighlightPlanTest {
 
     @Test
     void withoutThatSwitchNothingIsDeleted() {
-        Source keeps = new Source(true, false, 5, 3, 9, true);
+        Source keeps = new Source(true, false, 5, 3, 9, 0, true);
         sync(keeps, note("another", 21, BLUE, "", MORNING));
 
         syncText(keeps, deletion(0, 21, 27));
@@ -168,7 +168,7 @@ class MoonPdfHighlightPlanTest {
         sync(ON, note("another", 21, BLUE, "", MORNING), note("One", 0, BLUE, "", MORNING));
         here.removeIf(each -> each.text().equals("another"));
 
-        sync(new Source(true, true, 5, 3, 9, false), note("One", 0, BLUE, "", MORNING));
+        sync(new Source(true, true, 5, 3, 9, 0, false), note("One", 0, BLUE, "", MORNING));
 
         assertThat(outdated()).isEqualTo(1);
     }
@@ -206,7 +206,7 @@ class MoonPdfHighlightPlanTest {
 
     @Test
     void nothingIsTakenFromAnEditionWithOtherPages() {
-        assertThat(sync(new Source(true, true, 5, 3, 10, true), note("another", 21, BLUE, "", MORNING)).changes().leftOut()).isEqualTo(1);
+        assertThat(sync(new Source(true, true, 5, 3, 10, 0, true), note("another", 21, BLUE, "", MORNING)).changes().leftOut()).isEqualTo(1);
     }
 
     @Test
@@ -217,7 +217,7 @@ class MoonPdfHighlightPlanTest {
 
     @Test
     void newsWaitsWhileNothingMayComeHere() {
-        Source off = new Source(false, false, 5, 3, 9, true);
+        Source off = new Source(false, false, 5, 3, 9, 0, true);
         sync(ON, note("another", 21, BLUE, "before", MORNING));
 
         sync(off, note("another", 21, BLUE, "after", NOON));
@@ -232,7 +232,7 @@ class MoonPdfHighlightPlanTest {
         sync(ON, note("another", 21, BLUE, "", MORNING));
         here.clear();
 
-        sync(new Source(true, true, 5, 4, 9, true), note("another", 21, BLUE, "", MORNING));
+        sync(new Source(true, true, 5, 4, 9, 0, true), note("another", 21, BLUE, "", MORNING));
 
         assertThat(here).hasSize(1);
         assertThat(known).singleElement().satisfies(each -> assertThat(each.getBookId()).isEqualTo(4));
@@ -293,7 +293,7 @@ class MoonPdfHighlightPlanTest {
         here.clear();
         makeHere("second", "#FF0000");
 
-        sync(new Source(true, true, 5, 3, 9, false), MoonPdfAnnotationFile.of(9, List.of()));
+        sync(new Source(true, true, 5, 3, 9, 0, false), MoonPdfAnnotationFile.of(9, List.of()));
         send(MoonPdfAnnotationFile.of(9, List.of()));
 
         assertThat(known).hasSize(1);
@@ -324,6 +324,59 @@ class MoonPdfHighlightPlanTest {
         assertThat(here).isEmpty();
     }
 
+    /** On another phone, or after Moon+ was installed again: it takes all of them from its file, and gives all of them new times. */
+    @Test
+    void oneThatAnotherPhoneTookFromTheFileStaysDeleted() {
+        sync(ON, note("another", 21, BLUE, "", MORNING), note("One", 0, BLUE, "", MORNING));
+        here.removeIf(each -> each.text().equals("another"));
+
+        sync(ON, note("another", 21, BLUE, "", NOON), note("One", 0, BLUE, "", NOON + 1));
+        assertThat(here).hasSize(1);
+    }
+
+    @Test
+    void oneThatWasChangedHereBeforeThePhoneReadItIsNotOutdated() {
+        makeHere("mine", "#00AAFF");
+        send(MoonPdfAnnotationFile.of(9, List.of()));
+        changeHere("A note", "#00AAFF", NOON + 1);
+        assertThat(outdated()).as("the phone can have read the first version").isEqualTo(1);
+
+        sync(ON, note("another", 21, BLUE, "A note", NOON + 2));
+        assertThat(outdated()).isZero();
+    }
+
+    @Test
+    void oneThatWasDeletedHereBeforeThePhoneReadItIsForgotten() {
+        makeHere("mine", "#00AAFF");
+        send(MoonPdfAnnotationFile.of(9, List.of()));
+        here.clear();
+
+        sync(ON, note("One", 0, BLUE, "", NOON));
+        assertThat(outdated()).isZero();
+        assertThat(known).hasSize(1);
+    }
+
+    /** Moon+ uploaded it only after it had written the download over its PDF. */
+    @Test
+    void oneThatIsOlderThanTheDownloadIsMissingInThePdf() {
+        sync(new Source(true, true, 5, 3, 9, NOON, true), note("another", 21, BLUE, "", MORNING), note("One", 0, BLUE, "", NOON + 1));
+
+        assertThat(here).hasSize(2);
+        assertThat(outdated()).isEqualTo(1);
+    }
+
+    @Test
+    void oneThatIsMadeAnewHereAndThenDeletedOnThePhoneIsForgotten() {
+        sync(ON, note("another", 21, BLUE, "", MORNING));
+        here.clear();
+        makeHere("second", "#00AAFF");
+
+        MoonPdfHighlightPlan plan = sync(ON, MoonPdfAnnotationFile.parseText("9" + deletion(0, 21, 27, NOON + 1)));
+
+        assertThat(here).isEmpty();
+        assertThat(plan.toSave()).isEmpty();
+    }
+
     // ---- Deletions on the phone ----
 
     @Test
@@ -332,7 +385,7 @@ class MoonPdfHighlightPlanTest {
         send(MoonPdfAnnotationFile.of(9, List.of()));
         MoonPdfAnnotationFile file = MoonPdfAnnotationFile.parseText("9" + deletion(0, 21, 27, NOON + 1));
 
-        sync(new Source(true, false, 5, 3, 9, true), file);
+        sync(new Source(true, false, 5, 3, 9, 0, true), file);
 
         assertThat(here).as("without the switch it stays").hasSize(1);
         assertThat(send(file).sent()).isEmpty();

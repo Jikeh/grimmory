@@ -94,7 +94,7 @@ bookmarks in such a book on the phone that Moon+ never uploaded, [add a bookmark
 | PDFs: Grimmory to Moon+ (experimental) | off | New highlights made in PDFs here are added to Moon+, which writes them into the PDF on the phone. Only does something with *Grimmory to Moon+* on. Moon+ must have made a highlight file for the PDF; Grimmory never makes one. What you change or delete here comes to the phone with the next download, see [Highlights in PDFs](#highlights-in-pdfs). **Turning it on syncs every linked book right away**; turn on **Dry run** first to only see in the history what that would do. | Take a PDF with a highlight in Moon+, and close it there. Highlight in Grimmory. Two minutes later the book's history says *Highlights sent to Moon+: 1 new*. Open the PDF on the phone: it is on the page. |
 | Delete in Grimmory | off | A highlight deleted in Moon+ is deleted here. Only does something with *Moon+ to Grimmory* on. The book's page lists what was deleted, and [restores it](#recently-deleted-by-sync) within 30 days. **Turning it on also deletes what you deleted in Moon+ before that**, in every linked book right away; turn on **Dry run** first to only see in the history what that would do. | Delete a synced highlight on the phone, close the book, open its page in Grimmory. Its history says *Highlights from Moon+: 1 deleted*. |
 | Delete in Moon+ | off | A highlight deleted here is deleted in Moon+, once the phone opens the book. Not for [PDFs](#highlights-in-pdfs), where it goes with the next download. Only does something with *Grimmory to Moon+* on. The same list restores it. **Turning it on also deletes what you deleted here before that**, as far as Moon+ sync was on then, or Grimmory made the book's highlight file and Moon+ hasn't written to it since; turn on **Dry run** first to only see in the history what that would do. | Delete a synced highlight here. Two minutes later the book's history says *Highlights sent to Moon+: 1 deleted*. Open the book on the phone: it is gone. |
-| Create highlight files (experimental) | off | Grimmory makes Moon+'s highlight file for a book that has none, see [below](#highlight-files-that-grimmory-makes), also for one that Moon+ doesn't know yet. Only does something with *Grimmory to Moon+* on, and not in a dry run. Moon+ only takes the highlights when the phone has the same file as Grimmory. Each book uses up one [spare file](#spare-files), besides the one for its position. **Turning it on makes the file for every linked book whose highlights wait for one**; turn on **Dry run** first to only see in the history what that would do. Off, you make the first highlight on the phone. | Take a book without highlights or bookmarks in Moon+, and highlight in Grimmory. Two minutes later the book's history says *Highlights sent to Moon+: 1 new*. Open the book on the phone: it is there. |
+| Create highlight files (experimental) | off | Grimmory makes Moon+'s highlight file for a book that has none, but not for a PDF, see [below](#highlight-files-that-grimmory-makes), also for one that Moon+ doesn't know yet. Only does something with *Grimmory to Moon+* on, and not in a dry run. Moon+ only takes the highlights when the phone has the same file as Grimmory. Each book uses up one [spare file](#spare-files), besides the one for its position. **Turning it on makes the file for every linked book whose highlights wait for one**; turn on **Dry run** first to only see in the history what that would do. Off, you make the first highlight on the phone. | Take a book without highlights or bookmarks in Moon+, and highlight in Grimmory. Two minutes later the book's history says *Highlights sent to Moon+: 1 new*. Open the book on the phone: it is there. |
 
 ### Before it sends to every book
 
@@ -473,7 +473,7 @@ new here. That happens
 
 - **The phone gets them when you open the book there**, or come back to it from another app. Until then they are only in Moon+'s file in
   Google Drive.
-- **Moon+ must have a highlight file for the book.** Grimmory adds to it, and only makes one with [*Create highlight files*](#highlight-files-that-grimmory-makes)
+- **Moon+ must have a highlight file for the book.** Grimmory adds to it, and only makes one, except for a PDF, with [*Create highlight files*](#highlight-files-that-grimmory-makes)
   on. Without one, your highlights wait, and a [warning](#warnings) says so. Make one highlight or bookmark in the book on the phone and close it. The next sync of the book sends all that
   wait. Without that switch, the same goes once you have deleted every highlight and bookmark of the book on the phone, as Moon+'s file is of no use then. When you
   delete the last one here instead, Grimmory can go on using the file.
@@ -511,20 +511,24 @@ takes what is new. It ignores changes and deletions in there. So the two directi
 | Changed notes | yes | with the next download |
 | Changed color or style | no: Moon+ doesn't write that down, only the PDF on the phone has it | with the next download |
 | Deleted highlights | yes, with *Delete in Grimmory* on, by the [same rules](#deleted-highlights) and with the same list to restore them | with the next download, whether *Delete in Moon+* is on or not |
-| Drawings, text boxes and the like | no | no. They stay as they are in Grimmory |
+| Drawings, text boxes and the like | no | no. Those made in Grimmory stay there; those made on the phone are [lost with the next download](#highlights-in-pdfs) |
 
 **The next download.** When the phone has a highlight in an older version, or one that was deleted here, the book's page says *Download this PDF again in Moon+*. To do that:
 
-1. Close the PDF on the phone, so that Moon+ uploads what you highlighted there last. Leave it with the home button once before: what was highlighted right before closing can be missing otherwise.
-2. In Moon+, open [Grimmory's catalog](#books-from-grimmorys-catalog-opds), and download the PDF again. Moon+ writes over the file that it downloaded before.
+1. If you drew or wrote on the PDF on the phone, other than highlights, copy the file to another folder first: see below.
+2. Close the PDF on the phone, so that Moon+ uploads what you highlighted there last. Leave it with the home button once before: what was highlighted right before closing can be missing otherwise.
+3. In Moon+, open [Grimmory's catalog](#books-from-grimmorys-catalog-opds), and download the PDF again. Moon+ writes over the file that it downloaded before.
 
 Grimmory looks for new highlights on the phone first, and then gives Moon+ of the linked user a copy of the PDF with the highlights in it, as they are here. The PDF in the library isn't changed, and other
 apps get it as it is. The message on the book's page is gone once the phone has all of it. Moon+'s own list of highlights, under its bookmarks, can go on showing the old ones. The page shows the new ones.
 
 - **A PDF that you copied to the phone** yourself has another name than the download, so the phone then has both. The book is linked to the [download](#books-from-grimmorys-catalog-opds) from then on; read on
   in that one. To keep one file, replace the PDF on the phone by the downloaded one, under the old name.
-- **Turn on *Moon+ to Grimmory* as well.** Without it, Grimmory doesn't know what you highlighted on the phone, and a download lacks it. So the book's page doesn't advise one then. The same goes for a
-  highlight that the history says was left out, and for new ones while Google Drive can't be reached.
+- **Drawings, text and shapes that you added on the phone are lost with the next download**, as Moon+ writes over the file that has them. It doesn't say anything of them in its highlight file, so Grimmory can't
+  put them into the new copy, nor warn of them. If you have some, copy the PDF on the phone to another folder first.
+- **Turn on *Moon+ to Grimmory* as well.** Without it, Grimmory doesn't know what you highlighted on the phone, so a download lacks that. The book's page doesn't advise one then.
+- **Highlights from the phone that the history says were left out** are missing in a download, too. One that reached Grimmory only after the download is missing in it as well, and the book's page advises another.
+- **A PDF that already has highlights in it**, like one that you copied from the phone into the library, keeps them: Grimmory only adds to what is in the file. Use the PDF without them in the library.
 - **Without *PDFs: Grimmory to Moon+*** a download only has the highlights that Moon+ had before, as they are here now. Highlights made here aren't added.
 - **Some can't be sent.** Moon+ counts the characters of a page in its own way, and marks by these numbers alone. Where Grimmory isn't certain of them, as with odd gaps between words, it doesn't send the
   highlight, so that it doesn't mark something else. Nor does it send one around a highlight that Moon+ has, or one of the same text as another on that page, as Moon+ wouldn't draw it. All of them come with the next download, and the book's page says so.
@@ -620,7 +624,7 @@ while Google Drive couldn't be reached or Grimmory was restarted.
 
 - **The background sync** does the same at an interval. It is off by default. The first run is within a minute after it is turned
   on or Grimmory was started, unless all books were synced less than an interval ago. **Sync all** starts the interval anew.
-- **All books are synced once** also when *Sync progress*, *Moon+ to Grimmory*, *Grimmory to Moon+*, *Create highlight files*, one of the two switches for deleting or *Enable Moon+ sync* is turned on, and
+- **All books are synced once** also when *Sync progress*, *Moon+ to Grimmory*, *Grimmory to Moon+*, *PDFs: Grimmory to Moon+*, *Create highlight files*, one of the two switches for deleting or *Enable Moon+ sync* is turned on, and
   when the connection changes while sync and one of the first three are on.
 - Books that the linked user can't open are left out, and so are formats that Moon+ sync doesn't know.
 - **A place that was only opened here isn't sent**, unlike with **Sync now**, and doesn't win over Moon+'s, although it was saved
@@ -649,7 +653,7 @@ The linked user and admins are told what is wrong with sync, without reloading t
 | **The book's page**, at the top | Its last sync failed, or Grimmory's position wasn't sent because its place in Moon+ isn't known, or no device ID could be borrowed. Not when Grimmory only has a percentage, as after a Kobo or KOReader. **Sync now** tries again. | With the next sync that works. One about sending your position stays when you only open the page, as that doesn't send it. After an outage there can be both: Moon+'s position couldn't be read, and yours not sent. |
 | **The book's page**, at the top | Moon+'s highlights couldn't be read, or not be brought here. Not for single ones that were left out: those are in the history. | With the next sync of its highlights that works. |
 | **The book's page**, at the top | Grimmory's highlights couldn't be sent to Moon+: mostly because the folder is only shared as **Viewer**, or Google Drive couldn't be reached. | With the next sync of its highlights that works. |
-| **The book's page**, at the top | Highlights wait for Moon+'s highlight file, see [To Moon+](#to-moon). | With the next sync after Moon+ made the file, or Grimmory made it, once *Create highlight files* is on. With that on, it stays when the file or the position file was deleted in Google Drive, or another book has the name that the phone gave this one, see [there](#highlight-files-that-grimmory-makes). |
+| **The book's page**, at the top | Highlights wait for Moon+'s highlight file, see [To Moon+](#to-moon). | With the next sync after Moon+ made the file, or Grimmory made it, once *Create highlight files* is on (not for a PDF). With that on, it stays when the file or the position file was deleted in Google Drive, or another book has the name that the phone gave this one, see [there](#highlight-files-that-grimmory-makes). |
 | **The book's page**, at the top | A highlight wasn't sent, or not deleted in Moon+, because a bookmark or another highlight starts at the same character there. | With the next sync after you deleted one of the two in Moon+. If the one in the way is on both sides, delete it in both, unless deleting is synced. |
 | **The book's page**, at the top | Moon+'s position wasn't taken over. The two buttons choose a side, see [the rules](#the-rules). | When you choose, or read on here. Also when you read on in Moon+, unless it was the first sync of the book: then it asks again. |
 | **Settings, Warnings** | All of these in one list. | With them. |

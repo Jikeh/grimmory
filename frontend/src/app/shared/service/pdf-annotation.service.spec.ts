@@ -28,7 +28,7 @@ describe('PdfAnnotationService', () => {
   });
 
   it('fetches annotations for a book', () => {
-    let result: {data: string} | undefined;
+    let result: {data: string} | null | undefined;
     service.getAnnotations(42).subscribe(value => {
       result = value;
     });

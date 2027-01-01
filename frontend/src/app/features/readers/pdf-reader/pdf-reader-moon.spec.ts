@@ -49,7 +49,7 @@ describe('PdfReaderComponent with Moon+', () => {
 
   const savePdfProgress = vi.fn((..._page: unknown[]) => of(undefined));
   const moon = {
-    offer: signal<MoonReaderPlace | null>(null), isJumping: signal(false), lateJumps$: new Subject<ReaderPlace>(),
+    offer: signal<MoonReaderPlace | null>(null), isJumping: signal(false), lateJumps$: new Subject<ReaderPlace>(), highlightsChanged$: new Subject<void>(),
     look: vi.fn((_file: unknown, _opening: unknown, readerSaving: ReaderSaving) => {
       saving = readerSaving;
     }),

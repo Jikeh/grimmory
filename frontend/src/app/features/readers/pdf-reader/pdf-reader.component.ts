@@ -50,9 +50,9 @@ type EmbedPdfMessage =
   | { type: 'layoutChange'; spread?: PageSpread };
 
 /** Of both viewers. What is clicked there changes how pages are shown, not which. */
+const TOOLBARS = '.pdf-header-toolbar, .toolbar-overflow-menu, [data-epdf-i="main-toolbar"], [data-epdf-i$="-menu"]';
 /** How long closing the reader waits for a save, in milliseconds. */
 const SAVE_TIMEOUT = 10_000;
-const TOOLBARS = '.pdf-header-toolbar, .toolbar-overflow-menu, [data-epdf-i="main-toolbar"], [data-epdf-i$="-menu"]';
 
 @Component({
   selector: 'app-pdf-reader',
@@ -230,6 +230,7 @@ export class PdfReaderComponent implements OnInit, OnDestroy {
   private readonly annotationSaveSubject = new Subject<void>();
   private readonly annotationCacheSubject = new Subject<void>();
   private annotationsLoaded = false;
+  private hasNewsFromMoon = false;
   private isImportingAnnotations = false;
   /** The annotations as they were exported last, for when the reader goes away and can't wait for an export. */
   private lastAnnotations: AnnotationTransferItem[] = [];
@@ -388,6 +389,13 @@ export class PdfReaderComponent implements OnInit, OnDestroy {
     this.moonReader.lateJumps$
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe(({page, percent}) => this.goToPage(page ?? pageAt(percent, this.totalPages())));
+
+    this.moonReader.highlightsChanged$
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe(() => {
+        this.hasNewsFromMoon = true;
+        this.showNewsFromMoon();
+      });
 
     // Debounced search
     this.searchQuery$.pipe(
@@ -571,7 +579,9 @@ export class PdfReaderComponent implements OnInit, OnDestroy {
         takeUntilDestroyed(this.destroyRef)
       ).subscribe((ev) => {
         this.ngZone.run(() => {
-          if (this.annotationsLoaded && !this.isImportingAnnotations) {
+          // EmbedPDF says that one was committed after anyone did something, which it told before, and also for each that was only loaded.
+          const isOnlyCommitted = 'committed' in ev && ev.committed;
+          if (this.annotationsLoaded && !this.isImportingAnnotations && !isOnlyCommitted) {
             // Update the set of tracked IDs for synchronization
             if (ev.type === 'create' || ev.type === 'update') {
               const id = ev.annotation?.id;
@@ -784,6 +794,7 @@ export class PdfReaderComponent implements OnInit, OnDestroy {
               this.annotationsLoaded = true;
               this.cacheAnnotationData();
               this.refreshAnnotationList();
+              this.showNewsFromMoon();
             }
             return;
           }
@@ -791,12 +802,32 @@ export class PdfReaderComponent implements OnInit, OnDestroy {
         console.info('[PDF Annotations] No stored annotations, annotationsLoaded=true');
         this.annotationsLoaded = true;
         this.refreshAnnotationList();
+        this.showNewsFromMoon();
       },
       error: (err) => {
         console.warn('[PDF Annotations] GET error:', err);
         this.annotationsLoaded = true;
       }
     });
+  }
+
+  /** Highlights that a sync brought after the annotations were loaded. What it changed or deleted shows the next time that the book is opened. */
+  private showNewsFromMoon(): void {
+    if (!this.hasNewsFromMoon || !this.annotationsLoaded || !this.bookId || this.viewerMode() === 'document') return;
+    this.hasNewsFromMoon = false;
+    const before = new Set(this.dbAnnotationIds);
+    this.pdfAnnotationService.getAnnotations(this.bookId).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+      next: response => { void this.importNew(parseStoredAnnotations(response?.data).filter(({annotation}) => !before.has(annotation.id))); },
+      error: (err: unknown) => { console.warn('[PDF Annotations] Failed to load those from Moon+:', err); },
+    });
+  }
+
+  private async importNew(items: AnnotationTransferItem[]): Promise<void> {
+    const added = items.filter(({annotation}) => !this.dbAnnotationIds.has(annotation.id));
+    added.forEach(({annotation}) => this.dbAnnotationIds.add(annotation.id));
+    await this.embedPdfBook.importAnnotations(added);
+    this.cacheAnnotationData();
+    await this.refreshAnnotationList();
   }
 
   private async refreshAnnotationList(): Promise<void> {
@@ -1664,16 +1695,11 @@ export class PdfReaderComponent implements OnInit, OnDestroy {
   private async saveAnnotationChanges(): Promise<void> {
     if (!this.annotationsLoaded || !this.bookId || this.viewerMode() === 'document' || this.annotationChanges.isEmpty) return;
 
-    let items: AnnotationTransferItem[];
-    try {
-      items = this.filterAndDeduplicateAnnotations(await this.embedPdfBook.exportAnnotations());
-    } catch (e) {
-      console.error('[PDF Annotations] Failed to export annotations:', e);
-      return;
-    }
-    this.lastAnnotations = items;
+    // What is done during the export needn't be in it.
     const changes = this.annotationChanges.take();
     try {
+      const items = this.filterAndDeduplicateAnnotations(await this.embedPdfBook.exportAnnotations());
+      this.lastAnnotations = items;
       const response = await this.sendAnnotations(changes, items);
       if (response.ok) {
         this.savesAllAnnotations = false;

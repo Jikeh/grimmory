@@ -6,6 +6,7 @@ import org.apache.pdfbox.pdmodel.PDPage;
 import org.apache.pdfbox.pdmodel.PDPageContentStream;
 import org.apache.pdfbox.pdmodel.font.PDType1Font;
 import org.apache.pdfbox.pdmodel.font.Standard14Fonts;
+import org.booklore.exception.APIException;
 import org.booklore.model.dto.moonsync.MoonHighlightChanges;
 import org.booklore.model.dto.moonsync.MoonSyncHistoryEntry;
 import org.booklore.model.dto.request.PdfAnnotationChanges;
@@ -36,6 +37,7 @@ import java.util.List;
 import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.tuple;
 
 /** Highlights of a PDF through the facade, with a database, and a Moon+ folder in memory. The rules one by one are in {@link MoonPdfHighlightPlanTest}. */
@@ -273,7 +275,7 @@ class MoonPdfHighlightDatabaseTest extends MoonSyncDatabaseTest {
         moonHas(note("words of", 0, "A note", NOW), note("last line", 0, "", NOW));
         link();
         pullOne();
-        JsonNode before = hereWith("words of").item();
+        PdfReaderHighlight before = hereWith("words of");
         moonHas(note("last line", 0, "", NOW));
         assertThat(pullOne().highlights().deleted()).isEqualTo(1);
         assertThat(here()).hasSize(1);
@@ -285,9 +287,25 @@ class MoonPdfHighlightDatabaseTest extends MoonSyncDatabaseTest {
         });
         controller.restoreHighlight(bookId, deleted.getFirst().id());
 
-        assertThat(hereWith("words of").item()).isEqualTo(before);
+        PdfReaderHighlight again = hereWith("words of");
+        assertThat(again.changedAt()).as("newer than Moon+'s record of its deletion").isAfter(before.changedAt());
+        assertThat(again.with(again.content(), before.changedAt())).isEqualTo(before.item());
         assertThat(inMoon().notes()).as("a new one for Moon+").extracting(MoonPdfNote::text).contains("words of");
         assertThat(controller.getDeletedHighlights(bookId).highlights()).isEmpty();
+    }
+
+    @Test
+    void oneThatWasMadeAgainHereIsNotBroughtBack() {
+        moonHas(note("words of", 0, "", NOW), note("last line", 0, "", NOW));
+        link();
+        pullOne();
+        moonHas(note("last line", 0, "", NOW));
+        pullOne();
+        highlightHere("words of", 0, "");
+
+        long deleted = controller.getDeletedHighlights(bookId).highlights().getFirst().id();
+        assertThatThrownBy(() -> controller.restoreHighlight(bookId, deleted)).isInstanceOf(APIException.class);
+        assertThat(here()).hasSize(2);
     }
 
     @Test
@@ -335,7 +353,7 @@ class MoonPdfHighlightDatabaseTest extends MoonSyncDatabaseTest {
         getPhoneItsPdf();
         change(new PdfAnnotationChanges(null, List.of(hereWith("words of").with(new MoonHighlightContent("#FF0000", "highlight", "Later"), NOW.plusSeconds(60))), List.of(hereWith("last line").id())));
 
-        store.write(DOWNLOADED_NOTES, MoonPdfAnnotationFile.of(2, List.of(note("header", 1, "", NOW))).toBytes());
+        store.write(DOWNLOADED_NOTES, MoonPdfAnnotationFile.of(2, List.of(note("header", 1, "", Instant.now().plusSeconds(60)))).toBytes());
         link();
         sync();
 

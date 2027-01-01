@@ -2,6 +2,7 @@ package org.booklore.service.moonsync;
 
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.booklore.exception.APIException;
 import org.booklore.exception.ApiError;
 import org.booklore.mapper.MoonDeletedHighlightMapper;
 import org.booklore.model.dto.Annotation;
@@ -19,15 +20,18 @@ import org.booklore.service.book.AnnotationService;
 import org.booklore.service.book.PdfAnnotationService;
 import org.booklore.service.event.HighlightDeletedEvent;
 import org.springframework.context.event.EventListener;
+import org.springframework.http.HttpStatus;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.concurrent.TimeUnit;
 
 /** Highlights that were deleted on one side: until they are gone from the other one, too, and for 30 days after that, to bring them back. */
@@ -178,9 +182,19 @@ class DeletedHighlights {
         if (deleted.getPdfAnnotation() == null) {
             annotationService.createAnnotation(userId, mapper.toRequest(deleted));
         } else {
-            pdfAnnotationService.changeAnnotations(userId, bookId, new PdfAnnotationChanges(List.of(objectMapper.readTree(deleted.getPdfAnnotation())), null, null));
+            restoreInPdf(userId, bookId, objectMapper.readTree(deleted.getPdfAnnotation()));
         }
         repository.delete(deleted);
+    }
+
+    private void restoreInPdf(long userId, long bookId, JsonNode stored) {
+        PdfReaderHighlight highlight = PdfReaderHighlight.of(stored).orElseThrow();
+        boolean isThere = pdfAnnotationService.annotationsOf(userId, bookId).orElse(List.of()).stream().map(PdfReaderHighlight::of).flatMap(Optional::stream).anyMatch(highlight::isOnSameWords);
+        if (isThere) {
+            throw new APIException("There is a highlight at this place already", HttpStatus.CONFLICT);
+        }
+        // As of now, so that it is newer than Moon+'s record of its deletion.
+        pdfAnnotationService.changeAnnotations(userId, bookId, new PdfAnnotationChanges(List.of(highlight.with(highlight.content(), Instant.now())), null, null));
     }
 
     @Scheduled(fixedDelay = 24, timeUnit = TimeUnit.HOURS)

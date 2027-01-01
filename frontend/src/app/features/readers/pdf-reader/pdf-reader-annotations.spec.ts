@@ -30,6 +30,8 @@ const stored = (...items: AnnotationTransferItem[]) => JSON.stringify({format: '
 describe('PdfReaderComponent saving annotations', () => {
   let fixture: ComponentFixture<PdfReaderComponent>;
   let shown: AnnotationTransferItem[];
+  let inDatabase: string | null;
+  let highlightsChanged$: Subject<void>;
   let annotationEvent$: Subject<unknown>;
   let answers: {ok: boolean; status: number}[];
   const fetchMock = vi.fn((url: string, _request?: RequestInit) =>
@@ -37,6 +39,7 @@ describe('PdfReaderComponent saving annotations', () => {
 
   beforeEach(() => {
     answers = [];
+    highlightsChanged$ = new Subject();
     shown = [];
     annotationEvent$ = new Subject();
     vi.stubGlobal('fetch', fetchMock);
@@ -66,6 +69,7 @@ describe('PdfReaderComponent saving annotations', () => {
   };
 
   async function open(data: string | null): Promise<void> {
+    inDatabase = data;
     const documentOpened$ = new Subject<{pageCount: number}>();
     const layoutReady$ = new Subject<void>();
     const viewer = {
@@ -74,6 +78,8 @@ describe('PdfReaderComponent saving annotations', () => {
       getOutline: () => Promise.resolve([]), exportAnnotations: () => Promise.resolve(shown),
       importAnnotations: (items: AnnotationTransferItem[]) => {
         shown = [...shown, ...items];
+        // As EmbedPDF does for each, once its worker has put them into the PDF.
+        setTimeout(() => items.forEach(({annotation}) => annotationEvent$.next({type: 'create', annotation, committed: true})));
         return Promise.resolve();
       },
     };
@@ -94,7 +100,7 @@ describe('PdfReaderComponent saving annotations', () => {
         {provide: MessageService, useValue: {add: vi.fn()}},
         {provide: PageTitleService, useValue: {setBookPageTitle: vi.fn()}},
         {provide: ReadingSessionService, useValue: {startSession: vi.fn(), updateProgress: vi.fn(), endSession: vi.fn(), isSessionActive: () => false}},
-        {provide: PdfAnnotationService, useValue: {getAnnotations: () => of(data === null ? null : {data})}},
+        {provide: PdfAnnotationService, useValue: {getAnnotations: () => of(inDatabase === null ? null : {data: inDatabase})}},
         {provide: CacheStorageService, useValue: {}},
         {provide: LocalSettingsService, useValue: {get: () => ({cacheStorageEnabled: false})}},
         {provide: WakeLockService, useValue: {enable: vi.fn(), disable: vi.fn()}},
@@ -104,7 +110,7 @@ describe('PdfReaderComponent saving annotations', () => {
       add: {providers: [
         {provide: EmbedPdfBookService, useValue: viewer},
         {provide: MoonReaderService, useValue: {
-          offer: signal(null), isJumping: signal(false), lateJumps$: new Subject(), look: vi.fn(), placeToOpen: () => Promise.resolve(null), opened: () => Promise.resolve(),
+          offer: signal(null), isJumping: signal(false), lateJumps$: new Subject(), highlightsChanged$, look: vi.fn(), placeToOpen: () => Promise.resolve(null), opened: () => Promise.resolve(),
         }},
         {provide: PdfBookmarkService, useValue: {initialize: vi.fn(), loadBookmarks: () => of([]), reset: vi.fn(), isPageBookmarked: () => false}},
       ]},
@@ -118,7 +124,7 @@ describe('PdfReaderComponent saving annotations', () => {
 
   function create(made: AnnotationTransferItem): void {
     shown = [...shown, made];
-    annotationEvent$.next({type: 'create', annotation: made.annotation});
+    annotationEvent$.next({type: 'create', annotation: made.annotation, committed: false});
   }
 
   function update(changed: AnnotationTransferItem): void {
@@ -156,6 +162,31 @@ describe('PdfReaderComponent saving annotations', () => {
     fixture.destroy();
 
     expect(saves()).toEqual([]);
+  });
+
+  it('shows what a sync brings meanwhile, and doesn\'t save that', async () => {
+    await open(stored(item('a')));
+    inDatabase = stored(item('a', 'changed on the phone'), item('from the phone'));
+    highlightsChanged$.next();
+    await settle();
+
+    expect(shown.map(each => each.annotation.id)).toEqual(['a', 'from the phone']);
+    await close();
+    fixture.destroy();
+    expect(saves()).toEqual([]);
+  });
+
+  it('saves what is done while it gets the others from the viewer', async () => {
+    await open(null);
+    create(item('first'));
+    const closing = close();
+    create(item('second'));
+    await closing;
+    fixture.destroy();
+
+    const created = saves().flatMap(({body}) => (body as {created: AnnotationTransferItem[]}).created.map(each => each.annotation.id));
+    expect(created).toContain('first');
+    expect(created).toContain('second');
   });
 
   it('saves again what couldn\'t be saved when it goes away', async () => {

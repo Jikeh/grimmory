@@ -9,8 +9,9 @@ export class PdfAnnotationService {
 
   private readonly url = `${API_CONFIG.BASE_URL}/api/v1/pdf-annotations`;
 
-  getAnnotations(bookId: number): Observable<{ data: string }> {
-    return this.http.get<{ data: string }>(`${this.url}/book/${bookId}`);
+  /** Null when there are none yet. */
+  getAnnotations(bookId: number): Observable<{ data: string } | null> {
+    return this.http.get<{ data: string } | null>(`${this.url}/book/${bookId}`);
   }
 
   saveAnnotations(bookId: number, data: string): Observable<void> {

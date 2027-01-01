@@ -4942,7 +4942,7 @@
         },
         "pdfToMoon": {
           "label": "PDFs: Grimmory to Moon+ (experimental)",
-          "description": "Add highlights made in PDFs here to Moon+, which writes them into the PDF on the phone. Needs Grimmory to Moon+, and one highlight or bookmark of the PDF on the phone first. Moon+ only takes new ones this way. What you change or delete here reaches the phone when Moon+ downloads the PDF again from Grimmory's catalog (OPDS): that copy has all highlights in it, and not those deleted here, whatever Delete in Moon+ says. Turn on Moon+ to Grimmory as well, or those that you made on the phone are missing in it. The book's page says when that is needed. The PDF in your library isn't changed."
+          "description": "Add highlights made in PDFs here to Moon+, which writes them into the PDF on the phone. Needs Grimmory to Moon+, and one highlight or bookmark of the PDF on the phone first. Moon+ only takes new ones this way. What you change or delete here reaches the phone when Moon+ downloads the PDF again from Grimmory's catalog (OPDS): that copy has all highlights in it, and not those deleted here, whatever Delete in Moon+ says. Turn on Moon+ to Grimmory as well, or those that you made on the phone are missing in it. So are drawings, text and shapes that you added there, as Grimmory can't see them. The book's page says when that is needed. The PDF in your library isn't changed."
         },
         "deleteInGrimmory": {
           "label": "Delete in Grimmory",
@@ -4954,7 +4954,7 @@
         },
         "createMoonFiles": {
           "label": "Create highlight files (experimental)",
-          "description": "Make Moon+'s highlight file for a book that has none, also for one that you highlight here before you ever open it in Moon+. Needs Grimmory to Moon+. Get such a book from Grimmory's catalog (OPDS). Copy an AZW3 file to the phone instead, as Moon+ can't use it from there. Moon+ only takes the highlights when the phone has the same file as Grimmory, and says nothing when it doesn't. If a book has older highlights or bookmarks on the phone that Moon+ never uploaded, add a bookmark there first and close the book: otherwise one of yours can replace one of them. Each book uses up one spare file. You upload them with Moon+ beforehand; the switches guide says how. Turning it on makes the file for every linked book whose highlights wait for one. Turn on Dry run first to only see what that would do. Off, you make the first highlight on the phone."
+          "description": "Make Moon+'s highlight file for a book that has none, but not for a PDF, also for one that you highlight here before you ever open it in Moon+. Needs Grimmory to Moon+. Get such a book from Grimmory's catalog (OPDS). Copy an AZW3 file to the phone instead, as Moon+ can't use it from there. Moon+ only takes the highlights when the phone has the same file as Grimmory, and says nothing when it doesn't. If a book has older highlights or bookmarks on the phone that Moon+ never uploaded, add a bookmark there first and close the book: otherwise one of yours can replace one of them. Each book uses up one spare file. You upload them with Moon+ beforehand; the switches guide says how. Turning it on makes the file for every linked book whose highlights wait for one. Turn on Dry run first to only see what that would do. Off, you make the first highlight on the phone."
         }
       },
       "running": {
@@ -5064,7 +5064,7 @@
         "FOLDER_UNAVAILABLE": "Moon+ sync doesn't work right now.",
         "SYNC_ALL_FAILED": "Syncing all books with Moon+ failed. The server's log has the details.",
         "POSITION_SKIPPED": "Moon+'s position wasn't taken over. The book's page asks which one to keep.",
-        "HIGHLIGHTS_WAITING": "Highlights are waiting to be sent to Moon+, which has no highlight file for this book yet. Make one highlight or bookmark in it on the phone and close the book there. If Create highlight files is off in the settings, you can turn it on instead. If neither helps, the switches guide says what else can hold them back.",
+        "HIGHLIGHTS_WAITING": "Highlights are waiting to be sent to Moon+, which has no highlight file for this book yet. Make one highlight or bookmark in it on the phone and close the book there. If Create highlight files is off in the settings, you can turn it on instead, but not for a PDF. If neither helps, the switches guide says what else can hold them back.",
         "HIGHLIGHT_BLOCKED": "A highlight wasn't sent to Moon+, or not deleted there, because a bookmark or another highlight starts at the same character. The sync history says which one. Delete one of the two in Moon+.",
         "PUSH_SKIPPED": {
           "UNRESOLVABLE": "Grimmory's position wasn't sent to Moon+: its exact place there isn't known. Turn a page in Grimmory's reader and sync again. With a PDF, Moon+ can also be on a page that Grimmory's file doesn't have.",
@@ -5095,7 +5095,7 @@
     },
     "download": {
       "title": "Download this PDF again in Moon+",
-      "description": "Highlights that your phone is missing, has in an older version, or still has although they were deleted here: {{count}}. Moon+ only takes such changes with the whole PDF. If it is open there, press the home button, so that Moon+ saves what you highlighted last. Then close the book and download it again from Grimmory's catalog (OPDS): {{file}}."
+      "description": "Highlights that your phone is missing, has in an older version, or still has although they were deleted here: {{count}}. Moon+ only takes such changes with the whole PDF. If it is open there, press the home button, so that Moon+ saves what you highlighted last. Then close the book and download it again from Grimmory's catalog (OPDS): {{file}}. Drawings, text and shapes that you added to the PDF on the phone are not in the new copy. If you need those, keep a copy of the file first."
     },
     "deleted": {
       "title": "Recently deleted by sync ({{count}})",
@@ -5198,7 +5198,7 @@
             "AMBIGUOUS": "several highlights here or in Moon+ could be the same one.",
             "OCCUPIED": "a bookmark or another highlight starts at the same character in Moon+, which can't keep both. In a PDF, it can also be within this one, or have the same text on that page."
           },
-          "NO_MOON_FILE": "Highlights waiting to be sent to Moon+: {{count}}. It has no highlight file for this book yet. Make one highlight or bookmark in it on the phone and close the book there. If Create highlight files is off in the settings, you can turn it on instead. If neither helps, the switches guide says what else can hold them back.",
+          "NO_MOON_FILE": "Highlights waiting to be sent to Moon+: {{count}}. It has no highlight file for this book yet. Make one highlight or bookmark in it on the phone and close the book there. If Create highlight files is off in the settings, you can turn it on instead, but not for a PDF. If neither helps, the switches guide says what else can hold them back.",
           "FAILED": "Couldn't send Grimmory's highlights to Moon+.",
           "FAILED_IN_GRIMMORY": "Couldn't send Grimmory's highlights to Moon+. The server's log has the details."
         }

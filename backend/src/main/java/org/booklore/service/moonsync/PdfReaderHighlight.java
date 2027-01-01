@@ -36,6 +36,8 @@ record PdfReaderHighlight(String id, int page, List<PdfRect> boxes, MoonHighligh
     private static final String DEFAULT_COLOR = "#FFFF00";
     /** As the reader's own. */
     private static final double HIGHLIGHT_OPACITY = 0.4;
+    /** In points: the reader and Grimmory measure the letters a bit differently. */
+    private static final double NEARBY = 3;
 
     /** @return empty for a drawing, or anything else that isn't a highlight of text */
     static Optional<PdfReaderHighlight> of(JsonNode item) {
@@ -105,6 +107,12 @@ record PdfReaderHighlight(String id, int page, List<PdfRect> boxes, MoonHighligh
         json.putObject("origin").put("x", rect.x()).put("y", rect.y());
         json.putObject("size").put("width", rect.width()).put("height", rect.height());
         return json;
+    }
+
+    boolean isOnSameWords(PdfReaderHighlight other) {
+        PdfRect ours = boxes.getFirst();
+        PdfRect theirs = other.boxes.getFirst();
+        return page == other.page && text != null && text.equals(other.text) && Math.abs(ours.x() - theirs.x()) < NEARBY && Math.abs(ours.y() - theirs.y()) < NEARBY;
     }
 
     /** With another note, color and style, and everything else as it is. */

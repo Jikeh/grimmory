@@ -325,7 +325,7 @@ class MoonPdfHighlightService {
         private boolean takeOver(MoonFile file, boolean isMoons, MoonPdfAnnotationFile notes, PdfBook book) {
             List<PdfReaderHighlight> here = annotationsOf(link).orElse(List.of());
             MoonPdfHighlightPlan plan = MoonPdfHighlightPlan.of(notes, highlightRepository.findByMatchId(link.matchId()), here, book::page,
-                    new MoonPdfHighlightPlan.Source(takesOver, deletesHere, link.matchId(), link.bookId(), book.pageCount(), isMoons), objectMapper);
+                    new MoonPdfHighlightPlan.Source(takesOver, deletesHere, link.matchId(), link.bookId(), book.pageCount(), downloadedAt(), isMoons), objectMapper);
             if (!isStillLinked()) {
                 return false;
             }
@@ -350,6 +350,10 @@ class MoonPdfHighlightService {
                 MoonHighlightService.resultHere(changes).ifPresent(result -> addToHistory(entry(result).highlights(changes)));
             }
             return true;
+        }
+
+        private long downloadedAt() {
+            return downloads.isLast(link.userId(), link.bookFileId(), link.moonFileName()) ? downloads.of(link.userId(), link.bookFileId()).map(last -> last.at().toEpochMilli()).orElse(0L) : 0;
         }
 
         // ---- To Moon+ ----
