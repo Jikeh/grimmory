@@ -88,6 +88,11 @@ public class MoonPdfHighlightEntity {
         return moonTime != null && moonTime > 0;
     }
 
+    /** Whether the phone has it from a download, and Moon+ has no record of it yet. */
+    public boolean cameWithPdf() {
+        return moonTime != null && moonTime == 0;
+    }
+
     public boolean isInMoonsFile() {
         return firstChar >= 0;
     }

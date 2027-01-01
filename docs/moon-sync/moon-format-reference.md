@@ -599,7 +599,9 @@ cropped page. Six more records come from a backup of the phone. `MoonPdfAnnotati
 | bookmark | the name of a bookmark, which has start, end, color and type 0 and no text [device] |
 
 **A deleted highlight** is added behind the last record, in the 16 lines that an EPUB has (see "Deleted record"), with the start as chapter, the end as
-split and the page as position. The time is that of the highlight, not of the deletion. [device]
+split and the page as position. The time is that of the highlight, not of the deletion. [device] When the highlight was edited, or taken from a file, in
+the same sitting, it is the one from before that: Moon+ writes a new time only into its database. [decompiled `BookDb.insertNote`; not tried] So a deletion that is older
+than Moon+'s last record can still be of that highlight.
 
 **What reaches the file**
 

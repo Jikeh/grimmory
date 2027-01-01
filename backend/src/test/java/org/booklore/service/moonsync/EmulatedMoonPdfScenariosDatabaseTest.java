@@ -380,7 +380,7 @@ class EmulatedMoonPdfScenariosDatabaseTest extends MoonSyncDatabaseTest {
         bothShowTheSame(1);
     }
 
-    /** Moon+ counts a selected blank; Grimmory's highlights begin and end with a letter. */
+    /** Moon+ counts a selected blank, as in 4 of 96 records from the phone; Grimmory's highlights begin and end with a letter. None of these began with a blank: that is an assumption. */
     @ParameterizedTest
     @CsvSource({"'', ' '", "' ', ''"})
     void aHighlightWithABlankIsStillTheSameAfterClosingInHaste(String before, String behind) {
