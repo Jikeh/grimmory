@@ -258,6 +258,73 @@ class EmulatedMoonPdfScenariosDatabaseTest extends MoonSyncDatabaseTest {
         bothShowTheSame(3);
     }
 
+    /** The phone took it from the file, which its own file never said. */
+    @Test
+    void whatThePhoneTookInHasteIsStillTheOldVersionThere() {
+        startWith(COPIED);
+        phone.open(onPhone);
+        phone.highlight(1, words(1, 1), BLUE, "");
+        phone.close();
+        pull();
+        takeInHasteAndEditHere(words(1, 2));
+
+        phone.open(onPhone);
+        phone.delete(shown(words(1, 1)));
+        phone.closeInHaste();
+        sync();
+        assertThat(outdated()).isEqualTo(1);
+
+        deleteHere(words(1, 2));
+        sync();
+        uploadAll("Uploaded");
+        assertThat(here()).extracting(PdfReaderHighlight::text).containsExactly(words(0, 0));
+        assertThat(outdated()).isEqualTo(1);
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void whatThePhoneTookInHasteIsNoNewsAfterADownload(boolean isDeletedHere) {
+        startWith(DOWNLOADED);
+        takeInHasteAndEditHere(words(1, 2));
+        downloadAgain();
+        assertThat(outdated()).isZero();
+        if (isDeletedHere) {
+            deleteHere(words(1, 2));
+            sync();
+            downloadAgain();
+        }
+
+        uploadAll("Uploaded");
+
+        assertThat(outdated()).isZero();
+        phone.open(onPhone);
+        bothShowTheSame(isDeletedHere ? 1 : 2);
+        if (!isDeletedHere) {
+            assertThat(here(words(1, 2)).content().note()).isEqualTo("Edited");
+            phone.editNote(shown(words(1, 2)), "And there");
+            phone.close();
+            pull();
+            assertThat(here(words(1, 2)).content().note()).isEqualTo("And there");
+        }
+    }
+
+    private void takeInHasteAndEditHere(String text) {
+        highlightHere(pageOf(text), text, "");
+        sync();
+        phone.open(onPhone);
+        phone.closeInHaste();
+        edit(text, "#00FF00", "Edited");
+        sync();
+        assertThat(outdated()).isEqualTo(1);
+    }
+
+    private void uploadAll(String note) {
+        phone.open(onPhone);
+        phone.editNote(shown(words(0, 0)), note);
+        phone.close();
+        sync();
+    }
+
     /** Moon+ counts a selected blank; Grimmory's highlights begin and end with a letter. */
     @ParameterizedTest
     @CsvSource({"'', ' '", "' ', ''"})
@@ -324,6 +391,7 @@ class EmulatedMoonPdfScenariosDatabaseTest extends MoonSyncDatabaseTest {
         sync();
         phone.open(onPhone);
         assertThat(ofPhone()).as("and after another sync").isEqualTo(ofGrimmory());
+        assertThat(outdated()).as("after %s, and another sync", done).isZero();
     }
 
     private String somethingThere(Random random, int step) {

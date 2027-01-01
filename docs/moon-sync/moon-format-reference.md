@@ -613,7 +613,7 @@ split and the page as position. The time is that of the highlight, not of the de
 - **After a deletion, the file then has nothing but that deletion**, without the number of pages in front, although all other highlights are still in the PDF
   and in Moon+'s list: the deletions are added to the empty text, and that is long enough to be uploaded. The next change that is uploaded brings all of them
   back. So highlights that are missing in such a file weren't deleted. [device, 2027-01-01: 13 highlights were missing, and back after a note was edited and
-  the book left with the home button; decompiled `Sync.uploadCloudNoteFile`]
+  the book left with the home button; decompiled `Sync.uploadCloudNoteFile`, which leaves out only a text of 10 characters or less]
 - A highlight that another app made in the PDF doesn't: the file comes from Moon+'s own database. [decompiled `BookDb.exportNotesToText`]
 - No highlight goes over two pages: a selection belongs to one page. [decompiled `VSel`; not tried in a scrolling view]
 
@@ -630,6 +630,10 @@ that was downloaded. [device]
 | a highlight that is missing | stays, and is in the next upload again |
 | a new one with a time before the PDF file's last change on the phone | in the list and in later uploads, but **not drawn** |
 | a new one around an existing one | in the list, but not drawn |
+
+A highlight that Moon+ has in its list already is looked for in the PDF, too, when the file gives it a time after the PDF's last change: by its name there, then by its
+place. If neither fits, it would be drawn once more. So whoever puts one back into the file should give it Moon+'s own time. [decompiled `pdfUpdateNotesToFile`,
+`pdfHasAnnotFromPDFNote`; not tried] Taking a new one makes Moon+ upload its own file on closing. [decompiled `A.addNote`]
 
 So from an `.an` Moon+ only ever adds. Opening a book once took new highlights twice, maybe from two downloads at the same time; the doubles were gone from the next upload.
 

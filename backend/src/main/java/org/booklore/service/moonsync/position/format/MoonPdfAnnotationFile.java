@@ -128,7 +128,10 @@ public final class MoonPdfAnnotationFile {
         return pages == null ? OptionalInt.empty() : OptionalInt.of(pages);
     }
 
-    /** Whether it says nothing of the highlights that the phone has. Grimmory never writes such a file. */
+    /**
+     * Whether Moon+ found no highlights when it uploaded them, and so says nothing of those that it has. One that has a number of pages and no highlights is Grimmory's, which took the last one
+     * out.
+     */
     public boolean isOnlyDeletions() {
         return pages == null;
     }

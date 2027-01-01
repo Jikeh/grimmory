@@ -284,7 +284,7 @@ final class MoonPdfHighlightPlan {
         PdfReaderHighlight ours = here.get(before.getAnnotationId());
         boolean isFirstSeen = before.isUnconfirmed();
         boolean wasOnlySent = before.getMoonTime() == null;
-        boolean isNews = isLookNews || isNoteNews || ours == null && isRemade(note, before);
+        boolean isNews = !isOlderThanDownload(note, before) && (isLookNews || isNoteNews || ours == null && isRemade(note, before));
         boolean isLater = before.getMoonTime() == null || note.time() != before.getMoonTime();
         if (!isNews && !isFirstSeen && !isLater) {
             return;
@@ -331,6 +331,11 @@ final class MoonPdfHighlightPlan {
         }
         updated.add(ours.with(wanted, Instant.ofEpochMilli(note.time())));
         changed++;
+    }
+
+    /** What the phone had taken from Grimmory's file without saying so, before it downloaded the PDF with a later version: that is what it shows, and only its list has the old one. */
+    private boolean isOlderThanDownload(MoonPdfNote note, MoonPdfHighlightEntity before) {
+        return before.isUnconfirmed() && before.getMoonTime() != null && before.getMoonTime() == 0 && note.time() < source.downloadedAt();
     }
 
     /** Without a time of Grimmory's it can only be one from before it wrote that down. */

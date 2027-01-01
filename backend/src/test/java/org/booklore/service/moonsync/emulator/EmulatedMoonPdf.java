@@ -83,7 +83,7 @@ public final class EmulatedMoonPdf {
         }
     }
 
-    /** {@code PDFReader.pdfCreateNotesFromText}, {@code pdfUpdateNotesToFile}. */
+    /** {@code PDFReader.pdfCreateNotesFromText}, {@code pdfUpdateNotesToFile}, {@code A.addNote}. */
     public void open(String name) {
         open = copies.get(name);
         // It only says what was deleted until the book is opened again.
@@ -96,6 +96,7 @@ public final class EmulatedMoonPdf {
         for (MoonPdfNote note : file.notes()) {
             if (open.list.stream().noneMatch(each -> each.page() == note.page() && each.start() == note.start())) {
                 open.list.add(new MoonPdfNote(note.page(), now(), note.start(), note.end(), note.color(), note.type(), note.note(), note.text(), note.bookmark()));
+                open.isToBeUploaded = true;
             }
             // Also one that is in the list already.
             if (note.time() > changedAt && open.drawn.stream().noneMatch(each -> isThere(each, note))) {

@@ -167,8 +167,9 @@ final class MoonPdfHighlightSending {
         MoonHighlightContent content = highlight.content();
         notes.add(note(highlight, place, now));
         boolean isNewThere = row.getMoonTime() == null;
-        if (isNewThere) {
-            // Else the phone has it in its PDF, and doesn't draw it once more.
+        boolean wasSent = row.getTextHash() != null && row.isInMoonsFile();
+        if (isNewThere && !wasSent) {
+            // Else the phone has it in its PDF, and doesn't draw it once more, or can have taken what was sent before.
             row.setOnPhone(content.lookHash(), content.noteHash());
         }
         if (isNewThere || !row.isInMoonsFile()) {
