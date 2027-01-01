@@ -526,6 +526,8 @@ apps get it as it is. The message on the book's page is gone once the phone has 
   in that one. To keep one file, replace the PDF on the phone by the downloaded one, under the old name.
 - **Drawings, text and shapes that you added on the phone are lost with the next download**, and so are new colors for highlights that were there already, as Moon+ writes over the file that has them. It doesn't say anything of them in its highlight file, so Grimmory can't
   put them into the new copy, nor warn of them. If you have some, copy the PDF on the phone to another folder first.
+- **Don't download a PDF again during a dry run.** Nothing is changed on the phone then, so Moon+ gets the PDF as it is in the library, without highlights. The book's page doesn't advise it then. If you did, download it once more
+  after the dry run. The same happens if Grimmory can't write the highlights into a PDF; its log says so.
 - **Turn on *Moon+ to Grimmory* as well.** Without it, Grimmory doesn't know what you highlighted on the phone, so a download lacks that. The book's page doesn't advise one then.
 - **Highlights from the phone that the history says were left out** are missing in a download, too. One that reached Grimmory only after the download is missing in it as well, and the book's page advises another.
 - **A PDF that already has highlights in it**, like one that you copied from the phone into the library, keeps them: Grimmory only adds to what is in the file. Use the PDF without them in the library.

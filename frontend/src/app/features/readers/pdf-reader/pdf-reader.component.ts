@@ -3,7 +3,7 @@ import { CommonModule } from '@angular/common';
 import { ActivatedRoute, Router } from '@angular/router';
 import { PageTitleService } from "../../../shared/service/page-title.service";
 import { BookService } from '../../book/service/book.service';
-import { forkJoin, from, Observable, of, Subject } from "rxjs";
+import { firstValueFrom, forkJoin, from, Observable, of, Subject } from "rxjs";
 import { debounceTime, distinctUntilChanged, filter, map, switchMap, take } from 'rxjs/operators';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { BookSetting } from '../../book/model/book.model';
@@ -815,11 +815,18 @@ export class PdfReaderComponent implements OnInit, OnDestroy {
   private showNewsFromMoon(): void {
     if (!this.hasNewsFromMoon || !this.annotationsLoaded || !this.bookId || this.viewerMode() === 'document') return;
     this.hasNewsFromMoon = false;
+    // Not while something is being saved: the server wouldn't have that yet.
+    this.annotationSaving = this.annotationSaving.then(() => this.loadNewsFromMoon(this.bookId));
+  }
+
+  private async loadNewsFromMoon(bookId: number): Promise<void> {
     const before = new Set(this.dbAnnotationIds);
-    this.pdfAnnotationService.getAnnotations(this.bookId).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
-      next: response => { void this.showAsStored(before, parseStoredAnnotations(response?.data)); },
-      error: (err: unknown) => { console.warn('[PDF Annotations] Failed to load those from Moon+:', err); },
-    });
+    try {
+      const response = await firstValueFrom(this.pdfAnnotationService.getAnnotations(bookId));
+      await this.showAsStored(before, parseStoredAnnotations(response?.data));
+    } catch (err) {
+      console.warn('[PDF Annotations] Failed to show those from Moon+:', err);
+    }
   }
 
   /** @param before the ids of those that the server had when it was asked */
@@ -846,7 +853,7 @@ export class PdfReaderComponent implements OnInit, OnDestroy {
     } finally {
       this.isImportingAnnotations = false;
     }
-    const added = stored.filter(({annotation}) => !before.has(annotation.id) && !this.dbAnnotationIds.has(annotation.id));
+    const added = stored.filter(({annotation}) => !before.has(annotation.id) && !this.dbAnnotationIds.has(annotation.id) && !this.annotationChanges.has(annotation.id));
     added.forEach(({annotation}) => this.dbAnnotationIds.add(annotation.id));
     await this.embedPdfBook.importAnnotations(added);
     this.cacheAnnotationData();

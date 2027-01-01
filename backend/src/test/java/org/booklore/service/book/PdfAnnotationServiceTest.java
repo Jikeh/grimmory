@@ -8,6 +8,7 @@ import org.booklore.model.entity.PdfAnnotationEntity;
 import org.booklore.repository.BookRepository;
 import org.booklore.repository.PdfAnnotationRepository;
 import org.booklore.repository.UserRepository;
+import org.booklore.service.event.HighlightChangedEvent;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -64,6 +65,16 @@ class PdfAnnotationServiceTest {
         service.changeAnnotations(3L, CREATE_B);
 
         assertThat(afterTheSync.getData()).isEqualTo(stored("a", "synced", "b").getData());
+    }
+
+    /** As the reader does once for those of the former reader, which are only synced from then on. */
+    @Test
+    void savingAllOfThemIsAChangeToBeSyncedToo() {
+        when(repository.findByBookIdAndUserId(3L, 7L)).thenReturn(Optional.of(stored("a")));
+
+        service.saveAnnotations(3L, stored("a", "b").getData());
+
+        verify(events).publishEvent(new HighlightChangedEvent(7L, 3L, false));
     }
 
     @Test

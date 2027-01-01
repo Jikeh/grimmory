@@ -17,6 +17,7 @@ import org.booklore.model.enums.MoonWarningKind;
 import org.booklore.repository.MoonBookMatchRepository;
 import org.booklore.repository.MoonPdfHighlightRepository;
 import org.booklore.service.book.PdfAnnotationService;
+import org.booklore.service.moonsync.MoonPdfHighlightPlan.Writer;
 import org.booklore.service.moonsync.MoonWarningService.Cause;
 import org.booklore.service.moonsync.position.format.MoonAnnotationFile;
 import org.booklore.service.moonsync.position.format.MoonFormatException;
@@ -291,7 +292,7 @@ class MoonPdfHighlightService {
                 return false;
             }
             try (PdfBook book = PdfBook.open(link.path())) {
-                if (takeOver(file, isMoons(file, match), notes, book)) {
+                if (takeOver(file, writerOf(file, match), notes, book)) {
                     return !sends || send(store, file, notes, book);
                 }
                 return true;
@@ -316,18 +317,21 @@ class MoonPdfHighlightService {
             return true;
         }
 
-        /** Not when Grimmory wrote it, unless it was only renamed, with something in it that nobody has read yet. */
-        private boolean isMoons(MoonFile file, MoonBookMatchEntity match) {
-            return !match.isHighlightsWrittenAs(file.md5()) || takesOver && match.getHighlightsMd5() == null;
+        private Writer writerOf(MoonFile file, MoonBookMatchEntity match) {
+            if (!match.isHighlightsWrittenAs(file.md5())) {
+                return Writer.MOON;
+            }
+            // It was only renamed, or written while nothing came here.
+            return takesOver && match.getHighlightsMd5() == null ? Writer.GRIMMORY_UNREAD : Writer.GRIMMORY;
         }
 
         // ---- From Moon+ ----
 
         /** @return false when the file is linked to another one of Moon+'s by now, or someone is changing the same highlights here */
-        private boolean takeOver(MoonFile file, boolean isMoons, MoonPdfAnnotationFile notes, PdfBook book) {
+        private boolean takeOver(MoonFile file, Writer writer, MoonPdfAnnotationFile notes, PdfBook book) {
             List<PdfReaderHighlight> here = annotationsOf(link).orElse(List.of());
             MoonPdfHighlightPlan plan = MoonPdfHighlightPlan.of(notes, highlightRepository.findByMatchId(link.matchId()), here, book::page,
-                    new MoonPdfHighlightPlan.Source(takesOver, deletesHere, link.matchId(), link.bookId(), book.pageCount(), downloadedAt(), isMoons), objectMapper);
+                    new MoonPdfHighlightPlan.Source(takesOver, deletesHere, link.matchId(), link.bookId(), book.pageCount(), downloadedAt(), writer), objectMapper);
             if (!isStillLinked()) {
                 return false;
             }

@@ -46,6 +46,7 @@ public class PdfAnnotationService {
     public void saveAnnotations(Long bookId, String data) {
         Long userId = getCurrentUserId();
         retrying(bookId, userId, () -> pdfAnnotationPersistenceHandler.saveOrUpdate(bookId, userId, data));
+        eventPublisher.publishEvent(new HighlightChangedEvent(userId, bookId, false));
     }
 
     /**

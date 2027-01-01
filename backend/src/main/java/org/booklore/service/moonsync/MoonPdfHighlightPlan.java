@@ -42,9 +42,17 @@ final class MoonPdfHighlightPlan {
      * @param deletes   whether anything may be deleted in Grimmory
      * @param pages     of Grimmory's PDF
      * @param downloadedAt when Moon+ downloaded the PDF, in milliseconds; 0 when it didn't, or that isn't known
-     * @param isMoons   whether Moon+ wrote the file, and not Grimmory, which has read everything that was in there before
+     * @param writer of the file
      */
-    record Source(boolean takesOver, boolean deletes, long matchId, long bookId, int pages, long downloadedAt, boolean isMoons) {
+    record Source(boolean takesOver, boolean deletes, long matchId, long bookId, int pages, long downloadedAt, Writer writer) {
+    }
+
+    enum Writer {
+        MOON,
+        /** Which had read everything that was in there before. */
+        GRIMMORY,
+        /** Grimmory, but there can be something of Moon+'s in it that nobody has read yet. */
+        GRIMMORY_UNREAD
     }
 
     private record Key(int page, int first, String textHash) {
@@ -194,8 +202,8 @@ final class MoonPdfHighlightPlan {
         boolean isComplete = isSameEdition && (isAnyLeft || surelyThere.size() == 1 && !(file.notes().isEmpty() && file.deleted().isEmpty()));
         // What was deleted here isn't in a file of Grimmory's, and the phone can still have it.
         List.copyOf(known.entrySet()).stream().filter(each -> !seen.contains(each.getKey())).map(Map.Entry::getValue)
-                .filter(each -> source.isMoons() || here.containsKey(each.getAnnotationId())).forEach(missing -> {
-            boolean isOnNeither = source.isMoons() && missing.isUnconfirmed() && missing.getMoonTime() == null && !here.containsKey(missing.getAnnotationId());
+                .filter(each -> source.writer() == Writer.MOON || here.containsKey(each.getAnnotationId())).forEach(missing -> {
+            boolean isOnNeither = source.writer() == Writer.MOON && missing.isUnconfirmed() && missing.getMoonTime() == null && !here.containsKey(missing.getAnnotationId());
             if (isOnNeither) {
                 // It was deleted here before the phone had read it.
                 toForget.add(missing);
@@ -243,7 +251,7 @@ final class MoonPdfHighlightPlan {
     // ---- One that is known ----
 
     private void lookAgain(MoonPdfNote note, MoonPdfHighlightEntity before) {
-        if (!source.isMoons()) {
+        if (source.writer() == Writer.GRIMMORY) {
             // It is as Grimmory put it, and says nothing of the phone.
             return;
         }
