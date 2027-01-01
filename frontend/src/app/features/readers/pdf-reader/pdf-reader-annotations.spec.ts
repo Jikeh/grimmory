@@ -3,7 +3,7 @@ import {type ComponentFixture, TestBed} from '@angular/core/testing';
 import {ActivatedRoute, convertToParamMap, Router} from '@angular/router';
 import type {AnnotationTransferItem} from '@embedpdf/snippet';
 import {MessageService} from '@openng/optimus-ui/api';
-import {of, ReplaySubject, Subject} from 'rxjs';
+import {of, Subject} from 'rxjs';
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 
 import {getTranslocoModule} from '../../../core/testing/transloco-testing';
@@ -62,8 +62,8 @@ describe('PdfReaderComponent saving annotations', () => {
   };
 
   async function open(data: string | null): Promise<void> {
-    const documentOpened$ = new ReplaySubject<{pageCount: number}>(1);
-    const layoutReady$ = new ReplaySubject<void>(1);
+    const documentOpened$ = new Subject<{pageCount: number}>();
+    const layoutReady$ = new Subject<void>();
     const viewer = {
       pageChange$: new Subject(), annotationEvent$, documentOpened$, layoutReady$, totalPages: 9, init: vi.fn(() => Promise.resolve()), destroy: vi.fn(),
       setScrollLayout: vi.fn(), setPanMode: vi.fn(), setZoomLevel: vi.fn(), setSpreadMode: vi.fn(), setLocale: vi.fn(), setActiveTool: vi.fn(), scrollToPage: vi.fn(),

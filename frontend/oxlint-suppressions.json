@@ -1014,7 +1014,7 @@
       "count": 8
     },
     "anti-slop/require-safety-comment-for-type-assertion": {
-      "count": 23
+      "count": 22
     },
     "typescript/consistent-type-assertions": {
       "count": 3
@@ -1025,14 +1025,8 @@
     "typescript/no-unsafe-argument": {
       "count": 1
     },
-    "typescript/no-unsafe-assignment": {
-      "count": 1
-    },
     "typescript/no-unsafe-enum-comparison": {
       "count": 1
-    },
-    "typescript/no-unsafe-member-access": {
-      "count": 3
     }
   },
   "src/app/features/series-browser/components/series-card/series-card.component.ts": {

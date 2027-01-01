@@ -36,6 +36,17 @@ function toAnnotationTransferItem(item: SerializableAnnotationTransferItem): Ann
   return item as AnnotationTransferItem;
 }
 
+/** Annotations as they are stored, in the envelope. */
+interface StoredEnvelope {
+  annotations: SerializableAnnotationTransferItem[];
+}
+
+function isEnvelope(value: unknown): value is StoredEnvelope {
+  return typeof value === 'object' && value !== null
+    && 'format' in value && value.format === 'embedpdf'
+    && 'annotations' in value && Array.isArray(value.annotations);
+}
+
 /**
  * Detect and parse stored annotation data.
  * Returns EmbedPDF AnnotationTransferItems ready for import, or empty array.
@@ -44,12 +55,11 @@ export function parseStoredAnnotations(jsonString: string | null | undefined): A
   if (!jsonString) return [];
 
   try {
-    const parsed = JSON.parse(jsonString);
+    const parsed: unknown = JSON.parse(jsonString);
 
     // New format: { format: 'embedpdf', version: 1, annotations: [...] }
-    if (parsed?.format === 'embedpdf' && Array.isArray(parsed.annotations)) {
-      const storedItems = parsed.annotations as SerializableAnnotationTransferItem[];
-      return storedItems.reduce<AnnotationTransferItem[]>((acc, item) => {
+    if (isEnvelope(parsed)) {
+      return parsed.annotations.reduce<AnnotationTransferItem[]>((acc, item) => {
         try {
           acc.push(restoreArrayBuffers(item));
         } catch {
@@ -74,8 +84,7 @@ export function parseStoredAnnotations(jsonString: string | null | undefined): A
 export function isChangeable(jsonString: string | null | undefined): boolean {
   if (!jsonString) return true;
   try {
-    const parsed = JSON.parse(jsonString);
-    return parsed?.format === 'embedpdf' && Array.isArray(parsed.annotations);
+    return isEnvelope(JSON.parse(jsonString));
   } catch {
     return false;
   }
