@@ -644,17 +644,26 @@ the page showed all three changes, and opening the book didn't bring the old one
 That makes the PDF file the only way to change or remove a highlight on the phone from outside.
 
 **Moon+'s count of characters and PDFium's.** The text comes in the same order, also in columns and where lines were drawn from the bottom up.
-They differ in this [device: 4 whole pages of the real PDF, 7 of the made-up one]:
+They differ in this [device: 9 whole pages of the real PDF, 7 of the made-up one, 20 short highlights]:
 
 | | Moon+ | PDFium of the server (pdfium4j 1.3.0) | PDFium of the reader (EmbedPDF 2.15.1) |
 |---|---|---|---|
 | hyphen at a line end | `-\r\n` | one character, U+0002 | the same |
 | blank before a line end | kept | kept | dropped |
-| several blanks | kept | one | one |
+| several blanks, or a tab | kept | one | one |
+| blanks between a hyphen and the line's end | kept | none | none |
+| a gap behind a blank | one more blank if it is wider than 0.17 of the font's size (0.168 wasn't, 0.172 was), measured between where the blank ends and the next letter starts | one more blank, also for narrower ones | not compared |
+| after a drop cap | no line end | a line end | the same |
 | `ﬁ`, `ﬃ` as one character | one | spelled out | spelled out |
 
 On a real page of 2,000 characters Moon+ was 5 to 16 ahead of the server. So **start and end aren't enough, but the text is**: without blanks and hyphens and with
 ligatures spelled out, all 16 highlights made on the phone were found on their page. Of random passages of the real PDF, 42% of single words, 84% of two words and 95% of five
 are on their page only once; taking the one nearest to the start, after 2 more for each hyphen before it, chose wrongly for 0.35% of single words and
-none of the longer ones. (Computed, with up to 7 blanks more in Moon+.) pdfium4j gives each character's box (`PdfPage.extractTextWithBounds`), from which the rectangles of a highlight
+none of the longer ones. (Computed, with up to 7 blanks more in Moon+.)
+
+**Moon+ highlights by start and end alone**, whatever the text says, so a highlight from outside needs its exact numbers. `PdfPageText` works them out from PDFium's characters and the glyphs of the page's content, which PDFBox gives. It has every highlight that the phone made
+right, but for three that it calls uncertain, as their gap is at the border. Of 20 words sent to pages not looked at before, the phone marked 19 to the letter; the other one was a mistake of the script that sent them, which `PdfPageText` doesn't make. When the start is a
+blank, Moon+ leaves it out of the drawing. A page whose content PDFium has in another order has no certain numbers. All of this comes from two PDFs.
+
+ pdfium4j gives each character's box (`PdfPage.extractTextWithBounds`), from which the rectangles of a highlight
 follow. A page that is turned wasn't tried.
