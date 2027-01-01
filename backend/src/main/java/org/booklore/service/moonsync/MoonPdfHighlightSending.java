@@ -56,7 +56,7 @@ final class MoonPdfHighlightSending {
         }
         for (PdfReaderHighlight highlight : here) {
             MoonPdfHighlightEntity row = rows.get(highlight.id());
-            if (row != null && isToBePutBack(row, file) && !sending.putBack(highlight, row, now)) {
+            if (row != null && isToBePutBack(row, file) && !sending.putBack(highlight, row)) {
                 // Now it isn't certain any more that the phone has it.
                 row.setUnconfirmed(true);
                 sending.notPutBack.add(row);
@@ -75,24 +75,26 @@ final class MoonPdfHighlightSending {
     /** The phone has it, but didn't find it when it uploaded a deletion. */
     private static boolean isToBePutBack(MoonPdfHighlightEntity row, MoonPdfAnnotationFile file) {
         return file.isOnlyDeletions() && row.isInMoonsFile() && !row.isUnconfirmed()
-                && file.deleted().stream().noneMatch(each -> each.page() == row.getPage() && each.start() == row.getFirstChar() && each.end() == row.getLastChar());
+                && file.deleted().stream().noneMatch(each -> MoonPdfHighlightPlan.isAtPlaceOf(each, row));
     }
 
-    /** As Moon+ had it, also when another is in its way: Moon+ has both. */
-    private boolean putBack(PdfReaderHighlight highlight, MoonPdfHighlightEntity row, long now) {
+    /**
+     * As Moon+ had it, also when another is in its way: Moon+ has both. With its time, too: of one that is newer than the PDF, Moon+ looks for the mark in the PDF, and could miss it and draw another
+     * ({@code PDFReader.pdfUpdateNotesToFile}).
+     */
+    private boolean putBack(PdfReaderHighlight highlight, MoonPdfHighlightEntity row) {
         Place place = placeInMoon(highlight, row).orElse(null);
         if (place == null) {
             return false;
         }
-        notes.add(note(highlight, place, now));
-        sent.add(row);
+        notes.add(note(highlight, place, row.getMoonTime()));
         isChanged = true;
         return true;
     }
 
-    private static MoonPdfNote note(PdfReaderHighlight highlight, Place place, long now) {
+    private static MoonPdfNote note(PdfReaderHighlight highlight, Place place, long time) {
         MoonHighlightContent content = highlight.content();
-        return new MoonPdfNote(highlight.page(), now, place.range().first(), place.range().last(), color(content, opacity(content)), MoonPdfHighlightPlan.typeInMoon(content.style()),
+        return new MoonPdfNote(highlight.page(), time, place.range().first(), place.range().last(), color(content, opacity(content)), MoonPdfHighlightPlan.typeInMoon(content.style()),
                 content.note(), place.text(), "");
     }
 
@@ -222,7 +224,7 @@ final class MoonPdfHighlightSending {
         return notSent;
     }
 
-    /** Those of Moon+'s that its file lacks, and that couldn't be put back. To be saved like {@link #sent}. */
+    /** Those of Moon+'s that its file lacks, and that couldn't be put back. To be saved before the file is written: in Grimmory's own file, one that is missing counts as deleted. */
     List<MoonPdfHighlightEntity> notPutBack() {
         return notPutBack;
     }

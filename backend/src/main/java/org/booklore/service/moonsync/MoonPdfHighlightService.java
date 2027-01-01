@@ -401,6 +401,9 @@ class MoonPdfHighlightService {
                     Instant.now().toEpochMilli());
             MoonHighlightChanges changes = sending.changes();
             MoonFile written = null;
+            if (!dryRun && !sending.notPutBack().isEmpty()) {
+                transactionTemplate.executeWithoutResult(_ -> highlightRepository.saveAllAndFlush(sending.notPutBack()));
+            }
             if (!dryRun && sending.isToBeWritten()) {
                 byte[] content = notes.with(book.pageCount(), sending.notes()).toBytes();
                 matchRepository.setHighlightsWriting(link.matchId(), link.moonFileName(), file.md5(), DigestUtils.md5DigestAsHex(content));
@@ -415,7 +418,6 @@ class MoonPdfHighlightService {
                     sending.sent().forEach(deletedHighlights::forgetOfPdf);
                     highlightRepository.saveAllAndFlush(sending.sent());
                     highlightRepository.saveAllAndFlush(sending.notSent());
-                    highlightRepository.saveAllAndFlush(sending.notPutBack());
                     highlightRepository.saveAllAndFlush(sending.putRight());
                     rememberSent(now == null ? file : now, here, now);
                 });

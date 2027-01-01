@@ -564,6 +564,8 @@ class MoonPdfHighlightPlanTest {
         MoonPdfHighlightSending sending = send(MoonPdfAnnotationFile.parseText(deletion(0, 21, 27)));
 
         assertThat(sending.notes()).extracting(MoonPdfNote::text).containsExactlyInAnyOrder("One", "text and", "line of text and");
+        assertThat(sending.notes()).extracting(MoonPdfNote::time).containsOnly(MORNING);
+        assertThat(sending.changes().added()).as("the phone has them").isZero();
         assertThat(known).hasSize(3).noneMatch(MoonPdfHighlightEntity::isUnconfirmed);
 
         // One of them is just missing in the phone's next file.

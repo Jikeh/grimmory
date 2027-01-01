@@ -208,9 +208,9 @@ final class MoonPdfHighlightPlan {
     private void settleMissing(MoonPdfAnnotationFile file, Set<Key> seen, boolean isSameEdition) {
         List<Map.Entry<Key, MoonPdfHighlightEntity>> surelyThere = known.entrySet().stream().filter(each -> !each.getValue().isUnconfirmed()).toList();
         boolean isAnyLeft = surelyThere.stream().anyMatch(each -> seen.contains(each.getKey()) || file.deleted().stream().anyMatch(deletion -> isOf(deletion, each.getValue())));
-        // A phone that lost all of them, as when Moon+ was installed again, didn't delete them.
         boolean saysWhatIsLeft = !file.notes().isEmpty();
         boolean isPutBack = source.sends() && file.isOnlyDeletions();
+        // A phone that lost all of them, as when Moon+ was installed again, didn't delete them.
         boolean isComplete = isSameEdition && saysWhatIsLeft && (isAnyLeft || surelyThere.size() == 1);
         // What was deleted here isn't in a file of Grimmory's, and the phone can still have it.
         List.copyOf(known.entrySet()).stream().filter(each -> !seen.contains(each.getKey())).map(Map.Entry::getValue)
@@ -230,8 +230,11 @@ final class MoonPdfHighlightPlan {
     }
 
     private boolean isOf(Deletion deletion, MoonPdfHighlightEntity known) {
-        return known.getPage() == deletion.page() && known.getFirstChar() == deletion.start() && known.getLastChar() == deletion.end()
-                && (!known.isUnconfirmed() || isSince(deletion, known));
+        return isAtPlaceOf(deletion, known) && (!known.isUnconfirmed() || isSince(deletion, known));
+    }
+
+    static boolean isAtPlaceOf(Deletion deletion, MoonPdfHighlightEntity known) {
+        return known.getPage() == deletion.page() && known.getFirstChar() == deletion.start() && known.getLastChar() == deletion.end();
     }
 
     /** An older deletion is of a highlight that was there before. Moon+ gives the time of the highlight, which an edit here doesn't change. */

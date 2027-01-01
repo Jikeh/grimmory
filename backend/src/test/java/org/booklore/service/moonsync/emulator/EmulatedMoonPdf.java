@@ -94,10 +94,10 @@ public final class EmulatedMoonPdf {
         }
         long changedAt = open.changedAt;
         for (MoonPdfNote note : file.notes()) {
-            if (open.list.stream().anyMatch(each -> each.page() == note.page() && each.start() == note.start())) {
-                continue;
+            if (open.list.stream().noneMatch(each -> each.page() == note.page() && each.start() == note.start())) {
+                open.list.add(new MoonPdfNote(note.page(), now(), note.start(), note.end(), note.color(), note.type(), note.note(), note.text(), note.bookmark()));
             }
-            open.list.add(new MoonPdfNote(note.page(), now(), note.start(), note.end(), note.color(), note.type(), note.note(), note.text(), note.bookmark()));
+            // Also one that is in the list already.
             if (note.time() > changedAt && open.drawn.stream().noneMatch(each -> isThere(each, note))) {
                 draw(note);
             }

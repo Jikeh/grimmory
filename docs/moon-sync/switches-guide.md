@@ -530,7 +530,7 @@ apps get it as it is. The message on the book's page is gone once the phone has 
 - **Without *Delete in Grimmory***, a highlight that you deleted on the phone is still here, so the next download brings it back.
 - **Leave a PDF with the home button once before you close it**, if you changed highlights. When it is closed with the back button, Moon+ can forget to upload the change, and then sends it only with the next one. After a deletion it can even send
   that deletion alone, as if there were no other highlights. Grimmory then deletes only the one that Moon+ names, and keeps the others. So one that you deleted before that, when Grimmory hadn't looked in between, stays here, and can come back
-  to Moon+ once: delete it again.
+  to Moon+'s list once: delete it here, too.
 - **Drawings, text and shapes that you added on the phone are lost with the next download**, and so are new colors for highlights that were there already, as Moon+ writes over the file that has them. It doesn't say anything of them in its highlight file, so Grimmory can't
   put them into the new copy, nor warn of them. If you have some, copy the PDF on the phone to another folder first.
 - **Don't download a PDF again during a dry run.** Nothing is changed on the phone then, so Moon+ gets the PDF as it is in the library, without highlights. The book's page doesn't advise it then. If you did, download it once more
