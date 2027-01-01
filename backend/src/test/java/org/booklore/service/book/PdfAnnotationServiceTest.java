@@ -13,6 +13,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.http.HttpStatus;
 import org.springframework.orm.ObjectOptimisticLockingFailureException;
 import tools.jackson.databind.ObjectMapper;
@@ -43,12 +44,14 @@ class PdfAnnotationServiceTest {
     private UserRepository userRepository;
     @Mock
     private AuthenticationService authenticationService;
+    @Mock
+    private ApplicationEventPublisher events;
     private PdfAnnotationService service;
 
     @BeforeEach
     void setUp() {
         when(authenticationService.getAuthenticatedUser()).thenReturn(BookLoreUser.builder().id(7L).build());
-        service = new PdfAnnotationService(repository, authenticationService, new PdfAnnotationPersistenceHandler(repository, bookRepository, userRepository, MAPPER));
+        service = new PdfAnnotationService(repository, authenticationService, new PdfAnnotationPersistenceHandler(repository, bookRepository, userRepository, MAPPER), MAPPER, events);
     }
 
     @Test

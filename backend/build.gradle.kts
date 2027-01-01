@@ -211,7 +211,8 @@ val testSourceSet = the<SourceSetContainer>()["test"]
 
 tasks.withType<Test>().configureEach {
     maxHeapSize = "2560m"
-    jvmArgs("-XX:+EnableDynamicAgentLoading", "--enable-native-access=ALL-UNNAMED", "--enable-preview")
+    // The Spring contexts of the database tests and their mocks need more than the 256 MB that dev.docker-compose.yml gives the application.
+    jvmArgs("-XX:MaxMetaspaceSize=768m", "-XX:+EnableDynamicAgentLoading", "--enable-native-access=ALL-UNNAMED", "--enable-preview")
 }
 
 tasks.named<Test>("test") {

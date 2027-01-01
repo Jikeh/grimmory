@@ -56,13 +56,13 @@ public final class MoonPdfAnnotationFile {
             return new MoonPdfAnnotationFile(null, List.of(), Map.of(), text, deletions(text));
         }
         Matcher record = RECORD.matcher(text);
-        if (!record.find()) {
-            throw new MoonFormatException("PDF .an file has no record after its number of pages");
-        }
-        int pages = number(text.substring(0, record.start()), "number of pages");
+        int deletionsAt = text.indexOf(DELETIONS);
+        // Without any record it is one that Grimmory took the last highlight out of. Moon+ takes nothing from that (pdfCreateNotesFromText), and never writes it.
+        int firstAt = record.find() ? record.start() : deletionsAt < 0 ? text.length() : deletionsAt;
+        int pages = number(text.substring(0, firstAt), "number of pages");
         List<MoonPdfNote> notes = new ArrayList<>();
         Map<MoonPdfNote, String> sources = new HashMap<>();
-        int at = record.start();
+        int at = firstAt;
         while (at < text.length() && !text.startsWith(DELETIONS, at)) {
             if (!record.find(at) || record.start() != at) {
                 throw new MoonFormatException("PDF .an record " + (notes.size() + 1) + " doesn't start with its tags");

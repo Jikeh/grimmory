@@ -16,32 +16,54 @@ public record PdfPage(PdfPageText text, double left, double top) {
 
     /** How much of the lower of two boxes has to be beside the other. */
     private static final double SAME_LINE = 0.5;
+    /** How many times as high as the highest letter after it a drop cap is at least. A capital before small letters without any that reach up has about 1.5. */
+    private static final double TALL = 1.9;
+    /** At most, as with a quotation mark. */
+    private static final int DROP_CAP_LETTERS = 2;
 
     /** What a highlight covers: one box for each line, or part of one. */
     public List<PdfRect> boxes(Range range) {
         List<PdfRect> boxes = new ArrayList<>();
-        PdfRect line = null;
+        List<PdfRect> line = new ArrayList<>();
+        PdfRect around = null;
         for (PdfCharacter character : text.characters().subList(range.first(), range.last() + 1)) {
             if (!PdfPageText.isLetter(character.code()) || character.right() <= character.left() || character.top() <= character.bottom()) {
                 continue;
             }
             PdfRect box = box(character);
-            if (line != null && isOnLine(line, box)) {
-                line = line.with(box);
-                continue;
+            if (around != null && !(isOnLine(around, box) && box.x() + box.width() > line.getLast().x())) {
+                boxes.addAll(ofLine(line));
+                line.clear();
+                around = null;
             }
-            if (line != null) {
-                boxes.add(line);
-            }
-            line = box;
+            line.add(box);
+            around = around == null ? box : around.with(box);
         }
-        if (line != null) {
-            boxes.add(line);
-        }
+        boxes.addAll(ofLine(line));
         return boxes;
     }
 
-    /** Also for a raised figure, or a comma. But not for the next column, or the next line, which starts further left. */
+    /** One box, but for a drop cap, which reaches down into the next lines: the whole line would cover those, too. */
+    private static List<PdfRect> ofLine(List<PdfRect> letters) {
+        for (int caps = 1; caps <= DROP_CAP_LETTERS && caps < letters.size(); caps++) {
+            List<PdfRect> first = letters.subList(0, caps);
+            List<PdfRect> rest = letters.subList(caps, letters.size());
+            if (highest(first) > TALL * highest(rest)) {
+                return List.of(around(first), around(rest));
+            }
+        }
+        return letters.isEmpty() ? List.of() : List.of(around(letters));
+    }
+
+    private static double highest(List<PdfRect> letters) {
+        return letters.stream().mapToDouble(PdfRect::height).max().orElse(0);
+    }
+
+    private static PdfRect around(List<PdfRect> letters) {
+        return letters.stream().reduce(PdfRect::with).orElseThrow();
+    }
+
+    /** Also for a raised figure, or a comma. But not for the next column. The next line starts further left, also beside a drop cap. */
     private static boolean isOnLine(PdfRect line, PdfRect next) {
         double overlap = Math.min(line.y() + line.height(), next.y() + next.height()) - Math.max(line.y(), next.y());
         boolean isNear = next.x() - line.x() - line.width() < 3 * line.height();

@@ -8,6 +8,8 @@ import org.booklore.model.dto.OpdsUserV2;
 import org.booklore.service.book.BookDownloadService;
 import org.booklore.service.book.BookService;
 import org.booklore.service.event.OpdsDownloadEvent;
+import org.booklore.service.moonsync.MoonSyncService;
+import org.booklore.service.moonsync.PdfForPhone;
 import org.booklore.service.opds.OpdsBookService;
 import org.booklore.service.opds.OpdsFeedService;
 import org.junit.jupiter.api.BeforeEach;
@@ -19,6 +21,9 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.servlet.mvc.method.annotation.StreamingResponseBody;
+
+import java.nio.file.Path;
+import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -37,6 +42,7 @@ class OpdsControllerTest {
     @Mock private OpdsBookService opdsBookService;
     @Mock private AuthenticationService authenticationService;
     @Mock private ApplicationEventPublisher eventPublisher;
+    @Mock private MoonSyncService moonSyncService;
     @InjectMocks private OpdsController controller;
 
     @BeforeEach
@@ -48,6 +54,19 @@ class OpdsControllerTest {
     void saysWhichFileWasDownloadedByWhomAndWithWhat() {
         ResponseEntity<StreamingResponseBody> file = ResponseEntity.ok().build();
         when(bookDownloadService.downloadBookFile(3L, 30L)).thenReturn(file);
+
+        assertThat(controller.downloadBook(3L, 30L, "Moon+ Reader")).isSameAs(file);
+
+        verify(eventPublisher).publishEvent(new OpdsDownloadEvent(7, 30, "Moon+ Reader"));
+    }
+
+    @Test
+    void moonGetsThePdfThatWasMadeForIt() {
+        PdfForPhone made = new PdfForPhone(Path.of("made.pdf"), "Book.pdf", () -> {
+        });
+        ResponseEntity<StreamingResponseBody> file = ResponseEntity.ok().build();
+        when(moonSyncService.pdfForPhone(7, 3, 30, "Moon+ Reader")).thenReturn(Optional.of(made));
+        when(bookDownloadService.downloadCopy(made.file(), "Book.pdf", made.arrived())).thenReturn(file);
 
         assertThat(controller.downloadBook(3L, 30L, "Moon+ Reader")).isSameAs(file);
 

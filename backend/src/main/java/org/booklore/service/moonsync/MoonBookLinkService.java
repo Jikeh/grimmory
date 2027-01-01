@@ -23,6 +23,7 @@ import org.booklore.repository.BookFileRepository;
 import org.booklore.repository.BookRepository;
 import org.booklore.repository.MoonBookMatchRepository;
 import org.booklore.repository.MoonHighlightRepository;
+import org.booklore.repository.MoonPdfHighlightRepository;
 import org.booklore.repository.MoonSyncStateRepository;
 import org.booklore.repository.UserRepository;
 import org.booklore.service.book.AnnotationService;
@@ -87,7 +88,7 @@ public class MoonBookLinkService {
 
     /** The formats both Moon+ and Grimmory read and that have positions to sync. */
     static final Set<BookFileType> SYNCABLE = EnumSet.of(BookFileType.EPUB, BookFileType.MOBI, BookFileType.AZW3, BookFileType.PDF);
-    /** Those of them whose highlights are synced: they have them at places in their text, unlike a PDF. */
+    /** Those of them that have highlights at places in their text, unlike a PDF. */
     private static final Set<BookFileType> EBOOKS = EnumSet.of(BookFileType.EPUB, BookFileType.MOBI, BookFileType.AZW3);
     /** As long as the columns, of which the one for files that Grimmory made has room for the extension. File systems on phones allow 255. */
     private static final int LONGEST_NAME = 500;
@@ -105,6 +106,7 @@ public class MoonBookLinkService {
     private final MoonBookLinkMapper linkMapper;
     private final MoonSyncStateRepository stateRepository;
     private final MoonHighlightRepository highlightRepository;
+    private final MoonPdfHighlightRepository pdfHighlightRepository;
     private final DeletedHighlights deletedHighlights;
     private final MoonSyncHistory history;
     private final MoonWarningService warnings;
@@ -112,6 +114,7 @@ public class MoonBookLinkService {
     private final MoonMadeFiles madeFiles;
     private final MoonNews news;
     private final AnnotationService annotationService;
+    private final MoonPdfHighlightService pdfHighlightService;
 
     private final ReentrantLock linking = new ReentrantLock();
     private final ExecutorService inOrder = Executors.newSingleThreadExecutor(Thread.ofVirtual().name("moon-link").factory());
@@ -440,6 +443,7 @@ public class MoonBookLinkService {
                     // By the copy that the phone had until now.
                     match.setPhoneSize(null);
                     match.setPhoneSizeAt(null);
+                    pdfHighlightRepository.setAllUnconfirmed(match.getId());
                     if (notes == null) {
                         match.forgetHighlightFile();
                         forgetHighlightsOf(match);
@@ -569,6 +573,12 @@ public class MoonBookLinkService {
                 // All are about the other file.
                 stateRepository.deleteById(match.getId());
                 forgetHighlightsOf(match);
+                if (downloads.isLast(userId, found.bookFileId(), found.moonFileName())) {
+                    // What the download was given is known. Moon+ can go on with a deleted one in its file, which would come back otherwise.
+                    pdfHighlightRepository.setAllUnconfirmed(match.getId());
+                } else {
+                    pdfHighlightRepository.deleteOfMatch(match.getId());
+                }
                 warnings.forget(match.getId());
             }
             match.setUserId(userId);
@@ -650,7 +660,7 @@ public class MoonBookLinkService {
             List<MoonBookMatchEntity> matches = matchRepository.findByUserIdOrderByMoonFileName(userId);
             List<MoonBookLink> linked = matches.stream()
                     .filter(match -> !Boolean.TRUE.equals(match.getBookFile().getBook().getDeleted()))
-                    .map(match -> toLink(match.getBookFile(), match, folder, canAccess(user, match.getBookFile().getBook()), settings))
+                    .map(match -> toLink(match.getBookFile(), match, folder, canAccess(user, match.getBookFile().getBook()), settings, 0))
                     .sorted(Comparator.comparing(MoonBookLink::bookTitle, String.CASE_INSENSITIVE_ORDER))
                     .toList();
             Set<String> linkedNames = linked.stream().map(MoonBookLink::moonFileName).collect(Collectors.toSet());
@@ -696,7 +706,11 @@ public class MoonBookLinkService {
                     .collect(Collectors.toMap(match -> match.getBookFile().getId(), Function.identity()));
             return syncableFiles(book).stream()
                     .sorted(Comparator.comparing(BookFileEntity::getId))
-                    .map(file -> toLink(file, matches.get(file.getId()), folder, accessible, settings))
+                    .map(file -> {
+                        MoonBookMatchEntity match = matches.get(file.getId());
+                        long outdated = match == null || !accessible ? 0 : pdfHighlightService.countOutdatedOnPhone(toLinkedFile(match), settings);
+                        return toLink(file, match, folder, accessible, settings, outdated);
+                    })
                     .toList();
         }).orElse(List.of()));
     }
@@ -730,6 +744,18 @@ public class MoonBookLinkService {
      * them: it is the book's primary file, if that is an EPUB or a MOBI-family book, or else its first EPUB, or else its first MOBI-family book.
      */
     private static boolean holdsHighlights(BookFileEntity file) {
+        return file.getBookType() == BookFileType.PDF ? holdsPdfHighlights(file) : holdsEbookHighlights(file);
+    }
+
+    /** Grimmory has those of PDFs apart, also by book. */
+    private static boolean holdsPdfHighlights(BookFileEntity file) {
+        BookFileEntity primary = file.getBook().getPrimaryBookFile();
+        return syncableFiles(file.getBook()).stream().filter(each -> each.getBookType() == BookFileType.PDF)
+                .min(Comparator.comparing((BookFileEntity pdf) -> primary == null || !pdf.getId().equals(primary.getId())).thenComparing(BookFileEntity::getId))
+                .filter(pdf -> pdf.getId().equals(file.getId())).isPresent();
+    }
+
+    private static boolean holdsEbookHighlights(BookFileEntity file) {
         BookEntity book = file.getBook();
         BookFileEntity primary = book.getPrimaryBookFile();
         Optional<BookFileEntity> holder = isEbook(primary) ? Optional.of(primary) : syncableFiles(book).stream().filter(MoonBookLinkService::isEbook)
@@ -814,7 +840,7 @@ public class MoonBookLinkService {
     }
 
     private static boolean isSent(BookFileEntity file, MoonSyncSettings settings) {
-        return MoonProgressService.isSent(file.getBookType(), settings) || MoonHighlightService.isSent(holdsHighlights(file), settings);
+        return MoonProgressService.isSent(file.getBookType(), settings) || MoonHighlightService.isSent(holdsHighlights(file), file.getBookType(), settings);
     }
 
     /** Whether a file is linked to a name by now. */
@@ -824,7 +850,7 @@ public class MoonBookLinkService {
 
     /** Whether a file has highlights to start it in Moon+ with, and their file may be made. */
     boolean hasHighlightsToStartWith(MoonLinkedFile file, MoonSyncSettings settings) {
-        return MoonHighlightService.mayMakeFile(file.holdsHighlights(), settings) && !annotationService.getAnnotationsForBook(file.userId(), file.bookId()).isEmpty();
+        return !file.isPdf() && MoonHighlightService.mayMakeFile(file.holdsHighlights(), settings) && !annotationService.getAnnotationsForBook(file.userId(), file.bookId()).isEmpty();
     }
 
     /** Whether it was linked to have its files made, and neither Grimmory nor Moon+ has written a position since. */
@@ -864,7 +890,7 @@ public class MoonBookLinkService {
         return user.isPresent() && bookAccessService.isAccessible(user.get(), book);
     }
 
-    private MoonBookLink toLink(BookFileEntity file, MoonBookMatchEntity match, Folder folder, boolean accessible, MoonSyncSettings settings) {
+    private MoonBookLink toLink(BookFileEntity file, MoonBookMatchEntity match, Folder folder, boolean accessible, MoonSyncSettings settings, long outdatedHighlights) {
         String title = title(file.getBook()).orElse(file.getFileName());
         MoonLinkState state;
         if (!accessible) {
@@ -877,7 +903,7 @@ public class MoonBookLinkService {
             boolean isAwaited = isStillToBeStarted(match) && downloads.isAwaited(match.getUserId(), file.getId(), match.getMoonFileName(), settings);
             state = folder.books().contains(match.getMoonFileName()) ? MoonLinkState.LINKED : isAwaited ? MoonLinkState.WAITING_FOR_DOWNLOAD : MoonLinkState.MOON_FILE_MISSING;
         }
-        return linkMapper.toDto(file, title, match, state, isSynced(file, settings));
+        return linkMapper.toDto(file, title, match, state, isSynced(file, settings), outdatedHighlights);
     }
 
     private static List<BookFileEntity> syncableFiles(BookEntity book) {

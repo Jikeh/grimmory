@@ -52,10 +52,14 @@ class MoonDownloads {
     record MoonDownloadedEvent(long userId, long bookId, long bookFileId) {
     }
 
+    static boolean isMoon(@Nullable String userAgent) {
+        return userAgent != null && userAgent.contains(USER_AGENT);
+    }
+
     /** Whatever goes wrong here mustn't cost the download. */
     @EventListener
     void onDownload(OpdsDownloadEvent event) {
-        if (event.userAgent() == null || !event.userAgent().contains(USER_AGENT)) {
+        if (!isMoon(event.userAgent())) {
             return;
         }
         try {

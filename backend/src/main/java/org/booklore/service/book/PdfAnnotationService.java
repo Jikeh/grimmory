@@ -8,9 +8,15 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.orm.ObjectOptimisticLockingFailureException;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.booklore.service.event.HighlightChangedEvent;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
+
+import java.util.List;
 import java.util.Optional;
 import org.booklore.model.entity.PdfAnnotationEntity;
 
@@ -24,6 +30,8 @@ public class PdfAnnotationService {
     private final PdfAnnotationRepository pdfAnnotationRepository;
     private final AuthenticationService authenticationService;
     private final PdfAnnotationPersistenceHandler pdfAnnotationPersistenceHandler;
+    private final ObjectMapper objectMapper;
+    private final ApplicationEventPublisher eventPublisher;
 
     @Transactional(readOnly = true)
     public Optional<String> getAnnotations(Long bookId) {
@@ -38,9 +46,29 @@ public class PdfAnnotationService {
         retrying(bookId, userId, () -> pdfAnnotationPersistenceHandler.saveOrUpdate(bookId, userId, data));
     }
 
+    /**
+     * A user's annotations in a book, each as the reader stores it: {@code {annotation: {id, type, …}, ctx}}.
+     *
+     * @return empty when they are in an older format, whose annotations can't be told apart
+     */
+    @Transactional(readOnly = true)
+    public Optional<List<JsonNode>> annotationsOf(long userId, long bookId) {
+        try {
+            return Optional.of(StoredPdfAnnotations.parse(pdfAnnotationRepository.findByBookIdAndUserId(bookId, userId).map(PdfAnnotationEntity::getData).orElse(null), objectMapper).items());
+        } catch (StoredPdfAnnotations.OldFormatException _) {
+            return Optional.empty();
+        }
+    }
+
     /** @throws org.booklore.exception.APIException a conflict when what is stored is in an older format, which only {@link #saveAnnotations} can replace */
     public void changeAnnotations(Long bookId, PdfAnnotationChanges changes) {
         Long userId = getCurrentUserId();
+        changeAnnotations(userId, bookId, changes);
+        eventPublisher.publishEvent(new HighlightChangedEvent(userId, bookId, changes.created().isEmpty() && changes.updated().isEmpty()));
+    }
+
+    /** {@link #changeAnnotations(Long, PdfAnnotationChanges)} by something else than that user: nobody is told that they did it. */
+    public void changeAnnotations(Long userId, Long bookId, PdfAnnotationChanges changes) {
         try {
             retrying(bookId, userId, () -> pdfAnnotationPersistenceHandler.change(bookId, userId, changes));
         } catch (StoredPdfAnnotations.OldFormatException _) {

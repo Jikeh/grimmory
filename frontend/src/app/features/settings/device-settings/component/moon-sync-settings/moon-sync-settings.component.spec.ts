@@ -24,7 +24,7 @@ const NO_FORMATS = {epub: false, mobi: false, pdf: false};
 const DEFAULTS: MoonSyncSettings = {
   connection: {enabled: false, linkedUserId: null, driveFolderId: null, serviceAccountFile: null},
   progress: {enabled: false, exactToGrimmory: NO_FORMATS, exactToMoon: NO_FORMATS, startInMoon: false, startOnDownloadOnly: false, deviceId: 'GRIMMORY'},
-  highlights: {toGrimmory: false, toMoon: false, deleteInGrimmory: false, deleteInMoon: false, createMoonFiles: false},
+  highlights: {toGrimmory: false, toMoon: false, pdfToMoon: false, deleteInGrimmory: false, deleteInMoon: false, createMoonFiles: false},
   running: {dryRun: false, sweepEnabled: false, sweepIntervalMinutes: 60, pullWaitSeconds: 3},
 };
 const CONNECTED: MoonSyncSettings = {
@@ -133,7 +133,7 @@ describe('MoonSyncSettingsComponent', () => {
   it('shows every switch off at first, and none that can turn sync on before it is connected', async () => {
     await show(DEFAULTS);
 
-    expect(switches()).toHaveLength(17);
+    expect(switches()).toHaveLength(18);
     expect(switches().filter(input => input.checked)).toEqual([]);
     expect(control('Enable Moon+ sync').disabled).toBe(true);
     expect(text()).toContain('Choose the linked user and the Drive folder and save the connection first.');
@@ -626,7 +626,7 @@ describe('MoonSyncSettingsComponent', () => {
     await answer({
       linked: [{
         bookId: 3, bookTitle: 'Dune', bookFileId: 30, fileName: 'Dune.epub', state: 'LINKED', moonFileName: 'Dune_1.epub',
-        matchedAt: '2026-12-23T10:00:00Z', synced: true,
+        matchedAt: '2026-12-23T10:00:00Z', synced: true, outdatedHighlights: 0,
       }],
       unlinked: [{moonFileName: 'Emma.epub', reason: 'AMBIGUOUS'}, {moonFileName: 'New.epub', reason: null}],
       problem: null,

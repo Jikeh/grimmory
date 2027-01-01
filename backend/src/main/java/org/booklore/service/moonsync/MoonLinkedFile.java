@@ -30,7 +30,7 @@ record MoonLinkedFile(long matchId, long userId, long bookId, long bookFileId, B
                       Instant matchedAt, boolean holdsHighlights) {
 
     /** No match has this ID. */
-    private static final long NO_MATCH = 0;
+    static final long NO_MATCH = 0;
 
     /** One that isn't linked yet, by the name that Moon+ has to know it by. */
     static MoonLinkedFile notLinkedYet(long userId, BookFileEntity file, String moonFileName, boolean holdsHighlights) {

@@ -19,5 +19,6 @@ public interface MoonBookLinkMapper {
     @Mapping(source = "match.moonFileName", target = "moonFileName")
     @Mapping(source = "match.matchedAt", target = "matchedAt")
     @Mapping(source = "synced", target = "synced")
-    MoonBookLink toDto(BookFileEntity file, String bookTitle, MoonBookMatchEntity match, MoonLinkState state, boolean synced);
+    @Mapping(source = "outdatedHighlights", target = "outdatedHighlights")
+    MoonBookLink toDto(BookFileEntity file, String bookTitle, MoonBookMatchEntity match, MoonLinkState state, boolean synced, long outdatedHighlights);
 }

@@ -3,6 +3,7 @@ import {type ComponentFixture, TestBed} from '@angular/core/testing';
 import {ActivatedRoute, convertToParamMap, Router} from '@angular/router';
 import type {AnnotationTransferItem} from '@embedpdf/snippet';
 import {MessageService} from '@openng/optimus-ui/api';
+import {QueryClient} from '@tanstack/angular-query';
 import {of, Subject} from 'rxjs';
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 
@@ -15,6 +16,7 @@ import {PdfAnnotationService} from '../../../shared/service/pdf-annotation.servi
 import {ReadingSessionService} from '../../../shared/service/reading-session.service';
 import {WakeLockService} from '../../../shared/service/wake-lock.service';
 import {BookService} from '../../book/service/book.service';
+import {moonSyncQueryKeys} from '../../moon-sync/data/moon-sync-query-keys';
 import {MoonReaderService} from '../../moon-sync/reader/moon-reader.service';
 import {UserService} from '../../settings/user-management/user.service';
 import {PdfReaderComponent} from './pdf-reader.component';
@@ -54,6 +56,8 @@ describe('PdfReaderComponent saving annotations', () => {
     vi.clearAllMocks();
   });
 
+  const invalidateQueries = vi.fn(() => Promise.resolve());
+
   const settle = async () => {
     for (let turn = 0; turn < 6; turn++) {
       await new Promise(resolve => setTimeout(resolve));
@@ -77,6 +81,7 @@ describe('PdfReaderComponent saving annotations', () => {
       imports: [PdfReaderComponent, getTranslocoModule()],
       providers: [
         provideZonelessChangeDetection(),
+        {provide: QueryClient, useValue: {invalidateQueries}},
         {provide: ActivatedRoute, useValue: {paramMap: of(convertToParamMap({bookId: '3'})), snapshot: {queryParamMap: convertToParamMap({})}}},
         {provide: Router, useValue: {navigate: vi.fn()}},
         {provide: BookService, useValue: {
@@ -142,6 +147,7 @@ describe('PdfReaderComponent saving annotations', () => {
     await close();
 
     expect(saves()).toEqual([{method: 'PATCH', keepalive: false, body: {created: [item('new')], updated: [item('b', 'edited')], deleted: ['c']}}]);
+    expect(invalidateQueries, 'whether the phone has them').toHaveBeenCalledWith({queryKey: moonSyncQueryKeys.bookLinks(3)});
   });
 
   it('saves nothing when nothing was done', async () => {

@@ -2,6 +2,7 @@ import {Component, input, output, provideZonelessChangeDetection, signal} from '
 import {type ComponentFixture, TestBed} from '@angular/core/testing';
 import {ActivatedRoute, convertToParamMap, Router} from '@angular/router';
 import {MessageService} from '@openng/optimus-ui/api';
+import {QueryClient} from '@tanstack/angular-query';
 import {of, Subject} from 'rxjs';
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 
@@ -99,6 +100,7 @@ describe('PdfReaderComponent with Moon+', () => {
       imports: [PdfReaderComponent, getTranslocoModule()],
       providers: [
         provideZonelessChangeDetection(),
+        {provide: QueryClient, useValue: {invalidateQueries: vi.fn()}},
         {provide: ActivatedRoute, useValue: {paramMap: of(convertToParamMap({bookId: '3'})), snapshot: {queryParamMap: convertToParamMap({})}}},
         {provide: Router, useValue: {navigate: vi.fn()}},
         {provide: BookService, useValue: {

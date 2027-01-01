@@ -31,7 +31,7 @@ type FormatGroup = 'exactToGrimmory' | 'exactToMoon';
 type Change = (settings: MoonSyncSettings) => MoonSyncSettings;
 
 const HIGHLIGHT_SWITCHES: readonly (keyof MoonSyncSettings['highlights'])[] =
-  ['toGrimmory', 'toMoon', 'deleteInGrimmory', 'deleteInMoon', 'createMoonFiles'];
+  ['toGrimmory', 'toMoon', 'pdfToMoon', 'deleteInGrimmory', 'deleteInMoon', 'createMoonFiles'];
 const FORMAT_GROUPS: readonly FormatGroup[] = ['exactToGrimmory', 'exactToMoon'];
 const FORMATS: readonly (keyof MoonFormats)[] = ['epub', 'mobi', 'pdf'];
 

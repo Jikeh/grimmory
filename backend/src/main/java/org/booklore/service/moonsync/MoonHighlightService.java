@@ -13,6 +13,7 @@ import org.booklore.model.entity.MoonBookMatchEntity;
 import org.booklore.model.entity.MoonDeletedHighlightEntity;
 import org.booklore.model.entity.MoonHighlightEntity;
 import org.booklore.model.entity.MoonSyncHistoryEntity;
+import org.booklore.model.enums.BookFileType;
 import org.booklore.model.enums.MoonSentHighlight;
 import org.booklore.model.enums.MoonSyncDirection;
 import org.booklore.model.enums.MoonSyncKind;
@@ -33,7 +34,9 @@ import org.booklore.service.moonsync.position.format.MoonAnnotationFile;
 import org.booklore.service.moonsync.position.format.MoonAnnotationHeader;
 import org.booklore.service.moonsync.position.format.MoonAnnotationRecord;
 import org.booklore.service.moonsync.position.format.MoonFormatException;
+import org.booklore.service.moonsync.position.format.MoonPdfAnnotationFile;
 import org.booklore.service.moonsync.position.mobi.MobiContentException;
+import org.booklore.service.moonsync.position.pdf.PdfBook;
 import org.booklore.service.moonsync.store.MoonFile;
 import org.booklore.service.moonsync.store.MoonStore;
 import org.booklore.service.moonsync.store.MoonStoreException;
@@ -60,7 +63,7 @@ import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
 /**
- * Highlights of EPUBs and MOBI-family books, with their notes: those made in Moon+ come to Grimmory, those made in Grimmory go to Moon+, and so do changes
+ * Highlights of EPUBs and MOBI-family books, with their notes (those of PDFs are {@link MoonPdfHighlightService}'s): those made in Moon+ come to Grimmory, those made in Grimmory go to Moon+, and so do changes
  * to them, each way behind a switch of its own. Two more switches do the same for deleting them, and one lets Grimmory make Moon+'s file.
  */
 @Slf4j
@@ -86,6 +89,7 @@ class MoonHighlightService {
     private final AnnotationService annotationService;
     private final MoonSyncHistory history;
     private final MoonWarningService warnings;
+    private final MoonPdfHighlightService pdfHighlights;
     private final TransactionTemplate transactionTemplate;
 
     /** One sync at a time per book file. A lock is forgotten once nobody holds it. */
@@ -101,8 +105,13 @@ class MoonHighlightService {
     }
 
     /** Whether Grimmory's highlights in a file are sent to Moon+, as things are now. */
-    static boolean isSent(boolean holdsHighlights, MoonSyncSettings settings) {
-        return holdsHighlights && settings.getHighlights().isToMoon();
+    static boolean isSent(MoonLinkedFile link, MoonSyncSettings settings) {
+        return isSent(link.holdsHighlights(), link.type(), settings);
+    }
+
+    /** In PDFs only new ones are, and only with a switch of their own. */
+    static boolean isSent(boolean holdsHighlights, BookFileType type, MoonSyncSettings settings) {
+        return holdsHighlights && settings.getHighlights().isToMoon() && (type != BookFileType.PDF || settings.getHighlights().isPdfToMoon());
     }
 
     /** Whether Moon+'s highlight file is made for a book that has none: only if highlights are sent there. */
@@ -148,6 +157,9 @@ class MoonHighlightService {
         ReentrantLock lock = locks.get(link.bookFileId());
         lock.lock();
         try {
+            if (link.isPdf()) {
+                return pdfHighlights.sync(link, settings);
+            }
             Sync sync = new Sync(link, settings);
             sync.run();
             warnings.settle(link, sync::whatIsWrong);
@@ -155,6 +167,20 @@ class MoonHighlightService {
         } finally {
             lock.unlock();
         }
+    }
+
+    /** What is to be said of changes that came to Grimmory. Empty for nothing, as when Moon+ only has another bookmark. */
+    static Optional<MoonSyncResult> resultHere(MoonHighlightChanges changes) {
+        if (changes.added() + changes.changed() + changes.replaced() + changes.deleted() > 0) {
+            return Optional.of(MoonSyncResult.APPLIED);
+        }
+        if (changes.kept() > 0) {
+            return Optional.of(MoonSyncResult.GRIMMORY_NEWER);
+        }
+        if (changes.paired() > 0) {
+            return Optional.of(MoonSyncResult.ALREADY_THERE);
+        }
+        return changes.leftOut() > 0 ? Optional.of(MoonSyncResult.UNRESOLVABLE) : Optional.empty();
     }
 
     // ---- Under another name ----
@@ -170,6 +196,13 @@ class MoonHighlightService {
         }
     }
 
+    void withoutSync(MoonLinkedFile link, Runnable action) {
+        withoutSync(link, () -> {
+            action.run();
+            return null;
+        });
+    }
+
     /** Whether a file is the last highlight file that Grimmory wrote for a link, or set out to write. */
     boolean isLastWritten(MoonLinkedFile link, MoonFile file) {
         return MoonFile.isNotes(file.name()) && matchRepository.findById(link.matchId())
@@ -183,7 +216,7 @@ class MoonHighlightService {
      * @return the file under that name, also when it was renamed before and the answer got lost; empty when there is none, or it changed meanwhile, or none may be written
      */
     Optional<RenamedNotes> rename(MoonLinkedFile link, String newName, MoonStore store, MoonSyncSettings settings) {
-        if (!isSent(link.holdsHighlights(), settings)) {
+        if (!isSent(link, settings)) {
             return Optional.empty();
         }
         MoonFile before = store.find(MoonFile.notesName(link.moonFileName())).orElse(null);
@@ -207,6 +240,10 @@ class MoonHighlightService {
      * @return the file as it is when there is nothing in it for that copy
      */
     private byte[] forNewCopy(byte[] notes, MoonLinkedFile copy) {
+        if (copy.isPdf()) {
+            // It says nothing of the size, and Moon+ passes over the deleted ones.
+            return notes;
+        }
         try {
             MoonAnnotationFile file = MoonAnnotationFile.parse(notes);
             List<MoonAnnotationRecord> live = file.records().stream().filter(record -> !record.isDeleted()).toList();
@@ -222,6 +259,11 @@ class MoonHighlightService {
     }
 
     private byte[] withoutNotes(MoonLinkedFile copy) {
+        if (copy.isPdf()) {
+            try (PdfBook book = PdfBook.open(copy.path())) {
+                return MoonPdfAnnotationFile.of(book.pageCount(), List.of()).toBytes();
+            }
+        }
         return MoonAnnotationFile.of(new MoonAnnotationHeader(sizeOf(copy), true, true), List.of()).toBytes();
     }
 
@@ -311,7 +353,7 @@ class MoonHighlightService {
             this.settings = settings;
             this.dryRun = settings.getRunning().isDryRun();
             this.takesOver = settings.getHighlights().isToGrimmory();
-            this.sends = isSent(link.holdsHighlights(), settings);
+            this.sends = isSent(link, settings);
             this.makesFile = link.holdsHighlights() && makesFiles(settings);
             this.deletesHere = deletesHere(settings);
             this.deletesInMoon = deletesInMoon(settings);
@@ -670,20 +712,6 @@ class MoonHighlightService {
                 annotations.remove(id);
             });
             return new Here(List.copyOf(annotations.values()), List.copyOf(known.values()), plan.stillThere(), List.of());
-        }
-
-        /** Empty for nothing to say, as when Moon+ only has another bookmark. */
-        private static Optional<MoonSyncResult> resultHere(MoonHighlightChanges changes) {
-            if (changes.added() + changes.changed() + changes.replaced() + changes.deleted() > 0) {
-                return Optional.of(MoonSyncResult.APPLIED);
-            }
-            if (changes.kept() > 0) {
-                return Optional.of(MoonSyncResult.GRIMMORY_NEWER);
-            }
-            if (changes.paired() > 0) {
-                return Optional.of(MoonSyncResult.ALREADY_THERE);
-            }
-            return changes.leftOut() > 0 ? Optional.of(MoonSyncResult.UNRESOLVABLE) : Optional.empty();
         }
 
         // ---- To Moon+ ----

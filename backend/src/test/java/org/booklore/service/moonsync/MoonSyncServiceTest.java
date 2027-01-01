@@ -60,6 +60,8 @@ class MoonSyncServiceTest {
     @Mock
     private MoonHighlightService highlightService;
     @Mock
+    private MoonPdfHighlightService pdfHighlightService;
+    @Mock
     private MoonRenaming renaming;
     @Mock
     private DeletedHighlights deletedHighlights;
@@ -90,7 +92,7 @@ class MoonSyncServiceTest {
             return null;
         }).when(syncAll).stopAndStore(any());
         service = new MoonSyncService(appSettingService, appProperties, userRepository, authenticationService, storeFactory, linkService,
-                progressService, highlightService, renaming, deletedHighlights, history, warnings, syncAll, inspector, notificationService);
+                progressService, highlightService, pdfHighlightService, renaming, deletedHighlights, history, warnings, syncAll, inspector, notificationService);
     }
 
     @Test

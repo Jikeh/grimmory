@@ -7,6 +7,7 @@ import org.booklore.repository.MoonBookMatchRepository;
 import org.booklore.repository.MoonSyncStateRepository;
 import org.booklore.service.moonsync.position.format.MoonAnnotationFile;
 import org.booklore.service.moonsync.position.format.MoonFormatException;
+import org.booklore.service.moonsync.position.format.MoonPdfAnnotationFile;
 import org.booklore.service.moonsync.store.MoonFile;
 import org.booklore.service.moonsync.store.MoonStore;
 import org.booklore.service.moonsync.store.MoonStoreFactory;
@@ -48,7 +49,15 @@ class MoonNews {
         MoonBookMatchEntity match = matchRepository.findById(link.matchId()).orElse(null);
         return match != null && link.holdsHighlights() && settings.getHighlights().isToGrimmory() && store.find(MoonFile.notesName(link.moonFileName()))
                 .filter(file -> !madeFiles.isAsMade(link, file) && !file.md5().equals(match.getHighlightsMd5()) && !match.isHighlightsWrittenAs(file.md5()))
-                .filter(file -> isReadable(store, file, MoonAnnotationFile::parse)).isPresent();
+                .filter(file -> isReadable(store, file, content -> parse(link, content))).isPresent();
+    }
+
+    private static void parse(MoonLinkedFile link, byte[] notes) {
+        if (link.isPdf()) {
+            MoonPdfAnnotationFile.parseText(MoonAnnotationFile.unpack(notes));
+        } else {
+            MoonAnnotationFile.parse(notes);
+        }
     }
 
     /** @param parse throws when it can't */

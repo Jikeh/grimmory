@@ -5,6 +5,7 @@ import org.booklore.config.security.userdetails.OpdsUserDetails;
 import org.booklore.service.book.BookDownloadService;
 import org.booklore.service.book.BookService;
 import org.booklore.service.event.OpdsDownloadEvent;
+import org.booklore.service.moonsync.MoonSyncService;
 import org.booklore.service.opds.OpdsBookService;
 import org.booklore.service.opds.OpdsFeedService;
 import io.swagger.v3.oas.annotations.Operation;
@@ -29,6 +30,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.nio.charset.StandardCharsets;
+import java.util.Optional;
 
 @Tag(name = "OPDS", description = "Endpoints for OPDS catalog feeds, book downloads, covers, and search description")
 @Slf4j
@@ -46,6 +48,7 @@ public class OpdsController {
     private final OpdsBookService opdsBookService;
     private final AuthenticationService authenticationService;
     private final ApplicationEventPublisher eventPublisher;
+    private final MoonSyncService moonSyncService;
 
     @Operation(summary = "Download book file", description = "Download the book file by its ID. Optionally specify a fileId to download a specific format.")
     @ApiResponses({
@@ -60,7 +63,9 @@ public class OpdsController {
         Long userId = getOpdsUserId();
         opdsBookService.validateBookContentAccess(bookId, userId);
         if (fileId != null) {
-            ResponseEntity<StreamingResponseBody> download = bookDownloadService.downloadBookFile(bookId, fileId);
+            ResponseEntity<StreamingResponseBody> download = Optional.ofNullable(userId).flatMap(user -> moonSyncService.pdfForPhone(user, bookId, fileId, userAgent))
+                    .map(pdf -> bookDownloadService.downloadCopy(pdf.file(), pdf.fileName(), pdf.arrived()))
+                    .orElseGet(() -> bookDownloadService.downloadBookFile(bookId, fileId));
             if (userId != null) {
                 eventPublisher.publishEvent(new OpdsDownloadEvent(userId, fileId, userAgent));
             }

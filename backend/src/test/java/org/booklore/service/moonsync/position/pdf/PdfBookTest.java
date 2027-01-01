@@ -6,6 +6,7 @@ import org.apache.pdfbox.pdmodel.PDPageContentStream;
 import org.apache.pdfbox.pdmodel.common.PDRectangle;
 import org.apache.pdfbox.pdmodel.font.PDType1Font;
 import org.apache.pdfbox.pdmodel.font.Standard14Fonts;
+import org.apache.pdfbox.util.Matrix;
 import org.booklore.service.moonsync.position.pdf.PdfPageText.Range;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -18,6 +19,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.within;
 
 class PdfBookTest {
+
+    private static final List<String> LINES = List.of("The    first line", "the second line", "and a third one");
 
     @TempDir
     private Path folder;
@@ -47,6 +50,79 @@ class PdfBookTest {
             assertThat(after.x()).isCloseTo(before.x() - 10, within(0.01));
             assertThat(after.y()).isCloseTo(before.y() - 20, within(0.01));
         }
+    }
+
+    /** As a table on a page of its own: turned, with text that is upright then. */
+    @Test
+    void aLandscapePageIsCountedLikeAnyOther() throws IOException {
+        try (PdfBook upright = PdfBook.open(pdf(null, 0)); PdfBook landscape = PdfBook.open(landscapePdf())) {
+            PdfPage page = landscape.page(0).orElseThrow();
+            Range range = page.text().find("second line\r\nand a third", 0).orElseThrow();
+
+            assertThat(page.passage(page.boxes(range))).contains(range);
+            assertThat(page.text().inMoon(range)).isEqualTo(upright.page(0).orElseThrow().text().inMoon(range)).isPresent();
+        }
+    }
+
+    private Path landscapePdf() throws IOException {
+        Path file = folder.resolve("landscape.pdf");
+        try (PDDocument document = new PDDocument()) {
+            PDPage page = new PDPage(new PDRectangle(300, 400));
+            page.setRotation(90);
+            document.addPage(page);
+            try (PDPageContentStream content = new PDPageContentStream(document, page)) {
+                content.setFont(new PDType1Font(Standard14Fonts.FontName.HELVETICA), 12);
+                int x = 100;
+                for (String line : LINES) {
+                    content.beginText();
+                    content.setTextMatrix(Matrix.getRotateInstance(Math.PI / 2, x, 20));
+                    content.showText(line);
+                    content.endText();
+                    x += 30;
+                }
+            }
+            document.save(file.toFile());
+        }
+        return file;
+    }
+
+    /** It is as high as several lines, which the box of its own line mustn't cover. */
+    @Test
+    void aDropCapHasABoxOfItsOwn() throws IOException {
+        try (PdfBook book = PdfBook.open(pdfWithDropCap())) {
+            PdfPage page = book.page(0).orElseThrow();
+            Range firstLine = page.text().find("The first line", 0).orElseThrow();
+            Range both = page.text().find("The first line\r\nbeside it", 0).orElseThrow();
+
+            assertThat(page.boxes(firstLine)).hasSize(2);
+            assertThat(page.passage(page.boxes(firstLine))).contains(firstLine);
+            assertThat(page.boxes(both)).hasSize(3);
+            assertThat(page.passage(page.boxes(both))).contains(both);
+        }
+    }
+
+    private Path pdfWithDropCap() throws IOException {
+        Path file = folder.resolve("drop-cap.pdf");
+        try (PDDocument document = new PDDocument()) {
+            PDPage page = new PDPage(new PDRectangle(300, 400));
+            document.addPage(page);
+            try (PDPageContentStream content = new PDPageContentStream(document, page)) {
+                write(content, 40, 20, 300, "T");
+                write(content, 12, 46, 317, "he first line");
+                write(content, 12, 46, 302, "beside it");
+                write(content, 12, 20, 280, "and one below");
+            }
+            document.save(file.toFile());
+        }
+        return file;
+    }
+
+    private static void write(PDPageContentStream content, float size, float x, float y, String text) throws IOException {
+        content.beginText();
+        content.setFont(new PDType1Font(Standard14Fonts.FontName.HELVETICA), size);
+        content.newLineAtOffset(x, y);
+        content.showText(text);
+        content.endText();
     }
 
     @Test
@@ -85,7 +161,7 @@ class PdfBookTest {
             try (PDPageContentStream content = new PDPageContentStream(document, page)) {
                 content.setFont(new PDType1Font(Standard14Fonts.FontName.HELVETICA), 12);
                 int y = 300;
-                for (String line : List.of("The    first line", "the second line", "and a third one")) {
+                for (String line : LINES) {
                     content.beginText();
                     content.newLineAtOffset(20, y);
                     content.showText(line);

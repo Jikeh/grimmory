@@ -580,7 +580,7 @@ Test file: `TEST - CS FOR DUMMIES.pdf` (338 pages, commercial, not committed). [
 ### Highlights in a PDF
 
 Probed on 2027-01-01 with Moon+ 11.0 and two PDFs: a copy of the one above, and a made-up one with columns, ligatures, hyphens, gaps and a
-cropped page. Six more records come from a backup of the phone. Grimmory doesn't sync these highlights; `MoonAnnotationFile` rejects the files.
+cropped page. Six more records come from a backup of the phone. `MoonPdfAnnotationFile` reads and writes the files, `MoonPdfHighlightService` syncs them.
 
 **The file** is zlib-compressed like any `.an`, with another content: the number of pages, then the records, one after the other without line breaks:
 
@@ -641,7 +641,11 @@ the page showed all three changes, and opening the book didn't bring the old one
   and is later. So the newer file wins as a whole, with everything in it.
 - This happens on Moon+'s shelf: after a PDF was annotated, else when the shelf is opened an hour or more after the last time, or from its menu. Opening the book alone doesn't do it.
 
-That makes the PDF file the only way to change or remove a highlight on the phone from outside.
+That makes the PDF file the only way to change or remove a highlight on the phone from outside. Grimmory does it with the download from its catalog, which has the highlights in it (`PdfCopy`). Moon+ writes a second download
+over the first without asking, and draws what is in it. [device]
+
+**Which highlight in the PDF is which one in the list**, Moon+ tells by the annotation's name (`/NM`), which is Java's `hashCode` of the text as a number, or by the characters under its rectangle. One that it
+finds that way it doesn't draw again. To delete one from its list, it only goes by the rectangle. [decompiled `PDFReader.h0`, `W`, `d` in 11.0]
 
 **Moon+'s count of characters and PDFium's.** The text comes in the same order, also in columns and where lines were drawn from the bottom up.
 They differ in this [device: 9 whole pages of the real PDF, 7 of the made-up one, 20 short highlights]:

@@ -48,7 +48,7 @@ final class AnRoundTripComparison implements HarnessComparison {
     private static final String PDF_TAG = "#A*#";
 
     /** Start of {@link MoonAnnotationFile}'s rejection message for the PDF sub-format. */
-    private static final String PDF_REJECTION = "PDF .an files are not supported";
+    private static final String PDF_REJECTION = "This is the highlight file of a PDF";
 
     @Override
     public String name() {

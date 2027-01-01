@@ -18,6 +18,7 @@ import org.booklore.repository.BookFileRepository;
 import org.booklore.repository.BookRepository;
 import org.booklore.repository.MoonBookMatchRepository;
 import org.booklore.repository.MoonHighlightRepository;
+import org.booklore.repository.MoonPdfHighlightRepository;
 import org.booklore.repository.MoonSyncStateRepository;
 import org.booklore.repository.UserRepository;
 import org.booklore.service.book.AnnotationService;
@@ -76,12 +77,14 @@ class MoonBookLinkServiceTest {
     @Mock private MoonBookLinkMapper linkMapper;
     @Mock private MoonSyncStateRepository stateRepository;
     @Mock private MoonHighlightRepository highlightRepository;
+    @Mock private MoonPdfHighlightRepository pdfHighlightRepository;
     @Mock private MoonSyncHistory history;
     @Mock private MoonWarningService warnings;
     @Mock private MoonDownloads downloads;
     @Mock private MoonMadeFiles madeFiles;
     @Mock private MoonNews news;
     @Mock private AnnotationService annotationService;
+    @Mock private MoonPdfHighlightService pdfHighlightService;
     @Mock private PlatformTransactionManager transactionManager;
 
     private final InMemoryMoonStore store = new InMemoryMoonStore(Clock.systemUTC());
@@ -102,8 +105,8 @@ class MoonBookLinkServiceTest {
         lenient().when(bookFileRepository.findAndLockWithoutWaiting(anyLong()))
                 .thenAnswer(call -> Optional.of(book(call.getArgument(0), "A book").getBookFiles().iterator().next()));
         service = new MoonBookLinkService(new MoonFolderListing(google), matchRepository, bookRepository, bookFileRepository,
-                userRepository, userTransformer, bookAccessService, new TransactionTemplate(transactionManager), linkMapper, stateRepository, highlightRepository,
-                deletedHighlights, history, warnings, downloads, madeFiles, news, annotationService);
+                userRepository, userTransformer, bookAccessService, new TransactionTemplate(transactionManager), linkMapper, stateRepository, highlightRepository, pdfHighlightRepository,
+                deletedHighlights, history, warnings, downloads, madeFiles, news, annotationService, pdfHighlightService);
     }
 
     @Test

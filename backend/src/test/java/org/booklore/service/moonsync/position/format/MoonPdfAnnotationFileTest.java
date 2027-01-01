@@ -50,6 +50,18 @@ class MoonPdfAnnotationFileTest {
         assertThat(file.deleted()).containsExactly(new Deletion(0, 107, 110));
     }
 
+    /** Grimmory took the last one out. */
+    @ParameterizedTest
+    @ValueSource(strings = {"", "#\n0\nBook.pdf\n/sdcard/Book.pdf\n/sdcard/book.pdf\n12\n30\n4\n0\n-1\n1700000000000\n\n\n0\n0\n0\n*DELETED*\n"})
+    void nothingIsLeft(String deletions) {
+        MoonPdfAnnotationFile file = MoonPdfAnnotationFile.parseText("9" + deletions);
+
+        assertThat(file.pages()).hasValue(9);
+        assertThat(file.notes()).isEmpty();
+        assertThat(file.deleted()).hasSize(deletions.isEmpty() ? 0 : 1);
+        assertThat(MoonAnnotationFile.unpack(file.toBytes())).isEqualTo("9" + deletions);
+    }
+
     @Test
     void whatStaysIsWrittenAsItWas() {
         String text = "9" + TWO_LINES + UNDERLINE + WITH_NOTE + BOOKMARK + DELETED;
@@ -89,7 +101,7 @@ class MoonPdfAnnotationFileTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"", "9", "nine" + UNDERLINE, "9" + UNDERLINE + "rest", "9#A*#0#A1#1#A2#158#A3#164#A4#1#A5#0#A6#note#A7#Anot", "407595\nindent:false\ntrim:false\n",
+    @ValueSource(strings = {"", "nine" + UNDERLINE, "9" + UNDERLINE + "rest", "9#A*#0#A1#1#A2#158#A3#164#A4#1#A5#0#A6#note#A7#Anot", "407595\nindent:false\ntrim:false\n",
             "9#A*#0#A1#1#A2#158#A3#164#A4#1#A5#0#A6#note#A8##A@#", "9#A*#99999999999#A1#1#A2#1#A3#1#A4#1#A5#0#A6##A7#a#A8##A@#"})
     void anythingElseIsRefused(String text) {
         assertThatThrownBy(() -> MoonPdfAnnotationFile.parseText(text)).isInstanceOf(MoonFormatException.class);

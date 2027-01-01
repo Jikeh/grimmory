@@ -14,7 +14,8 @@ enum MoonSyncPart {
     HIGHLIGHTS_TO_MOON,
     HIGHLIGHT_FILES,
     DELETE_IN_GRIMMORY,
-    DELETE_IN_MOON;
+    DELETE_IN_MOON,
+    PDF_HIGHLIGHTS_TO_MOON;
 
     /** Those that are on, as things are now: none while sync is off. */
     static Set<MoonSyncPart> on(MoonSyncSettings settings) {
@@ -40,13 +41,16 @@ enum MoonSyncPart {
         if (MoonHighlightService.deletesInMoon(settings)) {
             on.add(DELETE_IN_MOON);
         }
+        if (settings.getHighlights().isToMoon() && settings.getHighlights().isPdfToMoon()) {
+            on.add(PDF_HIGHLIGHTS_TO_MOON);
+        }
         return on;
     }
 
     /** Whether a sync of every book can write to Moon+, as things are now. */
     static boolean writesToMoon(MoonSyncSettings settings) {
         return MoonBookLinkService.isActive(settings) && !settings.getRunning().isDryRun()
-                && (MoonHighlightService.isSent(true, settings) || !sentFormats(settings).isEmpty());
+                && (settings.getHighlights().isToMoon() || !sentFormats(settings).isEmpty());
     }
 
     /** The formats that Grimmory's positions are sent in, if sync is on. */

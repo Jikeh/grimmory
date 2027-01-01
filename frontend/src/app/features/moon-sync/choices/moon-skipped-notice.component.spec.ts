@@ -16,7 +16,7 @@ import {MoonSkippedNoticeComponent} from './moon-skipped-notice.component';
 const URL = `${API_CONFIG.BASE_URL}/api/v1/moon-sync/books/3`;
 const LINKED: MoonBookLink = {
   bookId: 3, bookTitle: 'Dune', bookFileId: 30, fileName: 'Dune.epub', state: 'LINKED', moonFileName: 'Dune_12.epub',
-  matchedAt: '2026-12-23T10:00:00Z', synced: true,
+  matchedAt: '2026-12-23T10:00:00Z', synced: true, outdatedHighlights: 0,
 };
 const SKIPPED: MoonSyncHistoryEntry = {
   id: 7, createdAt: '2026-12-24T10:00:00Z', bookId: 3, bookTitle: 'Dune', bookFileId: 30, fileName: 'Dune.epub', direction: 'TO_GRIMMORY',

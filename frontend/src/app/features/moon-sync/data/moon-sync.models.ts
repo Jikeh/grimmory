@@ -27,6 +27,8 @@ export interface MoonSyncSettings {
   readonly highlights: {
     readonly toGrimmory: boolean;
     readonly toMoon: boolean;
+    /** Only does something with `toMoon`. */
+    readonly pdfToMoon: boolean;
     readonly deleteInGrimmory: boolean;
     readonly deleteInMoon: boolean;
     readonly createMoonFiles: boolean;
@@ -96,6 +98,8 @@ export interface MoonBookLink {
   readonly matchedAt: string | null;
   /** Whether there is something to sync for its format, with the switches as they are. */
   readonly synced: boolean;
+  /** How many highlights of a PDF the phone only gets as they are here when Moon+ downloads it again. */
+  readonly outdatedHighlights: number;
 }
 
 export type MoonSyncResult =

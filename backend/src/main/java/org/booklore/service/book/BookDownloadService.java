@@ -105,24 +105,41 @@ public class BookDownloadService {
         }
     }
 
+    /**
+     * A copy of a book file, made for this download and deleted after it.
+     *
+     * @param fileName of the book file
+     * @param sent called when all of it was sent
+     */
+    public ResponseEntity<StreamingResponseBody> downloadCopy(Path copy, String fileName, Runnable sent) {
+        return streamFile(copy, fileName, outputStream -> {
+            try (InputStream in = Files.newInputStream(copy)) {
+                in.transferTo(outputStream);
+                outputStream.flush();
+                sent.run();
+            } finally {
+                Files.deleteIfExists(copy);
+            }
+        });
+    }
+
     private ResponseEntity<StreamingResponseBody> streamFile(Path file) {
-        StreamingResponseBody body = outputStream -> {
+        return streamFile(file, file.getFileName().toString(), outputStream -> {
             try (InputStream in = Files.newInputStream(file)) {
                 in.transferTo(outputStream);
             }
-        };
+        });
+    }
+
+    private ResponseEntity<StreamingResponseBody> streamFile(Path file, String fileName, StreamingResponseBody body) {
         return ResponseEntity.ok()
                 .contentType(MediaType.APPLICATION_OCTET_STREAM)
                 .contentLength(file.toFile().length())
-                .header(HttpHeaders.CONTENT_DISPOSITION, getContentDisposition(file))
+                .header(HttpHeaders.CONTENT_DISPOSITION, getContentDisposition(fileName))
                 .header(HttpHeaders.CACHE_CONTROL, "no-cache, no-store, must-revalidate")
                 .header(HttpHeaders.PRAGMA, "no-cache")
                 .header(HttpHeaders.EXPIRES, "0")
                 .body(body);
-    }
-
-    private String getContentDisposition(Path path) {
-        return getContentDisposition(path.getFileName().toString());
     }
 
     private String getContentDisposition(String filename) {

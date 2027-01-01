@@ -35,6 +35,8 @@ import { CacheStorageService } from '../../../shared/service/cache-storage.servi
 import { LocalSettingsService } from '../../../shared/service/local-settings.service';
 import { ReadingSessionService } from '../../../shared/service/reading-session.service';
 import { WakeLockService } from '../../../shared/service/wake-lock.service';
+import { QueryClient } from '@tanstack/angular-query';
+import { moonSyncQueryKeys } from '../../moon-sync/data/moon-sync-query-keys';
 import { Location } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 
@@ -62,6 +64,7 @@ const TOOLBARS = '.pdf-header-toolbar, .toolbar-overflow-menu, [data-epdf-i="mai
 export class PdfReaderComponent implements OnInit, OnDestroy {
   private readonly destroyRef = inject(DestroyRef);
   private readonly injector = inject(Injector);
+  private readonly queryClient = inject(QueryClient);
   private readonly bookService = inject(BookService);
   private readonly userService = inject(UserService);
   private readonly authService = inject(AuthService);
@@ -1672,6 +1675,8 @@ export class PdfReaderComponent implements OnInit, OnDestroy {
       const response = await this.sendAnnotations(changes, items);
       if (response.ok) {
         this.savesAllAnnotations = false;
+        // Whether the phone has to download the PDF again.
+        void this.queryClient.invalidateQueries({queryKey: moonSyncQueryKeys.bookLinks(this.bookId)});
         return;
       }
       // Someone replaced them with the old format meanwhile.

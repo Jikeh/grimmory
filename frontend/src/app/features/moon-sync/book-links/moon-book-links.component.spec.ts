@@ -19,7 +19,7 @@ import {MoonBookLinksComponent} from './moon-book-links.component';
 const URL = `${API_CONFIG.BASE_URL}/api/v1/moon-sync/books/3`;
 const LINKED: MoonBookLink = {
   bookId: 3, bookTitle: 'Dune', bookFileId: 30, fileName: 'Dune.epub', state: 'LINKED', moonFileName: 'Dune_12.epub',
-  matchedAt: '2026-12-23T10:00:00Z', synced: true,
+  matchedAt: '2026-12-23T10:00:00Z', synced: true, outdatedHighlights: 0,
 };
 const NOT_LINKED: MoonBookLink = {
   ...LINKED, bookFileId: 31, fileName: 'Dune.pdf', state: 'NOT_LINKED', moonFileName: null, matchedAt: null, synced: false,

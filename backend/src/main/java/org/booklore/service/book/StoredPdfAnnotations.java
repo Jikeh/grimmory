@@ -9,6 +9,7 @@ import tools.jackson.databind.node.ArrayNode;
 import tools.jackson.databind.node.ObjectNode;
 
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 
 /**
@@ -51,6 +52,11 @@ final class StoredPdfAnnotations {
         changes.created().forEach(item -> byId.put(idOf(item), item));
         changes.updated().forEach(item -> byId.computeIfPresent(idOf(item), (_, _) -> item));
         changes.deleted().forEach(byId::remove);
+    }
+
+    /** As the reader stores each, in its order. */
+    List<JsonNode> items() {
+        return List.copyOf(byId.values());
     }
 
     String toJson() {

@@ -112,7 +112,8 @@ class MoonMobiHighlightDatabaseTest extends HighlightSyncDatabaseTest {
         moonIsAt("Ulysses.epub", PLACE, 33.8, NOW);
         link();
 
-        assertThat(controller.getBookLinks(bookId)).filteredOn(MoonBookLink::synced).extracting(MoonBookLink::bookFileId).containsExactly(epub);
+        assertThat(controller.getBookLinks(bookId)).filteredOn(MoonBookLink::synced).extracting(MoonBookLink::bookFileId).as("and not the one in MOBI, but the PDF has some of its own")
+                .contains(epub).doesNotContain(bookFileId);
         assertThat(pull()).isEmpty();
     }
 

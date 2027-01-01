@@ -45,8 +45,7 @@ import java.util.zip.ZipException;
  * so a multi-line field would shift its columns. Notes are encoded with {@link MoonAnnotationRecord#withNoteText}.
  * Round-trips are defined on the decompressed text; zlib bytes may differ from Moon+'s.
  *
- * <p>The PDF {@code .an} sub-format (tagged {@code #A*#} fields) is recognized only to be rejected: Moon+ sync
- * handles highlights of EPUBs and MOBI-family books only.
+ * <p>A PDF has a format of its own (tagged {@code #A*#} fields), see {@link MoonPdfAnnotationFile}. It is recognized here only to be rejected.
  */
 public final class MoonAnnotationFile {
 
@@ -86,7 +85,7 @@ public final class MoonAnnotationFile {
         List<String> lines = new ArrayList<>(Arrays.asList(text.split("\n", -1)));
         // A PDF file starts "{size}#A*#..."; checking only line 0 keeps an EPUB highlight quoting "#A*#" readable.
         if (lines.getFirst().contains(PDF_TAG)) {
-            throw new MoonFormatException("PDF .an files are not supported; only highlights of EPUBs and MOBI-family books are synced");
+            throw new MoonFormatException("This is the highlight file of a PDF");
         }
         boolean trailingNewline = lines.size() > 1 && lines.getLast().isEmpty();
         if (trailingNewline) {

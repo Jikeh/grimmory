@@ -215,7 +215,7 @@ class MoonRenaming {
          */
         private boolean hasAnythingToRename() {
             return MoonProgressService.isSent(link.type(), settings) && hasFile(MoonFile::positionName)
-                    || MoonHighlightService.isSent(link.holdsHighlights(), settings) && hasFile(MoonFile::notesName)
+                    || MoonHighlightService.isSent(link, settings) && hasFile(MoonFile::notesName)
                     || linkService.hasHighlightsToStartWith(link, settings);
         }
 
@@ -226,7 +226,7 @@ class MoonRenaming {
         /** Whether a file kept its old name that could have got the other one: Moon+ has just written to it. One that may not be written stays there for good. */
         private boolean isLeftBehind(@Nullable RenamedPosition position, @Nullable RenamedNotes notes) {
             return position == null && MoonProgressService.isSent(link.type(), settings) && store.find(MoonFile.positionName(link.moonFileName())).isPresent()
-                    || notes == null && MoonHighlightService.isSent(link.holdsHighlights(), settings) && store.find(MoonFile.notesName(link.moonFileName())).isPresent();
+                    || notes == null && MoonHighlightService.isSent(link, settings) && store.find(MoonFile.notesName(link.moonFileName())).isPresent();
         }
 
         private boolean hasFiles(MoonLinkedFile file) {

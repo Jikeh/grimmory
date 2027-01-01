@@ -78,6 +78,8 @@ public class MoonSyncSettings {
         private boolean deleteInMoon;
         /** Experimental: make a highlight file for a book Moon+ has none for. */
         private boolean createMoonFiles;
+        /** Send new highlights in PDFs, too. Moon+ takes no changes or deletions there, and writes what it gets into the PDF on the phone. */
+        private boolean pdfToMoon;
     }
 
     @Data

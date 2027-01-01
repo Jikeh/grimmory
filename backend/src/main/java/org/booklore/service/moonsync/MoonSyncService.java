@@ -43,12 +43,17 @@ import org.booklore.service.moonsync.store.MoonStoreFactory;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Service;
 
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.FutureTask;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 import java.util.function.BiFunction;
 import java.util.function.Function;
 import java.util.function.Predicate;
@@ -67,6 +72,8 @@ public class MoonSyncService {
     private static final Pattern FOLDER_LINK = Pattern.compile("https://drive\\.google\\.com/(?:.*/folders/|.*[?&]id=)([^/?&#]+).*");
     private static final Pattern FOLDER_ID = Pattern.compile("[A-Za-z0-9_-]+");
 
+    private static final Duration LONGEST_SYNC_BEFORE_DOWNLOAD = Duration.ofSeconds(10);
+
     private final AppSettingService appSettingService;
     private final AppProperties appProperties;
     private final UserRepository userRepository;
@@ -75,6 +82,7 @@ public class MoonSyncService {
     private final MoonBookLinkService linkService;
     private final MoonProgressService progressService;
     private final MoonHighlightService highlightService;
+    private final MoonPdfHighlightService pdfHighlightService;
     private final MoonRenaming renaming;
     private final DeletedHighlights deletedHighlights;
     private final MoonSyncHistory history;
@@ -227,7 +235,7 @@ public class MoonSyncService {
     /** Whether a warning of a kind is about something that is synced for the file. */
     private static boolean counts(MoonWarningKind kind, SyncedFile file, MoonSyncSettings settings) {
         if (kind.isAboutHighlights()) {
-            return kind.isAboutSending() ? MoonHighlightService.isSent(file.holdsHighlights(), settings) : MoonHighlightService.isSynced(file.holdsHighlights(), settings);
+            return kind.isAboutSending() ? MoonHighlightService.isSent(file.holdsHighlights(), file.type(), settings) : MoonHighlightService.isSynced(file.holdsHighlights(), settings);
         }
         return kind.isAboutSending() ? MoonProgressService.isSent(file.type(), settings) : MoonProgressService.isSynced(file.type(), settings);
     }
@@ -354,7 +362,7 @@ public class MoonSyncService {
                 link -> highlightService.syncAfter(progressService.syncUnasked(link, settings), link, settings)).entries();
         usernameOf(userId).ifPresent(username -> tellOfFailure(username, renamed));
         for (MoonLinkedFile link : linkService.filesToSync(bookId, settings)) {
-            if (!MoonHighlightService.isSent(link.holdsHighlights(), settings)) {
+            if (!MoonHighlightService.isSent(link, settings)) {
                 continue;
             }
             List<MoonSyncHistoryEntry> entries = highlightService.sync(link, settings);
@@ -509,9 +517,43 @@ public class MoonSyncService {
                 .flatMap(link -> withHighlights(progressService.sync(link, settings), link, settings).stream()).toList();
     }
 
+    /**
+     * What an app gets that downloads a file from the catalog, when that isn't the file in the library: for Moon+ of the linked user, a PDF has the highlights in it.
+     *
+     * @return empty for the file as it is
+     */
+    public Optional<PdfForPhone> pdfForPhone(long userId, long bookId, long bookFileId, @Nullable String userAgent) {
+        MoonSyncSettings settings = currentSettings();
+        if (!MoonDownloads.isMoon(userAgent) || !isLinked(userId, settings)) {
+            return Optional.empty();
+        }
+        return Stream.concat(linkService.filesToSync(bookId, settings).stream(), linkService.filesToLink(bookId, settings).stream())
+                .filter(file -> file.bookFileId() == bookFileId && file.isPdf()).findFirst().flatMap(file -> {
+                    takeOverBefore(file, settings);
+                    return pdfHighlightService.copyForPhone(file, settings)
+                            .map(pdf -> new PdfForPhone(pdf.file(), pdf.fileName(), () -> highlightService.withoutSync(file, pdf.arrived())));
+                });
+    }
+
+    /** What was highlighted on the phone since the last sync would be missing in the PDF that it gets instead. Moon+ waits for that, but not forever. */
+    private void takeOverBefore(MoonLinkedFile file, MoonSyncSettings settings) {
+        if (file.matchId() == MoonLinkedFile.NO_MATCH || !MoonHighlightService.isSynced(file, settings)) {
+            return;
+        }
+        FutureTask<List<MoonSyncHistoryEntry>> sync = new FutureTask<>(() -> highlightService.sync(file, settings));
+        Thread.ofVirtual().name("moon-before-download").start(sync);
+        try {
+            sync.get(LONGEST_SYNC_BEFORE_DOWNLOAD.toMillis(), TimeUnit.MILLISECONDS);
+        } catch (TimeoutException | ExecutionException e) {
+            log.warn("Moon+ sync: '{}' is downloaded without waiting any longer for its highlights from Moon+: {}", file.moonFileName(), e.toString());
+        } catch (InterruptedException _) {
+            Thread.currentThread().interrupt();
+        }
+    }
+
     /** Of a book that was just started or downloaded, so that they are there, too, when it is first opened on the phone. */
     private List<MoonSyncHistoryEntry> withHighlights(List<MoonSyncHistoryEntry> ofProgress, MoonLinkedFile link, MoonSyncSettings settings) {
-        return MoonHighlightService.mayMakeFile(link.holdsHighlights(), settings) ? highlightService.syncAfter(ofProgress, link, settings) : ofProgress;
+        return !link.isPdf() && MoonHighlightService.mayMakeFile(link.holdsHighlights(), settings) ? highlightService.syncAfter(ofProgress, link, settings) : ofProgress;
     }
 
     private Optional<String> usernameOf(long userId) {

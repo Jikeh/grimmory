@@ -70,6 +70,7 @@
 
           @if (hasDigitalFile(book)) {
             <app-moon-skipped-notice [bookId]="book.id" />
+            <app-moon-download-hint [bookId]="book.id" />
             <app-moon-book-warnings [bookId]="book.id" />
           }
 
