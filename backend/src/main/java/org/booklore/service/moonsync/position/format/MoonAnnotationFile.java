@@ -176,9 +176,14 @@ public final class MoonAnnotationFile {
 
     /** The zlib-compressed file content, ready to upload. */
     public byte[] toBytes() {
+        return pack(toText());
+    }
+
+    /** The opposite of {@link #unpack}. */
+    static byte[] pack(String text) {
         ByteArrayOutputStream out = new ByteArrayOutputStream();
         try (DeflaterOutputStream deflater = new DeflaterOutputStream(out)) {
-            deflater.write(toText().getBytes(StandardCharsets.UTF_8));
+            deflater.write(text.getBytes(StandardCharsets.UTF_8));
         } catch (IOException e) {
             throw new IllegalStateException("zlib compression failed", e);
         }
