@@ -5,7 +5,7 @@ import type {Dictionary, DictionaryEntry} from './lookup.models';
 interface FreeDictionaryEntry {
   word: string;
   phonetic?: string;
-  /** Either has a text or a recording, which is an empty string if there is none. */
+  /** Each can lack the text or the recording. One without a recording can also have an empty string for it. */
   phonetics: {text?: string; audio?: string}[];
   meanings: {partOfSpeech: string; definitions: {definition: string; example?: string}[]}[];
 }

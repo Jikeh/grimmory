@@ -3851,7 +3851,7 @@
       "tab": "Define",
       "loading": "Looking up in {{ provider }}…",
       "noEntry": "{{ provider }} has no entry for “{{ word }}”.",
-      "failed": "{{ provider }} can't be reached, or has no proper answer.",
+      "failed": "{{ provider }} can't be reached, or its answer can't be read.",
       "play": "Play pronunciation",
       "playFailed": "The pronunciation can't be played."
     }

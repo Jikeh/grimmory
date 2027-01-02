@@ -5,7 +5,8 @@ pnpm := "pnpm"
 # With the browsers of the Playwright version in package.json: the two have to match.
 playwright_image := 'mcr.microsoft.com/playwright:v1.65.2-noble'
 
-# Fails for warnings of the production build, too, with which it ends well: angular-lint-threshold.yml in CI allows none. Is put between single quotes.
+# The production build succeeds despite warnings, but CI allows none (angular-lint-threshold.yml), so this fails on them. `_in-docker` puts it between
+# single quotes, so it can't have any itself.
 build_without_warnings := '{ pnpm run build:prod > /tmp/build.log 2>&1 || { cat /tmp/build.log; exit 1; }; } && cat /tmp/build.log' \
   + ' && ! sed "s/\x1b\[[0-9;]*[A-Za-z]//g" /tmp/build.log | grep -E "\[WARNING\]|WARNING in|^Warning:"'
 

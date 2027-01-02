@@ -24,17 +24,14 @@ export class ReaderLookupService {
   private readonly _opened = signal<OpenedLookup | null>(null);
   readonly opened = this._opened.asReadonly();
 
-  /** In place of the popup, which also knows the highlight that the selection overlaps. The selection stays. */
+  /** In place of the popup. The selection stays. */
   open(tab: LookupTab): void {
     const selection = this.selectionService.getCurrentSelection();
     if (!selection) return;
+    // Before the popup is hidden, which clears the highlight that the selection overlaps.
     const {lookupText, overlappingAnnotationId} = this.selectionService.state();
     this._opened.set({tab, text: lookupText, anchor: rectInWindow(selection.range), selection, overlappingAnnotationId});
     this.selectionService.hidePopup();
-  }
-
-  isOpenOn(cfi: string): boolean {
-    return this._opened()?.selection.cfi === cfi;
   }
 
   close(): void {
@@ -43,8 +40,10 @@ export class ReaderLookupService {
     this.viewManager.focusBook();
   }
 
-  /** Closes the card, if it is open, for a new selection. */
-  giveWay(): void {
+  /** A new selection closes the card and gets the popup. Touch screens report a selection again a bit later, when its card can be open already. */
+  handleTextSelected(detail: SelectionDetail, popupPosition?: {x: number; y: number; showBelow?: boolean}): void {
+    if (this._opened()?.selection.cfi === detail.cfi) return;
     this._opened.set(null);
+    this.selectionService.handleTextSelected(detail, popupPosition);
   }
 }

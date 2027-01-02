@@ -46,7 +46,7 @@ export class TextSelectionPopupComponent {
 
   protected readonly canDefine = computed(() => canDefine(this.lookupText()));
 
-  /** Has one button for all lookups, as there is little room. */
+  /** There, one button stands for all lookups, as there is little room. */
   protected isTouchScreen = false;
   showAnnotationOptions = false;
   selectedColor = '#FACC15';

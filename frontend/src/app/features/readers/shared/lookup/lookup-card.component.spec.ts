@@ -189,7 +189,7 @@ describe('LookupCardComponent', () => {
     });
 
     it.each([
-      ['never answers', (signal: AbortSignal) => abortion(signal)],
+      ['never answers', (signal: AbortSignal) => rejectOnAbort(signal)],
       ['never ends its answer', (signal: AbortSignal) => Promise.resolve(new Response(new ReadableStream({
         start: controller => signal.addEventListener('abort', () => controller.error(signal.reason)),
       })))],
@@ -230,7 +230,7 @@ describe('LookupCardComponent', () => {
   });
 
   it('gives up a request that nobody waits for any more', async () => {
-    fetchSpy.mockImplementation((_url, {signal}) => abortion(signal!));
+    fetchSpy.mockImplementation((_url, {signal}) => rejectOnAbort(signal!));
     await open('house');
 
     fixture.destroy();
@@ -371,7 +371,7 @@ describe('LookupCardComponent', () => {
   });
 });
 
-/** As `fetch` does without an answer. */
-function abortion(signal: AbortSignal): Promise<never> {
+/** As `fetch` does that never gets an answer. */
+function rejectOnAbort(signal: AbortSignal): Promise<never> {
   return new Promise((_, reject) => signal.addEventListener('abort', () => reject(signal.reason as Error)));
 }

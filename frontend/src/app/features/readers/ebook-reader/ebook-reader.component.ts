@@ -395,10 +395,7 @@ export class EbookReaderComponent implements OnInit {
             }
             break;
           case 'text-selected':
-            // Touch screens report a selection again a bit later, when its card can be open already.
-            if (this.lookupService.isOpenOn(event.detail.cfi)) break;
-            this.lookupService.giveWay();
-            this.selectionService.handleTextSelected(event.detail, event.popupPosition);
+            this.lookupService.handleTextSelected(event.detail, event.popupPosition);
             break;
           case 'text-deselected':
             this.selectionPopup.onDismiss();

@@ -52,17 +52,10 @@ describe('ReaderLookupService', () => {
     return {text: 'disseche', cfi, range, index: 3};
   }
 
-  /** As the reader does for each one that the book reports. */
-  function select(detail: SelectionDetail): void {
-    if (service.isOpenOn(detail.cfi)) return;
-    service.giveWay();
-    selectionService.handleTextSelected(detail);
-  }
-
   it('opens the card on the selection, whose popup goes', () => {
     const detail = selection('epubcfi(/6/2!/4/2,/1:0,/1:5)');
     selectionService.setAnnotations([{id: 8, bookId: 41, cfi: 'epubcfi(/6/2!/4/2,/1:2,/1:9)', text: '', color: '#FACC15', style: 'highlight', createdAt: ''}]);
-    select(detail);
+    service.handleTextSelected(detail);
 
     service.open('define');
 
@@ -78,7 +71,7 @@ describe('ReaderLookupService', () => {
   });
 
   it('leaves the book as it was when the card is closed', () => {
-    select(selection());
+    service.handleTextSelected(selection());
     service.open('define');
 
     service.close();
@@ -90,21 +83,21 @@ describe('ReaderLookupService', () => {
   });
 
   it('stays open when a touch screen reports the same selection again', () => {
-    select(selection());
+    service.handleTextSelected(selection());
     service.open('define');
 
-    select(selection());
+    service.handleTextSelected(selection());
 
     expect(service.opened()).not.toBeNull();
     expect(selectionService.state().visible).toBe(false);
   });
 
   it('closes for a new selection, which keeps its popup', () => {
-    select(selection());
+    service.handleTextSelected(selection());
     service.open('define');
     const another = selection('epubcfi(/6/2!/4,/4/1:0,/4/1:3)');
 
-    select(another);
+    service.handleTextSelected(another);
 
     expect(service.opened()).toBeNull();
     expect(selectionService.state().visible).toBe(true);
