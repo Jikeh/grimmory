@@ -545,6 +545,8 @@ apps get it as it is. The message on the book's page is gone once the phone has 
 - **What is only in the PDF** on the phone, as those are, isn't in Moon+'s list. When you delete or change such a highlight on the phone, Grimmory doesn't get to know.
 - **Highlights from Grimmory's former PDF reader** (made before April 2026, in a PDF where you changed none since) aren't synced until you make or change one in that book here. The reader then saves all of them anew. Until then the history
   says that Moon+'s were left out.
+- **A highlight that you deleted on the phone is still here?** Moon+ can take it off the page and keep it in its own list, and then says nothing of the deletion. Look in Moon+'s bookmarks and highlights of the book, delete it there,
+  too, and leave the PDF with the home button.
 - **Another edition on the phone**, with more or fewer pages, sends nothing and gets nothing. Its highlights are left out, and the history says so.
 - **Grimmory makes no highlight file for a PDF.** Make one highlight or bookmark in it on the phone first.
 

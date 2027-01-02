@@ -655,7 +655,8 @@ That makes the PDF file the only way to change or remove a highlight on the phon
 over the first without asking, and draws what is in it. [device]
 
 **Which highlight in the PDF is which one in the list**, Moon+ tells by the annotation's name (`/NM`), which is Java's `hashCode` of the text as a number, or by the characters under its rectangle. One that it
-finds that way it doesn't draw again. To delete one from its list, it only goes by the rectangle. [decompiled `PDFReader.h0`, `W`, `d` in 11.0]
+finds that way it doesn't draw again. To delete one from its list, it only goes by the rectangle. [decompiled `PDFReader.h0`, `W`, `d` in 11.0] That can miss: of two highlights made on the phone
+and deleted on the page, one stayed in the list and in the next `.an`, without a `*DELETED*` record. It was on one line. Deleted in the Bookmarks panel, it got its record. Why it missed isn't known. [device, 2027-01-02]
 
 **Moon+'s count of characters and PDFium's.** The text comes in the same order, also in columns and where lines were drawn from the bottom up.
 They differ in this [device: 9 whole pages of the real PDF, 7 of the made-up one, 20 short highlights]:
