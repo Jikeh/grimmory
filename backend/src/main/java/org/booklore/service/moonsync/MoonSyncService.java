@@ -384,7 +384,8 @@ public class MoonSyncService {
         linkOpened(bookId, bookFileId, settings);
         return fileInReader(bookId, bookFileId, settings).flatMap(link -> {
             String position = link.isPdf() && opening.page() != null ? String.valueOf(opening.page()) : opening.cfi();
-            ReaderOpened opened = progressService.openReader(link, settings, new BookReadEvent.Place(position, opening.percentage()));
+            ReaderOpened opened = progressService.openReader(link, settings, new BookReadEvent.Place(position, opening.percentage()),
+                    Boolean.TRUE.equals(opening.stayedOpen()));
             tellingOfFailure(opened.entries());
             return opened.place();
         });

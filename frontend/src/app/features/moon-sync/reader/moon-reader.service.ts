@@ -142,7 +142,7 @@ export class MoonReaderService {
 
   /** Null when it fails, too. */
   private find(file: MoonReaderFile, opening: MoonReaderOpening): Promise<FoundPlace | null> {
-    return this.looking.mutateAsync({...file, opening}).catch(() => null);
+    return this.looking.mutateAsync({...file, opening, stayedOpen: this.wasOpenAllAlong}).catch(() => null);
   }
 
   private async syncHighlights(file: MoonReaderFile): Promise<void> {
@@ -181,7 +181,8 @@ export class MoonReaderService {
     this.current = current;
     if (this.isLate) {
       this.isLate = false;
-      await this.goWhereItIs(this.found, {since: Date.now(), savesOpened: true});
+      const openedAt = Date.now();
+      await this.goWhereItIs(await this.found, openedAt);
     }
     this.isBusy = false;
   }
@@ -196,28 +197,26 @@ export class MoonReaderService {
     this.isBusy = true;
     this.wasOpenAllAlong = true;
     this.holdPages();
-    const start = Date.now();
-    const found = await this.find(file, opening);
+    let shownSince = Date.now();
+    let found = await this.find(file, opening);
     if (found?.undone) {
       // No page that was turned to from the undone place counts either.
       this.holdPages({isLeaving: true});
       this.lateJumps.next(found);
-      await this.goWhereItIs(this.find(file, {cfi: found.cfi, page: found.page, percentage: found.percent}), {since: Date.now(), savesOpened: true});
-    } else {
-      await this.goWhereItIs(Promise.resolve(found), {since: start, savesOpened: false});
+      shownSince = Date.now();
+      found = await this.find(file, {cfi: found.cfi, page: found.page, percentage: found.percent});
     }
+    await this.goWhereItIs(found, shownSince);
     this.isBusy = false;
   }
 
   /**
    * To Moon+'s position, if it is nearby or someone chooses that.
    *
-   * @param since       when someone began to look at the page that is shown
-   * @param savesOpened whether that page is still to be saved if it stays, also when nobody turned to it
+   * @param shownSince when someone began to look at the page that is shown, or came back to it
    */
-  private async goWhereItIs(looking: Promise<FoundPlace | null>, {since, savesOpened}: {since: number; savesOpened: boolean}): Promise<void> {
-    const found = await looking;
-    const isSoon = Date.now() - since < MOVE_WAIT;
+  private async goWhereItIs(found: FoundPlace | null, shownSince: number): Promise<void> {
+    const isSoon = Date.now() - shownSince < MOVE_WAIT;
     clearTimeout(this.saveAnyway);
     const isOnlyOpened = this.saving?.holdOpenedOnly();
     if (found && !found.ask) {
@@ -235,7 +234,8 @@ export class MoonReaderService {
       this.lateJumps.next(place);
     } else {
       await this.told;
-      this.saving?.release({saveShown: savesOpened});
+      // In a book that was open all along, Grimmory has that page, or went on without it.
+      this.saving?.release({saveShown: !this.wasOpenAllAlong});
     }
   }
 
@@ -249,7 +249,7 @@ export class MoonReaderService {
     const done = await within(JUMP_WAIT, this.jumping.mutateAsync({...this.file, moonPlace: offer.moonPlace}));
     // Nothing was done: the question was settled outside this reader, and Moon+ can be somewhere else by now.
     const opening = current ?? this.openedAt;
-    const now = done?.length === 0 && opening ? await within(JUMP_WAIT, this.looking.mutateAsync({...this.file, opening})) : null;
+    const now = done?.length === 0 && opening ? await within(JUMP_WAIT, this.find(this.file, opening)) : null;
     if (now?.ask && now.moonPlace !== offer.moonPlace) {
       this._offer.set(now);
     } else {

@@ -558,7 +558,7 @@ class MoonPdfDatabaseTest extends MoonSyncDatabaseTest {
     }
 
     private Optional<MoonReaderPlace> openReader(Integer page, Float percent) {
-        return controller.openReader(bookId, bookFileId, new MoonReaderOpening(null, page, percent));
+        return controller.openReader(bookId, bookFileId, new MoonReaderOpening(null, page, percent, false));
     }
 
     private String inMoon() {

@@ -138,7 +138,7 @@ class MoonFirstSyncDatabaseTest extends MoonSyncDatabaseTest {
     void theReaderAsks() {
         apart();
 
-        assertThat(controller.openReader(bookId, bookFileId, new MoonReaderOpening(cfi(LATER), null, percent(LATER))))
+        assertThat(controller.openReader(bookId, bookFileId, new MoonReaderOpening(cfi(LATER), null, percent(LATER), false)))
                 .hasValueSatisfying(asked -> assertThat(asked.skipped()).isEqualTo(MoonSyncResult.APART));
     }
 

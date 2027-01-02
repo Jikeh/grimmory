@@ -141,8 +141,8 @@ export class MoonSyncCommandService {
   openReader() {
     return mutationOptions({
       mutationKey: moonSyncCommandKeys.openReader(),
-      mutationFn: ({opening, ...file}: MoonReaderFile & {readonly opening: MoonReaderOpening}) =>
-        lastValueFrom(this.http.post<MoonReaderPlace | PlaceAfterUndo | null>(`${this.readerUrl(file)}/open`, opening)),
+      mutationFn: ({opening, stayedOpen, ...file}: MoonReaderFile & {readonly opening: MoonReaderOpening; readonly stayedOpen: boolean}) =>
+        lastValueFrom(this.http.post<MoonReaderPlace | PlaceAfterUndo | null>(`${this.readerUrl(file)}/open`, {...opening, stayedOpen})),
       // A device that was asleep has no connection at first.
       retry: (failures, error) => failures < 3 && error instanceof HttpErrorResponse && error.status === 0,
       // The reader waits for the answer, but not for this.

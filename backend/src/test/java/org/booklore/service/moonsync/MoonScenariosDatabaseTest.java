@@ -570,7 +570,7 @@ abstract class MoonScenariosDatabaseTest extends MoonSyncDatabaseTest {
     Optional<MoonReaderPlace> openReader() {
         String here = progress().getPositionData();
         return controller.openReader(bookId, bookFileId, new MoonReaderOpening(book.isPdf() ? null : here, book.isPdf() ? Integer.valueOf(here) : null,
-                progress().getProgressPercent()));
+                progress().getProgressPercent(), false));
     }
 
     /** Moon+ asks about the place it was sent, goes there and says so, which is no news to Grimmory. */

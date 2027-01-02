@@ -486,6 +486,34 @@ class MoonReaderDatabaseTest extends MoonSyncDatabaseTest {
         });
     }
 
+    /** One of two tabs, and the phone went on from where the other one was. */
+    @Test
+    void asksAReaderThatWasOpenWhileSomeoneReadOnInAnotherOne() {
+        synced(FAR_BACK);
+        grimmoryIsAt(cfi(PLACE), percent(PLACE), SOON);
+        sync();
+        assertThat(placeInMoon()).isEqualTo(PLACE);
+        assertThat(stillOpenAt(cfi(FAR_BACK), percent(FAR_BACK))).as("before the phone went on").hasValueSatisfying(place -> assertThat(place.moonPlace()).isEqualTo(PLACE));
+        moonIsAt(EVEN_LATER, 35.7, LATER_ON);
+        pullOne();
+
+        assertThat(stillOpenAt(cfi(FAR_BACK), percent(FAR_BACK))).hasValueSatisfying(place -> {
+            assertThat(place.ask()).isTrue();
+            assertThat(place.moonPlace()).isEqualTo(EVEN_LATER);
+        });
+        jump(EVEN_LATER);
+        assertThat(progress().getPositionData()).isEqualTo(cfi(EVEN_LATER));
+    }
+
+    @Test
+    void leavesAReaderAloneThatStayedOpenWhileNothingHappened() {
+        synced(PLACE);
+        assertThat(stillOpenAt(cfi(PLACE), percent(PLACE))).isEmpty();
+        grimmoryIsAt(cfi(EVEN_LATER), percent(EVEN_LATER), SOON);
+
+        assertThat(stillOpenAt(cfi(EVEN_LATER), percent(EVEN_LATER))).as("after reading on there").isEmpty();
+    }
+
     /** It saves its page before it says so: Grimmory can have moved on more than once meanwhile. */
     @ParameterizedTest
     @ValueSource(booleans = {true, false})
@@ -882,7 +910,11 @@ class MoonReaderDatabaseTest extends MoonSyncDatabaseTest {
     }
 
     private Optional<MoonReaderPlace> openAt(String cfi, Float percent) {
-        return controller.openReader(bookId, bookFileId, new MoonReaderOpening(cfi, null, percent));
+        return controller.openReader(bookId, bookFileId, new MoonReaderOpening(cfi, null, percent, false));
+    }
+
+    private Optional<MoonReaderPlace> stillOpenAt(String cfi, Float percent) {
+        return controller.openReader(bookId, bookFileId, new MoonReaderOpening(cfi, null, percent, true));
     }
 
     /** @return the page that a reader saved at a place of Moon+'s, before that was undone */

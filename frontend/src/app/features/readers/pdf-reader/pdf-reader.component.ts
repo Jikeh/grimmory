@@ -389,7 +389,7 @@ export class PdfReaderComponent implements OnInit, OnDestroy {
 
     this.moonReader.lateJumps$
       .pipe(takeUntilDestroyed(this.destroyRef))
-      .subscribe(({page, percent}) => this.goToPage(page ?? pageAt(percent, this.totalPages()), 'instant', false));
+      .subscribe(({page, percent}) => this.goToPage(page ?? pageAt(percent, this.totalPages()), 'instant', {isTurned: false}));
 
     this.moonReader.highlightsChanged$
       .pipe(takeUntilDestroyed(this.destroyRef))
@@ -1381,7 +1381,7 @@ export class PdfReaderComponent implements OnInit, OnDestroy {
     return () => events.forEach(event => target.removeEventListener(event, moved, {capture: true}));
   }
 
-  onPageChange(page: number | undefined, isTurned = true): void {
+  onPageChange(page: number | undefined, {isTurned = true} = {}): void {
     if (page == null || page === this.page() || !this.isInitialScrollDone()) {
       return;
     }
@@ -1637,7 +1637,7 @@ export class PdfReaderComponent implements OnInit, OnDestroy {
   }
 
   /** @param isTurned whether someone wants to read there, and not only the reader goes there by itself */
-  private goToPage(page: number, behavior: 'instant' | 'smooth' = 'instant', isTurned = true): void {
+  private goToPage(page: number, behavior: 'instant' | 'smooth' = 'instant', {isTurned = true} = {}): void {
     this.viewerMoves.sent();
     this.timesSent++;
     this.initialPage = page;
@@ -1653,7 +1653,7 @@ export class PdfReaderComponent implements OnInit, OnDestroy {
     } else if (this.embedPdfIframe?.contentWindow) {
       this.embedPdfIframe.contentWindow.postMessage({ type: 'scrollToPage', pageNumber: page }, location.origin);
     }
-    this.onPageChange(page, isTurned);
+    this.onPageChange(page, {isTurned});
   }
 
   onGoToPage(): void {

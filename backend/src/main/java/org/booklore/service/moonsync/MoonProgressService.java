@@ -267,17 +267,23 @@ class MoonProgressService {
      * {@link #pull} for Grimmory's reader, which is about to open the file. Moon+'s position isn't taken over yet when it is
      * well away from there, or would be left alone: someone is to choose between {@link #jump} and {@link #stay}.
      *
-     * @param opening the place that the reader opens, by what it knows; or where it is, when it was open all along
+     * @param opening    the place that the reader opens, by what it knows; or where it is, when it was open all along
+     * @param stayedOpen whether it was
      */
-    ReaderOpened openReader(MoonLinkedFile link, MoonSyncSettings settings, BookReadEvent.Place opening) {
+    ReaderOpened openReader(MoonLinkedFile link, MoonSyncSettings settings, BookReadEvent.Place opening, boolean stayedOpen) {
         GrimmoryPlace place = opening.percent() == null ? GrimmoryPlace.UNREAD : GrimmoryPlace.of(opening);
+        // Without waiting for another sync: the undo itself can still be trying to tell Moon+.
+        Optional<MoonReaderPlace> afterUndo = new Sync(link, settings).placeAfterUndo(place);
+        if (afterUndo.isPresent()) {
+            return new ReaderOpened(afterUndo, List.of());
+        }
         AtomicReference<MoonReaderPlace> found = new AtomicReference<>();
-        List<MoonSyncHistoryEntry> entries = sync(link, settings, false, null, sync -> sync.openReader(place, found::set));
+        List<MoonSyncHistoryEntry> entries = sync(link, settings, false, null, sync -> sync.openReader(place, stayedOpen, found::set));
         return new ReaderOpened(Optional.ofNullable(found.get()), entries);
     }
 
     /**
-     * @param place   Moon+'s, which the reader has to know of; empty when it can open its own
+     * @param place   Moon+'s, which the reader has to know of, or Grimmory's after an undo; empty when it can open its own
      * @param entries what was done or decided
      */
     record ReaderOpened(Optional<MoonReaderPlace> place, List<MoonSyncHistoryEntry> entries) {
@@ -706,24 +712,20 @@ class MoonProgressService {
 
         /**
          * As {@link #pull}, but leaves a position to {@code found} that someone is to be asked about first. One that needs no
-         * question and was taken over goes there, too: the reader is about to open the place before it. One that is still at a place
-         * that was undone is only told where Grimmory is instead, also when Moon+'s folder can't be reached.
+         * question and was taken over goes there, too: the reader is about to open the place before it.
          *
-         * @param openedAt where the reader opens the book, by what it knows
+         * @param openedAt   where the reader opens the book, by what it knows
+         * @param stayedOpen whether the reader is there since before this
          */
-        Optional<MoonSyncHistoryEntry> openReader(GrimmoryPlace openedAt, Consumer<MoonReaderPlace> found) {
+        Optional<MoonSyncHistoryEntry> openReader(GrimmoryPlace openedAt, boolean stayedOpen, Consumer<MoonReaderPlace> found) {
             GrimmoryPlace opening = withItsPercent(openedAt);
-            if (isStillWhereItWasUndone(opening)) {
-                found.accept(placeAfterUndo(opening));
-                return Optional.empty();
-            }
             MoonPlace moon = findNews();
             if (file == null) {
                 return Optional.empty();
             }
             if (moon == null) {
                 Optional<MoonSyncHistoryEntry> done = withoutNews();
-                lookBack(opening, done.filter(MoonProgressService::isTakenOver).isPresent()).ifPresent(found);
+                lookBack(opening, stayedOpen, done.filter(MoonProgressService::isTakenOver).isPresent()).ifPresent(found);
                 return done;
             }
             MoonSyncResult result = decide(moon, grimmoryPlace());
@@ -738,25 +740,32 @@ class MoonProgressService {
             return done;
         }
 
-        /** The reader saved that page before the undo, and doesn't know of it. */
-        private boolean isStillWhereItWasUndone(GrimmoryPlace reader) {
-            return reader.position() != null && !isStored(reader) && history.wasLeftByUndo(link, reader.position());
-        }
-
-        private MoonReaderPlace placeAfterUndo(GrimmoryPlace reader) {
+        /** Where Grimmory is instead, if the reader is still at a page that was undone: it saved that before, and doesn't know of the undo. */
+        Optional<MoonReaderPlace> placeAfterUndo(GrimmoryPlace reader) {
+            if (reader.position() == null || isStored(reader) || !history.wasLeftByUndo(link, reader.position())) {
+                return Optional.empty();
+            }
             GrimmoryPlace stored = grimmoryPlace();
             GrimmoryPlace now = stored.exists() ? stored : GrimmoryPlace.UNREAD;
-            boolean isPage = link.isPdf() && now.position() != null;
-            return MoonReaderPlace.afterUndo(link.isPdf() ? null : now.position(), isPage ? Integer.valueOf(now.position()) : null, now.percent(), reader.percent());
+            return Optional.of(MoonReaderPlace.afterUndo(cfiOf(now.position()), pageOf(now.position()), now.percent()));
+        }
+
+        private @Nullable String cfiOf(@Nullable String position) {
+            return link.isPdf() ? null : position;
+        }
+
+        private @Nullable Integer pageOf(@Nullable String position) {
+            return link.isPdf() && position != null ? Integer.valueOf(position) : null;
         }
 
         /**
          * What the reader has to know although Moon+ has nothing new: its position was left alone, and nobody chose a side yet;
-         * or it was taken over, and the reader still knows the place before that, or saved it again since.
+         * or it was taken over, and the reader still knows the place before that, or saved it again since. One that stayed open can know
+         * an older place still, from before someone read on in another reader.
          *
          * @param completed whether Grimmory only just got the exact place, which the reader can't know yet
          */
-        private Optional<MoonReaderPlace> lookBack(GrimmoryPlace opening, boolean completed) {
+        private Optional<MoonReaderPlace> lookBack(GrimmoryPlace opening, boolean stayedOpen, boolean completed) {
             if (state.getSkippedPlace() != null) {
                 return history.lastSkipped(link, state.getSkippedPlace()).flatMap(skipped -> read().filter(this::isSkipped).map(this::convert)
                         .filter(moon -> isToBeAsked(moon, opening, skipped.getResult())).map(moon -> readerPlace(moon, opening, true, skipped.getResult())));
@@ -770,7 +779,9 @@ class MoonProgressService {
             }
             MoonPlace moon = convert(last);
             boolean ask = isToBeAsked(moon, opening, MoonSyncResult.APPLIED);
-            return isFromBeforePull(opening) || completed && !ask ? Optional.of(readerPlace(moon, opening, ask, null)) : Optional.empty();
+            // Only to ask: it can also be a page that couldn't be saved.
+            boolean wentOnWithoutIt = stayedOpen && ask && !isStored(opening) && !hasChanged(grimmoryPlace());
+            return isFromBeforePull(opening) || completed && !ask || wentOnWithoutIt ? Optional.of(readerPlace(moon, opening, ask, null)) : Optional.empty();
         }
 
         /** The reader knows the percentage of the file read last, which can be another one that it doesn't open there. */
@@ -809,7 +820,7 @@ class MoonProgressService {
             boolean pagesSent = isSent(link.type(), settings) && book != null && book.isSameEdition(moon.position());
             boolean sent = pagesSent && readHere && book.toMoon(kept.position(), moon.position()).isPresent();
             String place = exact && moon.place() != null ? moon.place().position() : null;
-            return new MoonReaderPlace(false, ask, moon.key(), link.isPdf() ? null : place, link.isPdf() && place != null ? Integer.valueOf(place) : null,
+            return new MoonReaderPlace(false, ask, moon.key(), cfiOf(place), pageOf(place),
                     (float) moon.percent(), book == null ? null : book.chapterTitle(moon.position()).orElse(null), file.modifiedAt(),
                     result != null && result.isLeftAlone() ? result : null, opening.percent(), sent, pagesSent, dryRun);
         }

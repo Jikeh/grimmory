@@ -91,7 +91,7 @@ class MoonLinkIfFoundDatabaseTest extends MoonSyncDatabaseTest {
 
         assertThat(controller.getReaderSync(bookId, bookFileId).synced()).isTrue();
         assertThat(controller.getReaderSync(bookId, bookFileId).waitSeconds()).as("the reader doesn't wait").isZero();
-        Optional<MoonReaderPlace> place = controller.openReader(bookId, bookFileId, new MoonReaderOpening(null, null, null));
+        Optional<MoonReaderPlace> place = controller.openReader(bookId, bookFileId, new MoonReaderOpening(null, null, null, false));
 
         assertThat(place).hasValueSatisfying(found -> assertThat(found.cfi()).isEqualTo(cfi(PLACE)));
         assertThat(linkedTo()).containsExactly(DOWNLOADED);
@@ -104,7 +104,7 @@ class MoonLinkIfFoundDatabaseTest extends MoonSyncDatabaseTest {
 
         assertThat(pull()).isEmpty();
         assertThat(sync()).isEmpty();
-        assertThat(controller.openReader(bookId, bookFileId, new MoonReaderOpening(cfi(PLACE), null, percent(PLACE)))).isEmpty();
+        assertThat(controller.openReader(bookId, bookFileId, new MoonReaderOpening(cfi(PLACE), null, percent(PLACE), false))).isEmpty();
         assertThat(controller.syncHighlights(bookId, bookFileId)).isEmpty();
 
         assertThat(store.list()).isEmpty();
@@ -154,7 +154,7 @@ class MoonLinkIfFoundDatabaseTest extends MoonSyncDatabaseTest {
 
         assertThat(controller.getReaderSync(bookId, bookFileId).synced()).isFalse();
         assertThat(pull()).isEmpty();
-        assertThat(controller.openReader(bookId, bookFileId, new MoonReaderOpening(null, null, null))).isEmpty();
+        assertThat(controller.openReader(bookId, bookFileId, new MoonReaderOpening(null, null, null, false))).isEmpty();
 
         assertThat(matchRepository.findAll()).isEmpty();
     }
@@ -163,7 +163,7 @@ class MoonLinkIfFoundDatabaseTest extends MoonSyncDatabaseTest {
     void whenDriveCannotBeReachedThereIsAWarningAndTheBookOpens() {
         factory().failure = Problem.UNREACHABLE;
 
-        assertThat(controller.openReader(bookId, bookFileId, new MoonReaderOpening(null, null, null))).isEmpty();
+        assertThat(controller.openReader(bookId, bookFileId, new MoonReaderOpening(null, null, null, false))).isEmpty();
         assertThat(pull()).isEmpty();
 
         assertThat(controller.getWarnings().general()).extracting(MoonSyncWarning::kind).containsExactly(MoonWarningKind.FOLDER_UNAVAILABLE);

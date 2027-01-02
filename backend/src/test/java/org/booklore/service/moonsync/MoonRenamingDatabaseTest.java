@@ -477,7 +477,7 @@ class MoonRenamingDatabaseTest extends HighlightSyncDatabaseTest {
         moonIsAt(OLD, EVEN_LATER, 35.7, SOON);
         moonIsAt(DOWNLOADED, FURTHEST, 60, LATER_ON);
         download();
-        assertThat(controller.openReader(bookId, bookFileId, new MoonReaderOpening(cfi(PLACE), null, percent(PLACE)))).isPresent();
+        assertThat(controller.openReader(bookId, bookFileId, new MoonReaderOpening(cfi(PLACE), null, percent(PLACE), false))).isPresent();
         readPage(userId, bookFileId, cfi(PLACE), percent(PLACE));
 
         runPlanned(MoonReadingListener.AFTER_LAST_PAGE);

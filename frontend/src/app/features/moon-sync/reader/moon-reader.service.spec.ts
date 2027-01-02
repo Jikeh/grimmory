@@ -152,7 +152,7 @@ describe('MoonReaderService', () => {
     await look();
 
     const request = http.expectOne(`${URL}/open`);
-    expect(request.request.body).toEqual(OPENING);
+    expect(request.request.body).toEqual({...OPENING, stayedOpen: false});
     expect(opened).toBeUndefined();
     request.flush(null);
     await flushQueryAsync(2);
@@ -349,7 +349,7 @@ describe('MoonReaderService', () => {
     await answer('jump', []);
 
     const request = http.expectOne(`${URL}/open`);
-    expect(request.request.body).toEqual(PAGE);
+    expect(request.request.body).toEqual({...PAGE, stayedOpen: false});
     request.flush({...PLACE, moonPlace: '18@0#1200'});
     await flushQueryAsync(2);
     expect(late).toEqual([]);
@@ -557,7 +557,7 @@ describe('MoonReaderService', () => {
       expect(http.match(URL), 'it knows that the book is synced').toEqual([]);
 
       const request = http.expectOne(`${URL}/open`);
-      expect(request.request.body).toEqual(PAGE);
+      expect(request.request.body).toEqual({...PAGE, stayedOpen: true});
       request.flush(PLACE);
       await flushQueryAsync(2);
       expect(reader.offer()).toEqual(PLACE);
@@ -712,10 +712,10 @@ describe('MoonReaderService', () => {
         expect(late).toMatchObject([{cfi: BACK.cfi, percent: 13}]);
         expect(saving.hold.mock.calls).toEqual([[undefined], [{isLeaving: true}]]);
         const request = http.expectOne(`${URL}/open`);
-        expect(request.request.body).toEqual({cfi: BACK.cfi, page: null, percentage: 13});
+        expect(request.request.body).toEqual({cfi: BACK.cfi, page: null, percentage: 13, stayedOpen: true});
         request.flush(null);
         await flushQueryAsync(2);
-        expect(saving.release).toHaveBeenCalledExactlyOnceWith({saveShown: true});
+        expect(saving.release, 'Grimmory has that place').toHaveBeenCalledExactlyOnceWith({saveShown: false});
       });
 
       it('asks there when Moon+ was read on since', async () => {

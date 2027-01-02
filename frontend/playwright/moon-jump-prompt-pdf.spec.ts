@@ -15,7 +15,7 @@ test.describe('opening a PDF while Moon+ is further', () => {
     await expect(prompt(page)).toContainText('50%');
     await expect(prompt(page)).toContainText('Page 20');
     await expect(prompt(page)).toContainText('Page 5');
-    expect(requests.openings).toEqual([{cfi: null, page: 5, percentage: 12.5}]);
+    expect(requests.openings).toEqual([{cfi: null, page: 5, percentage: 12.5, stayedOpen: false}]);
     await settled(page);
     expect(requests.savedPages).toEqual([]);
 
@@ -309,7 +309,7 @@ test.describe('coming back to a PDF that stayed open', () => {
     await switchTabs(page, 60);
 
     await expect(prompt(page)).toBeVisible();
-    expect(requests.openings).toEqual([{cfi: null, page: 5, percentage: 12.5}, {cfi: null, page: 5, percentage: 12.5}]);
+    expect(requests.openings).toEqual([false, true].map(stayedOpen => ({cfi: null, page: 5, percentage: 12.5, stayedOpen})));
     await page.getByRole('button', {name: 'Jump to page 20'}).click();
     await expect.poll(() => requests.savedPages.at(-1)).toBe(20);
     await settled(page);
@@ -329,6 +329,6 @@ test.describe('coming back to a PDF that stayed open', () => {
     await expect.poll(() => requests.savedPages.at(-1)).toBe(31);
     await settled(page);
     expect(requests.savedPages).toEqual([5, 31]);
-    expect(requests.openings.at(-1)).toEqual({cfi: null, page: 30, percentage: 75});
+    expect(requests.openings.at(-1)).toEqual({cfi: null, page: 30, percentage: 75, stayedOpen: true});
   });
 });
