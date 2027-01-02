@@ -636,7 +636,7 @@ describe('MoonReaderService', () => {
     });
 
     it('doesn\'t tell Moon+ to stay at a page that couldn\'t be saved', async () => {
-      saving.releaseAndSaveAgain.mockReturnValueOnce(Promise.reject(new Error('No connection')));
+      saving.releaseAndSaveAgain.mockRejectedValueOnce(new Error('No connection'));
       await openBook();
       await beAway();
       await answer('open', {...PLACE, readerPlaceKept: false});
