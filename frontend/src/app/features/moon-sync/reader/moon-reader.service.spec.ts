@@ -635,10 +635,25 @@ describe('MoonReaderService', () => {
       await answer('open', null);
     });
 
-    it('only tells Moon+ to stay when Grimmory is at the page that is shown then', async () => {
+    it('doesn\'t tell Moon+ to stay at a page that couldn\'t be saved', async () => {
+      saving.releaseAndSaveAgain.mockReturnValueOnce(Promise.reject(new Error('No connection')));
       await openBook();
       await beAway();
-      await answer('open', {...PLACE, sentToMoon: false});
+      await answer('open', {...PLACE, readerPlaceKept: false});
+      reader.stay();
+      await flushQueryAsync(2);
+
+      expect(reader.offer()).toBeNull();
+      http.expectNone(request => request.url === `${URL}/stay`);
+    });
+
+    it.each([
+      ['Grimmory is at the page that is shown then', {}],
+      ['it is a dry run', {readerPlaceKept: false, dryRun: true}],
+    ])('only tells Moon+ to stay when %s', async (_, place) => {
+      await openBook();
+      await beAway();
+      await answer('open', {...PLACE, sentToMoon: false, ...place});
       expect(reader.offer()?.sentToMoon).toBe(false);
       reader.stay();
       await flushQueryAsync(2);

@@ -505,6 +505,37 @@ class MoonReaderDatabaseTest extends MoonSyncDatabaseTest {
         assertThat(progress().getPositionData()).isEqualTo(cfi(EVEN_LATER));
     }
 
+    /** Moon+'s place is older then, and the reader that stayed open would save it over the newer one. */
+    @ParameterizedTest
+    @ValueSource(strings = {LATER, EVEN_LATER})
+    void sendsNoReaderThatStayedOpenToAPlaceFromWhereSomeoneReadOnInAnotherOne(String takenOver) {
+        synced(PLACE);
+        moonIsAt(takenOver, percent(takenOver), SOON);
+        pullOne();
+        grimmoryIsAt(cfi(FAR_BACK), percent(FAR_BACK), LATER_ON);
+
+        assertThat(stillOpenAt(cfi(PLACE), percent(PLACE))).isEmpty();
+
+        assertThat(progress().getPositionData()).isEqualTo(cfi(FAR_BACK));
+    }
+
+    /** All e-book files of a book open where the one read last was. */
+    @Test
+    void sendsAReaderBackFromAnUndonePlaceToThatOfAnotherFile() {
+        String inOther = "epubcfi(/6/8!/4/2)";
+        grimmoryIsAt(addAnotherFile(BookFileType.AZW3), inOther, 80, YESTERDAY);
+        moonIsAt(PLACE, 33.8, NOW);
+        link();
+        long takenOver = pullOne().id();
+        controller.undo(bookId, takenOver);
+
+        assertThat(stillOpenAt(cfi(PLACE), percent(PLACE))).hasValueSatisfying(place -> {
+            assertThat(place.undone()).isTrue();
+            assertThat(place.cfi()).isEqualTo(inOther);
+            assertThat(place.percent()).isEqualTo(80);
+        });
+    }
+
     @Test
     void leavesAReaderAloneThatStayedOpenWhileNothingHappened() {
         synced(PLACE);

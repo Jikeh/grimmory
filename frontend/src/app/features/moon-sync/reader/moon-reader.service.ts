@@ -31,7 +31,7 @@ export interface ReaderSaving {
   /** As {@link hold}, and forgets the page that is shown: someone undid it, and the reader goes back to where Grimmory is. */
   leave(): void;
   /**
-   * Goes on holding back only the page that was opened, until someone turns to another one.
+   * Goes on holding back only the page that was opened, or shown when {@link hold} began, until someone turns to another one.
    *
    * @returns whether that is the one that is shown
    */
@@ -269,7 +269,8 @@ export class MoonReaderService {
     const offer = this._offer();
     if (offer && this.file && !this.isJumping()) {
       const stay = {...this.file, moonPlace: offer.moonPlace};
-      const saved = this.saving && this.savesBeforeStaying(offer) ? within(SERVER_WAIT, this.saving.releaseAndSaveAgain()) : Promise.resolve();
+      // If that fails, Moon+ isn't told either: it would get another place.
+      const saved = this.saving && this.savesBeforeStaying(offer) ? this.saving.releaseAndSaveAgain() : Promise.resolve();
       this.told = saved.then(() => this.staying.mutateAsync(stay)).catch(() => null);
       this.close(null);
     }
@@ -277,7 +278,7 @@ export class MoonReaderService {
 
   /** Several syncs can have gone by without a reader that stayed open: staying is about the page that is shown, and Grimmory doesn't have that then. */
   private savesBeforeStaying(place: MoonReaderPlace): boolean {
-    return this.stayedOpen && !place.readerPlaceKept;
+    return this.stayedOpen && !place.readerPlaceKept && !place.dryRun;
   }
 
   /** Stays for now. Nothing is remembered: the next time the reader looks they are asked again, unless a sync has decided it. */

@@ -318,9 +318,14 @@ class MoonProgressService {
             return true;
         }
         BookReadEvent.Place inFile = progressRepository.findByUserIdAndBookFileId(link.userId(), link.bookFileId()).map(BookReadEvent.Place::of).orElse(null);
-        BookReadEvent.Place shared = bookProgressRepository.findByUserIdAndBookId(link.userId(), link.bookId())
-                .map(progress -> BookReadEvent.Place.shared(progress, link.type())).orElse(BookReadEvent.Place.NONE);
+        BookReadEvent.Place shared = sharedPlace(link);
         return inFile == null || Objects.equals(inFile.position(), shared.position()) && (inFile.position() != null || Objects.equals(inFile.percent(), shared.percent()));
+    }
+
+    /** Where the reader opens the file: the e-book files of a book share that. */
+    private BookReadEvent.Place sharedPlace(MoonLinkedFile link) {
+        return bookProgressRepository.findByUserIdAndBookId(link.userId(), link.bookId())
+                .map(progress -> BookReadEvent.Place.shared(progress, link.type())).orElse(BookReadEvent.Place.NONE);
     }
 
     /** The page can show a choice that a sync has settled meanwhile. */
@@ -745,8 +750,8 @@ class MoonProgressService {
             if (reader.position() == null || isStored(reader) || !history.wasLeftByUndo(link, reader.position())) {
                 return Optional.empty();
             }
-            GrimmoryPlace stored = grimmoryPlace();
-            GrimmoryPlace now = stored.exists() ? stored : GrimmoryPlace.UNREAD;
+            GrimmoryPlace opened = link.isPdf() ? grimmoryPlace() : GrimmoryPlace.of(sharedPlace(link));
+            GrimmoryPlace now = opened.exists() ? opened : GrimmoryPlace.UNREAD;
             return Optional.of(MoonReaderPlace.afterUndo(cfiOf(now.position()), pageOf(now.position()), now.percent()));
         }
 
@@ -778,10 +783,14 @@ class MoonProgressService {
                 return Optional.empty();
             }
             MoonPlace moon = convert(last);
+            boolean wentOnWithoutIt = stayedOpen && !isStored(opening);
+            if (wentOnWithoutIt && hasChanged(grimmoryPlace())) {
+                // Someone read on in another reader since: Moon+'s place is the older one.
+                return Optional.empty();
+            }
             boolean ask = isToBeAsked(moon, opening, MoonSyncResult.APPLIED);
-            // Only to ask: it can also be a page that couldn't be saved.
-            boolean wentOnWithoutIt = stayedOpen && ask && !isStored(opening) && !hasChanged(grimmoryPlace());
-            return isFromBeforePull(opening) || completed && !ask || wentOnWithoutIt ? Optional.of(readerPlace(moon, opening, ask, null)) : Optional.empty();
+            // Without a question only from a place that is known: another can also be a page that couldn't be saved.
+            return isFromBeforePull(opening) || completed && !ask || wentOnWithoutIt && ask ? Optional.of(readerPlace(moon, opening, ask, null)) : Optional.empty();
         }
 
         /** The reader knows the percentage of the file read last, which can be another one that it doesn't open there. */

@@ -120,8 +120,7 @@ export class BookPatchService {
    * @returns settles once the server has it, or that failed
    */
   saveEpubProgressAgain(bookId: number, cfi: string, href: string, percentage: number, bookFileId?: number): Promise<void> {
-    this.epubProgressSenders.get(bookId)?.drop();
-    this.latestEpubProgress = null;
+    this.forgetEpubProgress([bookId]);
     return lastValueFrom(this.postEpubProgress({bookId, cfi, href, percentage, bookFileId}));
   }
 
@@ -139,7 +138,7 @@ export class BookPatchService {
       ? {...book, epubProgress: {cfi: unsaved.cfi, percentage: unsaved.percentage}} : book;
   }
 
-  /** Before a book's progress is reset: a page that isn't saved yet would bring it back. */
+  /** Before a book's progress is reset, or when it was undone: a page that isn't saved yet would bring it back. The same page can be saved again then. */
   forgetEpubProgress(bookIds: readonly number[]): void {
     bookIds.forEach(id => {
       this.epubProgressSenders.get(id)?.drop();

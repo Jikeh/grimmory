@@ -224,6 +224,7 @@ What is left:
   for 10 seconds, or close the book and open it again.
 - The same goes for an undo after which you are back in less than 10 seconds.
 - A page that you turned before a question came is saved once it is there, and counts as the newest: if you leave the question open for some minutes, a sync can decide it for your page.
+- It isn't told when you read on in another of Grimmory's readers, as on another computer, and the phone didn't go on from there: then it stays on its page, and the next one you turn counts as the newest.
 - Highlights are only looked for when the book is opened.
 - When Moon+ sync was turned on since the book was opened, open it again.
 
