@@ -270,8 +270,8 @@ again.
   others with fixed pages, and damaged ones ([mobi-decoding.md](mobi-decoding.md), "Known gaps"). Only the percentage comes from
   Moon+ then, and nothing is sent to it. With *exact position in Moon+* on, the book keeps a [warning](#warnings) that your place
   wasn't sent once you read on in it here.
-- **Some EPUBs have no exact places either**: those whose chapters Moon+ takes from the *nav* document of an EPUB 3 when that is the only table of contents, or has other entries than the
-  older one (*NCX*) and at least as many, and those with a table of contents that Grimmory can't find, or reads in another way than Moon+ ([section 8](#8-random-places-in-many-books)). Only the percentage comes from Moon+, nothing is sent, and their
+- **Some EPUBs have no exact places either**: those in which Moon+ takes the chapters from the newer kind of table of contents (the *nav* document of an EPUB 3), because it is the only one,
+  or differs from the older one (*NCX*) and has at least as many entries; and those with a table of contents that Grimmory can't find, or reads in another way than Moon+ ([section 8](#8-random-places-in-many-books)). Only the percentage comes from Moon+, nothing is sent, and their
   highlights are left out both ways. With *exact position in Moon+* on, the same [warning](#warnings) stays once you read on here.
 - **Moon+'s web view mode**: only going to another chapter counts, as Moon+ gives the start of the
   chapter as its place. A place sent from here opens at the top of its chapter.
@@ -615,9 +615,9 @@ deleted can be [restored](#recently-deleted-by-sync) for 30 days.
 - **In Moon+, a highlight can be gone without a word.** Moon+ says in its file what was deleted, but only until the book is opened there again. After that,
   the highlight is just missing. Grimmory takes that for deleted if the file still has another one of the highlights and bookmarks that it had before, or says that one of them was deleted, or if the missing one was the
   only one. In a PDF, a file that only says what was deleted, and has no highlight or bookmark, counts for no more than these ([why](#highlights-in-pdfs)). Nor do bookmarks count in a PDF: when you delete two or more
-  highlights and only a bookmark is left, they stay here, and can go back to the phone.
+  highlights and only a bookmark is left, the deleted highlights stay here, and can go back to the phone.
 - **A phone that lost its highlights doesn't delete yours.** After Moon+ was reset or installed again, its file can have only what you highlighted since. If
-  none of two or more highlights and bookmarks that the phone had is left, Grimmory keeps them, and with *Grimmory to Moon+* on sends them to Moon+ again. In a PDF only the highlights are counted, without the bookmarks, and *PDFs: Grimmory to Moon+* has to be on, too. So when you delete all highlights of a book on the phone, open it again and make a
+  none of two or more highlights and bookmarks that the phone had is left, Grimmory keeps them, and with *Grimmory to Moon+* on sends them to Moon+ again. In a PDF only the highlights count, not the bookmarks, and they are only sent with *PDFs: Grimmory to Moon+* on, too. So when you delete all highlights of a book on the phone, open it again and make a
   new one before Grimmory has looked, the old ones come back once: delete them again. If there was only one, it is deleted: restore it if that was wrong.
   The same goes for what the phone lost before you installed the first version of Grimmory that syncs deletions.
 - **When you delete a highlight on the phone and highlight the same passage again** before you close the book, Moon+ itself deletes the new one the next time that you open the book. With *Grimmory to
@@ -660,7 +660,7 @@ while Google Drive couldn't be reached or Grimmory was restarted.
 - Books that the linked user can't open are left out, and so are formats that Moon+ sync doesn't know.
 - **A place that was only opened here isn't sent**, unlike with **Sync now**, and doesn't win over Moon+'s, although it was saved
   later. That goes for a book that was opened at the place of a Kobo, of KOReader or of another of its files. If Moon+'s isn't newer
-  than that, nothing is done until you read on, or press **Sync now**. A picture where you stopped in KOReader [can be sent](#how-progress-is-synced) before you open the book here. In the first sync of a book you are asked instead, if the two are more than 1% apart.
+  than that, nothing is done until you read on, or press **Sync now**. If you stopped at a picture in KOReader, [another picture can be sent](#how-progress-is-synced) before you open the book here. In the first sync of a book you are asked instead, if the two are more than 1% apart.
 - **A place that you had read here before**, and that couldn't be sent yet, is sent also when you opened the book there again, but only
   if Moon+'s hasn't changed since.
 - **A page that you turned in the last three minutes** isn't sent either: that is on its way anyway.
