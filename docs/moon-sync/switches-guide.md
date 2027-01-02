@@ -610,16 +610,17 @@ deleted can be [restored](#recently-deleted-by-sync) for 30 days.
   Grimmory made the book's highlight file and sees that it is gone here before Moon+ has written to that file.
 - **When both sides did something, the later one counts.** A highlight that you change on the phone after you deleted it here comes back here. One that
   you change here after the phone uploaded that it is gone stays, and goes back to Moon+ with *Grimmory to Moon+* on. That goes by the phone's clock and Grimmory's, so a phone
-  whose clock is ahead can bring back a highlight that you deleted here right after you had made it there. In a [PDF](#highlights-in-pdfs), the change counts, whichever was later: one that you changed here
-  before the next download stays, and one that you changed on the phone comes back here if Grimmory hadn't seen that change when you deleted it.
+  whose clock is ahead can bring back a highlight that you deleted here right after you had made it there. In a [PDF](#highlights-in-pdfs), the change counts, whichever was later: one that you changed here and then
+  deleted on the phone, before the next download, stays, and one that you changed on the phone comes back here if Grimmory hadn't seen that change when you deleted it.
 - **In Moon+, a highlight can be gone without a word.** Moon+ says in its file what was deleted, but only until the book is opened there again. After that,
   the highlight is just missing. Grimmory takes that for deleted if the file still has another one of the highlights and bookmarks that it had before, or says that one of them was deleted, or if the missing one was the
-  only one. In a PDF, a file that only says what was deleted, and has no highlight or bookmark, counts for no more than these ([why](#highlights-in-pdfs)). Nor do bookmarks count in a PDF: when you delete two or more
-  highlights and only a bookmark is left, the deleted highlights stay here, and can go back to the phone.
+  only one. In a PDF, a file that only says what was deleted, and has no highlight or bookmark, counts for no more than these ([why](#highlights-in-pdfs)). Nor do bookmarks count in a PDF: when two or more highlights are
+  just missing and only a bookmark is left, the deleted highlights stay here, and can go back to the phone.
 - **A phone that lost its highlights doesn't delete yours.** After Moon+ was reset or installed again, its file can have only what you highlighted since. If
-  none of two or more highlights and bookmarks that the phone had is left, Grimmory keeps them, and with *Grimmory to Moon+* on sends them to Moon+ again. In a PDF only the highlights count, not the bookmarks, and they are only sent with *PDFs: Grimmory to Moon+* on, too. So when you delete all highlights of a book on the phone, open it again and make a
+  none of two or more highlights and bookmarks that the phone had is left, Grimmory keeps them, and with *Grimmory to Moon+* on sends them to Moon+ again. So when you delete all highlights of a book on the phone, open it again and make a
   new one before Grimmory has looked, the old ones come back once: delete them again. If there was only one, it is deleted: restore it if that was wrong.
   The same goes for what the phone lost before you installed the first version of Grimmory that syncs deletions.
+  In a PDF only highlights count, not bookmarks, and they are only sent again with *PDFs: Grimmory to Moon+* on, too.
 - **When you delete a highlight on the phone and highlight the same passage again** before you close the book, Moon+ itself deletes the new one the next time that you open the book. With *Grimmory to
   Moon+* on, Grimmory prevents that if it syncs the book before you open it there. If not, but Grimmory saw the new one, it keeps it.
   If you delete the new one as well, and open the book again before Grimmory syncs it, it comes back once: delete it again.
