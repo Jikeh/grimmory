@@ -143,10 +143,12 @@ export class ReaderSelectionService {
   }
 
   private updatePreview(cfi: string, color: string, style: AnnotationStyle): void {
-    if (this.previewCfi) {
-      this.viewManager.deleteAnnotation(this.previewCfi)
+    if (this.previewCfi === cfi) {
+      this.viewManager.deleteAnnotation(cfi)
         .pipe(takeUntilDestroyed(this.destroyRef))
         .subscribe();
+    } else {
+      this.erasePreview();
     }
 
     this.previewCfi = cfi;
@@ -161,14 +163,22 @@ export class ReaderSelectionService {
   }
 
   private clearPreview(): void {
-    if (this.previewCfi) {
-      this.viewManager.deleteAnnotation(this.previewCfi)
-        .pipe(takeUntilDestroyed(this.destroyRef))
-        .subscribe();
-      this.previewCfi = null;
-      this.previewColor = null;
-      this.previewStyle = null;
-    }
+    this.erasePreview();
+    this.previewCfi = null;
+    this.previewColor = null;
+    this.previewStyle = null;
+  }
+
+  /** And draws the saved highlight on exactly the same text again, if there is one, as the preview took its place. */
+  private erasePreview(): void {
+    if (!this.previewCfi) return;
+    const saved = this.annotations.find(annotation => annotation.cfi === this.previewCfi);
+    this.viewManager.deleteAnnotation(this.previewCfi)
+      .pipe(
+        switchMap(() => saved ? this.viewManager.addAnnotation({value: saved.cfi, color: saved.color, style: saved.style}) : of(undefined)),
+        takeUntilDestroyed(this.destroyRef)
+      )
+      .subscribe();
   }
 
   private createAnnotation(text: string, cfi: string, color: string, style: AnnotationStyle): void {

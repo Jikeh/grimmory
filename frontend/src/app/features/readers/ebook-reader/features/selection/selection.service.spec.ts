@@ -174,6 +174,41 @@ describe('ReaderSelectionService', () => {
     });
   });
 
+  describe('draws a saved highlight again that a preview took the place of', () => {
+    const saved: Annotation = {
+      id: 8, bookId: 41, cfi: 'epubcfi(/6/2!/4/2,/1:4,/1:12)', text: 'existing highlight', color: '#f59e0b', style: 'underline', createdAt: '2026-03-26T00:00:00Z',
+    };
+    const select = (cfi: string) => service.handleTextSelected({text: 'existing', cfi, range: document.createRange(), index: 3});
+
+    beforeEach(() => {
+      service.setAnnotations([saved]);
+      select(saved.cfi);
+      service.handleAction({type: 'preview', color: '#FACC15', style: 'highlight'});
+      viewManager.addAnnotation.mockClear();
+    });
+
+    it('when the popup is hidden', () => {
+      service.hidePopup();
+
+      expect(viewManager.addAnnotation).toHaveBeenCalledExactlyOnceWith({value: saved.cfi, color: '#f59e0b', style: 'underline'});
+    });
+
+    it('when the preview moves on to a new selection', () => {
+      select('epubcfi(/6/2!/4/4,/1:0,/1:3)');
+
+      expect(viewManager.addAnnotation.mock.calls).toEqual(expect.arrayContaining([
+        [{value: saved.cfi, color: '#f59e0b', style: 'underline'}],
+        [{value: 'epubcfi(/6/2!/4/4,/1:0,/1:3)', color: '#FACC15', style: 'highlight'}],
+      ]));
+    });
+
+    it('but not while the preview only changes', () => {
+      service.handleAction({type: 'preview', color: '#4ADE80', style: 'highlight'});
+
+      expect(viewManager.addAnnotation).toHaveBeenCalledExactlyOnceWith({value: saved.cfi, color: '#4ADE80', style: 'highlight'});
+    });
+  });
+
   it('creates annotations, ignores missing deletions, and clears preview state on hide', () => {
     const annotationsChanged: Annotation[][] = [];
     service.annotationsChanged$.subscribe(value => annotationsChanged.push(value));
