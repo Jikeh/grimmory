@@ -1,4 +1,4 @@
-import {Component, computed, HostListener, input, Input, output} from '@angular/core';
+import {Component, computed, HostListener, input, Input, output, signal} from '@angular/core';
 import {TranslocoDirective} from '@jsverse/transloco';
 import {canDefine} from '../../shared/lookup/lookup-text';
 import {isTouchScreen} from '../../shared/reader-edges.util';
@@ -27,7 +27,7 @@ export class TextSelectionPopupComponent {
     if (value) {
       this.showAnnotationOptions = false;
       this.hasPreview = false;
-      this.isTouchScreen = isTouchScreen();
+      this.isTouchScreen.set(isTouchScreen());
     }
   }
   get visible(): boolean {
@@ -46,8 +46,8 @@ export class TextSelectionPopupComponent {
 
   protected readonly canDefine = computed(() => canDefine(this.lookupText()));
 
-  /** There, one button stands for all lookups, as there is little room. */
-  protected isTouchScreen = false;
+  /** On touch screens, one button stands for all lookups, as there is little room. */
+  protected readonly isTouchScreen = signal(false);
   showAnnotationOptions = false;
   selectedColor = '#FACC15';
   selectedStyle: AnnotationStyle = 'highlight';

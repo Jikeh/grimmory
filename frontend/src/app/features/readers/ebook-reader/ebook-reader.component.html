@@ -107,7 +107,8 @@
     <app-ebook-shortcuts-help (closed)="showShortcutsHelp.set(false)" />
   }
 
-  @if (moonReader.offer(); as place) {
+  <!-- Not under the lookup card, which would give the focus back to the book when it closes, and keys would turn pages. -->
+  @if (!lookupService.opened() && moonReader.offer(); as place) {
     <app-moon-jump-prompt
       [place]="place"
       [grimmoryPercent]="currentPlace()?.percentage ?? place.grimmoryPercent"

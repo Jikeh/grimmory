@@ -72,7 +72,7 @@
 
     @if (canDefine()) {
       <div class="divider"></div>
-      @if (isTouchScreen) {
+      @if (isTouchScreen()) {
         <button type="button" class="action-btn" (click)="onLookup('lookup')" [title]="t('lookUp')">
           <app-reader-icon name="define" [size]="16" />
         </button>

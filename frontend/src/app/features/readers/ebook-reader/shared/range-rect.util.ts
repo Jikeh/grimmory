@@ -1,4 +1,4 @@
-/** Where a range is in this window, if it is in the book's iframe as well as outside of one. */
+/** Where a range is in this window, whether or not it is in the iframe of a book. */
 export function rectInWindow(range: Range): DOMRect {
   const rect = range.getBoundingClientRect();
   const frame = range.startContainer.ownerDocument?.defaultView?.frameElement?.getBoundingClientRect();

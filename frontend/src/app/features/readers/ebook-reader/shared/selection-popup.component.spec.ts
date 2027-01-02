@@ -49,7 +49,7 @@ describe('TextSelectionPopupComponent', () => {
   });
 
   it.each([
-    'house', 'look up', 'up to date', '“Well, well, well!”', 'well-known old don’ts', 'house —',
+    'house', 'look up', 'up to date', '“Well, well, well!”', 'well-known old don’ts', 'house —', 'e.g.', '我很高兴', 'می\u200Cخواهم خانه بزرگ',
   ])('defines up to three words: %s', lookupText => {
     show({lookupText});
 
@@ -57,7 +57,7 @@ describe('TextSelectionPopupComponent', () => {
   });
 
   it.each([
-    '', '—', '…!', 'on the other hand', 'yes—no—maybe—so',
+    '', '—', '…!', 'on the other hand', 'yes—no—maybe—so', '我不知道你在说什么但是我很高兴', 'ฉันไม่รู้ว่าคุณกำลังพูดอะไร',
   ])('defines nothing else: %s', lookupText => {
     show({lookupText});
 

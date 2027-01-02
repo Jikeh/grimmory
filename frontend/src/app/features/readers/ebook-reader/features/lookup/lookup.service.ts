@@ -11,8 +11,9 @@ interface OpenedLookup {
   text: string;
   /** Where the selection was in the window. */
   anchor: DOMRect;
-  /** The selection service forgets both once the popup or the selection is gone. */
+  /** Kept here, as the selection service forgets it once the selection is gone. */
   selection: SelectionDetail;
+  /** This one it forgets once the popup is hidden. */
   overlappingAnnotationId: number | null;
 }
 

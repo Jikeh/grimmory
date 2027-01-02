@@ -4,6 +4,7 @@ import {TemplatePortal} from '@angular/cdk/portal';
 import {afterNextRender, ChangeDetectionStrategy, Component, computed, DestroyRef, inject, input, linkedSignal, output, type TemplateRef, viewChild, ViewContainerRef} from '@angular/core';
 import {TranslocoDirective, translateSignal} from '@jsverse/transloco';
 import {LucideX} from '@lucide/angular';
+import {filter} from 'rxjs';
 
 import {AppButtonComponent} from '../../../../shared/ui/button/app-button.component';
 import {cn} from '../../../../shared/ui/cn';
@@ -39,7 +40,7 @@ import type {LookupBook, LookupTab} from './lookup.models';
           </div>
           <div appTabs class="flex min-h-0 flex-col">
             <app-tab-list class="flex-none px-1.5" [tabs]="tabs()" size="sm" collapse="never" [ariaLabel]="t('tabs')" [(selectedTabId)]="selectedTab" />
-            <div appTabPanel="define" class="min-h-0 overflow-y-auto overscroll-contain px-4 py-3">
+            <div appTabPanel="define" [class]="tabPanelClass">
               <ng-template appTabContent><app-lookup-define [word]="word()" /></ng-template>
             </div>
           </div>
@@ -72,17 +73,21 @@ export class LookupCardComponent {
   private readonly defineLabel = translateSignal('readerLookup.define.tab');
   protected readonly tabs = computed<TabItem[]>(() => [{id: 'define', label: this.defineLabel()}]);
   protected readonly selectedTab = linkedSignal<string | undefined>(() => this.tab());
-  // As dark as the rest of what the readers show over a book.
+  // Dark in every theme, as all that the readers show over a book.
   protected readonly panelClass = cn(
     overlayListSurfaceClass, 'dark flex min-h-0 w-full flex-col overflow-hidden p-0 outline-none scheme-dark', this.isSheet && appMenuSheetPanelClass,
   );
+  // The outline is inside, as the card cuts off what is outside.
+  protected readonly tabPanelClass =
+    'min-h-0 overflow-y-auto overscroll-contain px-4 py-3 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary';
 
   constructor() {
     let overlayRef: OverlayRef | undefined;
     afterNextRender(() => {
       overlayRef = this.isSheet ? createSheetOverlay(this.overlay) : this.createFloatingOverlay();
       // The backdrop lies over the book as well, so a click that closes the card never gets there to turn a page.
-      overlayRef.backdropClick().subscribe(() => this.closed.emit());
+      // Nor does the second click of a double click that opened it close it again.
+      overlayRef.backdropClick().pipe(filter(({detail}) => detail < 2)).subscribe(() => this.closed.emit());
       overlayRef.attach(new TemplatePortal(this.card(), this.viewContainer));
     });
     inject(DestroyRef).onDestroy(() => overlayRef?.dispose());

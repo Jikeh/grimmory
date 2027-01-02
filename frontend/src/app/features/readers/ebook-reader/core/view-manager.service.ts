@@ -257,7 +257,7 @@ export class ReaderViewManagerService {
     this.view?.deselect();
   }
 
-  /** For the keys that a browser itself has for a text, such as those that select. */
+  /** Gives the book the focus, so that the browser's own keys work in its text, such as those that extend a selection. */
   focusBook(): void {
     this.view?.renderer?.focusView?.();
   }

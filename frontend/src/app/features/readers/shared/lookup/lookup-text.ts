@@ -1,6 +1,6 @@
 const MAX_WORDS_TO_DEFINE = 3;
-/** With what joins two parts to one word: "don't", "well-known", "e.g". */
-const WORD = /[\p{L}\p{M}\p{N}]+(?:['.-][\p{L}\p{M}\p{N}]+)*/gu;
+/** Joins two parts to one word: "don't", "well-known", "e.g". */
+const JOINT = /(?<=[\p{L}\p{M}\p{N}])['.-](?=[\p{L}\p{N}])/gu;
 
 /** The text of a range with a space wherever a line or a block ends, where `Range.toString()` has nothing: "disse<br/>che" is "disseche" there. */
 export function textToLookUp(range: Range): string {
@@ -32,8 +32,14 @@ export function wordToDefine(text: string): string {
 }
 
 export function canDefine(text: string): boolean {
-  const words = wordToDefine(text).match(WORD)?.length ?? 0;
+  const words = countWords(wordToDefine(text));
   return words > 0 && words <= MAX_WORDS_TO_DEFINE;
+}
+
+/** Also in scripts that have no spaces between words. */
+function countWords(text: string): number {
+  const segments = new Intl.Segmenter(undefined, {granularity: 'word'}).segment(text.replace(JOINT, ''));
+  return [...segments].filter(({isWordLike}) => isWordLike).length;
 }
 
 /** What to ask a dictionary for, in this order: most tell capitals apart, and a word that begins a sentence has one. */

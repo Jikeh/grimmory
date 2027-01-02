@@ -306,6 +306,14 @@ describe('LookupCardComponent', () => {
       expect(closed).toHaveBeenCalledOnce();
     });
 
+    it('not with the second click of a double click that opened it', async () => {
+      await open('house');
+
+      document.querySelector('.cdk-overlay-backdrop')!.dispatchEvent(new MouseEvent('click', {detail: 2}));
+
+      expect(closed).not.toHaveBeenCalled();
+    });
+
     it('with its button', async () => {
       await open('house');
 
