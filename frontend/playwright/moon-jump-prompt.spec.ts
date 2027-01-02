@@ -242,7 +242,7 @@ test.describe('coming back to a book that stayed open', () => {
 
   test('goes back from a place that was undone on the book\'s page, and on from there to one nearby', async ({page}) => {
     const scenario = createMoonJumpScenario();
-    const back = {...scenario.moon, undone: true, ask: false, cfi: sectionCfi(10), percent: 25};
+    const back = {undone: true, ask: false, moonPlace: null, cfi: sectionCfi(10), page: null, percent: 25};
     scenario.moonFirst = [back];
     scenario.moon = {...scenario.moon, ask: false, cfi: sectionCfi(11), percent: 26};
     const requests = await openAndRead(page, scenario);

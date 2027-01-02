@@ -12,7 +12,7 @@ import {moonSyncCommandKeys, moonSyncCommandScopes} from './moon-sync-command-ke
 import {moonSyncQueryKeys} from './moon-sync-query-keys';
 import type {
   MoonBookLink, MoonBookSync, MoonConnection, MoonConnectionTestResult, MoonHighlightRestoration, MoonReaderFile, MoonReaderOpening, MoonReaderPlace, MoonSettingsToSave, MoonSyncAllRun, MoonSyncDecision,
-  MoonSyncHistoryEntry, MoonSyncSettingsResponse,
+  MoonSyncHistoryEntry, MoonSyncSettingsResponse, PlaceAfterUndo,
 } from './moon-sync.models';
 
 /** Whether a sync made, changed or deleted highlights in Grimmory. */
@@ -142,7 +142,7 @@ export class MoonSyncCommandService {
     return mutationOptions({
       mutationKey: moonSyncCommandKeys.openReader(),
       mutationFn: ({opening, ...file}: MoonReaderFile & {readonly opening: MoonReaderOpening}) =>
-        lastValueFrom(this.http.post<MoonReaderPlace | null>(`${this.readerUrl(file)}/open`, opening)),
+        lastValueFrom(this.http.post<MoonReaderPlace | PlaceAfterUndo | null>(`${this.readerUrl(file)}/open`, opening)),
       // A device that was asleep has no connection at first.
       retry: (failures, error) => failures < 3 && error instanceof HttpErrorResponse && error.status === 0,
       // The reader waits for the answer, but not for this.

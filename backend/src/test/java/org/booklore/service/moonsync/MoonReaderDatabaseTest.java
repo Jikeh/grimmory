@@ -459,6 +459,20 @@ class MoonReaderDatabaseTest extends MoonSyncDatabaseTest {
     }
 
     @Test
+    void asksAReaderThatReadOnToTheUndonePlaceBeforeMoonWentOn() {
+        String page = undonePage();
+        grimmoryIsAt(page, percent(EVEN_LATER), LATER_ON);
+        sync();
+        moonIsAt(FAR_BACK, 9, LATER_ON.plusSeconds(60));
+        assertThat(pullOne().result()).isEqualTo(MoonSyncResult.APPLIED);
+
+        assertThat(openAt(page, percent(EVEN_LATER))).hasValueSatisfying(place -> {
+            assertThat(place.undone()).isFalse();
+            assertThat(place.ask()).isTrue();
+        });
+    }
+
+    @Test
     void sendsAReaderAtAnUndonePlaceToTheStartOfABookThatIsUnreadAgain() {
         moonIsAt(PLACE, 33.8, NOW);
         link();

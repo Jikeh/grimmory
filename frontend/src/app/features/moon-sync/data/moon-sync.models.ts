@@ -236,13 +236,15 @@ export interface ReaderPlace {
   readonly percent: number;
 }
 
+/** Where Grimmory is, for a reader that is still at a place that someone went back from on the book's page. Nobody looked at Moon+ yet. */
+export interface PlaceAfterUndo extends ReaderPlace {
+  readonly undone: true;
+  readonly ask: false;
+}
+
 /** Moon+'s position, as the reader learns of it when it opens a book, or looks again. */
 export interface MoonReaderPlace extends ReaderPlace {
-  /**
-   * The reader is still at a place that someone went back from on the book's page. This is where Grimmory is instead, and nobody
-   * looked at Moon+ yet: all that is about its position is missing.
-   */
-  readonly undone: boolean;
+  readonly undone: false;
   /** Whether someone is to choose between it and Grimmory's; otherwise Grimmory took it over already. */
   readonly ask: boolean;
   /** As Moon+ counts it: chapter@split#offset, or the page of a PDF, counted from 0. */

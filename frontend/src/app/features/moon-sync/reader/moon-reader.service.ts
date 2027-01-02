@@ -3,8 +3,10 @@ import {injectMutation, QueryClient} from '@tanstack/angular-query';
 import {Subject} from 'rxjs';
 
 import {changesHighlights, MoonSyncCommandService} from '../data/moon-sync-command.service';
-import type {ReaderPlace, MoonReaderFile, MoonReaderOpening, MoonReaderPlace, MoonReaderSync} from '../data/moon-sync.models';
+import type {ReaderPlace, MoonReaderFile, MoonReaderOpening, MoonReaderPlace, MoonReaderSync, PlaceAfterUndo} from '../data/moon-sync.models';
 import {MoonSyncQueryService} from '../data/moon-sync-query.service';
+
+type FoundPlace = MoonReaderPlace | PlaceAfterUndo;
 
 const TOO_LATE = Symbol('too late');
 /** In milliseconds. */
@@ -39,7 +41,7 @@ export interface ReaderSaving {
   /** Saves pages again, beginning with the one that is shown or with the next one. */
   release(options: {readonly saveShown: boolean}): void;
   /** Saves pages again, and the one that is shown in any case, also when it was saved before. Settles once Grimmory has it, or that failed. */
-  saveShown(): Promise<void>;
+  releaseAndSaveAgain(): Promise<void>;
 }
 
 /** Null when it fails, or takes too long. */
@@ -65,13 +67,13 @@ export class MoonReaderService {
 
   private file: MoonReaderFile | null = null;
   private openedAt: MoonReaderOpening | null = null;
-  private found: Promise<MoonReaderPlace | null> = Promise.resolve(null);
+  private found: Promise<FoundPlace | null> = Promise.resolve(null);
   private deadline: Promise<unknown> = this.found;
   private isLate = false;
   /** From the first look until the book is open, and while it looks again; until someone has answered if they are asked. */
   private isBusy = true;
-  /** Whether it looks again, in a book that was open all along. */
-  private isAgain = false;
+  /** Whether the last look was a later one, and not that of a book that opens. */
+  private wasOpenAllAlong = false;
   /** Until the server says otherwise. */
   private isSynced = true;
   private current: () => MoonReaderOpening | null = () => null;
@@ -125,7 +127,7 @@ export class MoonReaderService {
     this.saving = saving;
     this.openedAt = opening;
     this.isBusy = true;
-    this.isAgain = false;
+    this.wasOpenAllAlong = false;
     const start = Date.now();
     const sync: Promise<MoonReaderSync | null> = this.client.query(this.queries.reader(file)).catch(() => null);
     this.found = sync.then(answer => {
@@ -139,7 +141,7 @@ export class MoonReaderService {
   }
 
   /** Null when it fails, too. */
-  private find(file: MoonReaderFile, opening: MoonReaderOpening): Promise<MoonReaderPlace | null> {
+  private find(file: MoonReaderFile, opening: MoonReaderOpening): Promise<FoundPlace | null> {
     return this.looking.mutateAsync({...file, opening}).catch(() => null);
   }
 
@@ -192,7 +194,7 @@ export class MoonReaderService {
       return;
     }
     this.isBusy = true;
-    this.isAgain = true;
+    this.wasOpenAllAlong = true;
     this.holdPages();
     const start = Date.now();
     const found = await this.find(file, opening);
@@ -213,7 +215,7 @@ export class MoonReaderService {
    * @param since       when someone began to look at the page that is shown
    * @param savesOpened whether that page is still to be saved if it stays, also when nobody turned to it
    */
-  private async goWhereItIs(looking: Promise<MoonReaderPlace | null>, {since, savesOpened}: {since: number; savesOpened: boolean}): Promise<void> {
+  private async goWhereItIs(looking: Promise<FoundPlace | null>, {since, savesOpened}: {since: number; savesOpened: boolean}): Promise<void> {
     const found = await looking;
     const isSoon = Date.now() - since < MOVE_WAIT;
     clearTimeout(this.saveAnyway);
@@ -226,7 +228,7 @@ export class MoonReaderService {
       }
       return;
     }
-    const isPageSaved = !isOnlyOpened || this.isAgain;
+    const isPageSaved = !isOnlyOpened || this.wasOpenAllAlong;
     const place = found && await this.ask(isPageSaved ? {...found, sentToMoon: found.pagesSentToMoon} : found);
     if (place) {
       this.saving?.release({saveShown: false});
@@ -267,8 +269,8 @@ export class MoonReaderService {
 
   /** Syncs went by without a reader that was open all along, so Grimmory can be elsewhere: staying is about the page that is shown. */
   private async saveBeforeStaying(): Promise<void> {
-    if (this.isAgain && this.saving) {
-      await within(SERVER_WAIT, this.saving.saveShown());
+    if (this.wasOpenAllAlong && this.saving) {
+      await within(SERVER_WAIT, this.saving.releaseAndSaveAgain());
     }
   }
 

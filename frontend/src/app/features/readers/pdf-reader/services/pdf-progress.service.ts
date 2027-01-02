@@ -17,9 +17,12 @@ export class PdfProgressService extends PageSaving<SavedPage> {
   private bookId!: number;
   private bookFileId?: number;
   private isClosed = false;
+  /** The last page that the server has from this reader. */
+  private lastSaved: number | null = null;
 
   initialize(bookId: number, bookFileId?: number): void {
     this.forget();
+    this.lastSaved = null;
     this.bookId = bookId;
     this.bookFileId = bookFileId;
   }
@@ -33,18 +36,19 @@ export class PdfProgressService extends PageSaving<SavedPage> {
     this.isClosed = true;
   }
 
-  /** Whether the page that is shown is to be saved when the reader closes. */
-  get savesOnClose(): boolean {
-    return !this.holdsOpened;
+  /** Whether a page that is shown is to be saved when the reader closes: not once more, as Grimmory can be elsewhere since, after an undo for example. */
+  savesOnClose(page: number): boolean {
+    return !this.holdsOpened && page !== this.lastSaved;
   }
 
   protected write({page, percentage}: SavedPage): void {
     if (!this.isClosed) {
-      this.bookService.savePdfProgress(this.bookId, page, percentage, this.bookFileId).subscribe();
+      this.bookService.savePdfProgress(this.bookId, page, percentage, this.bookFileId).subscribe(() => this.lastSaved = page);
     }
   }
 
   protected async writeAgain({page, percentage}: SavedPage): Promise<void> {
     await lastValueFrom(this.bookService.savePdfProgress(this.bookId, page, percentage, this.bookFileId));
+    this.lastSaved = page;
   }
 }

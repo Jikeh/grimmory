@@ -222,6 +222,7 @@ What is left:
   another window or on a screen that stayed on while you read on the phone, it doesn't notice, and the next page you turn counts as the newest. Switch to another tab
   for 10 seconds, or close the book and open it again.
 - The same goes for an undo after which you are back in less than 10 seconds.
+- A page that you turned before a question came is saved once it is there, and counts as the newest: if you leave the question open for some minutes, a sync can decide it for your page.
 - Highlights are only looked for when the book is opened.
 - When Moon+ sync was turned on since the book was opened, open it again.
 

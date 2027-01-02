@@ -318,7 +318,7 @@ test.describe('coming back to a PDF that stayed open', () => {
 
   test('goes back from a page that was undone on the book\'s page, and on from there to one nearby', async ({page}) => {
     const scenario = createPdfScenario();
-    scenario.moonFirst = [null, {...scenario.moon, undone: true, ask: false, page: 30, percent: 75}];
+    scenario.moonFirst = [null, {undone: true, ask: false, moonPlace: null, cfi: null, page: 30, percent: 75}];
     scenario.moon = {...scenario.moon, ask: false, page: 31, percent: 77.5};
     const requests = await openPdf(page, scenario);
     await expect.poll(() => requests.savedPages).toEqual([5]);

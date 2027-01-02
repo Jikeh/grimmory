@@ -123,10 +123,12 @@ public class MoonSyncHistory {
                 .filter(entry -> !onlyAddedCfi(entry)).findFirst().filter(entry -> entry.getResult() == MoonSyncResult.APPLIED);
     }
 
-    /** The last time that someone went back from a position of Moon+'s, whatever was done since. */
+    /** Whether it was an undo that last brought Grimmory away from a place, and not a position of Moon+'s after someone had read there again. */
     @Transactional(readOnly = true)
-    public Optional<MoonSyncHistoryEntity> lastUndone(MoonLinkedFile link) {
-        return progressFromMoon(link, List.of(MoonSyncResult.UNDONE)).stream().findFirst();
+    public boolean wasLeftByUndo(MoonLinkedFile link, String grimmoryPosition) {
+        return progressFromMoon(link, List.of(MoonSyncResult.APPLIED, MoonSyncResult.UNDONE)).stream()
+                .filter(entry -> grimmoryPosition.equals(entry.getGrimmoryPosition())).findFirst()
+                .filter(entry -> entry.getResult() == MoonSyncResult.UNDONE).isPresent();
     }
 
     /** Grimmory was there already, but only knew the percentage. */

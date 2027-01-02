@@ -12,7 +12,7 @@ import {bookQueryKeys} from '../../book/data/book-query-keys';
 import {readingQueryKeys} from '../../reading/data/reading-query-keys';
 import {UserService} from '../../settings/user-management/user.service';
 import {moonSyncCommandKeys} from '../data/moon-sync-command-keys';
-import type {MoonReaderOpening, MoonReaderPlace, MoonReaderSync, MoonSyncHistoryEntry, ReaderPlace} from '../data/moon-sync.models';
+import type {MoonReaderOpening, MoonReaderPlace, MoonReaderSync, MoonSyncHistoryEntry, PlaceAfterUndo, ReaderPlace} from '../data/moon-sync.models';
 import {MoonReaderService} from './moon-reader.service';
 
 const URL = `${API_CONFIG.BASE_URL}/api/v1/moon-sync/books/3/files/30/reader`;
@@ -39,7 +39,7 @@ describe('MoonReaderService', () => {
   let client: QueryClient;
   let opened: ReaderPlace | null | undefined;
   let late: ReaderPlace[];
-  const saving = {hold: vi.fn(), holdOpenedOnly: vi.fn(() => true), release: vi.fn(), saveShown: vi.fn(() => Promise.resolve())};
+  const saving = {hold: vi.fn(), holdOpenedOnly: vi.fn(() => true), release: vi.fn(), releaseAndSaveAgain: vi.fn(() => Promise.resolve())};
   /** Where the reader is once the book is open. */
   let current: MoonReaderOpening | null;
 
@@ -78,7 +78,7 @@ describe('MoonReaderService', () => {
     await flushQueryAsync(2);
   }
 
-  async function answer(path: 'open' | 'jump' | 'stay' | 'highlights', body: MoonReaderPlace | MoonSyncHistoryEntry[] | null): Promise<void> {
+  async function answer(path: 'open' | 'jump' | 'stay' | 'highlights', body: MoonReaderPlace | PlaceAfterUndo | MoonSyncHistoryEntry[] | null): Promise<void> {
     http.expectOne(request => request.method === 'POST' && request.url === `${URL}/${path}`).flush(body);
     await flushQueryAsync(2);
   }
@@ -637,7 +637,7 @@ describe('MoonReaderService', () => {
 
     it('saves the page that is shown before it tells Moon+ to stay there: Grimmory can have gone on meanwhile', async () => {
       const saved = new Subject<void>();
-      saving.saveShown.mockReturnValueOnce(lastValueFrom(saved, {defaultValue: undefined}));
+      saving.releaseAndSaveAgain.mockReturnValueOnce(lastValueFrom(saved, {defaultValue: undefined}));
       await openBook();
       await beAway();
       await answer('open', {...PLACE, sentToMoon: false});
@@ -660,7 +660,7 @@ describe('MoonReaderService', () => {
       await answer('open', PLACE);
       reader.decideLater();
       await flushQueryAsync(2);
-      expect(saving.saveShown).not.toHaveBeenCalled();
+      expect(saving.releaseAndSaveAgain).not.toHaveBeenCalled();
       expect(saving.release).toHaveBeenCalledExactlyOnceWith({saveShown: false});
 
       await beAway();
@@ -701,7 +701,7 @@ describe('MoonReaderService', () => {
     });
 
     describe('after an undo on the book\'s page', () => {
-      const BACK: MoonReaderPlace = {...PLACE, undone: true, ask: false, cfi: 'epubcfi(/6/4!/4/8)', percent: 13};
+      const BACK: PlaceAfterUndo = {undone: true, ask: false, cfi: 'epubcfi(/6/4!/4/8)', page: null, percent: 13};
 
       it('goes back to where Grimmory is, also from a page that was turned to, and looks at Moon+ from there', async () => {
         await openBook();

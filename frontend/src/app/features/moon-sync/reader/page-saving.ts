@@ -45,7 +45,7 @@ export abstract class PageSaving<Page> implements ReaderSaving {
     }
   }
 
-  async saveShown(): Promise<void> {
+  async releaseAndSaveAgain(): Promise<void> {
     this.held = null;
     if (this.shown) {
       await this.writeAgain(this.shown);

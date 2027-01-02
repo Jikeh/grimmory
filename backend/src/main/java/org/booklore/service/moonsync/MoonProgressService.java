@@ -740,8 +740,7 @@ class MoonProgressService {
 
         /** The reader saved that page before the undo, and doesn't know of it. */
         private boolean isStillWhereItWasUndone(GrimmoryPlace reader) {
-            return reader.position() != null && !isStored(reader)
-                    && history.lastUndone(link).map(GrimmoryPlace::before).filter(undone -> reader.position().equals(undone.position())).isPresent();
+            return reader.position() != null && !isStored(reader) && history.wasLeftByUndo(link, reader.position());
         }
 
         private MoonReaderPlace placeAfterUndo(GrimmoryPlace reader) {

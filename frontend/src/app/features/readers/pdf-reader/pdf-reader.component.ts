@@ -1787,7 +1787,7 @@ export class PdfReaderComponent implements OnInit, OnDestroy {
     const currentPage = this.page();
     const total = this.totalPages();
     // Before the PDF is open there is no page that anyone has seen.
-    if (!this.bookId || !currentPage || total === 0 || !this.progress.savesOnClose) return;
+    if (!this.bookId || !currentPage || total === 0 || !this.progress.savesOnClose(currentPage)) return;
     const percentage = percentageOf(currentPage, total);
     const body: Record<string, unknown> = {
       bookId: this.bookId,

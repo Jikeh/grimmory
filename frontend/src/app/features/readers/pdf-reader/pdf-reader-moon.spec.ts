@@ -3,7 +3,7 @@ import {type ComponentFixture, TestBed} from '@angular/core/testing';
 import {ActivatedRoute, convertToParamMap, Router} from '@angular/router';
 import {MessageService} from '@openng/optimus-ui/api';
 import {QueryClient} from '@tanstack/angular-query';
-import {of, Subject} from 'rxjs';
+import {NEVER, of, Subject} from 'rxjs';
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 
 import {getTranslocoModule} from '../../../core/testing/transloco-testing';
@@ -268,7 +268,7 @@ describe('PdfReaderComponent with Moon+', () => {
 
     expect(saving.holdOpenedOnly()).toBe(true);
     expect(saved()).toEqual([[23, 6.8]]);
-    await saving.saveShown();
+    await saving.releaseAndSaveAgain();
     expect(saved().at(-1)).toEqual([100, 29.6]);
   });
 
@@ -294,7 +294,20 @@ describe('PdfReaderComponent with Moon+', () => {
     await settle();
     await load();
     fixture.destroy();
-    expect(savedOnClose()).toEqual([{page: 23, percentage: 6.8}]);
+    expect(savedOnClose(), 'it was saved, and Grimmory can be elsewhere since').toEqual([]);
+  });
+
+  it('saves a page when it closes that couldn\'t be saved before', async () => {
+    await open({page: 23, percentage: 6.8});
+    answer(null);
+    await settle();
+    await load();
+    savePdfProgress.mockReturnValueOnce(NEVER);
+    fixture.componentInstance.onPageChange(24);
+
+    fixture.destroy();
+
+    expect(savedOnClose()).toEqual([{page: 24, percentage: 7.1}]);
   });
 
   it('writes nothing over what was read since, when Moon+\'s answer comes after it was closed', async () => {

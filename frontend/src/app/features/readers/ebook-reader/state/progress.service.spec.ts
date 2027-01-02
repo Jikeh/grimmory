@@ -194,7 +194,7 @@ describe('ReaderProgressService', () => {
       service.release({saveShown: true});
       service.hold();
 
-      await service.saveShown();
+      await service.releaseAndSaveAgain();
 
       expect(saved()).toEqual(['second']);
       expect(bookPatchService.saveEpubProgressAgain).toHaveBeenCalledExactlyOnceWith(17, 'second', '', 25, 3);
@@ -207,7 +207,7 @@ describe('ReaderProgressService', () => {
       turnTo('undone');
       service.hold({isLeaving: true});
 
-      await service.saveShown();
+      await service.releaseAndSaveAgain();
       expect(bookPatchService.saveEpubProgressAgain).not.toHaveBeenCalled();
       service.hold();
       show('restored');
