@@ -1,4 +1,4 @@
-import {computed, inject, Injectable, signal} from '@angular/core';
+import {computed, DestroyRef, DOCUMENT, inject, Injectable, signal} from '@angular/core';
 import {injectMutation, QueryClient} from '@tanstack/angular-query';
 import {Subject} from 'rxjs';
 
@@ -14,16 +14,22 @@ const SERVER_WAIT = 3000;
 
 /** In milliseconds: how long pages someone turns while Moon+ is looked for can go unsaved. */
 const UNSAVED_WAIT = 10_000;
-/** In milliseconds after the book is open: later than that, nobody expects its page to move any more. */
+/** In milliseconds after the book is open, or back in view: later than that, nobody expects its page to move any more. */
 const MOVE_WAIT = 10_000;
+/** In milliseconds: nobody has read in Moon+ while the reader was out of view for less, and its pages aren't to be held back each time. */
+const AWAY = 10_000;
 
 /**
  * The reader's saving of its place. Grimmory takes a page that is saved for one that was read just now, newer than Moon+'s, and
  * the page's own sync may be comparing them at that moment.
  */
 export interface ReaderSaving {
-  /** Saves nothing from now on. */
-  hold(): void;
+  /**
+   * Saves nothing from now on.
+   *
+   * @param isLeaving the page that is shown isn't to be saved later either
+   */
+  hold(options?: {readonly isLeaving: boolean}): void;
   /**
    * Goes on holding back only the page that was opened, until someone turns to another one.
    *
@@ -32,6 +38,8 @@ export interface ReaderSaving {
   holdOpenedOnly(): boolean;
   /** Saves pages again, beginning with the one that is shown or with the next one. */
   release(options: {readonly saveShown: boolean}): void;
+  /** Saves pages again, and the one that is shown in any case, also when it was saved before. Settles once Grimmory has it, or that failed. */
+  saveShown(): Promise<void>;
 }
 
 /** Null when it fails, or takes too long. */
@@ -42,8 +50,8 @@ function within<T>(milliseconds: number, answer: Promise<T>): Promise<T | null> 
 /**
  * Finds out where Moon+ is before a reader opens a book, and has someone choose when that is well away from Grimmory's place.
  * For one reader, which provides it: {@link look} as early as it can, {@link placeToOpen} before it opens the book, and it shows
- * `app-moon-jump-prompt` while there is an {@link offer}. Part of that component, so it holds the mutations, and the question
- * that is open.
+ * `app-moon-jump-prompt` while there is an {@link offer}. Once it has said that the book is {@link opened}, this looks again each time
+ * that the reader comes back into view after a while. Part of that component, so it holds the mutations, and the question that is open.
  */
 @Injectable()
 export class MoonReaderService {
@@ -60,6 +68,15 @@ export class MoonReaderService {
   private found: Promise<MoonReaderPlace | null> = Promise.resolve(null);
   private deadline: Promise<unknown> = this.found;
   private isLate = false;
+  /** From the first look until the book is open, and while it looks again; until someone has answered if they are asked. */
+  private isBusy = true;
+  /** Whether it looks again, in a book that was open all along. */
+  private isAgain = false;
+  /** Until the server says otherwise. */
+  private isSynced = true;
+  private current: () => MoonReaderOpening | null = () => null;
+  /** Since when the reader is out of view. */
+  private hiddenSince: number | null = null;
   /** Someone wants the book first, and the question then. */
   private neverWaits = false;
   private saving: ReaderSaving | null = null;
@@ -82,20 +99,48 @@ export class MoonReaderService {
   /** Moon+ had new or changed highlights, and Grimmory has them now. The reader can have loaded them before that, or not at all yet. */
   readonly highlightsChanged$ = this.highlightsChanged.asObservable();
 
+  constructor() {
+    const document = inject(DOCUMENT);
+    const noticeVisibility = () => this.noticeVisibility(document.hidden);
+    noticeVisibility();
+    document.addEventListener('visibilitychange', noticeVisibility);
+    inject(DestroyRef).onDestroy(() => document.removeEventListener('visibilitychange', noticeVisibility));
+  }
+
+  private noticeVisibility(isHidden: boolean): void {
+    if (isHidden) {
+      this.hiddenSince ??= Date.now();
+      return;
+    }
+    const wasAway = this.hiddenSince !== null && Date.now() - this.hiddenSince >= AWAY;
+    this.hiddenSince = null;
+    if (wasAway) {
+      void this.lookAgain();
+    }
+  }
+
   /** Starts looking. How long the reader waits counts from here: it has the book to load, too. */
   look(file: MoonReaderFile, opening: MoonReaderOpening, saving: ReaderSaving): void {
     this.file = file;
     this.saving = saving;
     this.openedAt = opening;
+    this.isBusy = true;
+    this.isAgain = false;
     const start = Date.now();
     const sync: Promise<MoonReaderSync | null> = this.client.query(this.queries.reader(file)).catch(() => null);
     this.found = sync.then(answer => {
       this.neverWaits = answer?.waitSeconds === 0;
-      return answer?.synced ? this.looking.mutateAsync({...file, opening}) : null;
-    }).catch(() => null);
+      this.isSynced = answer?.synced ?? true;
+      return answer?.synced ? this.find(file, opening) : null;
+    });
     void sync.then(answer => answer?.highlights ? this.syncHighlights(file) : undefined);
     this.deadline = within(SERVER_WAIT, sync).then(answer =>
       new Promise(resolve => setTimeout(resolve, start + (answer?.waitSeconds ?? 0) * 1000 - Date.now())));
+  }
+
+  /** Null when it fails, too. */
+  private find(file: MoonReaderFile, opening: MoonReaderOpening): Promise<MoonReaderPlace | null> {
+    return this.looking.mutateAsync({...file, opening}).catch(() => null);
   }
 
   private async syncHighlights(file: MoonReaderFile): Promise<void> {
@@ -113,22 +158,64 @@ export class MoonReaderService {
     const found = await Promise.race([this.found, this.deadline.then(() => TOO_LATE)]);
     if (typeof found === 'symbol' || found?.ask && this.neverWaits) {
       this.isLate = true;
-      this.saving?.hold();
-      this.saveAnyway = setTimeout(() => this.saving?.holdOpenedOnly(), UNSAVED_WAIT);
+      this.holdPages();
       return null;
     }
     return found?.ask ? this.ask(found) : found;
   }
 
-  /** The book is open: someone can be asked now if Moon+ took too long before. */
-  async opened(): Promise<void> {
-    if (!this.isLate) {
+  private holdPages(options?: {readonly isLeaving: boolean}): void {
+    clearTimeout(this.saveAnyway);
+    this.saving?.hold(options);
+    this.saveAnyway = setTimeout(() => this.saving?.holdOpenedOnly(), UNSAVED_WAIT);
+  }
+
+  /**
+   * The book is open: someone can be asked now if Moon+ took too long before.
+   *
+   * @param current where the reader is, at any time from now on; null when it can't say
+   */
+  async opened(current: () => MoonReaderOpening | null): Promise<void> {
+    this.current = current;
+    if (this.isLate) {
+      this.isLate = false;
+      await this.goWhereItIs(this.found, {since: Date.now(), savesOpened: true});
+    }
+    this.isBusy = false;
+  }
+
+  /** Someone is back at a book that was open all along, and can have read on in Moon+, or undone a sync on the book's page. */
+  private async lookAgain(): Promise<void> {
+    const {file} = this;
+    const opening = this.current();
+    if (!file || !opening || !this.isSynced || this.isBusy) {
       return;
     }
-    this.isLate = false;
-    const openedAt = Date.now();
-    const found = await this.found;
-    const isSoon = Date.now() - openedAt < MOVE_WAIT;
+    this.isBusy = true;
+    this.isAgain = true;
+    this.holdPages();
+    const start = Date.now();
+    const found = await this.find(file, opening);
+    if (found?.undone) {
+      // No page that was turned to from the undone place counts either.
+      this.holdPages({isLeaving: true});
+      this.lateJumps.next(found);
+      await this.goWhereItIs(this.find(file, {cfi: found.cfi, page: found.page, percentage: found.percent}), {since: Date.now(), savesOpened: true});
+    } else {
+      await this.goWhereItIs(Promise.resolve(found), {since: start, savesOpened: false});
+    }
+    this.isBusy = false;
+  }
+
+  /**
+   * To Moon+'s position, if it is nearby or someone chooses that.
+   *
+   * @param since       when someone began to look at the page that is shown
+   * @param savesOpened whether that page is still to be saved if it stays, also when nobody turned to it
+   */
+  private async goWhereItIs(looking: Promise<MoonReaderPlace | null>, {since, savesOpened}: {since: number; savesOpened: boolean}): Promise<void> {
+    const found = await looking;
+    const isSoon = Date.now() - since < MOVE_WAIT;
     clearTimeout(this.saveAnyway);
     const isOnlyOpened = this.saving?.holdOpenedOnly();
     if (found && !found.ask) {
@@ -139,13 +226,14 @@ export class MoonReaderService {
       }
       return;
     }
-    const place = found && await this.ask(isOnlyOpened ? found : {...found, sentToMoon: found.pagesSentToMoon});
+    const isPageSaved = !isOnlyOpened || this.isAgain;
+    const place = found && await this.ask(isPageSaved ? {...found, sentToMoon: found.pagesSentToMoon} : found);
     if (place) {
       this.saving?.release({saveShown: false});
       this.lateJumps.next(place);
     } else {
       await this.told;
-      this.saving?.release({saveShown: true});
+      this.saving?.release({saveShown: savesOpened});
     }
   }
 
@@ -171,12 +259,20 @@ export class MoonReaderService {
   stay(): void {
     const offer = this._offer();
     if (offer && this.file && !this.isJumping()) {
-      this.told = this.staying.mutateAsync({...this.file, moonPlace: offer.moonPlace}).catch(() => null);
+      const stay = {...this.file, moonPlace: offer.moonPlace};
+      this.told = this.saveBeforeStaying().then(() => this.staying.mutateAsync(stay)).catch(() => null);
       this.close(null);
     }
   }
 
-  /** Stays for now. Nothing is remembered: the next time the book is opened they are asked again, unless a sync has decided it. */
+  /** Syncs went by without a reader that was open all along, so Grimmory can be elsewhere: staying is about the page that is shown. */
+  private async saveBeforeStaying(): Promise<void> {
+    if (this.isAgain && this.saving) {
+      await within(SERVER_WAIT, this.saving.saveShown());
+    }
+  }
+
+  /** Stays for now. Nothing is remembered: the next time the reader looks they are asked again, unless a sync has decided it. */
   decideLater(): void {
     if (!this.isJumping()) {
       this.close(null);

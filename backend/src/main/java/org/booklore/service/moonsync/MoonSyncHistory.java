@@ -123,6 +123,12 @@ public class MoonSyncHistory {
                 .filter(entry -> !onlyAddedCfi(entry)).findFirst().filter(entry -> entry.getResult() == MoonSyncResult.APPLIED);
     }
 
+    /** The last time that someone went back from a position of Moon+'s, whatever was done since. */
+    @Transactional(readOnly = true)
+    public Optional<MoonSyncHistoryEntity> lastUndone(MoonLinkedFile link) {
+        return progressFromMoon(link, List.of(MoonSyncResult.UNDONE)).stream().findFirst();
+    }
+
     /** Grimmory was there already, but only knew the percentage. */
     private static boolean onlyAddedCfi(MoonSyncHistoryEntity entry) {
         return entry.getResult() == MoonSyncResult.APPLIED && entry.getGrimmoryPosition() == null && entry.getIncomingPosition() != null

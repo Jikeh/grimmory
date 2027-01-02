@@ -17,7 +17,9 @@ type MoonJumpScenario = MoonScenario & {
 /** What Moon+ sync answers a reader. */
 export type MoonScenario = {
   sync: {synced: boolean; waitSeconds: number; highlights: boolean};
-  moon: Record<string, unknown>;
+  moon: Record<string, unknown> | null;
+  /** What it answers before that, one after the other. */
+  moonFirst: (Record<string, unknown> | null)[];
   /** The book isn't loaded before this is settled. */
   fileArrives: Promise<void>;
   /** Moon+ doesn't answer before this is settled. */
@@ -40,7 +42,7 @@ type MoonJumpRequests = MoonRequests & {
 };
 
 /** A place late enough in a section that the page it is on, of 32 paragraphs, begins there, too. */
-function sectionCfi(section: number): string {
+export function sectionCfi(section: number): string {
   return `${LONG_CHAPTER}/${2 * ((section - 1) * 61 + 40)})`;
 }
 
@@ -59,7 +61,9 @@ export function createMoonJumpScenario(): MoonJumpScenario {
   return {
     epubProgress: {cfi: sectionCfi(2), percentage: 7},
     sync: {synced: true, waitSeconds: 30, highlights: false},
+    moonFirst: [],
     moon: {
+      undone: false,
       ask: true,
       moonPlace: '11@4#24956',
       cfi: sectionCfi(20),
@@ -102,6 +106,20 @@ export async function openBook(page: Page, scenario: MoonJumpScenario): Promise<
     savedCfi: () => savedCfis.at(-1),
     savedSection: () => sectionOf(savedCfis.at(-1) ?? ''),
   };
+}
+
+/** Another tab is in front for some time, as far as the page can tell. */
+export async function switchTabs(page: Page, seconds: number): Promise<void> {
+  await page.evaluate(milliseconds => {
+    const show = (isShown: boolean) => {
+      Object.defineProperty(document, 'hidden', {configurable: true, value: !isShown});
+      document.dispatchEvent(new Event('visibilitychange'));
+    };
+    show(false);
+    const now = Date.now.bind(Date);
+    Date.now = () => now() + milliseconds;
+    show(true);
+  }, seconds * 1000);
 }
 
 /** Answers what any reader asks for when it opens book 1, whose file has the ID 11. */
@@ -165,7 +183,7 @@ export async function routeReader(page: Page, scenario: MoonScenario, reader: {
     } else if (call === `POST ${READER}/open`) {
       requests.openings.push(request.postDataJSON());
       await scenario.moonAnswers;
-      await asJson(route, scenario.moon);
+      await asJson(route, scenario.moonFirst.length ? scenario.moonFirst.shift() : scenario.moon);
     } else if (call === `POST ${READER}/jump`) {
       requests.answers.push('jump');
       await asJson(route, []);

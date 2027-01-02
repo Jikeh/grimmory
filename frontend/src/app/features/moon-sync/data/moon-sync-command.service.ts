@@ -1,4 +1,4 @@
-import {HttpClient} from '@angular/common/http';
+import {HttpClient, HttpErrorResponse} from '@angular/common/http';
 import {inject, Service} from '@angular/core';
 import {TranslocoService} from '@jsverse/transloco';
 import {mutationOptions, type QueryClient} from '@tanstack/angular-query';
@@ -135,14 +135,16 @@ export class MoonSyncCommandService {
   }
 
   /**
-   * Looks for Moon+'s position before the reader opens a file. The answer is null when it can open its own place. When it
-   * fails, too, so nobody is told.
+   * Looks for Moon+'s position before the reader opens a file, or when someone is back at one that is open. The answer is null
+   * when it can go on at its own place. When it fails, too, so nobody is told.
    */
   openReader() {
     return mutationOptions({
       mutationKey: moonSyncCommandKeys.openReader(),
       mutationFn: ({opening, ...file}: MoonReaderFile & {readonly opening: MoonReaderOpening}) =>
         lastValueFrom(this.http.post<MoonReaderPlace | null>(`${this.readerUrl(file)}/open`, opening)),
+      // A device that was asleep has no connection at first.
+      retry: (failures, error) => failures < 3 && error instanceof HttpErrorResponse && error.status === 0,
       // The reader waits for the answer, but not for this.
       onSuccess: (place, {bookId}, _onMutateResult, {client}) => {
         void invalidateMoonSyncResults(client);

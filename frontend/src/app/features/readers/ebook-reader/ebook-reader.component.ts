@@ -122,7 +122,8 @@ export class EbookReaderComponent implements OnInit {
   private relocateTimeout?: ReturnType<typeof setTimeout>;
   private sectionFractionsTimeout?: ReturnType<typeof setTimeout>;
   private pendingInitialChapterRestore: PendingInitialChapterRestore | null = null;
-  private isRestoringChapter = false;
+  /** The reader goes to another page by itself: nobody turned to it. */
+  private isMovingItself = false;
   /** Of the last relocation, which the progress service only learns of a bit later. */
   private shownCfi?: string | null;
   private pendingInitialChapterRestoreTimeout?: ReturnType<typeof setTimeout>;
@@ -309,7 +310,7 @@ export class EbookReaderComponent implements OnInit {
       }),
       tap(() => {
         this.isLoading.set(false);
-        void this.moonReader.opened();
+        void this.moonReader.opened(this.currentPlace);
       }),
       catchError((err) => {
         console.error('Failed to load ebook', err);
@@ -360,7 +361,7 @@ export class EbookReaderComponent implements OnInit {
             if (this.handlePendingInitialChapterRestore(event.detail)) {
               break;
             }
-            if (isElsewhere && !this.isLoading() && !this.isRestoringChapter) {
+            if (isElsewhere && !this.isLoading() && !this.isMovingItself) {
               this.progressService.turned();
             }
 
@@ -443,7 +444,8 @@ export class EbookReaderComponent implements OnInit {
   private goToMoon({cfi, percent}: ReaderPlace): Observable<void> {
     // The page it leaves isn't to be saved any more.
     clearTimeout(this.relocateTimeout);
-    return this.restorePosition({cfi, percentage: percent});
+    this.isMovingItself = true;
+    return this.restorePosition({cfi, percentage: percent}).pipe(finalize(() => this.isMovingItself = false));
   }
 
   private restorePosition(progress: EpubProgress | undefined): Observable<void> {
@@ -505,9 +507,9 @@ export class EbookReaderComponent implements OnInit {
       clearTimeout(this.pendingInitialChapterRestoreTimeout);
       this.pendingInitialChapterRestoreTimeout = undefined;
     }
-    this.isRestoringChapter = true;
+    this.isMovingItself = true;
     this.viewManager.goToFraction(targetFraction)
-      .pipe(finalize(() => this.isRestoringChapter = false), takeUntilDestroyed(this.destroyRef))
+      .pipe(finalize(() => this.isMovingItself = false), takeUntilDestroyed(this.destroyRef))
       .subscribe();
     return true;
   }

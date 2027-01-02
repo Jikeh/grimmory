@@ -194,9 +194,10 @@ public class MoonSyncController {
         return moonSyncService.readerSync(bookId, bookFileId);
     }
 
-    @Operation(summary = "Look for Moon+'s position before Grimmory's reader opens a file",
-            description = "Takes it over if it is close to the place that the reader opens. If it isn't, or it would be left alone, nothing is changed, "
-                    + "and it is returned to ask which side to follow. Returns nothing when the reader can open its own place.")
+    @Operation(summary = "Look for Moon+'s position before Grimmory's reader opens a file, or when someone is back at one that stayed open",
+            description = "Takes it over if it is close to the place of the reader. If it isn't, or it would be left alone, nothing is changed, "
+                    + "and it is returned to ask which side to follow. Returns nothing when the reader can go on at its own place, and Grimmory's place "
+                    + "when the reader is still at one that was undone.")
     @CheckBookAccess(bookIdParam = "bookId")
     @PostMapping("/books/{bookId}/files/{bookFileId}/reader/open")
     public Optional<MoonReaderPlace> openReader(

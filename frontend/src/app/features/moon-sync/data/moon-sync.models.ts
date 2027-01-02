@@ -219,7 +219,7 @@ export interface MoonReaderSync {
   readonly highlights: boolean;
 }
 
-/** The place that the reader is about to open: null for what isn't known. */
+/** The place that the reader is about to open, or where it is when it looks again: null for what isn't known. */
 export interface MoonReaderOpening {
   readonly cfi: string | null;
   /** Of a PDF, counted from 1. */
@@ -236,8 +236,13 @@ export interface ReaderPlace {
   readonly percent: number;
 }
 
-/** Moon+'s position, as the reader learns of it when it opens a book. */
+/** Moon+'s position, as the reader learns of it when it opens a book, or looks again. */
 export interface MoonReaderPlace extends ReaderPlace {
+  /**
+   * The reader is still at a place that someone went back from on the book's page. This is where Grimmory is instead, and nobody
+   * looked at Moon+ yet: all that is about its position is missing.
+   */
+  readonly undone: boolean;
   /** Whether someone is to choose between it and Grimmory's; otherwise Grimmory took it over already. */
   readonly ask: boolean;
   /** As Moon+ counts it: chapter@split#offset, or the page of a PDF, counted from 0. */

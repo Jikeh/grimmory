@@ -16,6 +16,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import java.time.temporal.ChronoUnit;
 import java.util.List;
@@ -414,6 +415,88 @@ class MoonReaderDatabaseTest extends MoonSyncDatabaseTest {
         assertThat(open()).isEmpty();
     }
 
+    // ---- The reader was open all along ----
+
+    /** It saved the page with Moon+'s place, and someone went back on the book's page then. */
+    @Test
+    void sendsAReaderThatIsStillAtAnUndonePlaceBack() {
+        String page = undonePage();
+
+        assertThat(openAt(page, percent(EVEN_LATER))).hasValueSatisfying(place -> {
+            assertThat(place.undone()).isTrue();
+            assertThat(place.ask()).isFalse();
+            assertThat(place.cfi()).isEqualTo(cfi(PLACE));
+            assertThat(place.percent()).isCloseTo(percent(PLACE), within(0.06f));
+        });
+        assertThat(open()).as("one that knows").isEmpty();
+    }
+
+    @Test
+    void sendsAReaderAtAnUndonePlaceToWhereSomeoneReadOnSince() {
+        String page = undonePage();
+        grimmoryIsAt(cfi(LATER), percent(LATER), LATER_ON);
+
+        assertThat(openAt(page, percent(EVEN_LATER))).hasValueSatisfying(place -> {
+            assertThat(place.undone()).isTrue();
+            assertThat(place.cfi()).isEqualTo(cfi(LATER));
+        });
+    }
+
+    @Test
+    void sendsAReaderBackFromAnUndonePlaceAlsoWhenDriveCannotBeReached() {
+        String page = undonePage();
+        factory().failure = Problem.UNREACHABLE;
+
+        assertThat(openAt(page, percent(EVEN_LATER))).hasValueSatisfying(place -> assertThat(place.undone()).isTrue());
+    }
+
+    @Test
+    void leavesAReaderAloneThatReadOnToTheUndonePlace() {
+        String page = undonePage();
+        grimmoryIsAt(page, percent(EVEN_LATER), LATER_ON);
+
+        assertThat(openAt(page, percent(EVEN_LATER))).isEmpty();
+    }
+
+    @Test
+    void sendsAReaderAtAnUndonePlaceToTheStartOfABookThatIsUnreadAgain() {
+        moonIsAt(PLACE, 33.8, NOW);
+        link();
+        long takenOver = pullOne().id();
+        controller.undo(bookId, takenOver);
+
+        assertThat(openAt(cfi(PLACE), percent(PLACE))).hasValueSatisfying(place -> {
+            assertThat(place.undone()).isTrue();
+            assertThat(place.cfi()).isNull();
+            assertThat(place.percent()).isZero();
+        });
+    }
+
+    /** It saves its page before it says so: Grimmory can have moved on more than once meanwhile. */
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void stayKeepsThePageOfAReaderThatWasOpenDuringSeveralSyncs(boolean alsoTookOverTheLast) {
+        synced(PLACE);
+        moonIsAt(LATER, 34.3, SOON);
+        pullOne();
+        moonIsAt(EVEN_LATER, 35.7, SOON.plusSeconds(60));
+        if (alsoTookOverTheLast) {
+            pullOne();
+        }
+        assertThat(openAt(cfi(PLACE), percent(PLACE))).hasValueSatisfying(place -> {
+            assertThat(place.ask()).isTrue();
+            assertThat(place.pagesSentToMoon()).isTrue();
+        });
+        grimmoryIsAt(cfi(PLACE), percent(PLACE), LATER_ON);
+
+        assertThat(stay(EVEN_LATER)).extracting(MoonSyncHistoryEntry::direction, MoonSyncHistoryEntry::result)
+                .containsExactly(tuple(MoonSyncDirection.TO_GRIMMORY, MoonSyncResult.KEPT), tuple(MoonSyncDirection.TO_MOON, MoonSyncResult.APPLIED));
+
+        assertThat(progress().getPositionData()).isEqualTo(cfi(PLACE));
+        assertThat(placeInMoon()).isEqualTo(PLACE);
+        assertThat(open()).isEmpty();
+    }
+
     // ---- Jump ----
 
     @Test
@@ -786,6 +869,17 @@ class MoonReaderDatabaseTest extends MoonSyncDatabaseTest {
 
     private Optional<MoonReaderPlace> openAt(String cfi, Float percent) {
         return controller.openReader(bookId, bookFileId, new MoonReaderOpening(cfi, null, percent));
+    }
+
+    /** @return the page that a reader saved at a place of Moon+'s, before that was undone */
+    private String undonePage() {
+        synced(PLACE);
+        moonIsAt(EVEN_LATER, 35.7, SOON);
+        long takenOver = pullOne().id();
+        String page = page(EVEN_LATER, "15@0#37500");
+        grimmoryIsAt(page, percent(EVEN_LATER), SOON.plusSeconds(60));
+        controller.undo(bookId, takenOver);
+        return page;
     }
 
     private List<MoonSyncHistoryEntry> jump(String moonPlace) {

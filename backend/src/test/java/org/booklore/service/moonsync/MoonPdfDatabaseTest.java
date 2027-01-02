@@ -410,6 +410,21 @@ class MoonPdfDatabaseTest extends MoonSyncDatabaseTest {
         assertThat(inMoon()).endsWith("*99:29.5%");
     }
 
+    @Test
+    void sendsAReaderBackThatIsStillOnAnUndonePage() {
+        sendToMoon();
+        synced("50");
+        moonIsAt("22", 6.8, LATER_ON);
+        pullOne();
+        controller.undo(bookId, controller.getBookChoices(bookId).undoable().getFirst().id());
+
+        assertThat(openReader(23, 6.8f)).hasValueSatisfying(place -> {
+            assertThat(place.undone()).isTrue();
+            assertThat(place.page()).isEqualTo(51);
+            assertThat(place.cfi()).isNull();
+        });
+    }
+
     /** Page 1 isn't 0%, but opening an unread PDF there isn't reading on either. */
     @Test
     void openingAShortPdfAfterUndoIsNotReadingOn() {

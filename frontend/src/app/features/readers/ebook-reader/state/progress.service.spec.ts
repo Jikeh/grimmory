@@ -21,6 +21,7 @@ describe('ReaderProgressService', () => {
 
   const bookPatchService = {
     saveEpubProgress: vi.fn(),
+    saveEpubProgressAgain: vi.fn(() => Promise.resolve()),
   };
 
   const readingSessionService = {
@@ -62,6 +63,7 @@ describe('ReaderProgressService', () => {
 
   beforeEach(() => {
     bookPatchService.saveEpubProgress.mockReset();
+    bookPatchService.saveEpubProgressAgain.mockClear();
     readingSessionService.startSession.mockReset();
     readingSessionService.updateProgress.mockReset();
     readingSessionService.endSession.mockReset();
@@ -185,6 +187,33 @@ describe('ReaderProgressService', () => {
 
       show('second');
       expect(saved()).toEqual(['second']);
+    });
+
+    it('saves the page that is shown once more when that is asked for, also if it was saved before', async () => {
+      turnTo('second');
+      service.release({saveShown: true});
+      service.hold();
+
+      await service.saveShown();
+
+      expect(saved()).toEqual(['second']);
+      expect(bookPatchService.saveEpubProgressAgain).toHaveBeenCalledExactlyOnceWith(17, 'second', '', 25, 3);
+      turnTo('third');
+      expect(saved(), 'nothing is held back any more').toEqual(['second', 'third']);
+    });
+
+    it('never saves a page that the reader is leaving', async () => {
+      service.release({saveShown: false});
+      turnTo('undone');
+      service.hold({isLeaving: true});
+
+      await service.saveShown();
+      expect(bookPatchService.saveEpubProgressAgain).not.toHaveBeenCalled();
+      service.hold();
+      show('restored');
+      service.release({saveShown: true});
+
+      expect(saved()).toEqual(['undone', 'restored']);
     });
 
     it('saves when the reader closes, unless the book was only opened', () => {

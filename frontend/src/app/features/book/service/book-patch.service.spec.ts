@@ -101,6 +101,21 @@ describe('BookPatchService', () => {
     expect(cachedBook(7).epubProgress).toEqual({cfi: 'epubcfi(/6/2)', percentage: 15});
   });
 
+  it('saves the same place once more when that is asked for, and says when it is saved', async () => {
+    service.saveEpubProgress(7, 'epubcfi(/6/2)', 'chapter-1.xhtml', 15, 31);
+    httpTestingController.expectOne(req => req.url.endsWith('/api/v1/books/progress')).flush(null);
+    let isSaved = false;
+
+    const saving = service.saveEpubProgressAgain(7, 'epubcfi(/6/2)', 'chapter-1.xhtml', 15, 31).then(() => isSaved = true);
+
+    const request = httpTestingController.expectOne(req => req.url.endsWith('/api/v1/books/progress'));
+    expect(request.request.body).toMatchObject({epubProgress: {cfi: 'epubcfi(/6/2)'}, fileProgress: {bookFileId: 31}});
+    await Promise.resolve();
+    expect(isSaved).toBe(false);
+    request.flush(null);
+    await saving;
+  });
+
   describe('saving e-book progress', () => {
     const turnTo = (page: number, bookId = 7, bookFileId = bookId * 10) =>
       service.saveEpubProgress(bookId, `page ${page}`, 'chapter-1.xhtml', page, bookFileId);

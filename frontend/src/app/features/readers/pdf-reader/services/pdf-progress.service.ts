@@ -1,4 +1,5 @@
 import {inject, Injectable} from '@angular/core';
+import {lastValueFrom} from 'rxjs';
 
 import {BookService} from '../../../book/service/book.service';
 import {PageSaving} from '../../../moon-sync/reader/page-saving';
@@ -41,5 +42,9 @@ export class PdfProgressService extends PageSaving<SavedPage> {
     if (!this.isClosed) {
       this.bookService.savePdfProgress(this.bookId, page, percentage, this.bookFileId).subscribe();
     }
+  }
+
+  protected async writeAgain({page, percentage}: SavedPage): Promise<void> {
+    await lastValueFrom(this.bookService.savePdfProgress(this.bookId, page, percentage, this.bookFileId));
   }
 }

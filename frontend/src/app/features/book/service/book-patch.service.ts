@@ -1,6 +1,6 @@
 import {inject, Service} from '@angular/core';
 import {HttpClient, HttpParams} from '@angular/common/http';
-import {Observable} from 'rxjs';
+import {lastValueFrom, Observable} from 'rxjs';
 import {tap} from 'rxjs/operators';
 import {Book, BookFileProgress, ReadStatus} from '../model/book.model';
 import {API_CONFIG} from '../../../core/config/api-config';
@@ -112,6 +112,17 @@ export class BookPatchService {
     this.latestEpubProgress = update;
     this.newestEpubProgress.set(bookId, update);
     this.epubProgressSender(bookId).next(update);
+  }
+
+  /**
+   * Saves a place once more that can be the last one saved here: someone can have read elsewhere since. It isn't tried again.
+   *
+   * @returns settles once the server has it, or that failed
+   */
+  saveEpubProgressAgain(bookId: number, cfi: string, href: string, percentage: number, bookFileId?: number): Promise<void> {
+    this.epubProgressSenders.get(bookId)?.drop();
+    this.latestEpubProgress = null;
+    return lastValueFrom(this.postEpubProgress({bookId, cfi, href, percentage, bookFileId}));
   }
 
   /**

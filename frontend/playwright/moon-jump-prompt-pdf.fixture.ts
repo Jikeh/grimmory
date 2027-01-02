@@ -40,7 +40,9 @@ export function createPdfScenario(): PdfScenario {
     pdfReaderSetting: {},
     pageSize: [400, 600],
     sync: {synced: true, waitSeconds: 30, highlights: false},
+    moonFirst: [],
     moon: {
+      undone: false,
       ask: true,
       moonPlace: '19',
       cfi: null,

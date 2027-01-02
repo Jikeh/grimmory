@@ -373,11 +373,11 @@ public class MoonSyncService {
     }
 
     /**
-     * {@link #pull} for a file that Grimmory's reader is about to open. Moon+'s position isn't taken over yet when someone is to
+     * {@link #pull} for a file that Grimmory's reader is about to open, or has open and looks again. Moon+'s position isn't taken over yet when someone is to
      * choose first, with {@link #jump} or {@link #stay}.
      *
-     * @param opening the place that the reader opens, by what it knows
-     * @return empty when it can open that
+     * @param opening the place that the reader opens, by what it knows, or where it is
+     * @return empty when it can open that, or stay there
      */
     public Optional<MoonReaderPlace> openReader(long bookId, long bookFileId, MoonReaderOpening opening) {
         MoonSyncSettings settings = currentSettings();

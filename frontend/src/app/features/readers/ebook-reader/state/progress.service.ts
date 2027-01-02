@@ -106,6 +106,10 @@ export class ReaderProgressService extends PageSaving<SavedPage> {
     this.bookPatchService.saveEpubProgress(this.bookId, page.cfi, page.href, page.percentage, this.bookFileId);
   }
 
+  protected writeAgain(page: SavedPage): Promise<void> {
+    return this.bookPatchService.saveEpubProgressAgain(this.bookId, page.cfi, page.href, page.percentage, this.bookFileId);
+  }
+
   handleRelocateEvent(detail: RelocateProgressData): void {
     this._currentProgressData = detail;
 

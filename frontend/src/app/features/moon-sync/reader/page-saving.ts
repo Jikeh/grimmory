@@ -2,13 +2,21 @@ import type {ReaderSaving} from './moon-reader.service';
 
 /** A reader's saving of the pages it shows, which can be held back while {@link MoonReaderService} looks for Moon+'s place. */
 export abstract class PageSaving<Page> implements ReaderSaving {
-  /** While pages aren't saved: the one that is shown, whether someone turned to it, and whether that is enough to save it. */
-  private held: {shown: Page | null; turned: boolean; untilTurned: boolean} | null = null;
+  /** The page that is shown; null while the next one is only just coming. */
+  private shown: Page | null = null;
+  /** While pages aren't saved: whether someone turned to the one that is shown, and whether that is enough to save it. */
+  private held: {turned: boolean; untilTurned: boolean} | null = null;
 
   protected abstract write(page: Page): void;
 
-  hold(): void {
-    this.held = {shown: null, turned: false, untilTurned: false};
+  /** Also a page that was the last one written here. Settles once Grimmory has it. */
+  protected abstract writeAgain(page: Page): Promise<void>;
+
+  hold({isLeaving = false} = {}): void {
+    this.held = {turned: false, untilTurned: false};
+    if (isLeaving) {
+      this.shown = null;
+    }
   }
 
   holdOpenedOnly(): boolean {
@@ -25,21 +33,28 @@ export abstract class PageSaving<Page> implements ReaderSaving {
   turned(): void {
     if (this.held && !this.held.turned) {
       this.held.turned = true;
-      this.held.shown = null;
+      this.shown = null;
     }
   }
 
   release({saveShown}: {saveShown: boolean}): void {
-    const shown = this.held?.shown;
+    const isHeld = this.held !== null;
     this.held = null;
-    if (saveShown && shown) {
-      this.write(shown);
+    if (saveShown && isHeld && this.shown) {
+      this.write(this.shown);
+    }
+  }
+
+  async saveShown(): Promise<void> {
+    this.held = null;
+    if (this.shown) {
+      await this.writeAgain(this.shown);
     }
   }
 
   protected save(page: Page): void {
+    this.shown = page;
     if (this.held) {
-      this.held.shown = page;
       this.saveIfTurned();
     } else {
       this.write(page);
@@ -60,10 +75,11 @@ export abstract class PageSaving<Page> implements ReaderSaving {
 
   protected forget(): void {
     this.held = null;
+    this.shown = null;
   }
 
   private saveIfTurned(): void {
-    if (this.held?.untilTurned && this.held.turned && this.held.shown) {
+    if (this.held?.untilTurned && this.held.turned && this.shown) {
       this.release({saveShown: true});
     }
   }

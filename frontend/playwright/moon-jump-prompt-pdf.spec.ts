@@ -1,6 +1,7 @@
 import {expect, type Page, test} from '@playwright/test';
 
 import {createPdfScenario, openPdf} from './moon-jump-prompt-pdf.fixture';
+import {switchTabs} from './moon-jump-prompt.fixture';
 
 const prompt = (page: Page) => page.getByRole('dialog', {name: 'Moon+ is at another place in this book'});
 /** For anything that the viewer still does once it shows the page. */
@@ -294,4 +295,40 @@ test.describe('opening a PDF while Moon+ is further', () => {
       });
     }
   }
+});
+
+test.describe('coming back to a PDF that stayed open', () => {
+  test('asks by the page that is shown, and jumps to Moon+\'s page', async ({page}) => {
+    const scenario = createPdfScenario();
+    scenario.moonFirst = [null];
+    const requests = await openPdf(page, scenario);
+    await expect.poll(() => requests.savedPages).toEqual([5]);
+    await settled(page);
+
+    await switchTabs(page, 5);
+    await switchTabs(page, 60);
+
+    await expect(prompt(page)).toBeVisible();
+    expect(requests.openings).toEqual([{cfi: null, page: 5, percentage: 12.5}, {cfi: null, page: 5, percentage: 12.5}]);
+    await page.getByRole('button', {name: 'Jump to page 20'}).click();
+    await expect.poll(() => requests.savedPages.at(-1)).toBe(20);
+    await settled(page);
+    expect(requests.savedPages).toEqual([5, 20]);
+  });
+
+  test('goes back from a page that was undone on the book\'s page, and on from there to one nearby', async ({page}) => {
+    const scenario = createPdfScenario();
+    scenario.moonFirst = [null, {...scenario.moon, undone: true, ask: false, page: 30, percent: 75}];
+    scenario.moon = {...scenario.moon, ask: false, page: 31, percent: 77.5};
+    const requests = await openPdf(page, scenario);
+    await expect.poll(() => requests.savedPages).toEqual([5]);
+    await settled(page);
+
+    await switchTabs(page, 60);
+
+    await expect.poll(() => requests.savedPages.at(-1)).toBe(31);
+    await settled(page);
+    expect(requests.savedPages).toEqual([5, 31]);
+    expect(requests.openings.at(-1)).toEqual({cfi: null, page: 30, percentage: 75});
+  });
 });

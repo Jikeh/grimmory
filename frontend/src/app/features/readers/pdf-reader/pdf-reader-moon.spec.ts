@@ -15,7 +15,7 @@ import {PdfAnnotationService} from '../../../shared/service/pdf-annotation.servi
 import {ReadingSessionService} from '../../../shared/service/reading-session.service';
 import {WakeLockService} from '../../../shared/service/wake-lock.service';
 import {BookService} from '../../book/service/book.service';
-import type {MoonReaderPlace, ReaderPlace} from '../../moon-sync/data/moon-sync.models';
+import type {MoonReaderOpening, MoonReaderPlace, ReaderPlace} from '../../moon-sync/data/moon-sync.models';
 import {MoonJumpPromptComponent} from '../../moon-sync/reader/moon-jump-prompt.component';
 import {MoonReaderService, type ReaderSaving} from '../../moon-sync/reader/moon-reader.service';
 import {UserService} from '../../settings/user-management/user.service';
@@ -25,7 +25,7 @@ import {PdfBookmarkService} from './services/pdf-bookmark.service';
 
 const PAGES = 338;
 const OFFER: MoonReaderPlace = {
-  ask: true, moonPlace: '99', cfi: null, page: 100, percent: 29.6, chapter: null, readAt: '2026-12-25T10:00:00Z', skipped: null,
+  undone: false, ask: true, moonPlace: '99', cfi: null, page: 100, percent: 29.6, chapter: null, readAt: '2026-12-25T10:00:00Z', skipped: null,
   grimmoryPercent: 6.8, sentToMoon: true, pagesSentToMoon: true, dryRun: false,
 };
 
@@ -56,7 +56,7 @@ describe('PdfReaderComponent with Moon+', () => {
     placeToOpen: vi.fn(() => new Promise<ReaderPlace | null>(resolve => {
       answer = resolve;
     })),
-    opened: vi.fn(() => Promise.resolve()), jump: vi.fn(), stay: vi.fn(), decideLater: vi.fn(),
+    opened: vi.fn((_current: () => MoonReaderOpening | null) => Promise.resolve()), jump: vi.fn(), stay: vi.fn(), decideLater: vi.fn(),
   };
   let viewer: ReturnType<typeof makeViewer>;
 
@@ -242,6 +242,34 @@ describe('PdfReaderComponent with Moon+', () => {
 
     fixture.componentInstance.onPageChange(24);
     expect(saved()).toEqual([[24, 7.1]]);
+  });
+
+  it('says where it is, for when Moon+ is looked at again', async () => {
+    await open({page: 23, percentage: 6.8});
+    answer(null);
+    await settle();
+    await load();
+    const [current] = moon.opened.mock.calls[0];
+
+    fixture.componentInstance.onPageChange(24);
+
+    expect(current()).toEqual({cfi: null, page: 24, percentage: 7.1});
+  });
+
+  it('takes a page that it was sent to for one that nobody turned to', async () => {
+    await open({page: 23, percentage: 6.8});
+    answer(null);
+    await settle();
+    await load();
+    saving.hold({isLeaving: true});
+
+    moon.lateJumps$.next({cfi: null, page: 100, percent: 29.6});
+    await settle();
+
+    expect(saving.holdOpenedOnly()).toBe(true);
+    expect(saved()).toEqual([[23, 6.8]]);
+    await saving.saveShown();
+    expect(saved().at(-1)).toEqual([100, 29.6]);
   });
 
   it('saves nothing when it closes before the book is open, or while the opened page is held back', async () => {

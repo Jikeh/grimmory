@@ -1,6 +1,6 @@
 import {expect, type Page, test} from '@playwright/test';
 
-import {createMoonJumpScenario, openBook} from './moon-jump-prompt.fixture';
+import {createMoonJumpScenario, openBook, sectionCfi, switchTabs} from './moon-jump-prompt.fixture';
 
 const prompt = (page: Page) => page.getByRole('dialog', {name: 'Moon+ is at another place in this book'});
 
@@ -170,5 +170,86 @@ test.describe('opening a book while Moon+ is further', () => {
     await expect(prompt(page)).toBeHidden();
     await expect.poll(requests.savedSection).toBe(20);
     expect(requests.openings.at(-1), 'looks again, as nothing was done').toMatchObject({cfi: current});
+  });
+});
+
+test.describe('coming back to a book that stayed open', () => {
+  /** Moon+ had nothing new when it was opened. */
+  const openAndRead = async (page: Page, scenario = createMoonJumpScenario()) => {
+    scenario.moonFirst = [null, ...scenario.moonFirst];
+    const requests = await openBook(page, scenario);
+    await expect.poll(requests.savedSection).toBe(2);
+    await page.waitForTimeout(500);
+    return requests;
+  };
+
+  test('asks by the page that is shown, and jumps to where Moon+ is by now', async ({page}) => {
+    const requests = await openAndRead(page);
+    await page.keyboard.press('ArrowRight');
+    await page.keyboard.press('ArrowRight');
+    await expect.poll(requests.savedSection).toBe(3);
+    await page.waitForTimeout(500);
+    const shown = requests.savedCfi();
+
+    await switchTabs(page, 5);
+    await page.waitForTimeout(300);
+    expect(requests.openings, 'not after a short switch').toHaveLength(1);
+    await switchTabs(page, 60);
+
+    await expect(prompt(page)).toBeVisible();
+    expect(requests.openings).toHaveLength(2);
+    expect(requests.openings[1]).toMatchObject({cfi: shown});
+    await page.getByRole('button', {name: 'Jump to 48.7%'}).click();
+    await expect.poll(requests.savedSection).toBe(20);
+  });
+
+  test('saves no page that is turned before Moon+ has answered', async ({page}) => {
+    const scenario = createMoonJumpScenario();
+    const requests = await openAndRead(page, scenario);
+    const opened = requests.savedCfi();
+    let answer = () => {};
+    scenario.moonAnswers = new Promise(resolve => {
+      answer = resolve;
+    });
+
+    await switchTabs(page, 60);
+    await page.keyboard.press('ArrowRight');
+    await page.waitForTimeout(700);
+    expect(requests.savedCfi()).toBe(opened);
+    answer();
+    await expect(prompt(page)).toBeVisible();
+    await page.getByRole('button', {name: 'Jump to 48.7%'}).click();
+
+    await expect.poll(requests.savedSection).toBe(20);
+  });
+
+  test('saves the page again that someone stays on, before Moon+ is told', async ({page}) => {
+    const requests = await openAndRead(page);
+    const shown = requests.savedCfi();
+    const saves: unknown[] = [];
+    page.on('request', request => {
+      if (/\/(progress|stay)$/.test(new URL(request.url()).pathname)) {
+        saves.push(new URL(request.url()).pathname.split('/').at(-1));
+      }
+    });
+
+    await switchTabs(page, 60);
+    await page.getByRole('button', {name: /^Stay at/}).click();
+
+    await expect.poll(() => saves).toEqual(['progress', 'stay']);
+    expect(requests.savedCfi()).toBe(shown);
+  });
+
+  test('goes back from a place that was undone on the book\'s page, and on from there to one nearby', async ({page}) => {
+    const scenario = createMoonJumpScenario();
+    const back = {...scenario.moon, undone: true, ask: false, cfi: sectionCfi(10), percent: 25};
+    scenario.moonFirst = [back];
+    scenario.moon = {...scenario.moon, ask: false, cfi: sectionCfi(11), percent: 26};
+    const requests = await openAndRead(page, scenario);
+
+    await switchTabs(page, 60);
+
+    await expect.poll(requests.savedSection).toBe(11);
+    expect(requests.openings.at(-1)).toEqual({cfi: back.cfi, page: null, percentage: 25});
   });
 });
