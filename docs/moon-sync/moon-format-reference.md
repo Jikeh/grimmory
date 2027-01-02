@@ -50,7 +50,7 @@ Moon+ made stays visible when someone else renames, moves or rewrites it. [devic
 |---|---|---|
 | EPUB (and every reflowable format) | `{device}*{chapter}@{split}#{offset}:{percent}%` | [device] all fixtures |
 | PDF | `{device}*{page}:{percent}%`, `page` 0-based | [device] cs-for-dummies-pdf |
-| optional suffix | `…%|{webViewScrollOffset}` | [readsync]; never seen on device |
+| optional suffix | `…%\|{webViewScrollOffset}` | [readsync]; [device, 2026-12-26] `7@0#0:5.7%\|3016` in web view mode |
 
 - `device` is a per-install random id; this phone always writes `1738611943423`. [device]
 - `percent` has one decimal (`0.0%`, `32.6%`), except at the very end of a book, which is **`100%` with no

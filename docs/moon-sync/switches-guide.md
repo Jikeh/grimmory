@@ -17,7 +17,7 @@ should have been changed just now.
 Moon+ sync isn't in the official Grimmory, only in this fork, and it adds tables to the database. **Back up the database
 first**, and restore that backup if you go back to the official version; what was done since, like reading progress and
 added books, is lost then. Without the backup, a later official version can leave out a change to the database that has
-the same number (V151 to V162) as one of these, without saying so. The same can happen when this fork takes over such an
+the same number (V151 to V163) as one of these, without saying so. The same can happen when this fork takes over such an
 official version: look at what it says about these numbers before updating.
 
 **If readsync syncs your Moon+ now,** only one of the two may write: see [Retiring readsync](retiring-readsync.md).
@@ -142,7 +142,7 @@ doesn't have), or until the next **Sync all** or background sync. Only opening a
 Grimmory's reader and closing it sends nothing, also when it opens where you were in another file of the book.
 
 What you read on a Kobo or in KOReader isn't sent to Moon+: Grimmory only knows its percentage for certain. After KOReader,
-Grimmory's reader can open the book at the start of the chapter. Go to your place there before you press **Sync now**, which
+Grimmory's reader can open the book at the start of the chapter, or at another picture. Go to your place there before you press **Sync now**, which
 sends the page that Grimmory has. In a MOBI or AZW3 book the reader opens at KOReader's percentage. Of a PDF read in KOReader, Grimmory takes over
 neither the page nor the percentage into its own reader.
 
@@ -267,8 +267,14 @@ again.
   others with fixed pages, and damaged ones ([mobi-decoding.md](mobi-decoding.md), "Known gaps"). Only the percentage comes from
   Moon+ then, and nothing is sent to it. With *exact position in Moon+* on, the book keeps a [warning](#warnings) that your place
   wasn't sent once you read on in it here.
+- **Some EPUBs have no exact places either**: those whose chapters Moon+ takes from the *nav* document of an EPUB 3, or from a table of contents that
+  Grimmory can't find or reads in another way ([section 8](#8-random-places-in-many-books)). Only the percentage comes from Moon+, nothing is sent, and their highlights are left out both ways.
 - **Moon+'s web view mode**: only going to another chapter counts, as Moon+ gives the start of the
-  chapter as its place.
+  chapter as its place. A place sent from here opens at the top of its chapter.
+- **With Moon+'s page numbers for the whole book on**, it gives whole percentages, and says 100% a little before the end. The book can count as read here then.
+- **While Grimmory can't read the book's file**, as when its drive is missing, only the percentages are compared, and what is decided then stands until you read on, here or on the phone.
+- **After 90 days**, when the history has forgotten a place, it is news again if the phone uploads it once more, and can win as the newer one. *Undo* brings you back. A question on the book's page that nobody
+  answered is gone by then, and the next time that you read on here, your place is sent.
 
 What goes to Moon+:
 
@@ -325,7 +331,7 @@ mentions that it isn't synced.
 ### Books you start here
 
 With *Start books in Moon+* on, a book that Moon+ has nothing of gets its position file about 2 minutes after you read on in it
-here, or a few seconds after you close the reader. From then on it is linked and syncs both ways like any other.
+here, or a few seconds after you close the reader, if you read for at least half a minute. From then on it is linked and syncs both ways like any other.
 
 - **Only books you read.** Opening one isn't reading. A book you read here before the switch was on gets its file once you read
   on in it, never the whole library at once.
@@ -377,7 +383,7 @@ here, or a few seconds after you close the reader. From then on it is linked and
 Moon+ only sees files in Google Drive that it made itself. One that Grimmory adds stays invisible to it, whoever's login makes
 it: Moon+ then doesn't ask, and makes a second file of the same name (tried on 2026-12-26). But a file that Moon+ made stays
 visible to it when Grimmory renames, moves and rewrites it (the same day, on Moon+ 11.0). So Moon+ uploads a stock of files that mean nothing yet, and Grimmory turns
-one into the position file of each book you start here, and with *Create highlight files* on, one into the highlight file of each book that has none.
+one into the position file of each book you start here, and with *Create highlight files* on, one into the highlight file of each book that has none, but not of a PDF.
 
 **How many are left** is said under **Linked books** in the settings, while *Start books in Moon+* or *Create highlight files* is on. The history of a book
 says *There is no spare file left* when it needed one and there was none.
@@ -484,8 +490,8 @@ new here. That happens
 - **Not everything has a place in Moon+.** It cuts long chapters into parts, and can't highlight over two of them. Text that it doesn't show, or shows
   differently, isn't sent either, unless it is text in the middle of the highlight that Moon+ hides, as the stars that some books have for a picture
   between two scenes: Grimmory's reader hides those, too. What only Moon+ shows there, as the line between two scenes (`<hr>`) or the page number of the
-  printed book, doesn't keep it back either. The history says so, and mostly also when a highlight was sent whose place in Moon+ isn't certain. While the phone has no highlight
-  of its own in the book, Grimmory only assumes how Moon+ counts characters there, and doesn't say so.
+  printed book, doesn't keep it back either. The history says so, and mostly also when a highlight was sent whose place in Moon+ isn't certain. While the book has no highlight
+  that was made on the phone in the last 365 days, Grimmory only assumes how Moon+ counts characters there, and doesn't say so: see [which settings matter](#a-book-opens-at-the-wrong-place).
 - **The rest of Moon+'s file stays as it is**: bookmarks, and highlights that aren't here. Only what is left of a deleted highlight goes when it is in the way, or when
   Moon+ couldn't read on after it, or would take it for a note. And the size of the book in it is brought up to date.
 - **Nothing is written over a change from the phone.** When Moon+ uploads its file while Grimmory works on it, Grimmory starts anew with
@@ -497,7 +503,7 @@ new here. That happens
   was new, too, or you also changed its color. Grimmory can't tell that from a phone that hasn't got the note yet, and rather keeps it.
 - **Moon+ makes one of two highlights** that have the same text and color and start within a few words (10 to 50 characters) of each other, as when you
   highlight the same word twice in a sentence. Grimmory's then comes back to Moon+'s file after each upload, and the history says *1 new* each time.
-  Give one of them another color. When it was Moon+ that had the first of the two, that one is dropped there, and stays in Grimmory.
+  Give one of them another color. When it was Moon+ that had the first of the two, that one is dropped there, and stays in Grimmory. Of three or more in a row, one can be taken for deleted: [restore it](#recently-deleted-by-sync).
 - The phone shows a new highlight in the color that it has here, as see-through as Moon+'s own usually are.
 
 ### Highlights in PDFs
@@ -510,7 +516,7 @@ takes what is new. It ignores changes and deletions in there. So the two directi
 | New highlights, with note, color and style (highlight, underline, strikethrough, squiggly) | yes | yes, with *PDFs: Grimmory to Moon+* on |
 | Changed notes | yes | with the next download |
 | Changed color or style | no: Moon+ doesn't write that down, only the PDF on the phone has it, until the next download gives it the color from here | with the next download |
-| Deleted highlights | yes, with *Delete in Grimmory* on, by the [same rules](#deleted-highlights) and with the same list to restore them | with the next download, whether *Delete in Moon+* is on or not |
+| Deleted highlights | yes, with *Delete in Grimmory* on, by [nearly the same rules](#deleted-highlights) and with the same list to restore them | with the next download, whether *Delete in Moon+* is on or not |
 | Drawings, text boxes and the like | no | no. Those made in Grimmory stay there; those made on the phone are [lost with the next download](#highlights-in-pdfs) |
 
 **The next download.** When the phone has a highlight in an older version, or one that was deleted here, the book's page says *Download this PDF again in Moon+*. To do that:
@@ -540,11 +546,15 @@ apps get it as it is. The message on the book's page is gone once the phone has 
 - **Highlights from the phone that the history says were left out** are missing in a download, too. One that reached Grimmory only after the download is missing in it as well, and the book's page advises another.
 - **A PDF that already has highlights in it**, like one that you copied from the phone into the library, keeps them: Grimmory only adds to what is in the file. Use the PDF without them in the library.
 - **Without *PDFs: Grimmory to Moon+*** a download only has the highlights that Moon+ had before, as they are here now. Highlights made here aren't added.
-- **Some can't be sent.** Moon+ counts the characters of a page in its own way, and marks by these numbers alone. Where Grimmory isn't certain of them, as with odd gaps between words, it doesn't send the
+- **Look at the first highlights that you send.** Moon+ counts the characters of a page in its own way, and marks by these numbers alone. How it counts was only checked on a phone with two PDFs, and never with pages that are turned. In another PDF a highlight can be on other
+  words on the phone. Another download should put that right, as the PDF itself has them where they belong.
+- **Some can't be sent.** Where Grimmory isn't certain of a highlight's numbers, as with odd gaps between words, it doesn't send the
   highlight, so that it doesn't mark something else. Nor does it send one around a highlight that Moon+ has, or one of the same text as another on that page, as Moon+ wouldn't draw it. All of them come with the next download, and the book's page says so.
 - **What is only in the PDF** on the phone, as those are, isn't in Moon+'s list. When you delete or change such a highlight on the phone, Grimmory doesn't get to know.
-- **Highlights from Grimmory's former PDF reader** (made before April 2026, in a PDF where you changed none since) aren't synced until you make or change one in that book here. The reader then saves all of them anew. Until then the history
+- **Highlights from Grimmory's former PDF reader** (made before April 2026, in a PDF where you changed none since) aren't synced until you make or change one in that book here. The reader then saves all of them anew, and anything but highlights, drawings and text is lost. Until then the history
   says that Moon+'s were left out.
+- **A highlight that you changed here and deleted on the phone** before the next download stays here, whichever was later. With *PDFs: Grimmory to Moon+* on, it goes back to the phone.
+- **Undo in Grimmory's reader**, minutes after you deleted a highlight, can count as a deletion on the phone: [restore it](#recently-deleted-by-sync). Right after a sync, it can take back what came from Moon+.
 - **A highlight that you deleted on the phone is still here?** Moon+ can take it off the page and keep it in its own list, and then says nothing of the deletion. Look in Moon+'s bookmarks and highlights of the book, delete it there,
   too, and leave the PDF with the home button.
 - **Another edition on the phone**, with more or fewer pages, sends nothing and gets nothing. Its highlights are left out, and the history says so.
@@ -596,7 +606,8 @@ deleted can be [restored](#recently-deleted-by-sync) for 30 days.
   whose clock is ahead can bring back a highlight that you deleted here right after you had made it there.
 - **In Moon+, a highlight can be gone without a word.** Moon+ says in its file what was deleted, but only until the book is opened there again. After that,
   the highlight is just missing. Grimmory takes that for deleted if the file still has another one of the highlights and bookmarks that it had before, or says that one of them was deleted, or if the missing one was the
-  only one. In a PDF, a file that only says what was deleted, and has no highlight or bookmark, counts for no more than these ([why](#highlights-in-pdfs)).
+  only one. In a PDF, a file that only says what was deleted, and has no highlight or bookmark, counts for no more than these ([why](#highlights-in-pdfs)). Nor do bookmarks count in a PDF: when you delete two or more
+  highlights and only a bookmark is left, they can come back.
 - **A phone that lost its highlights doesn't delete yours.** After Moon+ was reset or installed again, its file can have only what you highlighted since. If
   none of two or more highlights and bookmarks that the phone had is left, Grimmory keeps them, and with *Grimmory to Moon+* on sends them to Moon+ again. So when you delete all highlights of a book on the phone, open it again and make a
   new one before Grimmory has looked, the old ones come back once: delete them again. If there was only one, it is deleted: restore it if that was wrong.
@@ -622,7 +633,7 @@ deleted can be [restored](#recently-deleted-by-sync) for 30 days.
 ### Recently deleted by sync
 
 The book's page lists, below the sync history, the highlights that sync deleted in the last 30 days, here or in Moon+, with their notes. The linked user and admins see it, and only when
-there are any, also while Moon+ sync is off. **Restore** makes the highlight anew here, with its text, note, color and style. With *Grimmory to Moon+* on, Moon+ gets it, too, as a new one. It leaves the list then, as
+there are any, also while Moon+ sync is off. **Restore** makes the highlight anew here, with its text, note, color and style. With *Grimmory to Moon+* on, Moon+ gets it, too, as a new one, in a PDF only with *PDFs: Grimmory to Moon+* on. It leaves the list then, as
 one does whose passage you highlighted again yourself, once both sides have that.
 
 Nothing can be restored in a dry run, nor when there is another highlight at the same place here by now. What you deleted on both sides yourself isn't listed.
@@ -786,6 +797,7 @@ where a place is. Percentages are counted in different ways.
 | *Moon+ now* has another place than the phone | With Grimmory's own device ID, Grimmory sent it, and the phone hasn't gone there. With a *borrowed* one that can't be told from the page: the history says what Grimmory sent, but not what readsync did. Otherwise Moon+ hasn't uploaded its place yet, uploaded an old one again, or doesn't sync by itself: look at the time of the file. |
 | The text under *Part … of the chapter* isn't what the phone shows | In Moon+'s web view mode that is always so, as it gives the start of the chapter. Otherwise the file on the phone is another edition, or Moon+ shows it in a way that Grimmory doesn't know. *How Moon+ shows the book* is only assumed until a highlight in Moon+ confirms it: make one in that book, close it, and press **Look again**. |
 | The text is off by a few words more with every printed page number (such as `Page 12`) in the chapter | Moon+ shows these numbers unless its setting **EPUB page numbers** is off, and Grimmory takes it to be on. A place after such a number is called *not certain* for that reason. Turn the setting on. |
+| The text is off in every book, or more and more within a chapter | A setting of Moon+ that changes its text. Grimmory takes **Trim blank space** to be on until a highlight that you made in the book on the phone in the last 365 days shows that it isn't, and always takes these to be off: name replacement, the conversion between Simplified and Traditional Chinese, footnotes in the chapter's text, *fit image to screen* and *disable CSS*. Neither the history nor a warning says so. Set them like that on the phone. |
 | That text is right, but *The same text in Grimmory's file* is another one | A mistake in Grimmory. |
 | A message instead of the next step | Moon+'s position leads to no exact place, for the reason given. A sync takes over the percentage alone. |
 | It says that the file's progress isn't synced | *Sync progress* is off. The steps then only show where Moon+ is; Grimmory stays where it was read here. |
