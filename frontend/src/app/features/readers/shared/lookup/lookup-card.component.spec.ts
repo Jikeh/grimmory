@@ -340,6 +340,13 @@ describe('LookupCardComponent', () => {
     expect(document.activeElement).toBe(opener);
   });
 
+  it('keeps the focus when something beside it is pressed', async () => {
+    await open('house');
+
+    // Without that, the browser would take the focus away, also for a click that doesn't close the card.
+    expect(document.querySelector('.cdk-overlay-backdrop')!.dispatchEvent(new MouseEvent('mousedown', {cancelable: true}))).toBe(false);
+  });
+
   describe('is', () => {
     beforeEach(() => vi.stubGlobal('innerHeight', 800));
 

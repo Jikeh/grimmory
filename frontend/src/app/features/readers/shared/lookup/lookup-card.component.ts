@@ -89,6 +89,8 @@ export class LookupCardComponent {
       // Nor does the second click of a double click that opened it close it again.
       overlayRef.backdropClick().pipe(filter(({detail}) => detail < 2)).subscribe(() => this.closed.emit());
       overlayRef.attach(new TemplatePortal(this.card(), this.viewContainer));
+      // Or the card would lose the focus with any press beside it, and keys would get to the book while it stays open.
+      overlayRef.backdropElement?.addEventListener('mousedown', event => event.preventDefault());
     });
     inject(DestroyRef).onDestroy(() => overlayRef?.dispose());
   }
