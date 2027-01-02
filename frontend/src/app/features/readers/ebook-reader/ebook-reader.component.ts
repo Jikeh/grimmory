@@ -226,7 +226,7 @@ export class EbookReaderComponent implements OnInit {
 
     this.moonReader.lateJumps$
       .pipe(
-        switchMap(place => this.goToMoon(place).pipe(catchError(() => of(undefined)))),
+        switchMap(place => this.goToPlace(place).pipe(catchError(() => of(undefined)))),
         takeUntilDestroyed(this.destroyRef)
       )
       .subscribe();
@@ -302,7 +302,7 @@ export class EbookReaderComponent implements OnInit {
           switchMap(place => {
             if (!this.hasLoadedOnce) {
               this.hasLoadedOnce = true;
-              return place ? this.goToMoon(place) : this.restorePosition(book.epubProgress);
+              return place ? this.goToPlace(place) : this.restorePosition(book.epubProgress);
             }
             return of(undefined);
           })
@@ -441,7 +441,7 @@ export class EbookReaderComponent implements OnInit {
     this.sectionFractions.set(this.viewManager.getSectionFractions());
   }
 
-  private goToMoon({cfi, percent}: ReaderPlace): Observable<void> {
+  private goToPlace({cfi, percent}: ReaderPlace): Observable<void> {
     // The page it leaves isn't to be saved any more.
     clearTimeout(this.relocateTimeout);
     this.isMovingItself = true;
