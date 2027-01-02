@@ -15,6 +15,7 @@ import {ReaderSidebarService} from './layout/sidebar/sidebar.service';
 import {ReaderLeftSidebarService} from './layout/panel/panel.service';
 import {ReaderHeaderService} from './layout/header/header.service';
 import {ReaderNoteService} from './features/notes/note.service';
+import {ReaderLookupService} from './features/lookup/lookup.service';
 import {BookPatchService} from '../../book/service/book-patch.service';
 import {BookService} from '../../book/service/book.service';
 import {BookFileService} from '../../book/service/book-file.service';
@@ -41,6 +42,8 @@ import {WakeLockService} from '../../../shared/service/wake-lock.service';
 import {ViewEvent} from './core/view-manager.service';
 import {PageTitleService} from '../../../shared/service/page-title.service';
 import {isTouchScreen, setupReaderEdges} from '../shared/reader-edges.util';
+import {LookupCardComponent} from '../shared/lookup/lookup-card.component';
+import type {LookupBook} from '../shared/lookup/lookup.models';
 
 interface PendingInitialChapterRestore {
   href: string;
@@ -60,6 +63,7 @@ interface PendingInitialChapterRestore {
     ReaderLeftSidebarComponent,
     ReaderNavbarComponent,
     TextSelectionPopupComponent,
+    LookupCardComponent,
     ReaderNoteDialogComponent,
     EbookShortcutsHelpComponent,
     MoonJumpPromptComponent,
@@ -80,6 +84,7 @@ interface PendingInitialChapterRestore {
     ReaderLeftSidebarService,
     ReaderHeaderService,
     ReaderNoteService,
+    ReaderLookupService,
     MoonReaderService
   ],
   templateUrl: './ebook-reader.component.html',
@@ -112,6 +117,7 @@ export class EbookReaderComponent implements OnInit {
   public viewManager = inject(ReaderViewManagerService);
   public stateService = inject(ReaderStateService);
   protected readonly moonReader = inject(MoonReaderService);
+  protected readonly lookupService = inject(ReaderLookupService);
 
   protected bookId!: number;
   protected altBookType?: string;
@@ -154,6 +160,10 @@ export class EbookReaderComponent implements OnInit {
   private readonly requestAutoFullscreen = setupReaderEdges(() => this.readerState().theme.bg ?? '');
   readonly selectionState = this.selectionService.state;
   readonly noteDialogState = this.noteService.dialogState;
+  protected readonly lookupBook = computed<LookupBook>(() => {
+    const {title = '', authors = [], language = null} = this.book()?.metadata ?? {};
+    return {title, authors, language};
+  });
   readonly isCurrentCfiBookmarked = this.headerService.isCurrentCfiBookmarked;
 
   constructor() {
@@ -385,6 +395,9 @@ export class EbookReaderComponent implements OnInit {
             }
             break;
           case 'text-selected':
+            // Touch screens report a selection again a bit later, when its card can be open already.
+            if (this.lookupService.isOpenOn(event.detail.cfi)) break;
+            this.lookupService.giveWay();
             this.selectionService.handleTextSelected(event.detail, event.popupPosition);
             break;
           case 'text-deselected':
@@ -419,7 +432,9 @@ export class EbookReaderComponent implements OnInit {
             this.leftSidebarService.toggle('notes');
             break;
           case 'escape-pressed':
-            if (this.showShortcutsHelp()) {
+            if (this.lookupService.opened()) {
+              this.lookupService.close();
+            } else if (this.showShortcutsHelp()) {
               this.showShortcutsHelp.set(false);
             } else if (this.noteDialogState().visible) {
               this.noteService.closeDialog();
@@ -676,6 +691,8 @@ export class EbookReaderComponent implements OnInit {
   handleSelectionAction(action: TextSelectionAction): void {
     if (action.type === 'note') {
       this.noteService.openNewNoteDialog();
+    } else if (action.type === 'define' || action.type === 'lookup') {
+      this.lookupService.open('define');
     } else if (action.type === 'go-to-link') {
       const linkUrl = this.selectionState().linkUrl;
       if (linkUrl) {

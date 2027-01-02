@@ -238,6 +238,28 @@ describe('ReaderEventService', () => {
     ]));
   });
 
+  it('takes no key from an overlay but Escape', () => {
+    const overlay = document.createElement('div');
+    overlay.className = 'cdk-overlay-container';
+    const button = document.createElement('button');
+    overlay.append(button);
+    document.body.append(overlay);
+
+    for (const key of ['ArrowLeft', 'ArrowRight', 'PageUp', 'PageDown', ' ', 'Home', 'End', 'f', 't', 's', 'n', 'i', '?']) {
+      const event = new KeyboardEvent('keydown', {key, bubbles: true, cancelable: true});
+      button.dispatchEvent(event);
+      expect(event.defaultPrevented, `${key} scrolls or presses a button there`).toBe(false);
+    }
+    expect(prev).not.toHaveBeenCalled();
+    expect(next).not.toHaveBeenCalled();
+    expect(emittedEvents).toEqual([]);
+
+    button.dispatchEvent(new KeyboardEvent('keydown', {key: 'Escape', bubbles: true}));
+    overlay.remove();
+
+    expect(emittedEvents).toEqual([{type: 'escape-pressed'}]);
+  });
+
   it('handles iframe clicks with double-click suppression and middle tap fallback', () => {
     privateService.longHoldTimeout = setTimeout(() => undefined, 1_000);
 
@@ -453,7 +475,10 @@ describe('ReaderEventService', () => {
         cfi: 'epubcfi(/6/8!/4/2:0)',
         index: 3,
       },
+      // Centered on the selection, also where that is near the edge: only the popup knows how wide it is.
       popupPosition: {
+        x: 160,
+        y: 125,
         showBelow: true,
       },
     });

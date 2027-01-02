@@ -80,7 +80,50 @@ describe('ReaderSelectionService', () => {
       position: {x: 120, y: 80, showBelow: true},
       showBelow: true,
       overlappingAnnotationId: 8,
-      selectedText: 'selected text'
+      selectedText: 'selected text',
+      lookupText: ''
+    });
+  });
+
+  describe('tells lookups what is selected', () => {
+    const book = document.createElement('div');
+
+    beforeEach(() => document.body.append(book));
+    afterEach(() => book.remove());
+
+    /** What `[` and `]` are around is selected. */
+    function select(html: string): {text: string; lookupText: string} {
+      book.innerHTML = html;
+      const range = document.createRange();
+      const texts = document.createTreeWalker(book, NodeFilter.SHOW_TEXT);
+      while (texts.nextNode()) {
+        const node = texts.currentNode as Text;
+        for (const [mark, place] of [['[', 'setStart'], [']', 'setEnd']] as const) {
+          const offset = node.data.indexOf(mark);
+          if (offset < 0) continue;
+          node.deleteData(offset, 1);
+          range[place](node, offset);
+        }
+      }
+      service.handleTextSelected({text: range.toString(), cfi: 'epubcfi(/6/2!/4/2:1,/4/2/4:9)', range, index: 1});
+      return {text: service.state().selectedText, lookupText: service.state().lookupText};
+    }
+
+    it.each([
+      ['within a word', '<p>un[believ]able</p>', 'believ'],
+      ['over a line break', '<p>“[disse<br/>che] no”</p>', 'disse che'],
+      ['over two paragraphs', '<p>the [end</p><p>The] next</p>', 'end The'],
+      ['over a list', '<ul><li>[one</li><li>two]</li></ul>', 'one two'],
+      ['over what CSS makes a block', '<span style="display: block">[one</span><span>two]</span>', 'one two'],
+      ['with a part in italics', '<p>[un<i>believ</i>able]</p>', 'unbelievable'],
+      ['with a drop cap', '<p><span style="float: left">[O</span>nce] upon a time</p>', 'Once'],
+      ['with line breaks in the markup', '<p>[look\n   up]</p>', 'look up'],
+    ])('%s', (_, html, lookupText) => {
+      expect(select(html).lookupText).toBe(lookupText);
+    });
+
+    it('and leaves the text of a highlight as it is', () => {
+      expect(select('<p>[disse<br/>che]</p>').text).toBe('disseche');
     });
   });
 
@@ -126,7 +169,8 @@ describe('ReaderSelectionService', () => {
       position: {x: 0, y: 0},
       showBelow: false,
       overlappingAnnotationId: null,
-      selectedText: ''
+      selectedText: '',
+      lookupText: ''
     });
   });
 
@@ -195,7 +239,8 @@ describe('ReaderSelectionService', () => {
       position: {x: 0, y: 0},
       showBelow: false,
       overlappingAnnotationId: null,
-      selectedText: 'preview text'
+      selectedText: 'preview text',
+      lookupText: ''
     });
   });
 });

@@ -1,0 +1,186 @@
+[
+  {
+    "word": "don't",
+    "phonetic": "/dəʊnt/",
+    "phonetics": [
+      {
+        "text": "/dəʊnt/",
+        "audio": "",
+        "tags": [
+          "Received-Pronunciation"
+        ]
+      },
+      {
+        "text": "[dəʊ̯nt̚]",
+        "audio": "",
+        "tags": [
+          "Received-Pronunciation"
+        ]
+      },
+      {
+        "text": "/doʊnt/",
+        "audio": "",
+        "tags": [
+          "Canada",
+          "General-American"
+        ]
+      },
+      {
+        "text": "[doʊ̯nt̚]",
+        "audio": "",
+        "tags": [
+          "Canada",
+          "General-American"
+        ]
+      },
+      {
+        "text": "[dõʊ̯̃(ʔ)t̚]",
+        "audio": "",
+        "tags": [
+          "Canada",
+          "General-American"
+        ]
+      },
+      {
+        "text": "[doʊ̯ɾ̃]",
+        "audio": "",
+        "note": "nt-flapping, colloquial, before a vowel"
+      },
+      {
+        "text": "/doːnt/",
+        "audio": "",
+        "tags": [
+          "Canada",
+          "regional"
+        ]
+      },
+      {
+        "text": "/dʊnt/",
+        "audio": "",
+        "tags": [
+          "dialectal"
+        ]
+      },
+      {
+        "text": "/dəʉnt/",
+        "audio": "",
+        "tags": [
+          "Australia"
+        ]
+      },
+      {
+        "audio": "https://api.dictionaryapi.dev/media/pronunciations/en/LL-Q1860_%28eng%29-Vealhurl-don%27t.wav.mp3",
+        "sourceUrl": "https://commons.wikimedia.org/wiki/File:LL-Q1860_%28eng%29-Vealhurl-don%27t.wav",
+        "tags": [
+          "Southern-England"
+        ]
+      },
+      {
+        "audio": "https://api.dictionaryapi.dev/media/pronunciations/en/En-us-don%27t.ogg.mp3",
+        "sourceUrl": "https://commons.wikimedia.org/wiki/File:En-us-don%27t.ogg",
+        "tags": [
+          "General-American"
+        ]
+      }
+    ],
+    "meanings": [
+      {
+        "partOfSpeech": "verb",
+        "definitions": [
+          {
+            "definition": "Do not (negative auxiliary).",
+            "synonyms": [],
+            "antonyms": [],
+            "example": "Don't you think mom's awfully busy today?"
+          },
+          {
+            "definition": "(now nonstandard) Does not.",
+            "synonyms": [],
+            "antonyms": []
+          },
+          {
+            "definition": "(African-American Vernacular) Used before an emphatic negative subject.",
+            "synonyms": [],
+            "antonyms": [],
+            "example": "Don’t nobody care."
+          }
+        ],
+        "synonyms": [],
+        "antonyms": []
+      },
+      {
+        "partOfSpeech": "interjection",
+        "definitions": [
+          {
+            "definition": "Stop!",
+            "synonyms": [],
+            "antonyms": []
+          }
+        ],
+        "synonyms": [],
+        "antonyms": []
+      },
+      {
+        "partOfSpeech": "noun",
+        "definitions": [
+          {
+            "definition": "Chiefly in dos and don'ts: something that must or should not be done.",
+            "synonyms": [],
+            "antonyms": [
+              "do"
+            ]
+          }
+        ],
+        "synonyms": [],
+        "antonyms": [
+          "do"
+        ]
+      }
+    ],
+    "license": {
+      "name": "CC BY-SA 4.0",
+      "url": "https://creativecommons.org/licenses/by-sa/4.0/"
+    },
+    "sourceUrls": [
+      "https://en.wiktionary.org/wiki/don%27t#English"
+    ]
+  },
+  {
+    "word": "don't",
+    "phonetic": "/dʌnt/",
+    "phonetics": [
+      {
+        "text": "/dʌnt/",
+        "audio": ""
+      },
+      {
+        "audio": "https://api.dictionaryapi.dev/media/pronunciations/en/LL-Q1860_%28eng%29-Vealhurl-don%27t2.wav.mp3",
+        "sourceUrl": "https://commons.wikimedia.org/wiki/File:LL-Q1860_%28eng%29-Vealhurl-don%27t2.wav",
+        "tags": [
+          "Southern-England"
+        ]
+      }
+    ],
+    "meanings": [
+      {
+        "partOfSpeech": "contraction",
+        "definitions": [
+          {
+            "definition": "(archaic) Contraction of done + it.",
+            "synonyms": [],
+            "antonyms": []
+          }
+        ],
+        "synonyms": [],
+        "antonyms": []
+      }
+    ],
+    "license": {
+      "name": "CC BY-SA 4.0",
+      "url": "https://creativecommons.org/licenses/by-sa/4.0/"
+    },
+    "sourceUrls": [
+      "https://en.wiktionary.org/wiki/don%27t#English"
+    ]
+  }
+]

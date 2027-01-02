@@ -4,7 +4,7 @@
   <div class="text-selection-popup"
        (mousedown)="$event.preventDefault()"
        [class.show-below]="showBelow"
-       [style.left.px]="position.x"
+       [style.--selection-center.px]="position.x"
        [style.top.px]="position.y">
 
     <button type="button" class="action-btn" (click)="onSelect()" [title]="t('copyText')">
@@ -69,6 +69,19 @@
     <button type="button" class="action-btn" (click)="onNote()" [title]="t('addNote')">
       <app-reader-icon name="note" [size]="16" />
     </button>
+
+    @if (canDefine()) {
+      <div class="divider"></div>
+      @if (isTouchScreen) {
+        <button type="button" class="action-btn" (click)="onLookup('lookup')" [title]="t('lookUp')">
+          <app-reader-icon name="define" [size]="16" />
+        </button>
+      } @else {
+        <button type="button" class="action-btn" (click)="onLookup('define')" [title]="t('define')">
+          <app-reader-icon name="define" [size]="16" />
+        </button>
+      }
+    }
 
     @if (overlappingAnnotationId) {
       <div class="divider"></div>

@@ -16,7 +16,10 @@
 .text-selection-popup {
   @include surface;
 
+  // Centered on the selection, but within the window: 100% is the popup's own width, which depends on its buttons.
+  translate: clamp(8px, var(--selection-center) - 50%, 100vw - 100% - 8px);
   position: fixed;
+  left: 0;
   display: flex;
   align-items: center;
   gap: 4px;
@@ -24,7 +27,6 @@
   border-radius: 8px;
   box-shadow: 0 4px 16px rgb(0 0 0 / 30%), 0 0 1px rgb(0 0 0 / 20%);
   z-index: 99999;
-  transform: translateX(-50%);
   animation: popup-fade-in 0.15s ease-out;
 
   &.show-below {
@@ -35,24 +37,14 @@
 @keyframes popup-fade-in {
   from {
     opacity: 0;
-    transform: translateX(-50%) translateY(4px);
-  }
-
-  to {
-    opacity: 1;
-    transform: translateX(-50%) translateY(0);
+    transform: translateY(4px);
   }
 }
 
 @keyframes popup-fade-in-below {
   from {
     opacity: 0;
-    transform: translateX(-50%) translateY(-4px);
-  }
-
-  to {
-    opacity: 1;
-    transform: translateX(-50%) translateY(0);
+    transform: translateY(-4px);
   }
 }
 

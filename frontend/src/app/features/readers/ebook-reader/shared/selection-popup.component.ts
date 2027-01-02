@@ -1,11 +1,13 @@
-import {Component, HostListener, Input, output} from '@angular/core';
+import {Component, computed, HostListener, input, Input, output} from '@angular/core';
 import {TranslocoDirective} from '@jsverse/transloco';
+import {canDefine} from '../../shared/lookup/lookup-text';
+import {isTouchScreen} from '../../shared/reader-edges.util';
 import {ReaderIconComponent} from './icon.component';
 
 export type AnnotationStyle = 'highlight' | 'underline' | 'strikethrough' | 'squiggly';
 
 export interface TextSelectionAction {
-  type: 'select' | 'annotate' | 'delete' | 'dismiss' | 'preview' | 'search' | 'note' | 'go-to-link';
+  type: 'select' | 'annotate' | 'delete' | 'dismiss' | 'preview' | 'search' | 'note' | 'go-to-link' | 'define' | 'lookup';
   color?: string;
   style?: AnnotationStyle;
   annotationId?: number;
@@ -25,6 +27,7 @@ export class TextSelectionPopupComponent {
     if (value) {
       this.showAnnotationOptions = false;
       this.hasPreview = false;
+      this.isTouchScreen = isTouchScreen();
     }
   }
   get visible(): boolean {
@@ -36,9 +39,15 @@ export class TextSelectionPopupComponent {
   @Input() showBelow = false;
   @Input() overlappingAnnotationId: number | null = null;
   @Input() selectedText = '';
+  /** The same with a space wherever a line or a block ends. */
+  readonly lookupText = input('');
   @Input() linkUrl?: string;
   readonly action = output<TextSelectionAction>();
 
+  protected readonly canDefine = computed(() => canDefine(this.lookupText()));
+
+  /** Has one button for all lookups, as there is little room. */
+  protected isTouchScreen = false;
   showAnnotationOptions = false;
   selectedColor = '#FACC15';
   selectedStyle: AnnotationStyle = 'highlight';
@@ -134,9 +143,15 @@ export class TextSelectionPopupComponent {
     this.hasPreview = false;
   }
 
+  onLookup(type: 'define' | 'lookup'): void {
+    this.action.emit({type});
+    this.showAnnotationOptions = false;
+    this.hasPreview = false;
+  }
+
   @HostListener('document:touchend', ['$event'])
   onDocumentTouchEnd(event: TouchEvent): void {
-    if (!window.matchMedia('(pointer: coarse)').matches) {
+    if (!isTouchScreen()) {
       return;
     }
 

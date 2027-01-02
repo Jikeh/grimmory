@@ -796,7 +796,7 @@
   },
   "src/app/features/readers/ebook-reader/core/event.service.ts": {
     "anti-slop/require-safety-comment-for-type-assertion": {
-      "count": 19
+      "count": 18
     },
     "typescript/no-deprecated": {
       "count": 1

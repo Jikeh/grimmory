@@ -1,0 +1,109 @@
+[
+  {
+    "word": "look up",
+    "phonetic": "/ˌlʊk ˈʌp/",
+    "phonetics": [
+      {
+        "text": "/ˌlʊk ˈʌp/",
+        "audio": "",
+        "tags": [
+          "General-American"
+        ]
+      },
+      {
+        "audio": "https://api.dictionaryapi.dev/media/pronunciations/en/En-au-look_up.ogg.mp3",
+        "sourceUrl": "https://commons.wikimedia.org/wiki/File:En-au-look_up.ogg",
+        "tags": [
+          "Australia"
+        ]
+      }
+    ],
+    "meanings": [
+      {
+        "partOfSpeech": "verb",
+        "definitions": [
+          {
+            "definition": "Used other than figuratively or idiomatically: see look, up.",
+            "synonyms": [],
+            "antonyms": [],
+            "example": "We stayed up late to look up at the stars."
+          },
+          {
+            "definition": "(intransitive, idiomatic) To have better prospects.",
+            "synonyms": [
+              "get better",
+              "improve",
+              "ameliorate",
+              "amend",
+              "batten",
+              "enhance",
+              "hone",
+              "meliorate",
+              "refine"
+            ],
+            "antonyms": [],
+            "qualifiedSynonyms": [
+              {
+                "word": "better",
+                "tags": [
+                  "formal"
+                ]
+              }
+            ],
+            "example": "Things started looking up after Jim moved back in with his parents."
+          },
+          {
+            "definition": "(transitive, idiomatic) To obtain, or seek to obtain, information about something.",
+            "synonyms": [],
+            "antonyms": []
+          },
+          {
+            "definition": "(transitive, idiomatic) To obtain, or seek to obtain, information about something. To obtain information about something from a reference book.",
+            "synonyms": [
+              "consult"
+            ],
+            "antonyms": [],
+            "example": "I didn't know what a mitochondrion was until I looked it up in a dictionary."
+          },
+          {
+            "definition": "(transitive, idiomatic) To obtain, or seek to obtain, information about something. To enter a query into a database or search engine.",
+            "synonyms": [
+              "search"
+            ],
+            "antonyms": [],
+            "example": "If you look up a bunch of random characters, there will probably be no results."
+          },
+          {
+            "definition": "(transitive, idiomatic) To reconnect or meet with someone that one used to know.",
+            "synonyms": [
+              "track down"
+            ],
+            "antonyms": []
+          }
+        ],
+        "synonyms": [
+          "get better",
+          "improve",
+          "ameliorate",
+          "amend",
+          "batten",
+          "enhance",
+          "hone",
+          "meliorate",
+          "refine",
+          "consult",
+          "search",
+          "track down"
+        ],
+        "antonyms": []
+      }
+    ],
+    "license": {
+      "name": "CC BY-SA 4.0",
+      "url": "https://creativecommons.org/licenses/by-sa/4.0/"
+    },
+    "sourceUrls": [
+      "https://en.wiktionary.org/wiki/look_up#English"
+    ]
+  }
+]

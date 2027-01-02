@@ -5,6 +5,10 @@ pnpm := "pnpm"
 # With the browsers of the Playwright version in package.json: the two have to match.
 playwright_image := 'mcr.microsoft.com/playwright:v1.65.2-noble'
 
+# Fails for warnings of the production build, too, with which it ends well: angular-lint-threshold.yml in CI allows none. Is put between single quotes.
+build_without_warnings := '{ pnpm run build:prod > /tmp/build.log 2>&1 || { cat /tmp/build.log; exit 1; }; } && cat /tmp/build.log' \
+  + ' && ! sed "s/\x1b\[[0-9;]*[A-Za-z]//g" /tmp/build.log | grep -E "\[WARNING\]|WARNING in|^Warning:"'
+
 # Show the frontend recipes available in this directory.
 help:
     @just --list
@@ -72,8 +76,8 @@ e2e-dev host='127.0.0.1' port='4301':
 # Run the Playwright suite in Docker, or only the given specs, e.g. `just ui e2e-docker playwright/moon-jump-prompt.spec.ts`.
 e2e-docker *specs: (_in-docker 'npm install --global --silent rust-just@1.59.0 && pnpm run e2e ' + specs)
 
-# Run the typechecker, the linters and the unit tests in Docker.
-check-docker: (_in-docker 'pnpm run typecheck && pnpm run lint && TZ=UTC pnpm run test')
+# Run the typechecker, the linters, the unit tests and the production build in Docker.
+check-docker: (_in-docker 'pnpm run typecheck && pnpm run lint && TZ=UTC pnpm run test && ' + build_without_warnings)
 
 # The dependencies are installed into volumes of their own, so the host's stay as they are.
 _in-docker command:

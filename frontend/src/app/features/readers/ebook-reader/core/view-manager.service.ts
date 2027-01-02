@@ -46,6 +46,8 @@ export interface FoliateRenderer {
   setAttribute(name: string, value: string | number): void;
   removeAttribute(name: string): void;
   setStyles?(css: string): void;
+  /** Books with a fixed layout don't have it. */
+  focusView?(): void;
 }
 
 interface FoliateBook {
@@ -253,6 +255,11 @@ export class ReaderViewManagerService {
 
   clearSelection(): void {
     this.view?.deselect();
+  }
+
+  /** For the keys that a browser itself has for a text, such as those that select. */
+  focusBook(): void {
+    this.view?.renderer?.focusView?.();
   }
 
   addAnnotation(annotation: Annotation): Observable<{index: number; label: string} | undefined> {

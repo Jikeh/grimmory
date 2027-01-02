@@ -1,6 +1,7 @@
 import {inject, Service} from '@angular/core';
 import {Subject} from 'rxjs';
 import {ReaderAnnotationService} from '../features/annotations/annotation-renderer.service';
+import {rectInWindow} from '../shared/range-rect.util';
 
 export interface TextSelection {
   text: string;
@@ -11,6 +12,7 @@ export interface TextSelection {
 }
 
 interface PopupPosition {
+  /** The center of the selection, however near to an edge. */
   x: number;
   y: number;
   showBelow?: boolean;
@@ -209,6 +211,10 @@ export class ReaderEventService {
         return;
       }
       const k = event.key;
+      // Cards and dropdowns have uses of their own for the other keys.
+      if (k !== 'Escape' && target instanceof Element && target.closest('.cdk-overlay-container')) {
+        return;
+      }
       if (k === 'ArrowLeft' || k === 'PageUp') {
         this.viewCallbacks?.prev();
         event.preventDefault();
@@ -479,37 +485,24 @@ export class ReaderEventService {
       const cfi = this.viewCallbacks?.getCFI(index, range);
 
       if (cfi) {
-        const iframe = doc.defaultView?.frameElement as HTMLIFrameElement | null;
-        const rangeRect = range.getBoundingClientRect();
-        let popupX = rangeRect.left + (rangeRect.width / 2);
-        let selectionTop = rangeRect.top;
-        let selectionBottom = rangeRect.bottom;
-
-        if (iframe) {
-          const iframeRect = iframe.getBoundingClientRect();
-          popupX = iframeRect.left + rangeRect.left + (rangeRect.width / 2);
-          selectionTop = iframeRect.top + rangeRect.top;
-          selectionBottom = iframeRect.top + rangeRect.bottom;
-        }
+        const selectionRect = rectInWindow(range);
 
         const minSpaceAbove = 120;
-        const showBelow = selectionTop < minSpaceAbove;
+        const showBelow = selectionRect.top < minSpaceAbove;
 
         let popupY: number;
         if (showBelow) {
-          popupY = selectionBottom + 10;
+          popupY = selectionRect.bottom + 10;
         } else {
-          popupY = selectionTop - 50;
+          popupY = selectionRect.top - 50;
         }
-
-        popupX = Math.max(100, Math.min(popupX, window.innerWidth - 150));
 
         const linkUrl = this.getLinkUrl(range, selection);
 
         this.eventSubject.next({
           type: 'text-selected',
           detail: {text, cfi, range, index, linkUrl},
-          popupPosition: {x: popupX, y: popupY, showBelow}
+          popupPosition: {x: selectionRect.left + selectionRect.width / 2, y: popupY, showBelow}
         });
       }
     }, 10);

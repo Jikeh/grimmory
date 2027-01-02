@@ -51,7 +51,8 @@ export type ReaderIconName =
   | 'dots-horizontal'
   | 'zoom-in'
   | 'zoom-out'
-  | 'save';
+  | 'save'
+  | 'define';
 
 interface IconPath {
   d: string;
@@ -296,6 +297,12 @@ const ICONS: Record<ReaderIconName, IconPath[]> = {
     {d: 'M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z'},
     {d: 'M17 21v-8H7v8'},
     {d: 'M7 3v5h8'}
+  ],
+  // Lucide's book-a
+  'define': [
+    {d: 'M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H19a1 1 0 0 1 1 1v18a1 1 0 0 1-1 1H6.5a1 1 0 0 1 0-5H20'},
+    {d: 'm8 13 4-7 4 7'},
+    {d: 'M9.1 11h5.7'}
   ]
 };
 

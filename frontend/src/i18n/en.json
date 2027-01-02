@@ -3784,7 +3784,9 @@
       "addNote": "Add Note",
       "goToLink": "Go to Link",
       "removeLink": "Remove Link",
-      "deleteAnnotation": "Delete Annotation"
+      "deleteAnnotation": "Delete Annotation",
+      "define": "Define",
+      "lookUp": "Look up"
     },
     "shortcutsHelp": {
       "title": "Keyboard Shortcuts",
@@ -3839,6 +3841,19 @@
       "noteAnnotationUpdatedDetail": "Your note was saved successfully.",
       "noteAnnotationUpdateFailedSummary": "Unable to Update Note",
       "noteAnnotationUpdateFailedDetail": "Something went wrong while updating the note. Please try again."
+    }
+  },
+  "readerLookup": {
+    "name": "Look up “{{ text }}”",
+    "close": "Close",
+    "tabs": "Kinds of lookup",
+    "define": {
+      "tab": "Define",
+      "loading": "Looking up in {{ provider }}…",
+      "noEntry": "{{ provider }} has no entry for “{{ word }}”.",
+      "failed": "{{ provider }} can't be reached, or has no proper answer.",
+      "play": "Play pronunciation",
+      "playFailed": "The pronunciation can't be played."
     }
   },
   "readerPdf": {

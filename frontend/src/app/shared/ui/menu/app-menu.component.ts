@@ -36,7 +36,6 @@ import {
   connectedOverlayPositions,
   connectedOverlayScrollStrategy,
 } from '../connected-overlay';
-import { scrollLockStrategy } from '../scroll-lock';
 import { LayoutService } from '../../layout/layout.service';
 import {
   appMenuBackHeaderClass,
@@ -47,8 +46,8 @@ import {
   appMenuScrollRegionClass,
   appMenuSeparatorClass,
   appMenuSheetPanelClass,
-  appMenuSheetPaneClass,
 } from './menu.styles';
+import { createSheetOverlay } from './sheet-overlay';
 import { AppMenuAriaItemDirective } from './menu-aria-item.directive';
 import { AppMenuContentDirective } from './app-menu-content.directive';
 
@@ -359,7 +358,7 @@ export class AppMenuComponent {
       this.overlayRef = null;
     }
     this.overlayIsSheet = sheet;
-    this.overlayRef ??= sheet ? this.createSheetOverlay() : this.createPopupOverlay(origin);
+    this.overlayRef ??= sheet ? createSheetOverlay(this.overlay) : this.createPopupOverlay(origin);
 
     if (sheet) {
       this.opensUpward.set(true);
@@ -411,17 +410,6 @@ export class AppMenuComponent {
     } else {
       parent.appendChild(this.host.nativeElement);
     }
-  }
-
-  private createSheetOverlay(): OverlayRef {
-    return this.overlay.create({
-      scrollStrategy: scrollLockStrategy(),
-      hasBackdrop: true,
-      backdropClass: 'app-menu-sheet-backdrop',
-      width: '100%',
-      panelClass: appMenuSheetPaneClass.split(' '),
-      positionStrategy: this.overlay.position().global().bottom('0'),
-    });
   }
 
   private createPopupOverlay(origin: FlexibleConnectedPositionStrategyOrigin): OverlayRef {

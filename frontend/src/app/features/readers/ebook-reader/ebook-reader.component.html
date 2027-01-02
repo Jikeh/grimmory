@@ -80,9 +80,20 @@
     [showBelow]="selectionState().showBelow"
     [overlappingAnnotationId]="selectionState().overlappingAnnotationId"
     [selectedText]="selectionState().selectedText"
+    [lookupText]="selectionState().lookupText"
     [linkUrl]="selectionState().linkUrl"
     (action)="handleSelectionAction($event)"
   />
+
+  @if (lookupService.opened(); as lookup) {
+    <app-lookup-card
+      [text]="lookup.text"
+      [book]="lookupBook()"
+      [anchor]="lookup.anchor"
+      [tab]="lookup.tab"
+      (closed)="lookupService.close()"
+    />
+  }
 
   @if (noteDialogState().visible) {
     <app-reader-note-dialog

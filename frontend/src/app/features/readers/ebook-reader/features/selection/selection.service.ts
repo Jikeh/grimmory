@@ -8,6 +8,7 @@ import {ReaderViewManagerService} from '../../core/view-manager.service';
 import {ReaderAnnotationHttpService} from '../annotations/annotation.service';
 import {ReaderLeftSidebarService} from '../../layout/panel/panel.service';
 import {TextSelectionAction, AnnotationStyle} from '../../shared/selection-popup.component';
+import {textToLookUp} from '../../../shared/lookup/lookup-text';
 
 export interface SelectionState {
   visible: boolean;
@@ -15,6 +16,8 @@ export interface SelectionState {
   showBelow: boolean;
   overlappingAnnotationId: number | null;
   selectedText: string;
+  /** The same with a space wherever a line or a block ends. */
+  lookupText: string;
   linkUrl?: string;
 }
 
@@ -52,6 +55,7 @@ export class ReaderSelectionService {
     showBelow: false,
     overlappingAnnotationId: null,
     selectedText: '',
+    lookupText: '',
     linkUrl: undefined
   };
 
@@ -294,6 +298,7 @@ export class ReaderSelectionService {
       showBelow: this._showBelow,
       overlappingAnnotationId: this._overlappingAnnotationId,
       selectedText: this.currentSelection?.text || '',
+      lookupText: this.currentSelection ? textToLookUp(this.currentSelection.range) : '',
       linkUrl: this.currentSelection?.linkUrl
     });
   }
