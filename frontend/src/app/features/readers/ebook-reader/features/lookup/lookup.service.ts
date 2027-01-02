@@ -1,6 +1,7 @@
 import {inject, Injectable, signal} from '@angular/core';
 
 import type {LookupTab} from '../../../shared/lookup/lookup.models';
+import type {PopupPosition} from '../../core/event.service';
 import {ReaderViewManagerService} from '../../core/view-manager.service';
 import {rectInWindow} from '../../shared/range-rect.util';
 import {ReaderSelectionService, type SelectionDetail} from '../selection/selection.service';
@@ -42,7 +43,7 @@ export class ReaderLookupService {
   }
 
   /** A new selection closes the card and gets the popup. Touch screens report a selection again a bit later, when its card can be open already. */
-  handleTextSelected(detail: SelectionDetail, popupPosition?: {x: number; y: number; showBelow?: boolean}): void {
+  handleTextSelected(detail: SelectionDetail, popupPosition?: PopupPosition): void {
     if (this._opened()?.selection.cfi === detail.cfi) return;
     this._opened.set(null);
     this.selectionService.handleTextSelected(detail, popupPosition);

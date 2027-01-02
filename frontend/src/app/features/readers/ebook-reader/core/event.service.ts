@@ -11,7 +11,7 @@ export interface TextSelection {
   linkUrl?: string;
 }
 
-interface PopupPosition {
+export interface PopupPosition {
   /** The center of the selection, however near to an edge. */
   x: number;
   y: number;

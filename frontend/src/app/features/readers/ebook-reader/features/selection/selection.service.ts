@@ -4,6 +4,7 @@ import {Subject} from 'rxjs';
 import {switchMap, tap} from 'rxjs/operators';
 import {of} from 'rxjs';
 import {Annotation} from '../../../../../shared/service/annotation.service';
+import type {PopupPosition} from '../../core/event.service';
 import {ReaderViewManagerService} from '../../core/view-manager.service';
 import {ReaderAnnotationHttpService} from '../annotations/annotation.service';
 import {ReaderLeftSidebarService} from '../../layout/panel/panel.service';
@@ -73,7 +74,7 @@ export class ReaderSelectionService {
     this.annotations = annotations;
   }
 
-  handleTextSelected(detail: SelectionDetail, popupPosition?: { x: number; y: number; showBelow?: boolean }): void {
+  handleTextSelected(detail: SelectionDetail, popupPosition?: PopupPosition): void {
     if (this.previewCfi && this.previewCfi !== detail.cfi && this.previewColor && this.previewStyle) {
       this.updatePreview(detail.cfi, this.previewColor, this.previewStyle);
     }

@@ -326,7 +326,7 @@
   --color-page: var(--color-surface-900);
   --color-card: var(--color-surface-800);
   --color-border: var(--color-surface-700);
-  /* As in the light theme, but for the dark text: where only a part of the page is dark, it would take over the light one's. */
+  /* The same as in the light theme, but computed from the dark one's text color: a dark part of a light page would inherit the light result. */
   --color-surface-hover: color-mix(in srgb, var(--color-text) 8%, transparent);
   --color-text: var(--color-surface-50);
   --color-text-secondary: var(--color-surface-300);

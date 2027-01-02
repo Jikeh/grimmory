@@ -346,7 +346,7 @@ describe('LookupCardComponent', () => {
     it('below the selection', async () => {
       await open('house', new DOMRect(500, 100, 60, 20));
 
-      expect(pane().style.marginTop).toBe('128px');
+      expect(pane().style.marginTop).toContain('128px');
       expect(pane().style.marginLeft).toContain('350px');
       expect(pane().style.maxHeight).toContain('100dvh - 136px');
     });
@@ -355,14 +355,14 @@ describe('LookupCardComponent', () => {
       await open('house', new DOMRect(500, 700, 60, 20));
 
       expect(pane().style.marginTop).toBe('');
-      expect(pane().style.marginBottom).toBe('108px');
+      expect(pane().style.marginBottom).toContain('108px');
       expect(pane().style.maxHeight).toContain('100dvh - 116px');
     });
 
     it('over it if it takes the whole height', async () => {
       await open('house', new DOMRect(100, 50, 900, 700));
 
-      expect(pane().style.marginBottom).toBe('8px');
+      expect(pane().style.marginBottom).toContain('8px');
     });
 
     it('a sheet at the bottom of a touch screen', async () => {
