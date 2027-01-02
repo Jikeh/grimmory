@@ -12,11 +12,13 @@ export abstract class PageSaving<Page> implements ReaderSaving {
   /** Also a page that was the last one written here. Settles once Grimmory has it. */
   protected abstract writeAgain(page: Page): Promise<void>;
 
-  hold({isLeaving = false} = {}): void {
+  hold(): void {
     this.held = {turned: false, untilTurned: false};
-    if (isLeaving) {
-      this.shown = null;
-    }
+  }
+
+  leave(): void {
+    this.hold();
+    this.shown = null;
   }
 
   holdOpenedOnly(): boolean {

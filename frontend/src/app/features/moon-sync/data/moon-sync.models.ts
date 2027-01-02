@@ -256,6 +256,8 @@ export interface MoonReaderPlace extends ReaderPlace {
   readonly skipped: 'BACKWARDS' | 'APART' | 'STALE' | null;
   /** Of the place that the reader opens without it. */
   readonly grimmoryPercent: number;
+  /** Whether Grimmory is at the reader's place when that is chosen, without the reader saving it once more. */
+  readonly readerPlaceKept: boolean;
   /** Whether Grimmory's position replaces it when that is chosen. */
   readonly sentToMoon: boolean;
   /** The same once someone turned a page in the reader, which is saved then. */

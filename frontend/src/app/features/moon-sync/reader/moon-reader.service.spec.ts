@@ -22,7 +22,7 @@ const OPENING = {cfi: 'epubcfi(/6/4!/4/2)', page: null, percentage: 12};
 const PAGE = {cfi: 'epubcfi(/6/6!/4,/2/1:0,/8/1:40)', page: null, percentage: 20};
 const PLACE: MoonReaderPlace = {
   undone: false, ask: true, moonPlace: '15@0#24956', cfi: 'epubcfi(/6/8!/4/6)', page: null, percent: 34.2, chapter: 'Cyclops', readAt: '2026-12-25T10:00:00Z', skipped: null,
-  grimmoryPercent: 12, sentToMoon: true, pagesSentToMoon: true, dryRun: false,
+  grimmoryPercent: 12, readerPlaceKept: true, sentToMoon: true, pagesSentToMoon: true, dryRun: false,
 };
 const APPLIED: MoonSyncHistoryEntry = {
   id: 7, createdAt: '2026-12-25T10:00:00Z', bookId: 3, bookTitle: 'Ulysses', bookFileId: 30, fileName: 'Ulysses.epub', direction: 'TO_GRIMMORY',
@@ -39,7 +39,7 @@ describe('MoonReaderService', () => {
   let client: QueryClient;
   let opened: ReaderPlace | null | undefined;
   let late: ReaderPlace[];
-  const saving = {hold: vi.fn(), holdOpenedOnly: vi.fn(() => true), release: vi.fn(), releaseAndSaveAgain: vi.fn(() => Promise.resolve())};
+  const saving = {hold: vi.fn(), leave: vi.fn(), holdOpenedOnly: vi.fn(() => true), release: vi.fn(), releaseAndSaveAgain: vi.fn(() => Promise.resolve())};
   /** Where the reader is once the book is open. */
   let current: MoonReaderOpening | null;
 
@@ -635,12 +635,24 @@ describe('MoonReaderService', () => {
       await answer('open', null);
     });
 
-    it('saves the page that is shown before it tells Moon+ to stay there: Grimmory can have gone on meanwhile', async () => {
+    it('only tells Moon+ to stay when Grimmory is at the page that is shown then', async () => {
+      await openBook();
+      await beAway();
+      await answer('open', {...PLACE, sentToMoon: false});
+      expect(reader.offer()?.sentToMoon).toBe(false);
+      reader.stay();
+      await flushQueryAsync(2);
+      await answer('stay', []);
+
+      expect(saving.releaseAndSaveAgain).not.toHaveBeenCalled();
+    });
+
+    it('saves the page that is shown before it tells Moon+ to stay there when Grimmory went on without it', async () => {
       const saved = new Subject<void>();
       saving.releaseAndSaveAgain.mockReturnValueOnce(lastValueFrom(saved, {defaultValue: undefined}));
       await openBook();
       await beAway();
-      await answer('open', {...PLACE, sentToMoon: false});
+      await answer('open', {...PLACE, readerPlaceKept: false, sentToMoon: false});
       expect(reader.offer()?.sentToMoon, 'as it is saved').toBe(true);
 
       reader.stay();
@@ -710,12 +722,12 @@ describe('MoonReaderService', () => {
         await answer('open', BACK);
 
         expect(late).toMatchObject([{cfi: BACK.cfi, percent: 13}]);
-        expect(saving.hold.mock.calls).toEqual([[undefined], [{isLeaving: true}]]);
+        expect(saving.leave).toHaveBeenCalledOnce();
         const request = http.expectOne(`${URL}/open`);
         expect(request.request.body).toEqual({cfi: BACK.cfi, page: null, percentage: 13, stayedOpen: true});
         request.flush(null);
         await flushQueryAsync(2);
-        expect(saving.release, 'Grimmory has that place').toHaveBeenCalledExactlyOnceWith({saveShown: false});
+        expect(saving.release, 'only once someone turns a page').not.toHaveBeenCalled();
       });
 
       it('asks there when Moon+ was read on since', async () => {

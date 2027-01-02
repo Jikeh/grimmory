@@ -223,8 +223,10 @@ test.describe('coming back to a book that stayed open', () => {
     await expect.poll(requests.savedSection).toBe(20);
   });
 
-  test('saves the page again that someone stays on, before Moon+ is told', async ({page}) => {
-    const requests = await openAndRead(page);
+  test('saves the page again that someone stays on, before Moon+ is told, when Grimmory went on without it', async ({page}) => {
+    const scenario = createMoonJumpScenario();
+    scenario.moon = {...scenario.moon, readerPlaceKept: false};
+    const requests = await openAndRead(page, scenario);
     const shown = requests.savedCfi();
     const saves: unknown[] = [];
     page.on('request', request => {

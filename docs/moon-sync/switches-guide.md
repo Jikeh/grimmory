@@ -212,7 +212,8 @@ is. Because nothing is remembered in a dry run, it asks every time.
 When you come back to a book that is still open in a browser tab, after the tab was out of view for at least 10 seconds, the reader looks where
 Moon+ is as it does when it opens, and by the same rules: for a place more than 1% away from the page that is shown it asks, and it goes to one nearby
 without a question, if you haven't turned a page yet and the answer comes within about 10 seconds. Until the answer is there, pages you turn aren't saved, here too for
-about 10 seconds at most. **Stay** keeps the page that is shown, also when Grimmory has taken over other places of Moon+'s since.
+about 10 seconds at most. **Stay** keeps the page that is shown, also when Grimmory has taken over several places of Moon+'s since. Then, or when you turned a page before the question
+came, a day that the book was finished on stays, and the status is that of a book that is being read.
 
 After an undo on the book's page the reader goes back as well, to where Grimmory is by then, also when Google Drive can't be reached.
 

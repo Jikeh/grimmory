@@ -73,6 +73,7 @@ export function createMoonJumpScenario(): MoonJumpScenario {
       readAt: new Date(Date.now() - 2 * 3_600_000).toISOString(),
       skipped: null,
       grimmoryPercent: 7,
+      readerPlaceKept: true,
       sentToMoon: true,
       pagesSentToMoon: true,
       dryRun: false,

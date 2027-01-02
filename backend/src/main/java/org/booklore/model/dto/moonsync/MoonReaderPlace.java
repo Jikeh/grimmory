@@ -17,6 +17,7 @@ import java.time.Instant;
  * @param readAt       when Moon+ saved it
  * @param skipped      why a sync leaves it alone, or null if it doesn't
  * @param grimmoryPercent of the place that the reader opens without it
+ * @param readerPlaceKept whether Grimmory is at the reader's place when that is chosen, without the reader saving it once more
  * @param sentToMoon   whether Grimmory's position replaces it when that is chosen
  * @param pagesSentToMoon the same once someone turned a page in the reader, which is saved then
  * @param dryRun       the choice is only written down: nothing is changed
@@ -32,12 +33,13 @@ public record MoonReaderPlace(
         Instant readAt,
         MoonSyncResult skipped,
         Float grimmoryPercent,
+        boolean readerPlaceKept,
         boolean sentToMoon,
         boolean pagesSentToMoon,
         boolean dryRun
 ) {
 
     public static MoonReaderPlace afterUndo(String cfi, Integer page, float percent) {
-        return new MoonReaderPlace(true, false, null, cfi, page, percent, null, null, null, null, false, false, false);
+        return new MoonReaderPlace(true, false, null, cfi, page, percent, null, null, null, null, false, false, false, false);
     }
 }

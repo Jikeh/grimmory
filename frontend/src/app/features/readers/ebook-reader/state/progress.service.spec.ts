@@ -22,6 +22,7 @@ describe('ReaderProgressService', () => {
   const bookPatchService = {
     saveEpubProgress: vi.fn(),
     saveEpubProgressAgain: vi.fn(() => Promise.resolve()),
+    forgetEpubProgress: vi.fn(),
   };
 
   const readingSessionService = {
@@ -64,6 +65,7 @@ describe('ReaderProgressService', () => {
   beforeEach(() => {
     bookPatchService.saveEpubProgress.mockReset();
     bookPatchService.saveEpubProgressAgain.mockClear();
+    bookPatchService.forgetEpubProgress.mockClear();
     readingSessionService.startSession.mockReset();
     readingSessionService.updateProgress.mockReset();
     readingSessionService.endSession.mockReset();
@@ -205,7 +207,8 @@ describe('ReaderProgressService', () => {
     it('never saves a page that the reader is leaving', async () => {
       service.release({saveShown: false});
       turnTo('undone');
-      service.hold({isLeaving: true});
+      service.leave();
+      expect(bookPatchService.forgetEpubProgress, 'so that it is saved if someone turns to it').toHaveBeenCalledExactlyOnceWith([17]);
 
       await service.releaseAndSaveAgain();
       expect(bookPatchService.saveEpubProgressAgain).not.toHaveBeenCalled();

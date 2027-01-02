@@ -422,7 +422,7 @@ class MoonReaderDatabaseTest extends MoonSyncDatabaseTest {
     void sendsAReaderThatIsStillAtAnUndonePlaceBack() {
         String page = undonePage();
 
-        assertThat(openAt(page, percent(EVEN_LATER))).hasValueSatisfying(place -> {
+        assertThat(stillOpenAt(page, percent(EVEN_LATER))).hasValueSatisfying(place -> {
             assertThat(place.undone()).isTrue();
             assertThat(place.ask()).isFalse();
             assertThat(place.cfi()).isEqualTo(cfi(PLACE));
@@ -436,7 +436,7 @@ class MoonReaderDatabaseTest extends MoonSyncDatabaseTest {
         String page = undonePage();
         grimmoryIsAt(cfi(LATER), percent(LATER), LATER_ON);
 
-        assertThat(openAt(page, percent(EVEN_LATER))).hasValueSatisfying(place -> {
+        assertThat(stillOpenAt(page, percent(EVEN_LATER))).hasValueSatisfying(place -> {
             assertThat(place.undone()).isTrue();
             assertThat(place.cfi()).isEqualTo(cfi(LATER));
         });
@@ -447,7 +447,7 @@ class MoonReaderDatabaseTest extends MoonSyncDatabaseTest {
         String page = undonePage();
         factory().failure = Problem.UNREACHABLE;
 
-        assertThat(openAt(page, percent(EVEN_LATER))).hasValueSatisfying(place -> assertThat(place.undone()).isTrue());
+        assertThat(stillOpenAt(page, percent(EVEN_LATER))).hasValueSatisfying(place -> assertThat(place.undone()).isTrue());
     }
 
     @Test
@@ -455,7 +455,7 @@ class MoonReaderDatabaseTest extends MoonSyncDatabaseTest {
         String page = undonePage();
         grimmoryIsAt(page, percent(EVEN_LATER), LATER_ON);
 
-        assertThat(openAt(page, percent(EVEN_LATER))).isEmpty();
+        assertThat(stillOpenAt(page, percent(EVEN_LATER))).isEmpty();
     }
 
     @Test
@@ -466,7 +466,7 @@ class MoonReaderDatabaseTest extends MoonSyncDatabaseTest {
         moonIsAt(FAR_BACK, 9, LATER_ON.plusSeconds(60));
         assertThat(pullOne().result()).isEqualTo(MoonSyncResult.APPLIED);
 
-        assertThat(openAt(page, percent(EVEN_LATER))).hasValueSatisfying(place -> {
+        assertThat(stillOpenAt(page, percent(EVEN_LATER))).hasValueSatisfying(place -> {
             assertThat(place.undone()).isFalse();
             assertThat(place.ask()).isTrue();
         });
@@ -479,7 +479,7 @@ class MoonReaderDatabaseTest extends MoonSyncDatabaseTest {
         long takenOver = pullOne().id();
         controller.undo(bookId, takenOver);
 
-        assertThat(openAt(cfi(PLACE), percent(PLACE))).hasValueSatisfying(place -> {
+        assertThat(stillOpenAt(cfi(PLACE), percent(PLACE))).hasValueSatisfying(place -> {
             assertThat(place.undone()).isTrue();
             assertThat(place.cfi()).isNull();
             assertThat(place.percent()).isZero();
@@ -514,6 +514,17 @@ class MoonReaderDatabaseTest extends MoonSyncDatabaseTest {
         assertThat(stillOpenAt(cfi(EVEN_LATER), percent(EVEN_LATER))).as("after reading on there").isEmpty();
     }
 
+    /** That undoes the sync as a whole, also the day that the book was finished. */
+    @Test
+    void stayNeedsNoPageSavedOfAReaderThatWasOpenDuringOneSync() {
+        synced(PLACE);
+        moonIsAt(EVEN_LATER, 35.7, SOON);
+        assertThat(stillOpenAt(cfi(PLACE), percent(PLACE))).as("before the sync").get().extracting(MoonReaderPlace::readerPlaceKept).isEqualTo(true);
+        pullOne();
+
+        assertThat(stillOpenAt(cfi(PLACE), percent(PLACE))).as("after it").get().extracting(MoonReaderPlace::readerPlaceKept).isEqualTo(true);
+    }
+
     /** It saves its page before it says so: Grimmory can have moved on more than once meanwhile. */
     @ParameterizedTest
     @ValueSource(booleans = {true, false})
@@ -525,8 +536,9 @@ class MoonReaderDatabaseTest extends MoonSyncDatabaseTest {
         if (alsoTookOverTheLast) {
             pullOne();
         }
-        assertThat(openAt(cfi(PLACE), percent(PLACE))).hasValueSatisfying(place -> {
+        assertThat(stillOpenAt(cfi(PLACE), percent(PLACE))).hasValueSatisfying(place -> {
             assertThat(place.ask()).isTrue();
+            assertThat(place.readerPlaceKept()).isFalse();
             assertThat(place.pagesSentToMoon()).isTrue();
         });
         grimmoryIsAt(cfi(PLACE), percent(PLACE), LATER_ON);

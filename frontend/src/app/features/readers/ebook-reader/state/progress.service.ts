@@ -106,6 +106,12 @@ export class ReaderProgressService extends PageSaving<SavedPage> {
     this.bookPatchService.saveEpubProgress(this.bookId, page.cfi, page.href, page.percentage, this.bookFileId);
   }
 
+  override leave(): void {
+    super.leave();
+    // Else the same page isn't saved when someone turns to it, or still comes when it couldn't be saved before.
+    this.bookPatchService.forgetEpubProgress([this.bookId]);
+  }
+
   protected writeAgain(page: SavedPage): Promise<void> {
     return this.bookPatchService.saveEpubProgressAgain(this.bookId, page.cfi, page.href, page.percentage, this.bookFileId);
   }

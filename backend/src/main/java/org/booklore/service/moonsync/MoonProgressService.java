@@ -815,14 +815,14 @@ class MoonProgressService {
             // Not where another file of the book was read: that goes to Moon+ once someone reads on from there.
             Optional<GrimmoryPlace> undone = takenOverFrom(moon.key()).map(GrimmoryPlace::before);
             GrimmoryPlace kept = undone.orElseGet(this::grimmoryPlace);
-            boolean readHere = kept.position() != null
-                    && (undone.isPresent() ? kept.position().equals(opening.position()) && !places.isAtStart(kept) : isReadHere(kept));
+            boolean readerPlaceKept = Objects.equals(kept.position(), opening.position());
+            boolean readHere = kept.position() != null && (undone.isPresent() ? readerPlaceKept && !places.isAtStart(kept) : isReadHere(kept));
             boolean pagesSent = isSent(link.type(), settings) && book != null && book.isSameEdition(moon.position());
             boolean sent = pagesSent && readHere && book.toMoon(kept.position(), moon.position()).isPresent();
             String place = exact && moon.place() != null ? moon.place().position() : null;
             return new MoonReaderPlace(false, ask, moon.key(), cfiOf(place), pageOf(place),
                     (float) moon.percent(), book == null ? null : book.chapterTitle(moon.position()).orElse(null), file.modifiedAt(),
-                    result != null && result.isLeftAlone() ? result : null, opening.percent(), sent, pagesSent, dryRun);
+                    result != null && result.isLeftAlone() ? result : null, opening.percent(), readerPlaceKept, sent, pagesSent, dryRun);
         }
 
         /** @param before where Grimmory was when someone chose this: if they have read on since, the newer place wins */

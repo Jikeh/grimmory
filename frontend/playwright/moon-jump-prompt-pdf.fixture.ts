@@ -52,6 +52,7 @@ export function createPdfScenario(): PdfScenario {
       readAt: new Date(Date.now() - 2 * 3_600_000).toISOString(),
       skipped: null,
       grimmoryPercent: 12.5,
+      readerPlaceKept: true,
       sentToMoon: true,
       pagesSentToMoon: true,
       dryRun: false,

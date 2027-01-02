@@ -26,7 +26,7 @@ import {PdfBookmarkService} from './services/pdf-bookmark.service';
 const PAGES = 338;
 const OFFER: MoonReaderPlace = {
   undone: false, ask: true, moonPlace: '99', cfi: null, page: 100, percent: 29.6, chapter: null, readAt: '2026-12-25T10:00:00Z', skipped: null,
-  grimmoryPercent: 6.8, sentToMoon: true, pagesSentToMoon: true, dryRun: false,
+  grimmoryPercent: 6.8, readerPlaceKept: true, sentToMoon: true, pagesSentToMoon: true, dryRun: false,
 };
 
 @Component({selector: 'app-moon-jump-prompt', template: ''})
@@ -261,7 +261,7 @@ describe('PdfReaderComponent with Moon+', () => {
     answer(null);
     await settle();
     await load();
-    saving.hold({isLeaving: true});
+    saving.leave();
 
     moon.lateJumps$.next({cfi: null, page: 100, percent: 29.6});
     await settle();
@@ -295,6 +295,20 @@ describe('PdfReaderComponent with Moon+', () => {
     await load();
     fixture.destroy();
     expect(savedOnClose(), 'it was saved, and Grimmory can be elsewhere since').toEqual([]);
+  });
+
+  it('saves no page when it closes that it only went back to after an undo', async () => {
+    await open({page: 23, percentage: 6.8});
+    answer(null);
+    await settle();
+    await load();
+    saving.leave();
+    moon.lateJumps$.next({cfi: null, page: 5, percent: 1.5});
+    saving.holdOpenedOnly();
+
+    fixture.destroy();
+
+    expect(savedOnClose()).toEqual([]);
   });
 
   it('saves a page when it closes that couldn\'t be saved before', async () => {

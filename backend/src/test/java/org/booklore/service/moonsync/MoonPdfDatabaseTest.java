@@ -418,7 +418,7 @@ class MoonPdfDatabaseTest extends MoonSyncDatabaseTest {
         pullOne();
         controller.undo(bookId, controller.getBookChoices(bookId).undoable().getFirst().id());
 
-        assertThat(openReader(23, 6.8f)).hasValueSatisfying(place -> {
+        assertThat(controller.openReader(bookId, bookFileId, new MoonReaderOpening(null, 23, 6.8f, true))).hasValueSatisfying(place -> {
             assertThat(place.undone()).isTrue();
             assertThat(place.page()).isEqualTo(51);
             assertThat(place.cfi()).isNull();
